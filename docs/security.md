@@ -468,6 +468,7 @@ Spring MVC: `GET /incidents/` matches `/incidents/*` with an empty segment, so a
 | `GET /incidents/{id}/attachments` | | own, only their photos | ✓ | assigned | ✓ | |
 | `POST /incidents/{id}/attachments` | | own, only while `REPORTED` | ✓ | assigned | ✓ | |
 | `GET /attachments/{id}/content` | | own, only their photos | ✓ | assigned | ✓ | |
+| `GET /attachments/{id}/thumbnail` | | own, only their photos | ✓ | assigned | ✓ | |
 | `GET /incidents/{id}/comments` | | | ✓ | assigned | ✓ | |
 | `POST /incidents/{id}/comments` | | | ✓ | assigned | ✓ | |
 | `GET /incidents/{id}/urban-context` | | | ✓ | assigned | ✓ | |
@@ -512,7 +513,10 @@ uploaded themselves: a photo that staff add while working may show a number plat
 shop or a person, so it stays with the staff of the incident, and asking for it by its id answers
 `404` like any photo the caller may not see (#284). The thumbnail of each incident in the
 citizen's listing, `thumbnailAttachmentId`, follows the same rule: it is the first photo the
-citizen uploaded, never one added by staff, and `null` when they uploaded none (#279). Two accepted
+citizen uploaded, never one added by staff, and `null` when they uploaded none (#279). The small
+version of a photo (`GET /attachments/{id}/thumbnail`, #423) is checked exactly as its photo, with
+the same `404` and the same headers, and is stored through `StorageService` under its own key, never
+as a public URL. Two accepted
 limits remain: a citizen who uploads a file byte-identical to a staff photo of the same incident
 gets that photo's metadata back as a retry, its `fileName` included, which is the name it had on
 the staff member's device (they already hold its content, which in practice only happens when staff uploaded a photo that came from
