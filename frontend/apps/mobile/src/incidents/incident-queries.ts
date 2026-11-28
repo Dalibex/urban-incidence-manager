@@ -173,7 +173,9 @@ export function useAttachmentThumbnail(attachmentId: string) {
   return useQuery({
     queryKey: attachmentKeys.thumbnail(attachmentId),
     queryFn: async () => blobToDataUri(await dataOf(getAttachmentThumbnail(api, attachmentId))),
-    // A stored thumbnail never changes, so it is not downloaded again.
+    // Not downloaded again while the app runs. A photo without a thumbnail answers the photo
+    // itself, which is then kept until the app starts again, even if the one-off process of the
+    // deployment generates its thumbnail meanwhile.
     staleTime: Infinity,
   });
 }

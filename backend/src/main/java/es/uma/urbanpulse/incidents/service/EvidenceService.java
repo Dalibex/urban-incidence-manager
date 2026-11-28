@@ -17,6 +17,7 @@ import es.uma.urbanpulse.shared.web.FileTooLargeException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -116,7 +117,9 @@ public class EvidenceService {
         }
 
         var content = checked.content();
-        var keys = new StoredKeys(storage.put(content.bytes()), storeThumbnailOf(content));
+        // Generated before any file is stored, so a failure while decoding leaves none behind.
+        var thumbnail = PhotoThumbnail.of(content);
+        var keys = new StoredKeys(storage.put(content.bytes()), store(thumbnail, content));
         Upload upload;
         try {
             upload = inTransaction(() -> insert(incidentId, userId, role, fileName, content, keys));
@@ -139,8 +142,7 @@ public class EvidenceService {
      * Stores the thumbnail of a photo and returns its key, or {@code null} when the photo cannot
      * have one or the storage fails: the photo is then kept without it (#423).
      */
-    private String storeThumbnailOf(EvidenceContent content) {
-        var thumbnail = PhotoThumbnail.of(content);
+    private String store(Optional<PhotoThumbnail> thumbnail, EvidenceContent content) {
         if (thumbnail.isEmpty()) {
             return null;
         }

@@ -311,9 +311,9 @@ configuration as the backend. The rules it follows are in the
 
 How it behaves (what it checks, and why, is in the [security guide](security.md#-first-administrator)):
 
-- No web server starts. Flyway applies the pending migrations, the account is created and the
-  process ends with exit code `0`. The log says whether it created the account or found an enabled
-  administrator; when it fails, the log says why.
+- No web server and no scheduled job start. Flyway applies the pending migrations, the account is
+  created and the process ends with exit code `0`. The log says whether it created the account or
+  found an enabled administrator; when it fails, the log says why.
 - Running it again is safe, also with the password already emptied. Further staff accounts are
   created by that administrator (#40).
 - Run it once at a time: two runs at the same moment with different emails could create two
@@ -354,8 +354,9 @@ docker compose --profile app run --rm backend --spring.profiles.include=generate
 
 How it behaves:
 
-- No web server starts. Flyway applies the pending migrations, the process walks the JPEG and PNG
-  photos without a thumbnail, stores each thumbnail in the evidence storage, and ends. The log ends
+- No web server and no scheduled job start, so the address and weather workers only run in the
+  backend. Flyway applies the pending migrations, the process walks the JPEG and PNG photos without
+  a thumbnail, stores each thumbnail in the evidence storage, and ends. The log ends
   with how many thumbnails it generated, skipped and failed.
 - It works with the backend running, and running it again is safe: a photo that already has a
   thumbnail is never visited, and two runs at the same time keep one thumbnail per photo.

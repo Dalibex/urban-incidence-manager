@@ -93,14 +93,15 @@ public class ThumbnailBackfill {
             if (attachments.setThumbnailIfAbsent(photo.attachmentId(), thumbnailKey) == 1) {
                 return Outcome.GENERATED;
             }
-            // Another run set one first, or the photo is gone.
-            storage.delete(thumbnailKey);
-            return Outcome.SKIPPED;
         } catch (RuntimeException e) {
             log.warn("Could not set the thumbnail of the photo {}", photo.attachmentId(), e);
             removeQuietly(thumbnailKey);
             return Outcome.FAILED;
         }
+        // Another run set one first, or the photo is gone: the photo needs nothing more, so a file
+        // that cannot be removed is only logged.
+        removeQuietly(thumbnailKey);
+        return Outcome.SKIPPED;
     }
 
     private void removeQuietly(String key) {

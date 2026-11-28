@@ -3,6 +3,7 @@ package es.uma.urbanpulse.incidents;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 
 import com.zaxxer.hikari.HikariDataSource;
 import es.uma.urbanpulse.TestcontainersConfiguration;
@@ -32,6 +33,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.config.TaskManagementConfigUtils;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -153,6 +155,33 @@ class ThumbnailBackfillIT {
         assertThat(storage.exists(storedBySecondRun.getFirst())).isFalse();
     }
 
+    // The photo already has its thumbnail, so a file of the second run that cannot be removed is
+    // not a failure: the process must not end with an error for it.
+    @Test
+    void aFileTheSecondRunCannotRemoveIsNotAFailure() {
+        UUID id = photo("image/jpeg", TestImages.jpeg(800, 600), null);
+        String firstRunsKey = storage.put(TestImages.jpeg(256, 192));
+        doAnswer(
+                        invocation -> {
+                            jdbc.update(
+                                    "UPDATE attachment SET thumbnail_storage_key = ? WHERE id = ?",
+                                    firstRunsKey,
+                                    id);
+                            return invocation.callRealMethod();
+                        })
+                .when(storage)
+                .put(any(byte[].class));
+        doThrow(new UncheckedIOException(new IOException("disk error")))
+                .when(storage)
+                .delete(any(String.class));
+
+        var result = backfill.run();
+
+        assertThat(result.failed()).isZero();
+        assertThat(result.skipped()).isEqualTo(1);
+        assertThat(thumbnailKeyOf(id)).isEqualTo(firstRunsKey);
+    }
+
     // T18: two runs at the same time over more photos than a batch.
     @Test
     void twoRunsAtTheSameTimeLeaveOneThumbnailPerPhoto() throws Exception {
@@ -238,6 +267,12 @@ class ThumbnailBackfillIT {
                 new SpringApplicationBuilder(UrbanpulseApplication.class)
                         .run(args.toArray(String[]::new))) {
             assertThat(process.getEnvironment().getActiveProfiles()).contains(PROFILE);
+            // It runs next to the backend, so it must not run the backend's jobs a second time.
+            assertThat(
+                            process.containsBean(
+                                    TaskManagementConfigUtils
+                                            .SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME))
+                    .isFalse();
         }
     }
 }
