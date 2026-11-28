@@ -57,6 +57,7 @@ export {
 } from './incidents';
 export {
   getAttachmentContent,
+  getAttachmentThumbnail,
   listIncidentAttachments,
   uploadIncidentAttachment,
   type LocalFile,

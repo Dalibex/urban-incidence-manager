@@ -27,7 +27,7 @@ import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import {
   incidentKeys,
   refetchFailedPhotos,
-  useAttachmentContent,
+  useAttachmentThumbnail,
   useMyReports,
   type ReportGroup,
 } from '../incidents/incident-queries';
@@ -200,18 +200,18 @@ function ReportRow({ incident, onPress }: { incident: IncidentSummary; onPress: 
 }
 
 /**
- * The first photo the citizen uploaded, decorative: the row says the same without it. While it
- * loads or if it fails the row keeps a neutral square, with no message and no retry, so the list
- * never breaks for a photo; the detail offers to try again.
+ * The small version of the first photo the citizen uploaded (#423), decorative: the row says the
+ * same without it. While it loads or if it fails the row keeps a neutral square, with no message
+ * and no retry, so the list never breaks for a photo; the detail offers to try again.
  */
 function Thumbnail({ attachmentId }: { attachmentId: string }) {
-  const content = useAttachmentContent(attachmentId);
-  if (!content.isSuccess) {
+  const thumbnail = useAttachmentThumbnail(attachmentId);
+  if (!thumbnail.isSuccess) {
     return <View style={styles.thumbnail} importantForAccessibility="no" />;
   }
   return (
     <Image
-      source={{ uri: content.data }}
+      source={{ uri: thumbnail.data }}
       style={styles.thumbnail}
       resizeMode="cover"
       testID="report-thumbnail"

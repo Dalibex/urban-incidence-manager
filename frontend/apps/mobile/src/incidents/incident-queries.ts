@@ -1,5 +1,6 @@
 import {
   getAttachmentContent,
+  getAttachmentThumbnail,
   getIncident,
   listCategories,
   listIncidentAttachments,
@@ -49,6 +50,7 @@ export const incidentKeys = {
 export const attachmentKeys = {
   all: ['attachments'] as const,
   content: (attachmentId: string) => ['attachments', attachmentId, 'content'] as const,
+  thumbnail: (attachmentId: string) => ['attachments', attachmentId, 'thumbnail'] as const,
 };
 
 /**
@@ -157,6 +159,21 @@ export function useAttachmentContent(attachmentId: string) {
     queryKey: attachmentKeys.content(attachmentId),
     queryFn: async () => blobToDataUri(await dataOf(getAttachmentContent(api, attachmentId))),
     // A stored photo never changes, so it is not downloaded again.
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * The small version of one photo (#423) as a URI for `Image`, for the thumbnails of *My reports*:
+ * a few KB instead of the whole photo. Kept apart from {@link useAttachmentContent}, so the detail
+ * still shows the whole photo.
+ */
+export function useAttachmentThumbnail(attachmentId: string) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: attachmentKeys.thumbnail(attachmentId),
+    queryFn: async () => blobToDataUri(await dataOf(getAttachmentThumbnail(api, attachmentId))),
+    // A stored thumbnail never changes, so it is not downloaded again.
     staleTime: Infinity,
   });
 }
