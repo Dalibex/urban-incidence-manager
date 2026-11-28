@@ -1,6 +1,9 @@
 # ADR-0013: Local volume behind a StorageService interface for evidences
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0027](0027-evidence-in-an-external-image-service.md): the photos
+  move to Cloudinary behind the same `StorageService`, with the backend still serving every photo.
+  ADR-0027 restates what still applies from this ADR (the interface, the keys, the metadata and the
+  *Evidence Policy*). Until #344 is built, the photos stay in the volume described here.
 - **Decision Makers:** Project Team
 - **Date:** 2026-10-07
 

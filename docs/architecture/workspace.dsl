@@ -141,8 +141,8 @@ workspace "UrbanPulse" "C4 Model" {
                 url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0017-reverse-proxy.md
             }
 
-            ### 7. CONTAINER: EVIDENCE STORAGE (ADR-0013, ACCEPTED)
-            evidence_storage = container "Evidence Storage" "Evidence binaries outside PostgreSQL in the evidence_data volume mounted in the backend, accessed only through StorageService with server-generated keys; S3-compatible storage later." "Docker named volume (LocalFsStorage)" {
+            ### 7. CONTAINER: EVIDENCE STORAGE (ADR-0013, SUPERSEDED BY ADR-0027; THE VOLUME UNTIL #344)
+            evidence_storage = container "Evidence Storage" "Evidence binaries outside PostgreSQL in the evidence_data volume mounted in the backend, accessed only through StorageService with server-generated keys; replaced by Cloudinary when #344 is built (ADR-0027)." "Docker named volume (LocalFsStorage)" {
                 tags "Storage"
                 url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0013-evidence-storage.md
             }
@@ -190,6 +190,11 @@ workspace "UrbanPulse" "C4 Model" {
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0031-push-and-email-notifications.md
         }
 
+        cloudinary = softwareSystem "Cloudinary" "Stores the evidence photos as authenticated assets; only the backend reads them, so no provider URL reaches a client. Not used until #344 is built (ADR-0027)." {
+            tags "ExternalAPI"
+            url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0027-evidence-in-an-external-image-service.md
+        }
+
         llm = softwareSystem "LLM Provider" "External model for classification, summarization, and RAG (to be decided; no module yet)." {
             tags "ExternalAPI,Future"
         }
@@ -207,6 +212,7 @@ workspace "UrbanPulse" "C4 Model" {
         urbanpulse -> tomtom "Current traffic flow" "HTTPS"
         urbanpulse -> brevo "Sends notification emails" "HTTPS"
         urbanpulse -> expoPush "Sends push notifications" "HTTPS"
+        urbanpulse -> cloudinary "Stores and reads the evidence photos" "HTTPS"
         urbanpulse -> llm "Intelligent assistance" "HTTPS" {
             tags "Future"
         }
@@ -234,6 +240,7 @@ workspace "UrbanPulse" "C4 Model" {
         urbanpulse.backend -> tomtom "Current traffic flow" "HTTPS"
         urbanpulse.backend -> brevo "Sends notification emails" "HTTPS (REST API)"
         urbanpulse.backend -> expoPush "Sends push notifications" "HTTPS (REST API)"
+        urbanpulse.backend -> cloudinary "Stores and reads the evidence photos" "HTTPS (REST API)"
         urbanpulse.backend -> llm "Intelligent assistance" "HTTPS" {
             tags "Future"
         }
@@ -264,6 +271,7 @@ workspace "UrbanPulse" "C4 Model" {
         urbanpulse.backend.urbancontext -> tomtom "Traffic flow near the incident" "HTTPS"
         urbanpulse.backend.notifications -> brevo "Sends transactional email" "HTTPS (REST API)"
         urbanpulse.backend.notifications -> expoPush "Sends push notifications" "HTTPS (REST API)"
+        urbanpulse.backend.incidents -> cloudinary "Stores and reads the evidence photos through StorageService (CloudinaryStorage)" "HTTPS (REST API)"
 
         ### Level 3: database components
         urbanpulse.backend -> urbanpulse.postgres.db_relational "Each module reads and writes its own tables; analytics only reads" "JPA/JDBC"
