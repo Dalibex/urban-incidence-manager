@@ -1,9 +1,15 @@
-import type { IncidentStatus } from '@urbanpulse/domain';
-import { colors, spacing, STATUS_LABELS, statusColor } from '@urbanpulse/ui';
+import {
+  colors,
+  fontWeights,
+  spacing,
+  STATUS_LABELS,
+  statusColor,
+  type StatusBadgeProps,
+} from '@urbanpulse/ui';
 import { StyleSheet, Text, View } from 'react-native';
 
 /** The status by name, with its shared color as a mark: the color never carries the meaning alone. */
-export function StatusBadge({ status }: { status: IncidentStatus }) {
+export function StatusBadge({ status }: StatusBadgeProps) {
   return (
     <View style={styles.badge}>
       <View style={[styles.dot, { backgroundColor: statusColor(status) }]} />
@@ -27,6 +33,6 @@ const styles = StyleSheet.create({
   },
   label: {
     color: colors.text,
-    fontWeight: '600',
+    fontWeight: `${fontWeights.semibold}`,
   },
 });
