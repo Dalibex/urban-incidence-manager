@@ -204,7 +204,10 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** The metadata of the photos of an incident. The files themselves come from `getAttachmentContent`. */
+/**
+ * The metadata of the photos of an incident. The files themselves come from `getAttachmentContent`,
+ * and their small versions from `getAttachmentThumbnail`.
+ */
 export function listIncidentAttachments(
   client: ApiClient,
   incidentId: string,
@@ -224,6 +227,23 @@ export function getAttachmentContent(
 ): Promise<ApiResult<Blob>> {
   return callApi(() =>
     client.GET('/attachments/{attachmentId}/content', {
+      params: { path: { attachmentId } },
+      parseAs: 'blob',
+    }),
+  );
+}
+
+/**
+ * The small version of a photo, a JPEG of at most 256 px, for the thumbnails of a list (#423).
+ * Downloaded like `getAttachmentContent`; a photo without one answers the photo itself, so the
+ * `Blob` is always an image.
+ */
+export function getAttachmentThumbnail(
+  client: ApiClient,
+  attachmentId: string,
+): Promise<ApiResult<Blob>> {
+  return callApi(() =>
+    client.GET('/attachments/{attachmentId}/thumbnail', {
       params: { path: { attachmentId } },
       parseAs: 'blob',
     }),

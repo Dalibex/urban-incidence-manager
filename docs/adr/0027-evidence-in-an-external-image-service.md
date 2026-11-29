@@ -34,7 +34,9 @@ The final delivery requires an external service for the incident photos (RF05;
 - **Photos may show faces, number plates and positions:** personal data
   (`AGENTS.md`, section 8). A permanent public URL may not replace the permission check.
 - **The project has no budget,** and the team expects access to AWS S3 later, with no date.
-- **A smaller version of each photo** for the thumbnails of the mobile app is planned in #423.
+- **A smaller version of each photo** for the thumbnails of the mobile app is built by #423: the
+  backend generates it and stores it through `StorageService`, under
+  `attachment.thumbnail_storage_key` (migration `V24`).
 
 ADR-0013's own review trigger, a second backend replica, cannot be met while the photos live on
 one host, and the volume has to be backed up by hand.
