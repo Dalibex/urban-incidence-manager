@@ -91,8 +91,13 @@ serving the bytes**, so the API, the clients and the database schema do not chan
     is answered from its SHA-256 without calling the provider. Reads and the copy process may retry
     once, because they are idempotent.
   - `/actuator/health` does not depend on the provider.
-  - Timeouts, the retry rules and the status code of a provider failure are set by #344 within
-    ADR-0026 (#330), with their contract entry following [api.md](../api.md).
+  - A photo the backend accepts but Cloudinary refuses leaves no row either. The backend checks
+    the size and the type, not the pixels, so an image under 10 MB with more than 25 megapixels
+    reaches Cloudinary and is refused there. The mobile app never sends one, since it uploads at
+    most 1920 px, so only an upload made straight to the API can.
+  - #344 sets the timeouts, the retry rules, the status code of a provider failure and of a
+    refused image, and whether the backend checks the pixels before uploading, with their contract
+    entry following [api.md](../api.md).
 - **Configuration and secrets** ([ADR-0011](0011-deployment-12factor.md)): the provider is chosen
   by an environment variable, `local` by default; the Cloudinary credentials live only in the
   host's `.env`, listed empty in `.env.example`, never in a `VITE_*` or `EXPO_PUBLIC_*` variable.
@@ -113,10 +118,11 @@ The Cloudinary facts were checked on its pricing, plan comparison and access-con
 
 - **Cloudinary Free.** Selected, as a temporary provider. The image service the lecturers named.
   No card, and the free plan does not expire. 25 credits a month, where a credit is 1 GB stored,
-  1 GB delivered or 1,000 transformations. It refuses images over 10 MB or 25 megapixels on its
-  own, a second check behind the backend's. Against it: the photos are stored in the US (other
-  regions are for Enterprise accounts), expiring token-based access needs the Advanced plan, and
-  its API is not S3, so this adapter is thrown away at the move to S3.
+  1 GB delivered or 1,000 transformations. It refuses images over 10 MB, a second check behind the
+  backend's size limit, and over 25 megapixels, which the backend does not check. Against it: the
+  photos are stored in the US (other regions are for Enterprise accounts), expiring token-based
+  access needs the Advanced plan, and its API is not S3, so this adapter is thrown away at the move
+  to S3.
 - **Cloudflare R2.** S3-compatible object storage with an EU jurisdiction fixed on the bucket,
   10 GB free with free egress, tokens limited to one bucket, and the S3 API, so the same adapter
   would later serve AWS S3. Against it: it is not an image service, which the lecturers named;
@@ -203,7 +209,6 @@ Backblaze B2 adds nothing that R2 lacks. Self-hosted MinIO is not an external se
 
 - [ADR-0013: Local volume behind a StorageService interface for evidences](0013-evidence-storage.md)
 - [ADR-0011: Deployment and 12-factor configuration](0011-deployment-12factor.md)
-- ADR-0026 (#330, not written yet): retries and resilience between components
 - #341 (the feature), #344 (the adapter and the copy process), #345 (its tests), #423 (thumbnails)
 - Pull request #411: the withdrawn draft of DD-003, with the full comparison and its sources
 - [Security guide](../security.md), *Permission matrix* and the evidence section
