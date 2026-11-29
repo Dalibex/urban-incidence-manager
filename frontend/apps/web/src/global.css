@@ -1,24 +1,54 @@
-/* Base styles of the web app. Colors and spacing come from theme.ts (shared tokens). */
+/*
+ * Base styles of the web app. Every value comes from the shared tokens, which theme.ts publishes
+ * as CSS variables (frontend/DESIGN.md); a screen that needs a new one adds the token first.
+ */
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
 
+:root {
+  color-scheme: light;
+}
+
 body {
   margin: 0;
   background: var(--color-background);
   color: var(--color-text);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-family);
   font-size: var(--font-size-body);
-  line-height: 1.5;
+  line-height: var(--line-height-body);
+  /* Dates and counts align in every table and form. */
+  font-variant-numeric: tabular-nums;
+}
+
+/* Controls do not inherit the font by default. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+a {
+  color: var(--color-primary);
+  text-underline-offset: var(--space-xs);
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--color-primary) 25%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  color: var(--color-text);
 }
 
+/* WCAG 2.4.13 (AAA): a ring apart from the control, in a color with 3:1 against the page. */
 :focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: var(--border-width-focus-ring) solid var(--color-primary);
+  outline-offset: var(--border-width-focus-offset);
 }

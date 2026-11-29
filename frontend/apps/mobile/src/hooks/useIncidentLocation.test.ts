@@ -142,6 +142,9 @@ describe('useIncidentLocation', () => {
   it('counts the tap of "Use my position" before its fix arrives', async () => {
     const { result } = await renderHook(() => useIncidentLocation());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
+    // The read below never answers, so the hook starts its GPS timeout. With real timers it would
+    // outlive the test and keep the Jest worker from exiting.
+    jest.useFakeTimers();
     currentPosition.mockReturnValue(new Promise(() => undefined));
 
     await act(async () => void result.current.refreshLocation());
