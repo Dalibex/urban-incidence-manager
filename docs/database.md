@@ -44,7 +44,9 @@ points to it:
   V25 kept the UUID they had.
 - `audit_log.target_id` holds the public id of the record, the id the audit screen shows, and is
   not a foreign key.
-- A listing that breaks ties by `id` breaks them by the numeric key, the order of insertion.
+- A listing that breaks ties by `id` breaks them by the numeric key, which follows the order of
+  insertion for the rows stored since V25. The rows that existed before got their keys in the order
+  V25 read the table, which is stable but not the order in which they were stored.
 
 ## 🧱 Migrations
 
