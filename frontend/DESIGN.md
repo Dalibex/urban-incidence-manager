@@ -163,7 +163,8 @@ apps is checked in review. An app may add what only its platform has, never rena
 - **`TextField`**: a label that is always visible, a mark on `required` fields and, under the
   field, the `error` and then an optional `hint`. It validates when the field is left, not on every
   key, clears the message as soon as the value is right, and announces the error.
-- **`StatusBadge`**: the mark in the status colour and the status name.
+- **`StatusBadge`**: a dot in the status colour and the status name. The dot becomes an icon or a
+  shape per status, the same as the map markers (Planned: #384).
 - **`LoadingSkeleton`**: the shape of what is loading, the size of what replaces it; screen readers
   hear what is loading, and a slow answer says so.
 - **`LoadFailure`**: what could not be loaded and *Try again*.
