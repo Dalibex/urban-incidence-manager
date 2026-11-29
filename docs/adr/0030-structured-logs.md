@@ -1,8 +1,8 @@
 # ADR-0030: Structured logs in JSON, collected with Loki next to the metrics
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decision Makers:** Project Team
-- **Date:** 2026-11-25
+- **Date:** 2026-11-29 (proposed on 2026-11-25)
 - **Design document:** None. DD-004 (#363) builds on it for the services and may amend it.
 - **Amends:** [ADR-0023](0023-load-test-observability.md): its `observability` profile also collects
   the logs, with Loki and Alloy; the metrics stay as decided there.
@@ -110,12 +110,6 @@ request followed across services?
     pleasant, and runs outside a container keep plain text.
   - A request whose work continues in a message or a scheduled job loses its `requestId` unless the id
     travels with the message; the asynchronous flows of DD-001 have to carry it.
-- **When this ADR is accepted,** ADR-0023 stays *Accepted*, amended by this one. The same commit
-  changes every mention of this ADR as proposed:
-  - the *Status* line of this ADR, and the *Amended by* line and the ADR-0030 link of ADR-0023;
-  - the two lists of *Proposed* ADRs in `architecture.md`;
-  - the *Load test observability* row of the containers table in `architecture.md`, which links this
-    ADR and says the logs are built only once #365 is.
 
 ## How it will be evaluated
 
