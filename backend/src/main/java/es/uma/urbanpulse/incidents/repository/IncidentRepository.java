@@ -57,10 +57,6 @@ public interface IncidentRepository
      * waits for the photo or the photo sees the new status (#275).
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Incident> findLockedById(Long id);
-
-    /** Locks like {@link #findLockedById}, for an incident named by its public id. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Incident> findLockedByPublicId(UUID publicId);
 
     /**

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface AttachmentRepository extends JpaRepository<Attachment, Long> {
 
+    /**
+     * The photo with this public id, with its incident and its uploader, which the download checks
+     * before answering, in one query.
+     */
+    @EntityGraph(attributePaths = {"incident", "uploader"})
     Optional<Attachment> findByPublicId(UUID publicId);
 
     /** The photos of an incident, oldest first; the id breaks ties, so the order is stable. */
