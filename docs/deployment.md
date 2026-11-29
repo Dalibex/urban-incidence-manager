@@ -21,6 +21,7 @@ tests ([ADR-0011](adr/0011-deployment-12factor.md)).
 - **[Configuration](#-configuration)**: every environment variable, in development and in the deployment.
 - **[Build the Base Map](#-build-the-base-map)**: build the map of Málaga, once and whenever you want newer data.
 - **[Create the First Administrator](#-create-the-first-administrator)**: the one-off process for a deployment with no accounts.
+- **[Generate the Missing Thumbnails](#-generate-the-missing-thumbnails)**: the one-off process that gives a small version to the photos that have none.
 - **[Reset the Second Factor of the Last Administrator](#-reset-the-second-factor-of-the-last-administrator)**: the emergency procedure when no other administrator can do it.
 - **[Reach the API from a Phone](#-reach-the-api-from-a-phone)**: the addresses a phone needs with each Compose file.
 - **[Volumes](#-volumes)**: where the data lives, and what deletes it.
@@ -94,7 +95,7 @@ Three Compose networks keep each service to what it needs ([ADR-0011](adr/0011-d
 | Network | Services | What it gives |
 | --- | --- | --- |
 | `edge` | `web`, `tiles-builder` | The published port of `web`, and the internet that `tiles-builder` needs to download the map data |
-| `internal` | `web`, `backend`, `postgres`, `egress-proxy`, `bootstrap-admin` | nginx reaches the backend, the backend the database and the proxy. No route to the internet, and no address of the host (`isolated`): the host cannot reach these services on it, nor they the host. Fixed subnet `10.203.217.0/28`, with fixed addresses: `web` at `.10`, the only address whose `X-Forwarded-*` headers the backend trusts ([security guide](security.md#rate-limits)); `backend` at `.11`, the only client the proxy serves; `egress-proxy` at `.12` |
+| `internal` | `web`, `backend`, `postgres`, `egress-proxy`, `bootstrap-admin`, `generate-thumbnails` | nginx reaches the backend, the backend the database and the proxy. No route to the internet, and no address of the host (`isolated`): the host cannot reach these services on it, nor they the host. Fixed subnet `10.203.217.0/28`, with fixed addresses: `web` at `.10`, the only address whose `X-Forwarded-*` headers the backend trusts ([security guide](security.md#rate-limits)); `backend` at `.11`, the only client the proxy serves; `egress-proxy` at `.12` |
 | `egress` | `egress-proxy` | The backend's only route to the internet. No published port, no other service, and containers in it cannot reach each other |
 
 Neither the backend nor the database can reach the internet. The backend calls Open-Meteo
@@ -310,9 +311,9 @@ configuration as the backend. The rules it follows are in the
 
 How it behaves (what it checks, and why, is in the [security guide](security.md#-first-administrator)):
 
-- No web server starts. Flyway applies the pending migrations, the account is created and the
-  process ends with exit code `0`. The log says whether it created the account or found an enabled
-  administrator; when it fails, the log says why.
+- No web server and no scheduled job start. Flyway applies the pending migrations, the account is
+  created and the process ends with exit code `0`. The log says whether it created the account or
+  found an enabled administrator; when it fails, the log says why.
 - Running it again is safe, also with the password already emptied. Further staff accounts are
   created by that administrator (#40).
 - Run it once at a time: two runs at the same moment with different emails could create two
@@ -330,19 +331,63 @@ How it behaves (what it checks, and why, is in the [security guide](security.md#
   `./mvnw spring-boot:run "-Dspring-boot.run.profiles=bootstrap-admin"` on an empty database,
   `"-Dspring-boot.run.profiles=dev,bootstrap-admin"` on one that loaded `dev`.
 
+## 📷 Generate the Missing Thumbnails
+
+Each JPEG or PNG photo gets a small version of at most 256 px when it is uploaded, which the
+thumbnails of *My reports* download instead of the whole photo (#423). The photos uploaded before
+that, and a photo whose thumbnail could not be stored when it was uploaded, have none: the API
+answers the whole photo for them. A one-off admin process (Twelve-Factor XII) generates the missing
+ones with the same image, configuration and evidence volume as the backend.
+
+Run it once after deploying the version that adds the thumbnails, with Docker running, from the
+repository root:
+
+```bash
+docker compose --profile admin run --rm generate-thumbnails
+```
+
+In development, from `backend/`:
+
+```bash
+docker compose --profile app run --rm backend --spring.profiles.include=generate-thumbnails
+```
+
+How it behaves:
+
+- No web server and no scheduled job start, so the address and weather workers only run in the
+  backend. Flyway applies the pending migrations, the process walks the JPEG and PNG photos without
+  a thumbnail, stores each thumbnail in the evidence storage, and ends. The log ends
+  with how many thumbnails it generated, skipped and failed.
+- It works with the backend running, and running it again is safe: a photo that already has a
+  thumbnail is never visited, and two runs at the same time keep one thumbnail per photo.
+- *Skipped* is a photo that cannot have a thumbnail (an image over 25 megapixels, or one it cannot
+  read); the API keeps answering the whole photo for it. WebP photos are never visited.
+- *Failed* is a photo whose file could not be read, or whose thumbnail could not be stored. The
+  process then ends with exit code `1` once every other photo is done; run it again after fixing
+  the cause. The `dev` and `perf` datasets hold photos without a file behind them, so on those
+  databases every one of them fails.
+- `--spring.profiles.include` keeps the data profile of the database, as with
+  [the first administrator](#-create-the-first-administrator). `generate-thumbnails` is not a data
+  profile.
+
+The thumbnails live in the `evidence_data` volume with the photos, so [backing up the photos](#-back-up-and-restore)
+also backs them up.
+
 ## 🆘 Reset the Second Factor of the Last Administrator
 
-An administrator who lost their phone gets their second factor reset by another administrator, on
-the *Users* screen. When no other enabled administrator exists, the maintainer resets it in the
+An administrator who lost their phone, or whose code step is locked after too many consecutive
+wrong codes (`MFA_LOCKED`, #435), gets their second factor reset by another administrator, on the
+*Users* screen. When no other enabled administrator exists, the maintainer resets it in the
 database, as [ADR-0021](adr/0021-multi-factor-authentication.md) asks: one transaction that clears
-the secret, ends the open sign-ins and sessions of the account, and records who did it and why in
-the audit trail. With the deployment running, from the repository root:
+the secret and the count of wrong codes, ends the open sign-ins and sessions of the account, and
+records who did it and why in the audit trail. With the deployment running, from the repository
+root:
 
 ```bash
 docker compose exec -T postgres psql -U urbanpulse -d urbanpulse -v ON_ERROR_STOP=1   -v email='admin@example.com' -v reason='Lost phone; reset by <maintainer> on <date>' <<'SQL'
 BEGIN;
 SELECT id AS uid FROM users WHERE email = :'email' AND role = 'ADMINISTRATOR' \gset
-UPDATE users SET mfa_secret = NULL, mfa_last_time_step = NULL WHERE id = :'uid';
+UPDATE users SET mfa_secret = NULL, mfa_last_time_step = NULL, mfa_failed_codes = 0 WHERE id = :'uid';
 UPDATE mfa_challenges SET spent_at = now() WHERE user_id = :'uid' AND spent_at IS NULL;
 UPDATE refresh_token SET revoked_at = COALESCE(revoked_at, now()), expires_at = now()
   WHERE user_id = :'uid' AND expires_at > now();

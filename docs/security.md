@@ -141,7 +141,7 @@ any user and role.
 | --- | --- | --- |
 | `POST /sessions` and `POST /password-changes` | 5 failed attempts per 15 minutes, counted together | Email and client address |
 | `POST /registrations` | 10 attempts per hour | Client address |
-| `POST /mfa-verifications` | 10 wrong codes per 15 minutes, separate from the password limit; and 5 wrong codes spend a challenge | Account only (not the client address) |
+| `POST /mfa-verifications` | 10 wrong codes per 15 minutes, separate from the password limit; 5 wrong codes spend a challenge; and 100 consecutive wrong codes lock the code step until an administrator resets it (*Second factor*) | Account only (not the client address) |
 | `GET /places` | 10 searches a minute (`urbanpulse.places.searches-per-user`), even those answered from the cache; and one call a second to Nominatim for every user together, shared with the address worker: a search waits up to a second for its turn, and one refused because the turn is further away does not count against the user | User, and the whole backend |
 
 Past the limit the API answers `429 TOO_MANY_ATTEMPTS` with `Retry-After` (seconds, rounded up),
@@ -236,11 +236,20 @@ app, which has no code step.
   answers `500`, administrators included, so nobody can reset from the web and each account needs the
   [emergency procedure](deployment.md#-reset-the-second-factor-of-the-last-administrator) (for
   another user, the same SQL with their email and without the role condition).
-- **Reset:** `POST /users/{id}/mfa-resets`, administrators only, with a reason. It clears the secret,
-  spends the open challenges, revokes every refresh token of the user and records `RESET_MFA` with the
-  reason, in one transaction. The user enrols again on the next sign-in. A last administrator who
-  loses their phone follows the emergency procedure of the
-  [deployment guide](deployment.md#-reset-the-second-factor-of-the-last-administrator).
+- **Consecutive wrong codes (#435):** besides the limit per window (*Rate limits*), the database
+  counts the wrong codes of each account in a row, across challenges, windows and restarts of the
+  backend, as NIST SP 800-63B (5.2.2) asks: at most 100 consecutive failures on an authenticator.
+  A valid code or a reset sets the count back to zero. The wrong code that reaches 100
+  (`urbanpulse.security.mfa.max-consecutive-wrong-codes`, from 1 to 100) records `LOCK_MFA`, with the
+  account as its own actor; from then on every code, right or wrong, gets
+  `403 MFA_LOCKED` and spends its challenge, until an administrator resets the second factor. The
+  user row is locked while a code is checked, so wrong codes sent at once all count.
+- **Reset:** `POST /users/{id}/mfa-resets`, administrators only, with a reason. It clears the secret
+  and the count of consecutive wrong codes, spends the open challenges, revokes every refresh token
+  of the user and records `RESET_MFA` with the reason, in one transaction; an account locked while it
+  was still enrolling is unlocked the same way. The user enrols again on the next sign-in. A last
+  administrator who loses their phone, or whose code step is locked, follows the emergency procedure
+  of the [deployment guide](deployment.md#-reset-the-second-factor-of-the-last-administrator).
 - **Logs:** a wrong code is logged with the user id only. The secret, the codes and the challenge
   tokens are never written to the logs.
 
@@ -249,10 +258,12 @@ Known limits, also in *Accepted Risks* of the [architecture](architecture.md):
 - **Trust on first use.** While an account has no second factor (after the deployment of #57, after
   a reset, and for a new account), whoever knows its password can enrol their own phone first. The
   real user's sign-in then asks for a code their app cannot give, and an administrator resets it.
-- **Lock-out by whoever has the password.** The limit of wrong codes is per account and a right
+- **Lock-out by whoever has the password.** The limits of wrong codes are per account and a right
   password does not give the attempts back, so someone with the password can lock the real user
-  out of the code step for up to 15 minutes. The counter lives in the backend process, like the
-  password limit.
+  out of the code step: for up to 15 minutes with the limit per window, whose counter lives in the
+  backend process like the password limit, and until an administrator resets the second factor once
+  they reach 100 consecutive wrong codes (#435). The `LOCK_MFA` entry of the audit log shows when
+  that happened; the password should then be changed too.
 - **A password change does not ask for a code.** Whoever knows the password of a staff account can
   change it without the phone, and the real user is then locked out until an administrator gives
   them a new password; their data is still protected, because a sign-in with the new password asks
@@ -293,7 +304,8 @@ an operational log: the application logs on stdout never replace it.
 | `CHANGE_PASSWORD` | Password change (#165), with the account as its own actor: only its owner knows the password. `details` holds `passwordChangeRequired`, never a password or hash |
 | `CLASSIFY_INCIDENT` | Incident classification (#47) |
 | `ENROLL_MFA` | The first valid code of an enrolment (#57), with the account as its own actor. `details` never holds the secret |
-| `RESET_MFA` | An administrator resets a user's second factor (#57); `after` holds the `reason` |
+| `RESET_MFA` | An administrator resets a user's second factor (#57), which also unlocks a code step locked by wrong codes (#435); `after` holds the `reason` |
+| `LOCK_MFA` | The wrong code that reaches the limit of consecutive wrong codes locks the code step (#435), with the account as its own actor; `after` holds `consecutiveWrongCodes`, never a code |
 | `CREATE_USER` (`"origin": "BOOTSTRAP"`) | The one-off process that creates the first administrator (#126) |
 
 Staff read one part of the trail: the classification changes of an incident
@@ -456,6 +468,7 @@ Spring MVC: `GET /incidents/` matches `/incidents/*` with an empty segment, so a
 | `GET /incidents/{id}/attachments` | | own, only their photos | ✓ | assigned | ✓ | |
 | `POST /incidents/{id}/attachments` | | own, only while `REPORTED` | ✓ | assigned | ✓ | |
 | `GET /attachments/{id}/content` | | own, only their photos | ✓ | assigned | ✓ | |
+| `GET /attachments/{id}/thumbnail` | | own, only their photos | ✓ | assigned | ✓ | |
 | `GET /incidents/{id}/comments` | | | ✓ | assigned | ✓ | |
 | `POST /incidents/{id}/comments` | | | ✓ | assigned | ✓ | |
 | `GET /incidents/{id}/urban-context` | | | ✓ | assigned | ✓ | |
@@ -466,7 +479,13 @@ Spring MVC: `GET /incidents/` matches `/incidents/*` with an empty segment, so a
 | `GET /places` | | ✓ | | | | |
 
 User management is for administrators only. They cannot change their own role or disable their
-own account, nor give a staff role to a citizen account or the reverse (`422`), but two administrators who demote or disable each other at the same time can
+own account, nor give a staff role to a citizen account or the reverse (`422`). Nor can they
+disable a technician, or change the technician's role, while an incident `IN_PROGRESS` is assigned
+to them, because only that technician can resolve it ([ADR-0020](adr/0020-incident-lifecycle-transitions.md)):
+the `422` lists the first five titles, which an administrator can read anyway. The acceptance of an
+incident and the change of the account lock the technician's row, so they never pass each other,
+and a disabled technician whose access token has not expired yet can no longer accept or resolve
+(`409`, #274). Two administrators who demote or disable each other at the same time can
 still leave none enabled: the `bootstrap-admin` profile then creates one again, because it only
 runs when no enabled administrator exists. A role change or a disabled account reaches the access
 tokens already issued at their next refresh, at most one access token lifetime later (ADR-0004).
@@ -494,7 +513,10 @@ uploaded themselves: a photo that staff add while working may show a number plat
 shop or a person, so it stays with the staff of the incident, and asking for it by its id answers
 `404` like any photo the caller may not see (#284). The thumbnail of each incident in the
 citizen's listing, `thumbnailAttachmentId`, follows the same rule: it is the first photo the
-citizen uploaded, never one added by staff, and `null` when they uploaded none (#279). Two accepted
+citizen uploaded, never one added by staff, and `null` when they uploaded none (#279). The small
+version of a photo (`GET /attachments/{id}/thumbnail`, #423) is checked exactly as its photo, with
+the same `404` and the same headers, and is stored through `StorageService` under its own key, never
+as a public URL. Two accepted
 limits remain: a citizen who uploads a file byte-identical to a staff photo of the same incident
 gets that photo's metadata back as a retry, its `fileName` included, which is the name it had on
 the staff member's device (they already hold its content, which in practice only happens when staff uploaded a photo that came from

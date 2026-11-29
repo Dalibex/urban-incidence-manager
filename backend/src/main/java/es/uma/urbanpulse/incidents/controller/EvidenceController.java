@@ -21,10 +21,11 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 /**
- * {@code listIncidentAttachments}, {@code createIncidentAttachment} and {@code
- * getAttachmentContent}: the photos of an incident (ADR-0013). The role is checked by the security
- * filters ({@code ApiAuthorizationRules}); which incidents the caller may see, and when a citizen
- * may add photos, is checked by {@link EvidenceService}.
+ * {@code listIncidentAttachments}, {@code createIncidentAttachment}, {@code getAttachmentContent}
+ * and {@code getAttachmentThumbnail}: the photos of an incident (ADR-0013) and their small versions
+ * (#423). The role is checked by the security filters ({@code ApiAuthorizationRules}); which
+ * incidents the caller may see, and when a citizen may add photos, is checked by {@link
+ * EvidenceService}.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -72,7 +73,17 @@ class EvidenceController {
     @GetMapping("/attachments/{attachmentId}/content")
     ResponseEntity<Resource> content(
             @AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID attachmentId) {
-        var photo = evidence.content(attachmentId, user.id(), user.role());
+        return image(evidence.content(attachmentId, user.id(), user.role()));
+    }
+
+    @GetMapping("/attachments/{attachmentId}/thumbnail")
+    ResponseEntity<Resource> thumbnail(
+            @AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID attachmentId) {
+        return image(evidence.thumbnail(attachmentId, user.id(), user.role()));
+    }
+
+    /** The same response for a photo and its thumbnail, so the thumbnail reveals nothing more. */
+    private static ResponseEntity<Resource> image(EvidenceService.Photo photo) {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(photo.contentType()))
                 .body(photo.content());

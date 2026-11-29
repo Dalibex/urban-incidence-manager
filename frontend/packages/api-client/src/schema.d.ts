@@ -237,6 +237,14 @@ export interface paths {
          *     `TOO_MANY_ATTEMPTS` with `Retry-After`, even for a right code (*Rate limits* in
          *     `docs/security.md`).
          *
+         *     Consecutive wrong codes are also counted per account in the database, across challenges and
+         *     windows, and only a valid code or `createUserMfaReset` sets the count back to zero. The
+         *     wrong code that reaches 100 (`urbanpulse.security.mfa.max-consecutive-wrong-codes`) is
+         *     still answered `INVALID_MFA_CODE` and records a `LOCK_MFA` audit entry, with the account as
+         *     its own actor; from then on every code, right or wrong, gets `403` `MFA_LOCKED` and spends
+         *     its challenge (or `429` while the limit per window above still lasts), until an
+         *     administrator resets the second factor.
+         *
          *     The account is checked again here: if it was disabled after the password step, or its role
          *     no longer needs the second factor, the answer is `403` `ACCOUNT_DISABLED` or `401`
          *     `INVALID_MFA_CHALLENGE`, and no token is issued. Of two verifications at once of the same
@@ -338,9 +346,12 @@ export interface paths {
          *
          *     Administrators cannot change their own role or disable themselves: it returns `422`. Citizen
          *     and staff accounts are created in different ways (citizens sign up, staff accounts must change
-         *     the initial password), so a role change from or to `CITIZEN` returns `422` too. A body that
-         *     changes nothing answers `200` and records no entry. Of two changes at once, both apply one
-         *     after the other.
+         *     the initial password), so a role change from or to `CITIZEN` returns `422` too. A technician
+         *     with incidents `IN_PROGRESS` cannot be disabled or change role, because only they can resolve
+         *     them (ADR-0020): it returns `422` on `enabled` or `role`, with a message that lists the first
+         *     five titles, and nothing changes. Incidents only `ASSIGNED` do not stop it, since the operator
+         *     can reassign them. A body that changes nothing answers `200` and records no entry. Of two
+         *     changes at once, both apply one after the other.
          *
          *     Roles: `ADMINISTRATOR`.
          */
@@ -363,11 +374,15 @@ export interface paths {
          *     entry with the actor, the instant, the user (`target`) and the `reason` the administrator
          *     gives, in one transaction, as ADR-0021 asks. The user enrols again on their next sign-in.
          *
+         *     It also sets the count of consecutive wrong codes back to zero, so it is how an account
+         *     whose code step answers `MFA_LOCKED` is unlocked (`createMfaVerification`). An account still
+         *     enrolling, with no secret yet but with wrong codes, is reset and recorded the same way.
+         *
          *     A reset is a resource with a body, not a `DELETE`, because the audit needs that reason and a
          *     `DELETE` has no body.
          *
-         *     A user without a second factor also gets `204`, and then nothing changes and nothing is
-         *     recorded.
+         *     A user without a second factor and without wrong codes also gets `204`, and then nothing
+         *     changes and nothing is recorded.
          *
          *     Roles: `ADMINISTRATOR`.
          */
@@ -700,7 +715,9 @@ export interface paths {
         /**
          * Accept an assigned incident
          * @description `ASSIGNED` to `IN_PROGRESS`. The citizen sees the status. A technician who is not the one of
-         *     the active assignment gets `404`, also after a reassignment.
+         *     the active assignment gets `404`, also after a reassignment. The technician of the active
+         *     assignment whose account is disabled, while their access token has not expired yet, gets
+         *     `409` with the code `INVALID_TRANSITION` (#274).
          *
          *     Roles: `TECHNICIAN` (actively assigned).
          */
@@ -724,7 +741,8 @@ export interface paths {
          * Resolve an incident in progress
          * @description `IN_PROGRESS` to `RESOLVED`. `reason` holds the resolution notes and is required. The citizen
          *     sees the status, not the notes. A technician who is not the one of the active assignment
-         *     gets `404`.
+         *     gets `404`. The technician of the active assignment whose account is disabled, while their
+         *     access token has not expired yet, gets `409` with the code `INVALID_TRANSITION` (#274).
          *
          *     Roles: `TECHNICIAN` (actively assigned).
          */
@@ -826,7 +844,8 @@ export interface paths {
          * List the photos of an incident
          * @description Metadata of the photos, oldest first. The limit of files per incident bounds it, so it is not
          *     paginated. It never holds a storage key or a public URL: the file is read with
-         *     `getAttachmentContent`, after authorisation.
+         *     `getAttachmentContent`, and its small version with `getAttachmentThumbnail`, after
+         *     authorisation.
          *
          *     Roles: `CITIZEN` (own incidents, and only the photos they uploaded themselves: a photo added
          *     by staff is never listed to them), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
@@ -879,6 +898,36 @@ export interface paths {
          *     Roles: the same as `listIncidentAttachments`.
          */
         get: operations["getAttachmentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attachments/{attachmentId}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the small version of a photo
+         * @description A JPEG of the photo whose longest side is at most 256 px, for the thumbnails of a list
+         *     (#423). The backend generates it when the photo is uploaded. A photo without one answers
+         *     the photo itself, with its own type, so the client always gets an image: a WebP, an image
+         *     over the pixel limit or one that could not be read, and a photo uploaded before the
+         *     thumbnails until the one-off process of the deployment generates it.
+         *
+         *     It reveals nothing the photo does not: the same rules, the same `404` and the same headers
+         *     as `getAttachmentContent`. A `CITIZEN` asking for the thumbnail of a photo of their incident
+         *     that they did not upload gets `404`.
+         *
+         *     Roles: the same as `listIncidentAttachments`.
+         */
+        get: operations["getAttachmentThumbnail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1445,7 +1494,7 @@ export interface components {
          * @example CHANGE_ROLE
          * @enum {string}
          */
-        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA";
+        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA" | "LOCK_MFA";
         /**
          * @description The kind of record an audit entry is about.
          * @example USER
@@ -1681,7 +1730,7 @@ export interface components {
             updatedAt: string;
             /**
              * Format: uuid
-             * @description Citizen only. The first photo the citizen uploaded to the incident, oldest first, to download with `getAttachmentContent`; `null` when they uploaded none. It is never a photo added by staff.
+             * @description Citizen only. The first photo the citizen uploaded to the incident, oldest first, to download with `getAttachmentThumbnail` (or `getAttachmentContent` for the whole photo); `null` when they uploaded none. It is never a photo added by staff.
              * @example 7c0e5d3a-2b9f-4e61-8a14-3d5f6e7a8b9c
              */
             thumbnailAttachmentId?: string | null;
@@ -2803,23 +2852,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The account was disabled after the password step. Code: `ACCOUNT_DISABLED`. No token is issued. */
+            /** @description The account was disabled after the password step, code `ACCOUNT_DISABLED`. Or it reached its limit of consecutive wrong codes, code `MFA_LOCKED`: no code is checked until an administrator resets its second factor. No token is issued. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Forbidden",
-                     *       "status": 403,
-                     *       "code": "ACCOUNT_DISABLED",
-                     *       "detail": "This account is disabled.",
-                     *       "instance": "/api/v1/mfa-verifications",
-                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-                     *     }
-                     */
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
@@ -3062,9 +3100,9 @@ export interface operations {
                 size?: components["parameters"]["Size"];
                 /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
                 sort?: components["parameters"]["Sort"];
-                /** @description Only entries at or after this instant (UTC, included). Together with `to` it must be earlier than `to`, or the request returns `400`. */
+                /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
                 from?: string;
-                /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. */
+                /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
                 to?: string;
                 /** @description Only entries made by this user. */
                 actorId?: string;
@@ -3728,6 +3766,36 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAttachmentThumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the attachment. */
+                attachmentId: components["parameters"]["AttachmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thumbnail, or the photo itself when it has none. */
             200: {
                 headers: {
                     [name: string]: unknown;

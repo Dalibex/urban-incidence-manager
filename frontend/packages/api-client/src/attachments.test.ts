@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createApiClient,
   getAttachmentContent,
+  getAttachmentThumbnail,
   listIncidentAttachments,
   markSession,
   signIn,
@@ -457,6 +458,7 @@ describe('uploadIncidentAttachment', () => {
 });
 
 const CONTENT_URL = `https://api.test/api/v1/attachments/${ATTACHMENT.id}/content`;
+const THUMBNAIL_URL = `https://api.test/api/v1/attachments/${ATTACHMENT.id}/thumbnail`;
 
 /** A client whose `fetch` answers with `answer`; `sent` keeps each request to check what was asked. */
 function clientAnswering(answer: (request: Request) => Promise<Response>) {
@@ -531,6 +533,35 @@ describe('getAttachmentContent', () => {
     const result = await getAttachmentContent(client, ATTACHMENT.id);
 
     expect(result).toEqual({ ok: false, failure: { kind: 'network' } });
+  });
+});
+
+describe('getAttachmentThumbnail', () => {
+  it('returns the small version as a Blob, downloaded with the access token (#425 T6)', async () => {
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xdb]);
+    const { client, sent } = clientAnswering(
+      async () => new Response(bytes, { status: 200, headers: { 'Content-Type': 'image/jpeg' } }),
+    );
+
+    const result = await getAttachmentThumbnail(client, ATTACHMENT.id);
+
+    expect(result.ok).toBe(true);
+    const blob = result.ok ? result.data : undefined;
+    expect(blob?.type).toBe('image/jpeg');
+    expect(new Uint8Array(await blob!.arrayBuffer())).toEqual(bytes);
+    expect(sent[0]?.url).toBe(THUMBNAIL_URL);
+    expect(sent[0]?.headers.get('Authorization')).toBe('Bearer access-1');
+  });
+
+  it('reads the problem of a failed download', async () => {
+    const { client } = clientAnswering(async () => json(404, { status: 404, code: 'NOT_FOUND' }));
+
+    const result = await getAttachmentThumbnail(client, ATTACHMENT.id);
+
+    expect(result).toEqual({
+      ok: false,
+      failure: { kind: 'problem', status: 404, code: 'NOT_FOUND' },
+    });
   });
 });
 

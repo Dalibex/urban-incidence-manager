@@ -94,6 +94,7 @@ every 30 seconds and works only once.
 | *That code is not correct. Check the app and type the one it shows now.* | Type the current code; check that the phone's clock is right |
 | *Your sign-in has expired. Enter your password again.* | The code step lasts 5 minutes, or too many wrong codes were typed: sign in again |
 | *Too many wrong codes. Wait a few minutes and try again.* | After 10 wrong codes in 15 minutes the account waits; a right password does not shorten it |
+| *Too many wrong codes. Ask an administrator to reset your second factor, then set it up again.* | After 100 wrong codes in a row the code step is locked, however long you wait: an administrator resets it on *Users*, and you set up the app again on the next sign-in. If you did not type those codes, someone else knows your password: change it |
 | *Your code was accepted, but the sign-in could not be finished. Enter your password again.* | The server failed right after the code; sign in again from the password |
 | *UrbanPulse cannot be reached…* or *The code could not be checked…* | Your password is still valid: press *Verify* again, there is no need to type the password |
 
@@ -146,7 +147,9 @@ If the email already has an account, the app says so: sign in instead.
    of Málaga it covers. Under the map, *Your GPS position* shows the accuracy the phone reported
    (for example *Accuracy: 12 m*; outdoors it is usually a few metres, indoors much worse). Once
    you move the map it says *Position chosen on the map*, and no accuracy is sent with the report.
-   *Use my position* reads your position again and puts the pin back on it. If your position is
+   *Use my position* reads your position again and puts the pin back on it. A position the phone
+   finds after you moved the map, which indoors can take up to 15 seconds, does not move the pin,
+   even if you had tapped *Use my position* before moving it: tap it again. If your position is
    outside that area, the map stops at its border and says so: *Submit* stays disabled until you
    move the map to the incident.
 
@@ -208,14 +211,16 @@ position is outside Málaga*, and an address that cannot be found says *Not avai
 - **Open:** still being handled.
 - **Closed:** finished, either closed or rejected.
 
-A report with photos shows a small thumbnail of the first photo you uploaded. Scroll down to load
-more. Tap a report to see:
+A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
+a small version of it, so it loads quickly on a slow connection. Scroll down to load more. Tap a report to see:
 
 - **Details:** its category (*Not set yet* when nobody has classified it), when it was reported,
   when it was last updated and, once closed, when it was closed.
 - **Location:** address, neighbourhood, district, coordinates and accuracy; *Not available* when
   a value is not known. The address shows *© OpenStreetMap contributors* under it, the source it
-  comes from, or why there is none: *Looking up the address…* or *outside Málaga*.
+  comes from, or why there is none: *Looking up the address…* or *outside Málaga*. While it is
+  being looked up, the report checks again on its own for two minutes; then it says *The address
+  has not arrived yet. Pull down to check again.*
 - **History:** a timeline of each change of status, oldest first, with its date and time. Your
   report shows as yours (*You*) and every other change as the *City council*'s. A rejection shows
   its **reason**. When the city needs more details, the entry shows a *Message from the city
@@ -243,8 +248,8 @@ The menu at the top shows *Inbox* and *Map*.
 
 The incidents, newest first, a page at a time, with the date it was reported, title, street
 address, category, status and priority. A category or priority that is not set shows *Not
-classified* or *Not set*; an address that is not there yet says *Looking up the address…*, and one
-outside Málaga or not found says so.
+classified* or *Not set*; an address that is not there yet says *Looking up the address…* until the
+list loads again, and one outside Málaga or not found says so.
 
 The menu and the sign-in open it with the filters you last used on it in this browser, and on the
 reports waiting for a review the first time: the status *Reported* is ticked. *Clear filters* lists
@@ -282,8 +287,11 @@ every incident, and the menu and the sign-in then open it that way.
   (for example *within 12.5 m*). A value that is not known says *Not available*: it is never left
   empty or guessed. The address, such as *Calle Larios, 5, 29005 Málaga*, is looked up from the
   position after the report and comes with *© OpenStreetMap contributors*, which opens the source;
-  until then it says *Looking up the address…*, and a position outside Málaga says so. Reload the
-  page to see an address that has just arrived.
+  until then it says *Looking up the address…* and checks again on its own for two minutes, so the
+  address shows up without a reload. Then it says *The address has not arrived yet.* with *Check
+  again*, which looks once more, as the *Context* section does with the weather; when a read of
+  the incident failed, *Try again* in the notice at the top does that instead. A position outside
+  Málaga says so.
 - **Context:** the weather at the incident's position when it was reported, such as *Rainy*, with
   the time it was recorded and *Weather data by Open-Meteo.com*, which opens the source. The weather
   arrives some seconds after the report: until then it says *Getting the weather…* and checks again
@@ -361,8 +369,9 @@ every incident, and the menu and the sign-in then open it that way.
 
 The link at the top leads back to where you opened the incident, as you left it: *Back to the
 inbox* to the same filters and page, or *Back to the map* to the same filters and search. An
-incident opened from a link or a bookmark leads *Back to the inbox*. An incident that does not
-exist shows *Incident not found*.
+incident opened from a link, a bookmark or the audit log, or reloaded, leads *Back to the inbox*
+with the filters you last used on it, as the menu does. An incident that does not exist shows
+*Incident not found*.
 
 Dates are shown in Málaga time.
 
@@ -522,9 +531,9 @@ server has kept the change. If it was not kept, your notes are still there:
   the page says that the incident changed, and *Reload the incident* shows it.
 
 The link at the top leads back to where you opened the incident: *Back to the work queue* or
-*Back to the map*, as you left it. An incident opened from a link or a bookmark leads *Back to the
-work queue*. An incident that is not assigned to you, opened from a link, shows *Incident not
-found*.
+*Back to the map*, as you left it. An incident opened from a link or a bookmark, or reloaded, leads
+*Back to the work queue* with the filters you last used on it, as the menu does. An incident that
+is not assigned to you, opened from a link, shows *Incident not found*.
 
 ## 🏢 Administrator (Web)
 
@@ -553,11 +562,16 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     sessions end within about 15 minutes. Accounts are never deleted: incidents and the audit log
     keep referring to them. *Reactivate account* lets them sign in again.
   - **Second factor:** in an opened staff account, *Reset second factor* is for a person who lost
-    their phone. Write the reason (it is kept in the audit log, so write no personal data) and
+    their phone, or whose code step is locked after 100 wrong codes in a row (the audit log shows
+    *Second factor locked*; if they did not type those codes, ask them to change their password
+    too). Write the reason (it is kept in the audit log, so write no personal data) and
     confirm. Their sessions end within about 15 minutes and they set up the second factor again at
     their next sign-in. If you are the last administrator and lose your own phone, the maintainer
     follows the emergency procedure of the [deployment guide](deployment.md).
   - You cannot change your own role or deactivate yourself, and a citizen account keeps its role.
+  - A technician with incidents *In progress* keeps the account and the role until they resolve
+    them, because nobody else can: the panel says so and names up to five of them. Incidents only
+    *Assigned* do not stop you; reassign them from the incident detail.
   - Every change appears in the *Audit log*; a name change records that the name changed, not the
     name.
   - If the server cannot be reached, the form says so with *Try again* and keeps what you typed.

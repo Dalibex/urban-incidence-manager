@@ -57,8 +57,9 @@ In the order the team prioritises them when two of them conflict:
   self-hosted to avoid a tile provider ([ADR-0016](adr/0016-self-hosted-osm-base-map.md)).
 - **One machine:** the whole system runs with Docker Compose on one VM, with one backend replica
   ([ADR-0011](adr/0011-deployment-12factor.md)).
-- **Time:** the MVP is Sprint 1 (one week, until 2026-11-03) and Sprint 2 (two weeks, until
-  2026-11-17). Sprint 3, from 2026-11-18 to 2026-11-24, is for the remaining requirements, and a
+- **Time:** Sprint 1 (one week, until 2026-11-03) and Sprint 2 (two weeks, until 2026-11-17)
+  built the MVP, released as `v0.3.0` on 2026-11-28 with the first work of Sprint 3 and the fixes
+  of its review. Sprint 3, from 2026-11-18 to 2026-11-24, is for the remaining requirements, and a
   reserve week until 2026-12-01 is for delays and fixes.
 - **Data sources:** Málaga open data, OpenStreetMap and Open-Meteo for the weather, with their
   usage policies ([ADR-0002](adr/0002-open-street-map.md), [ADR-0009](adr/0009-urban-data-source.md),
@@ -241,7 +242,7 @@ recorded yet (T1 of #67).
 
 ## 🚧 Accepted Risks
 
-Known limits the team accepts for now. A review does not report them (*Sprint review* in
+Known limits the team accepts for now. A review does not report them (*Release review* in
 `CONTRIBUTING.md`); each one is revisited when its source says.
 
 | Risk | Effect | Source |
@@ -250,13 +251,12 @@ Known limits the team accepts for now. A review does not report them (*Sprint re
 | The sign-in limit is per email and address | One address can still try 5 passwords on each of many emails | [Security guide](security.md), *Rate limits* |
 | Clients behind one public address share the rate limits | A university wifi shares the 10 sign-ups per hour, and someone on the same network can block a person's sign-in | [Security guide](security.md), *Rate limits*; #159 |
 | Trust on first use of the second factor: while a staff account has no second factor (after #57 is deployed, after a reset, and for a new account), whoever knows its password can enrol their own phone first | The real user's codes are refused and they need an administrator to reset it | [Security guide](security.md), *Second factor*; [ADR-0021](adr/0021-multi-factor-authentication.md) |
-| The limit of wrong second-factor codes is per account, and a right password does not give the attempts back | Whoever has the password can lock the real user out of the code step for up to 15 minutes; the counter also lives in the backend process | [Security guide](security.md), *Second factor* and *Rate limits* |
+| The limits of wrong second-factor codes are per account, and a right password does not give the attempts back | Whoever has the password can lock the real user out of the code step: for up to 15 minutes with the limit per window, whose counter lives in the backend process, and until an administrator resets it once they reach 100 consecutive wrong codes (#435) | [Security guide](security.md), *Second factor* and *Rate limits* |
 | A password change does not ask for the second factor | Whoever knows a staff password can change it without the phone and lock the real user out until an administrator acts; a sign-in with that password still needs the code | [Security guide](security.md), *Second factor* |
 | The API documentation is public (`/swagger-ui.html`, `/v3/api-docs`, `/openapi.yml`) | Anyone can read the contract, which is public by design | [Security guide](security.md), *Permission matrix*; [API guide](api.md) says how to turn it off |
 | The audit trigger guards against mistakes, not against the database owner | Someone with the owner or superuser account can disable it; a user who appears in the audit trail cannot be deleted | [Security guide](security.md), *Audit trail* |
 | Everything runs on one machine | If the machine stops, the whole system stops; nginx is also the single entry point, but keeps no data | [ADR-0011](adr/0011-deployment-12factor.md); [deployment guide](deployment.md), *If nginx Goes Down* |
 | nginx (`web`) can reach the internet through `edge`: Compose only publishes a port on a network with a route out | nginx never calls out, but a flaw that let someone run code in it could send out the passwords and tokens it sees, which travel without HTTPS today. The backend and the database have no such route (egress proxy). Revisited with HTTPS and the cloud deployment, whose firewall can block outbound traffic from the proxy's host | [ADR-0011](adr/0011-deployment-12factor.md), *Amendments* 2026-11-19; [deployment guide](deployment.md), *Networks* |
-| The thumbnail of each row of *My reports* downloads the whole photo (up to 1920 px, a few hundred KB), and the mobile app keeps it in memory as a `data:` URI; there is no smaller version of a photo | A page of 20 reports with photos downloads several MB, and only the rows on screen load theirs. A smaller version needs a change of contract and storage, so it is revisited with the external image service | #279; a smaller version, Planned: #423 (with #341 and DD-003, #342) |
 | A refresh that sign-out cannot use to revoke the session (it answers after the sign-out, or the `DELETE` itself fails) creates a session the device no longer holds | That session stays alive on the server until its refresh token expires (`REFRESH_TOKEN_TTL`, 14 days by default); nobody can use it without the token, which the device discarded | [Security guide](security.md), *Sessions and passwords*; #237 |
 
 ## 📋 ADRs Without a Measurable Evaluation
