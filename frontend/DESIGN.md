@@ -33,6 +33,10 @@ worded, and the *UI done* checklist a pull request ticks.
   **large targets and short flows**, follows the text size of the system, and keeps the primary
   action where a thumb reaches it.
 
+**Supported widths.** The web app is designed for windows of 1024 px or more. At 640 px or
+narrower (`breakpoints.narrow`) the side panel becomes a bar above the page, and nothing breaks
+down to 320 px (WCAG 1.4.10, reflow).
+
 Both are in English, show dates and times in the time zone of Málaga, and are light mode only.
 
 ## 🧭 Principles
@@ -40,8 +44,7 @@ Both are in English, show dates and times in the time zone of Málaga, and are l
 1. **Legible before anything else.** Text contrast, the size of the targets and the focus ring
    are decided first; decoration never costs any of them.
 2. **One strong frame, quiet pages.** The working surfaces are white and separated by hairlines,
-   not by boxes or shadows; the brand lives in the frame of the web app, an ink side panel
-   (Planned: #381).
+   not by boxes or shadows; the brand lives in the frame of the web app, an ink side panel.
 3. **Colour means something.** The green marks what can be acted on (buttons, links, focus); each
    incident status has its own colour, always next to its name.
 4. **Nothing moves on its own.** Motion only answers what the user does, briefly, and what people
@@ -88,8 +91,20 @@ The ratios are checked by [`tokens.test.ts`](packages/ui/src/tokens.test.ts), no
 | `background` | `#FFFFFF` | Pages, panels, inputs; the label of a filled button | — | — |
 | `surface` | `#F3F5F7` | Row hover, quiet states, disabled controls | — | — |
 
+The side panel of the web app is ink, so its text has its own colours, measured on `navBackground`
+by the same test:
+
+| Token | Value | Role | On `navBackground` |
+| --- | --- | --- | --- |
+| `navBackground` | `#0B1F33` | The side panel, the same ink as `text` | — |
+| `navText` | `#E6ECF2` | Names and icons on the panel | 14.0:1 |
+| `navTextStrong` | `#FFFFFF` | The user's name and the mark on the panel | 16.7:1 |
+| `navFocus` | `#7FD3BE` | The focus ring on the panel; `primary` is 1.9:1 on ink and fails | 9.5:1 |
+
 The label of a filled button is `background` on `primary` (8.9:1) or on `danger` (8.3:1). On hover
-a filled control mixes its colour with 15 % of `text`, and an outlined one takes `surface`.
+a filled control mixes its colour with 15 % of `text`, and an outlined one takes `surface`. On the
+ink panel the same 15 % works the other way: a hover, the circle of the initials and the divider
+above the account mix 15 % of `navTextStrong` into the ink.
 
 **Status colours** live in [`status-color.ts`](packages/ui/src/status-color.ts), one per status,
 also told apart under colour blindness. Each reaches at least **4.5:1** on both page colours
@@ -130,9 +145,18 @@ name, which is written in `text`.
 - **Borders** (`borderWidths`): `hairline` 1 in `line` for dividers and panels, `control` 1.5 in
   `border` for inputs and buttons. In-flow panels use borders, never shadows.
 - **Elevation** (`elevations.floating`): only for layers that float over the page, such as a
-  dialog or a menu. **Width** (`widths.dialog`): 440, the widest a dialog gets.
+  dialog or a menu. **Width** (`widths`): `dialog` 440, the widest a dialog gets; `sidePanel` 208
+  and `sidePanelFolded` 68, the side panel open and folded to its icons.
+- **Icon size** (`iconSizes.small`): 20, the icon beside a name in the side panel
+  (`--icon-size-small`). The web draws its icons with Lucide.
+- **Breakpoints** (`breakpoints.narrow`): 640. They are not CSS variables, because a media query
+  cannot read one: the stylesheet writes `640px` and a test checks it equals the token.
 - **Focus ring**: `focusRing` 3 px in `primary`, `focusOffset` 2 px apart from the control. It is
-  global on the web (`global.css`); a component does not restyle or remove it.
+  global on the web (`global.css`); a component does not restyle or remove it. Two exceptions,
+  both in the shell: on the ink panel, and on the skip link when it shows over the bar, the ring
+  takes `navFocus`, because `primary` is 1.9:1 on ink; and the `h1` or the `main` that the shell
+  focuses by script after a navigation have no ring, because they are not controls and a ring there
+  would look like one.
 - **Control height** (`controlSizes`): `web` 36 (`--control-height`) for buttons, inputs and table
   rows; `touch` 48, the Android minimum, for anything pressed on the mobile app, with `hitSlop`
   when the drawing is smaller.
@@ -160,9 +184,11 @@ apps is checked in review. An app may add what only its platform has, never rena
   keeps its size and the look of its variant, shows its `loadingLabel` (the types ask for one
   with `loading`) and ignores a second press; it stays focusable, and its accessible name does
   not change. A `disabled` button is grey and gives its `disabledReason`.
-- **`TextField`**: a label that is always visible, a mark on `required` fields and, under the
-  field, the `error` and then an optional `hint`. It validates when the field is left, not on every
-  key, clears the message as soon as the value is right, and announces the error.
+- **`TextField`**: a label that is always visible, a mark on `required` fields beside the label
+  (not part of the field's name) and, under the field, the `error` and then an optional `hint`. On
+  the web the line of the error is always reserved, one line of `small` text, so nothing below
+  jumps when an error appears. It validates when the field is left, not on every key, clears the message as soon
+  as the value is right, and announces the error.
 - **`StatusBadge`**: a dot in the status colour and the status name. The dot becomes an icon or a
   shape per status, the same as the map markers (Planned: #384).
 - **`LoadingSkeleton`**: the shape of what is loading, the size of what replaces it; screen readers

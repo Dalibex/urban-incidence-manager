@@ -1,5 +1,6 @@
 export {
   borderWidths,
+  breakpoints,
   colors,
   controlSizes,
   durations,
@@ -8,6 +9,7 @@ export {
   fontFamilies,
   fontSizes,
   fontWeights,
+  iconSizes,
   lineHeights,
   opacities,
   radii,
