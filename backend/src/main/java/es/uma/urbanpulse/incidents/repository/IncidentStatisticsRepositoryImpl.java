@@ -43,7 +43,7 @@ class IncidentStatisticsRepositoryImpl implements IncidentStatisticsRepository {
         var incident = query.from(Incident.class);
         // Left, so the incidents without category are counted as the group null.
         var category = incident.join("category", JoinType.LEFT);
-        var id = category.get("id");
+        var id = category.get("publicId");
         var name = category.get("name");
         query.multiselect(id.alias("id"), name.alias("name"), cb.count(incident).alias("count"))
                 .where(spec.toPredicate(incident, query, cb))
@@ -69,7 +69,7 @@ class IncidentStatisticsRepositoryImpl implements IncidentStatisticsRepository {
         var assignment = incident.join("assignments", JoinType.LEFT);
         assignment.on(cb.isTrue(assignment.get("isActive")));
         var department = assignment.join("department", JoinType.LEFT);
-        var id = department.get("id");
+        var id = department.get("publicId");
         var name = department.get("name");
         query.multiselect(id.alias("id"), name.alias("name"), cb.count(incident).alias("count"))
                 .where(spec.toPredicate(incident, query, cb))

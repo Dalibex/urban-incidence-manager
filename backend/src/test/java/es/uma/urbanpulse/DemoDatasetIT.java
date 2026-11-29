@@ -25,6 +25,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
@@ -47,16 +48,29 @@ class DemoDatasetIT {
     private static final String DATASET = "db/demo-data/R__demo_data.sql";
     private static final String PASSWORD_PLACEHOLDER = "${demo_password}";
 
-    /** Rows of the dataset per table, counted by the prefix of their fixed ids. */
+    /** The incidents of the dataset, by the prefix of their fixed public ids. */
+    private static final String OF_THE_INCIDENTS =
+            "incident_id IN (SELECT id FROM incident WHERE public_id::text LIKE 'e1000000-%')";
+
+    /**
+     * Rows of the dataset per table: counted by the prefix of their fixed public ids, or, in a
+     * table without one (#369), by the incident they belong to.
+     */
     private static final Map<String, DatasetRows> ROWS =
             Map.ofEntries(
-                    Map.entry("users", new DatasetRows("e0000000-", 5)),
-                    Map.entry("incident", new DatasetRows("e1000000-", 15)),
-                    Map.entry("status_change", new DatasetRows("e2000000-", 48)),
-                    Map.entry("location", new DatasetRows("e3000000-", 15)),
-                    Map.entry("assignment", new DatasetRows("e4000000-", 8)),
-                    Map.entry("urban_context", new DatasetRows("e7000000-", 15)),
-                    Map.entry("external_observation", new DatasetRows("e8000000-", 45)));
+                    Map.entry("users", DatasetRows.withPrefix("e0000000-", 5)),
+                    Map.entry("incident", DatasetRows.withPrefix("e1000000-", 15)),
+                    Map.entry("status_change", DatasetRows.withPrefix("e2000000-", 48)),
+                    Map.entry("location", new DatasetRows(OF_THE_INCIDENTS, 15)),
+                    Map.entry("assignment", DatasetRows.withPrefix("e4000000-", 8)),
+                    Map.entry("urban_context", new DatasetRows(OF_THE_INCIDENTS, 15)),
+                    Map.entry(
+                            "external_observation",
+                            new DatasetRows(
+                                    "urban_context_id IN (SELECT id FROM urban_context WHERE "
+                                            + OF_THE_INCIDENTS
+                                            + ")",
+                                    45)));
 
     /** Tables the story does not use; the dataset empties them like the incident tables. */
     private static final List<String> EMPTY_TABLES =
@@ -66,7 +80,12 @@ class DemoDatasetIT {
     @Autowired private DataSource dataSource;
     @Autowired private MockMvc mvc;
 
-    private record DatasetRows(String idPrefix, int count) {}
+    private record DatasetRows(String condition, int count) {
+
+        static DatasetRows withPrefix(String publicIdPrefix, int count) {
+            return new DatasetRows("public_id::text LIKE '" + publicIdPrefix + "%'", count);
+        }
+    }
 
     @Test
     void fillsTheTablesOfTheStoryAndNoOthers() {
@@ -80,7 +99,7 @@ class DemoDatasetIT {
     void hasOneUserPerRole() {
         var roles =
                 jdbc.queryForList(
-                        "SELECT role FROM users WHERE enabled AND id::text LIKE 'e0000000-%'",
+                        "SELECT role FROM users WHERE enabled AND public_id::text LIKE 'e0000000-%'",
                         String.class);
 
         assertThat(roles)
@@ -125,9 +144,13 @@ class DemoDatasetIT {
     void runningItAgainCreatesNoDuplicates() throws IOException {
         var script = datasetScript().replace(PASSWORD_PLACEHOLDER, PASSWORD.replace("'", "''"));
 
-        new ResourceDatabasePopulator(
-                        new ByteArrayResource(script.getBytes(StandardCharsets.UTF_8)))
-                .execute(dataSource);
+        // One statement, as Flyway runs it: the dollar-quoted body of its key_of function has
+        // semicolons that the populator would split on (#369).
+        var populator =
+                new ResourceDatabasePopulator(
+                        new ByteArrayResource(script.getBytes(StandardCharsets.UTF_8)));
+        populator.setSeparator(ScriptUtils.EOF_STATEMENT_SEPARATOR);
+        populator.execute(dataSource);
 
         assertDatasetRows();
         assertThat(count("SELECT count(*) FROM incident")).isEqualTo(ROWS.get("incident").count());
@@ -184,7 +207,7 @@ class DemoDatasetIT {
 
     private List<String> demoEmails() {
         return jdbc.queryForList(
-                "SELECT email FROM users WHERE enabled AND id::text LIKE 'e0000000-%' ORDER BY id",
+                "SELECT email FROM users WHERE enabled AND public_id::text LIKE 'e0000000-%' ORDER BY id",
                 String.class);
     }
 
@@ -199,9 +222,8 @@ class DemoDatasetIT {
                                         count(
                                                 "SELECT count(*) FROM "
                                                         + table
-                                                        + " WHERE id::text LIKE '"
-                                                        + rows.idPrefix()
-                                                        + "%'"))
+                                                        + " WHERE "
+                                                        + rows.condition()))
                                 .as(table)
                                 .isEqualTo(rows.count()));
     }

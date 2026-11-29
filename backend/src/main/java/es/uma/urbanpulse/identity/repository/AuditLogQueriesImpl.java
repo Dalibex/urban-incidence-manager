@@ -70,7 +70,7 @@ class AuditLogQueriesImpl implements AuditLogQueries {
             conditions.add(cb.lessThan(entry.get("instant"), to.atOffset(ZoneOffset.UTC)));
         }
         if (actorId != null) {
-            conditions.add(cb.equal(entry.get("actor").get("id"), actorId));
+            conditions.add(cb.equal(entry.get("actor").get("publicId"), actorId));
         }
         if (actions != null && !actions.isEmpty()) {
             conditions.add(entry.get("action").in(actions));

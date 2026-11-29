@@ -17,7 +17,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface IncidentRepository
-        extends JpaRepository<Incident, UUID>,
+        extends JpaRepository<Incident, Long>,
                 JpaSpecificationExecutor<Incident>,
                 IncidentPositionRepository,
                 IncidentStatisticsRepository {
@@ -57,7 +57,7 @@ public interface IncidentRepository
      * waits for the photo or the photo sees the new status (#275).
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Incident> findLockedById(UUID id);
+    Optional<Incident> findLockedByPublicId(UUID publicId);
 
     /**
      * The incident a citizen reported with an {@code Idempotency-Key} (#289), with its category and
@@ -68,14 +68,14 @@ public interface IncidentRepository
             "select i from Incident i"
                     + " where i.reporter.id = :reporterId and i.idempotencyKey.value = :key")
     Optional<Incident> findByIdempotencyKey(
-            @Param("reporterId") UUID reporterId, @Param("key") UUID key);
+            @Param("reporterId") Long reporterId, @Param("key") UUID key);
 
     /**
      * The id and title of some incidents, in one query and without loading them: an entity would
      * also load its location, one query per incident. For the labels of the audit log (#41).
      */
-    @Query("select i.id as id, i.title as title from Incident i where i.id in :ids")
-    List<Title> findTitlesByIdIn(@Param("ids") Collection<UUID> ids);
+    @Query("select i.publicId as id, i.title as title from Incident i where i.publicId in :ids")
+    List<Title> findTitlesByPublicIdIn(@Param("ids") Collection<UUID> ids);
 
     /**
      * The id and title of the incidents in {@code IN_PROGRESS} whose active assignment is the
@@ -84,13 +84,13 @@ public interface IncidentRepository
      * ix_assignment_active_technician}.
      */
     @Query(
-            "select i.id as id, i.title as title from Incident i join i.assignments a"
+            "select i.publicId as id, i.title as title from Incident i join i.assignments a"
                     + " where a.technician.id = :technicianId and a.isActive = true"
                     + " and i.status = es.uma.urbanpulse.incidents.entity.IncidentStatus.IN_PROGRESS"
                     + " order by i.title, i.id")
-    List<Title> findTitlesInProgressFor(@Param("technicianId") UUID technicianId);
+    List<Title> findTitlesInProgressFor(@Param("technicianId") Long technicianId);
 
-    /** The id and title of an incident. */
+    /** The public id and title of an incident. */
     interface Title {
         UUID getId();
 

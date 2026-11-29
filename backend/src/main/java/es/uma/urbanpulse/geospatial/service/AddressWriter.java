@@ -5,7 +5,6 @@ import es.uma.urbanpulse.incidents.entity.AddressStatus;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,13 +33,13 @@ class AddressWriter {
      * @param resolvedAt the instant the backend stores it
      */
     @Transactional
-    void resolve(UUID locationId, String address, String source, Instant resolvedAt) {
+    void resolve(Long locationId, String address, String source, Instant resolvedAt) {
         locations.resolveIfPending(locationId, address, source, utc(resolvedAt));
     }
 
     /** Ends the address without a value, if it is still {@code PENDING}. */
     @Transactional
-    void end(UUID locationId, AddressStatus status) {
+    void end(Long locationId, AddressStatus status) {
         locations.endIfPending(locationId, status);
     }
 

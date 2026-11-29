@@ -7,6 +7,6 @@ import java.util.UUID;
 public record TechnicianSummary(UUID id, String name) {
 
     public static TechnicianSummary from(User user) {
-        return new TechnicianSummary(user.getId(), user.getName());
+        return new TechnicianSummary(user.getPublicId(), user.getName());
     }
 }

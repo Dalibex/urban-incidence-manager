@@ -21,8 +21,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
@@ -63,9 +63,11 @@ class WeatherEnrichmentWorkerTest {
                 properties, provider, contexts, writer, Clock.fixed(NOW, ZoneOffset.UTC), meters);
     }
 
+    private static final AtomicLong NEXT_ID = new AtomicLong();
+
     private static PendingContext pending(long secondsAgo) {
         return new PendingContext(
-                UUID.randomUUID(),
+                NEXT_ID.incrementAndGet(),
                 GEOMETRY.createPoint(new Coordinate(-4.42, 36.72)),
                 NOW.minusSeconds(secondsAgo).atOffset(ZoneOffset.UTC));
     }

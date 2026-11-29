@@ -19,7 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
@@ -62,9 +62,11 @@ class AddressEnrichmentWorkerTest {
                 properties, provider, locations, writer, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
+    private static final AtomicLong NEXT_ID = new AtomicLong();
+
     private static PendingAddress pending(long secondsAgo) {
         return new PendingAddress(
-                UUID.randomUUID(),
+                NEXT_ID.incrementAndGet(),
                 GEOMETRY.createPoint(new Coordinate(-4.4214, 36.7213)),
                 NOW.minusSeconds(secondsAgo).atOffset(ZoneOffset.UTC));
     }

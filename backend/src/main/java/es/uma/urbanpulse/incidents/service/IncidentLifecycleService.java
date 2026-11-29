@@ -95,7 +95,7 @@ public class IncidentLifecycleService {
         // (#274).
         var lockActor = transition.performer() == IncidentTransition.Performer.ASSIGNED_TECHNICIAN;
         var actor =
-                (lockActor ? users.findLockedById(userId) : users.findById(userId))
+                (lockActor ? users.findLockedByPublicId(userId) : users.findByPublicId(userId))
                         .orElseThrow(
                                 () ->
                                         new InsufficientAuthenticationException(

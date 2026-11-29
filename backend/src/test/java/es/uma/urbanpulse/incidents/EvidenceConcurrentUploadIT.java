@@ -91,14 +91,15 @@ class EvidenceConcurrentUploadIT {
         citizen =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES ('Test', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING id",
+                                + " VALUES ('Test', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING public_id",
                         UUID.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
         incident =
                 jdbc.queryForObject(
-                        "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
-                                + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.',"
-                                + " 'REPORTED', ?, ?) RETURNING id",
+                        "INSERT INTO incident (reporter_id, title, description, status,"
+                                + " reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', 'REPORTED', ?, ?) RETURNING public_id",
                         UUID.class,
                         citizen,
                         Timestamp.from(Instant.parse("2026-11-02T09:00:00Z")),
@@ -107,9 +108,11 @@ class EvidenceConcurrentUploadIT {
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
-        jdbc.update("DELETE FROM attachment WHERE incident_id = ?", incident);
-        jdbc.update("DELETE FROM incident WHERE id = ?", incident);
-        jdbc.update("DELETE FROM users WHERE id = ?", citizen);
+        jdbc.update(
+                "DELETE FROM attachment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                incident);
+        jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
+        jdbc.update("DELETE FROM users WHERE public_id = ?", citizen);
     }
 
     @Test
@@ -149,7 +152,7 @@ class EvidenceConcurrentUploadIT {
                 whileStoring(
                         () ->
                                 jdbc.update(
-                                        "UPDATE incident SET status = 'VALIDATED' WHERE id = ?",
+                                        "UPDATE incident SET status = 'VALIDATED' WHERE public_id = ?",
                                         incident));
 
         upload(JPEG)
@@ -167,7 +170,7 @@ class EvidenceConcurrentUploadIT {
                 whileStoring(
                         () ->
                                 jdbc.update(
-                                        "UPDATE incident SET status = 'VALIDATED' WHERE id = ?",
+                                        "UPDATE incident SET status = 'VALIDATED' WHERE public_id = ?",
                                         incident));
 
         upload(TestImages.jpeg(640, 480))
@@ -220,9 +223,9 @@ class EvidenceConcurrentUploadIT {
                                     transactions.executeWithoutResult(
                                             transaction -> {
                                                 jdbc.queryForObject(
-                                                        "SELECT id FROM incident WHERE id = ?"
+                                                        "SELECT id FROM incident WHERE public_id = ?"
                                                                 + " FOR UPDATE",
-                                                        UUID.class,
+                                                        Long.class,
                                                         incident);
                                                 otherRequestCommits(OTHER_JPEG);
                                                 rowWritten.countDown();
@@ -282,7 +285,7 @@ class EvidenceConcurrentUploadIT {
     private int photos() {
         Integer rows =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM attachment WHERE incident_id = ?",
+                        "SELECT count(*) FROM attachment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                         Integer.class,
                         incident);
         return rows == null ? 0 : rows;
@@ -317,9 +320,11 @@ class EvidenceConcurrentUploadIT {
     private UUID otherRequestCommits(byte[] content) {
         String sha256 = HexFormat.of().formatHex(sha256(content));
         return jdbc.queryForObject(
-                "INSERT INTO attachment (incident_id, uploader_id, file_name, file_type, file_size,"
-                        + " storage_key, content_hash, uploaded_at)"
-                        + " VALUES (?, ?, 'IMG_0001.jpg', 'image/jpeg', ?, ?, ?, now()) RETURNING id",
+                "INSERT INTO attachment (incident_id, uploader_id, file_name,"
+                        + " file_type, file_size, storage_key, content_hash, uploaded_at) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), 'IMG_0001.jpg',"
+                        + " 'image/jpeg', ?, ?, ?, now()) RETURNING public_id",
                 UUID.class,
                 incident,
                 citizen,

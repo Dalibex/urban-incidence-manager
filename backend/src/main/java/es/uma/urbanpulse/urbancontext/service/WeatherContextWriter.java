@@ -9,7 +9,6 @@ import es.uma.urbanpulse.urbancontext.repository.UrbanContextRepository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,7 +48,7 @@ class WeatherContextWriter {
      */
     @Transactional
     boolean complete(
-            UUID contextId,
+            Long contextId,
             Weather weather,
             WeatherReading reading,
             String source,
@@ -86,13 +85,13 @@ class WeatherContextWriter {
 
     /** Ends the context without a value, if it is still {@code PENDING}. No observation is kept. */
     @Transactional
-    boolean end(UUID contextId, UrbanContextStatus status) {
+    boolean end(Long contextId, UrbanContextStatus status) {
         return contexts.endIfPending(contextId, status) == 1;
     }
 
     // A value the source did not send is not stored: unknown is not zero.
     private void observe(
-            UUID contextId,
+            Long contextId,
             String source,
             String type,
             Number value,
