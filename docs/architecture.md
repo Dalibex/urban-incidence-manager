@@ -82,7 +82,7 @@ same REST API and a set of TypeScript packages ([ADR-0007](adr/0007-client-appli
 | Evidence storage | Cloudinary behind a storage interface; a Docker volume until #344 | [ADR-0027](adr/0027-evidence-in-an-external-image-service.md), which supersedes [ADR-0013](adr/0013-evidence-storage.md) | The volume, in the API (#192), the mobile upload (#193) and the web gallery (#194); Cloudinary no, Planned: #344 |
 | Reverse proxy | nginx, the single published entry point, that also serves the web app and the base map | [ADR-0017](adr/0017-reverse-proxy.md) | Yes (#199, #200) |
 | Cache | Redis | [ADR-0022](adr/0022-redis-from-measurements.md), which supersedes [ADR-0012](adr/0012-cache-redis.md) | No, until a measurement or a second replica asks for it |
-| Load test observability | Prometheus and Grafana, with the backend's Micrometer metrics; development only | [ADR-0023](adr/0023-load-test-observability.md) | Yes, in the `observability` profile of the development Compose (#176) |
+| Load test observability | Prometheus and Grafana, with the backend's Micrometer metrics, and the backend's structured logs in Loki, collected by Grafana Alloy; development only | [ADR-0023](adr/0023-load-test-observability.md), amended by [ADR-0030](adr/0030-structured-logs.md) | The metrics, in the `observability` profile of the development Compose (#176); the logs, no (Planned: #365) |
 
 Where to look for more:
 
@@ -261,11 +261,11 @@ Known limits the team accepts for now. A review does not report them (*Release r
 
 ## 📋 ADRs Without a Measurable Evaluation
 
-ADR-0014, ADR-0017, ADR-0018, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0027 and ADR-0028
-state a metric and a threshold, and ADR-0016 has thresholds for size and build time ("smooth on a
-mid-range phone" is not measurable yet). ADR-0019, ADR-0024, ADR-0031 and ADR-0032 are only
-*Proposed*, ADR-0012 is superseded by ADR-0022, and ADR-0013 by ADR-0027. The accepted ADRs below
-have no measurable evaluation; the scenario that would evaluate each one:
+ADR-0014, ADR-0017, ADR-0018, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0027, ADR-0028 and
+ADR-0030 state a metric and a threshold, and ADR-0016 has thresholds for size and build time
+("smooth on a mid-range phone" is not measurable yet). ADR-0019, ADR-0024, ADR-0031 and ADR-0032
+are only *Proposed*, ADR-0012 is superseded by ADR-0022, and ADR-0013 by ADR-0027. The accepted
+ADRs below have no measurable evaluation; the scenario that would evaluate each one:
 
 | ADR | Scenario that would evaluate it |
 | --- | --- |
