@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { apiPageOf } from './Pagination';
+import { apiPageOf, pageCountText } from './Pagination';
 
 describe('apiPageOf', () => {
   it('asks for the page of the address, counted from 0', () => {
@@ -16,5 +16,13 @@ describe('apiPageOf', () => {
     expect(apiPageOf(lastReadable + 2, 20)).toBe(lastReadable);
     expect(apiPageOf(9_999_999_999, 20)).toBe(lastReadable);
     expect(apiPageOf(9_999_999_999, 100)).toBe(Math.floor(2_147_483_647 / 100));
+  });
+});
+
+describe('pageCountText', () => {
+  it('says how many pages the list has, in the singular for one', () => {
+    expect(pageCountText(1)).toBe('The list has 1 page.');
+    expect(pageCountText(2)).toBe('The list has 2 pages.');
+    expect(pageCountText(65)).toBe('The list has 65 pages.');
   });
 });

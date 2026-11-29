@@ -1,0 +1,223 @@
+/* The one table of the staff lists (#382): the inbox, the work queue, the users and the audit log.
+   Every value is a token (theme.ts); the widths of the columns are shares of the table, per list. */
+
+/* The result count keeps its line while nothing is counted, so the rows below do not move. */
+.count {
+  min-block-size: 1lh;
+  margin: 0 0 var(--space-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* The data that replaces the skeleton fades in once. It stays mounted across pages, filters and
+   empty results, so these change at once. */
+.results {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: fade-in var(--duration-exit) var(--ease-out);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The box of a table: its width decides how the table lays out (the container query below). The
+   `.scroller` inside it scrolls sideways only when the columns do not fit. */
+.tableBox {
+  container-type: inline-size;
+}
+
+/* Positioned, so the visually hidden texts of the cells (absolute) stay inside it when it
+   scrolls, instead of widening the page. */
+.scroller {
+  position: relative;
+}
+
+/* Fixed, so every cell keeps its column's width and cuts its text with an ellipsis. Separate
+   borders, so the line under the sticky header moves with it; no `overflow` around it, or the
+   header would stick to that box instead of the page. */
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+/* Set by `TableColumns`; a column without a width takes what the others leave. */
+.table col {
+  width: var(--column-width);
+}
+
+/* The current rows stay while the next page loads, dimmed. */
+.table[aria-busy='true'] tbody {
+  opacity: 0.6;
+}
+
+.table th,
+.table td {
+  height: var(--control-height);
+  padding: 0 var(--space-md);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.table thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  border-bottom: var(--border-width-hairline) solid var(--color-line);
+  background: var(--color-background);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.table tbody tr + tr > td {
+  border-top: var(--border-width-hairline) solid var(--color-line);
+}
+
+.table .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.table .clickable {
+  cursor: pointer;
+}
+
+/* Hover and keyboard focus highlight the row at once: people move through rows all day. */
+@media (hover: hover) and (pointer: fine) {
+  .table tbody tr:not(.panelRow):hover > td {
+    background: var(--color-surface);
+  }
+
+  .table tbody tr:hover .primary {
+    text-decoration: underline;
+  }
+}
+
+.table tbody tr:not(.panelRow):has(:focus-visible) > td {
+  background: var(--color-surface);
+}
+
+/* The row the keyboard is on shows its whole text, which the mouse reads in the `title`. */
+.table tbody tr:not(.panelRow):has(:focus-visible) :is(td, .primary, .control) {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.table tbody tr:not(.panelRow):has(:focus-visible) > td {
+  padding-block: var(--space-xs);
+}
+
+/* The sticky header does not cover the row the keyboard moves to (WCAG 2.4.11): it scrolls into
+   view below the header and the focus ring. */
+.table tbody :is(a, button) {
+  scroll-margin-block-start: calc(
+    var(--control-height) + var(--border-width-focus-ring) + var(--border-width-focus-offset)
+  );
+}
+
+/* What the row opens: the title of an incident, the name of a user. */
+.primary {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+/* A button inside a cell, such as the name of a user or the actor of an entry, cut like the text
+   around it. */
+.control,
+button.primary {
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button.primary {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The rows of a skeleton are not rows yet: no hover, and a date line sits where the date will. */
+.skeleton {
+  pointer-events: none;
+}
+
+.skeleton .numeric > * {
+  margin-inline-start: auto;
+}
+
+/* A row that holds a panel of the row above it, such as the editor of a user: not a data row. */
+.table .panelRow > td {
+  height: auto;
+  padding-block: var(--space-sm);
+  overflow: visible;
+  white-space: normal;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.small {
+  font-size: var(--font-size-small);
+}
+
+/* Holds the line of the buttons even while the skeleton stands in for it. */
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  min-height: var(--control-height);
+  margin-top: var(--space-md);
+}
+
+/*
+ * A 1024 px window with the side panel open leaves the lists a box of about 737 px. Below 50rem
+ * (800 px) the columns with a `narrowWidth` give up some of their share, so the table stays fixed,
+ * with its header on the page: the title of an incident keeps about 110 px at 737 px and 85 px at
+ * 44rem, about the 107 px it has at 50rem with the wider shares.
+ */
+@container (max-width: 50rem) {
+  .table col {
+    width: var(--column-width-narrow);
+  }
+}
+
+/*
+ * Where the columns do not fit even so (a narrow window), each cell shows its whole text on one
+ * line and the table scrolls sideways inside its box, as it did before #382; the header then stays
+ * at the top of the table instead of the page.
+ */
+@container (max-width: 44rem) {
+  .scroller {
+    overflow-x: auto;
+  }
+
+  .table {
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+  }
+
+  .table th,
+  .table td {
+    overflow: visible;
+  }
+}

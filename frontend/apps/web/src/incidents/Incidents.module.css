@@ -16,6 +16,14 @@
   text-wrap: balance;
 }
 
+/* The h1 of the staff lists (#382): the page-title step of the type scale. */
+.pageTitle {
+  margin: 0 0 var(--space-xs);
+  font-size: var(--font-size-page-title);
+  line-height: var(--line-height-tight);
+  text-wrap: balance;
+}
+
 .lead {
   margin: 0;
   color: var(--color-text-muted);
@@ -92,35 +100,11 @@
   background: color-mix(in srgb, var(--color-primary) 4%, transparent);
 }
 
-.date {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.incidentTitle {
-  min-width: 20ch;
-  font-weight: 600;
-}
-
 .manage {
   color: var(--color-primary);
   font-weight: 600;
   text-underline-offset: 3px;
   white-space: nowrap;
-}
-
-.pagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  margin-top: var(--space-md);
-}
-
-.pageButtons {
-  display: flex;
-  gap: var(--space-sm);
 }
 
 .button {
@@ -158,11 +142,6 @@
 
 .state p:last-child {
   margin-bottom: 0;
-}
-
-.failure {
-  border-style: solid;
-  border-color: color-mix(in srgb, var(--color-danger) 50%, transparent);
 }
 
 /* A reload that failed, above the data it leaves on screen (#276). */

@@ -3,12 +3,27 @@ import { formatInstant } from '@urbanpulse/ui';
 import { useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
+import { EmptyState } from '../components/EmptyState';
+import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
+import { useCategories } from '../incidents/incident-queries';
 import styles from '../incidents/Incidents.module.css';
-import { LoadFailure } from '../incidents/LoadFailure';
-import { apiPageOf, pageFrom, Pagination } from '../incidents/Pagination';
+import { apiPageOf, pageCountText, pageFrom, Pagination } from '../lists/Pagination';
+import { listCountOf, ResultCount } from '../lists/ResultCount';
+import { useResultsFocus } from '../lists/results-focus';
+import { useShownParams } from '../lists/shown-params';
+import { DATE_COLUMN_WIDTH, TableColumns, TableSkeleton, type Column } from '../lists/Table';
+import tableStyles from '../lists/Table.module.css';
 import { incidentPath } from '../routing/access';
 import { filtersFrom, hasFilters, withFilters, type AuditFilters } from './audit-filters';
-import { ACTION_LABELS, fieldChanges, formatAuditValue } from './audit-labels';
+import {
+  ACTION_LABELS,
+  CATEGORY_FIELD,
+  fieldChanges,
+  fieldLabel,
+  formatFieldValue,
+  type FieldChange,
+  type NamedCategory,
+} from './audit-labels';
 import { AUDIT_PAGE_SIZE, useAuditEntryPage } from './audit-queries';
 import { AuditFilterBar } from './AuditFilterBar';
 import auditStyles from './AuditLog.module.css';
@@ -16,6 +31,17 @@ import auditStyles from './AuditLog.module.css';
 type AuditEntry = components['schemas']['AuditEntryResponse'];
 
 const PAGE_PARAM = 'page';
+
+/** The columns of the table, in the order of the lead, shared by the skeleton. */
+const COLUMNS: readonly Column[] = [
+  { label: 'Actor', width: '16%' },
+  { label: 'Action', width: '17%' },
+  { label: 'Record', width: '22%' },
+  { label: 'Changes' },
+  { label: 'When', width: DATE_COLUMN_WIDTH, numeric: true },
+];
+
+const NOUN = ['entry', 'entries'] as const;
 
 /**
  * The administrator's audit log (#41, RF18): who did what and when, newest first, one page at a
@@ -27,7 +53,11 @@ export function AuditLogPage() {
   const filters = filtersFrom(searchParams);
   const page = pageFrom(searchParams.get(PAGE_PARAM));
   const entries = useAuditEntryPage(apiPageOf(page, AUDIT_PAGE_SIZE), filters);
+  // The empty states describe the rows on screen, which are those of the address before while the
+  // next page loads.
+  const shownParams = useShownParams(searchParams, entries.isPlaceholderData);
   const firstFilter = useRef<HTMLInputElement>(null);
+  const resultsFocus = useResultsFocus();
 
   const goTo = (target: number) => {
     const next = new URLSearchParams(searchParams);
@@ -46,6 +76,10 @@ export function AuditLogPage() {
     setSearchParams(params);
   };
 
+  // The button of an empty state goes away when pressed: the first filter keeps a keyboard user
+  // in the bar.
+  const focusFirstFilter = () => firstFilter.current?.focus();
+
   // The address keeps only the actor's id; the rows filtered by them carry their name.
   const actorName = entries.data?.content.find((entry) => entry.actor.id === filters.actorId)?.actor
     .name;
@@ -53,7 +87,7 @@ export function AuditLogPage() {
   return (
     <section className={styles.page} aria-labelledby="page-title">
       <header className={styles.header}>
-        <h1 id="page-title" className={styles.title}>
+        <h1 id="page-title" className={styles.pageTitle}>
           Audit log
         </h1>
         <p className={styles.lead}>
@@ -68,67 +102,74 @@ export function AuditLogPage() {
         firstFilterRef={firstFilter}
       />
 
+      <ResultCount count={listCountOf(entries)} noun={NOUN} />
+
       {entries.isPending ? (
-        <p className={styles.state} role="status">
-          Loading the audit log…
-        </p>
-      ) : entries.isError ? (
-        <LoadFailure
-          what="The audit log"
-          error={entries.error}
-          retrying={entries.isFetching}
-          onRetry={() => void entries.refetch()}
-        />
-      ) : entries.data.page.totalElements === 0 && hasFilters(filters) ? (
-        <div className={styles.state}>
-          <p>No entries match these filters.</p>
-          <p>
-            <button
-              type="button"
-              className={styles.button}
-              onClick={() => {
-                changeFilters({});
-                // This button goes away with the empty state, like the one of the bar is disabled.
-                firstFilter.current?.focus();
-              }}
-            >
-              Clear filters
-            </button>
-          </p>
-        </div>
-      ) : entries.data.page.totalElements === 0 ? (
-        <div className={styles.state}>
-          <p>The audit log is empty.</p>
-          <p className={styles.muted}>
-            Administrative actions and classifications appear here once someone makes them.
-          </p>
-        </div>
-      ) : entries.data.content.length === 0 ? (
-        <div className={styles.state}>
-          <p>Page {page} has no entries.</p>
-          <p>
-            <button type="button" className={styles.button} onClick={() => goTo(1)}>
-              Go to the first page
-            </button>
-          </p>
-        </div>
+        <TableSkeleton what="the audit log" columns={COLUMNS} rows={AUDIT_PAGE_SIZE} />
       ) : (
-        <>
-          <AuditTable
-            rows={entries.data.content}
-            loading={entries.isPlaceholderData}
-            onActor={(actorId) => changeFilters({ ...filters, actorId })}
-          />
-          <Pagination
-            label="Pages of the audit log"
-            noun={['entry', 'entries']}
-            page={page}
-            totalPages={entries.data.page.totalPages}
-            totalElements={entries.data.page.totalElements}
-            loading={entries.isPlaceholderData}
-            onGoTo={goTo}
-          />
-        </>
+        <div className={tableStyles.results} {...resultsFocus}>
+          {/* A failed reload keeps the entries on screen and says so (#276). */}
+          {entries.isRefetchError && (
+            <RefreshFailure
+              what="The audit log"
+              error={entries.error}
+              shownSince={entries.dataUpdatedAt}
+              retrying={entries.isFetching}
+              onRetry={() => void entries.refetch()}
+            />
+          )}
+          {entries.isLoadingError ? (
+            <LoadFailure
+              what="The audit log"
+              error={entries.error}
+              retrying={entries.isFetching}
+              onRetry={() => void entries.refetch()}
+            />
+          ) : entries.data.page.totalElements === 0 && hasFilters(filtersFrom(shownParams)) ? (
+            <EmptyState
+              title="No entries match these filters"
+              description="Change the filters, or clear them to see every entry."
+              action={{
+                label: 'Clear filters',
+                onPress: () => {
+                  focusFirstFilter();
+                  changeFilters({});
+                },
+              }}
+            />
+          ) : entries.data.page.totalElements === 0 ? (
+            <EmptyState
+              title="The audit log is empty"
+              description="Administrative actions and classifications appear here once someone makes them."
+            />
+          ) : entries.data.content.length === 0 ? (
+            <EmptyState
+              title={`Page ${pageFrom(shownParams.get(PAGE_PARAM))} has no entries`}
+              description={pageCountText(entries.data.page.totalPages)}
+              action={{
+                label: 'Go to the first page',
+                onPress: () => {
+                  focusFirstFilter();
+                  goTo(1);
+                },
+              }}
+            />
+          ) : (
+            <>
+              <AuditTable
+                rows={entries.data.content}
+                loading={entries.isPlaceholderData}
+                onActor={(actorId) => changeFilters({ ...filters, actorId })}
+              />
+              <Pagination
+                label="Pages of the audit log"
+                page={page}
+                totalPages={entries.data.page.totalPages}
+                onGoTo={goTo}
+              />
+            </>
+          )}
+        </div>
       )}
     </section>
   );
@@ -140,47 +181,41 @@ interface AuditTableProps {
   onActor: (actorId: string) => void;
 }
 
+/** One line per entry, but the changes, one line per field. There is no detail of an entry to open. */
 function AuditTable({ rows, loading, onActor }: AuditTableProps) {
   return (
-    <div className={styles.tableWrapper}>
-      <table className={styles.table} aria-busy={loading}>
-        <caption className={styles.visuallyHidden}>Audit entries, newest first</caption>
-        <thead>
-          <tr>
-            <th scope="col">When</th>
-            <th scope="col">Actor</th>
-            <th scope="col">Action</th>
-            <th scope="col">Record</th>
-            <th scope="col">Changes</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((entry) => (
-            <tr key={entry.id}>
-              <td className={styles.date}>
-                <time dateTime={entry.instant}>{formatInstant(entry.instant)}</time>
-              </td>
-              <td>
-                <button
-                  type="button"
-                  className={auditStyles.actor}
-                  onClick={() => onActor(entry.actor.id)}
-                  aria-label={`Show only the entries of ${entry.actor.name}`}
-                >
-                  {entry.actor.name}
-                </button>
-              </td>
-              <td className={auditStyles.action}>{ACTION_LABELS[entry.action]}</td>
-              <td>
-                <AuditTargetCell target={entry.target} />
-              </td>
-              <td>
-                <AuditChanges details={entry.details} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className={tableStyles.tableBox}>
+      <div className={tableStyles.scroller}>
+        <table className={tableStyles.table} aria-busy={loading}>
+          <caption className={styles.visuallyHidden}>Audit entries, newest first</caption>
+          <TableColumns columns={COLUMNS} />
+          <tbody>
+            {rows.map((entry) => {
+              const action = ACTION_LABELS[entry.action];
+              return (
+                <tr key={entry.id}>
+                  <td title={entry.actor.name}>
+                    <button
+                      type="button"
+                      className={`${tableStyles.control} ${auditStyles.actor}`}
+                      onClick={() => onActor(entry.actor.id)}
+                      aria-label={`Show only the entries of ${entry.actor.name}`}
+                    >
+                      {entry.actor.name}
+                    </button>
+                  </td>
+                  <td title={action}>{action}</td>
+                  <AuditTargetCell target={entry.target} />
+                  <AuditChangesCell details={entry.details} />
+                  <td className={tableStyles.numeric}>
+                    <time dateTime={entry.instant}>{formatInstant(entry.instant)}</time>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -190,48 +225,87 @@ const TARGET_KINDS: Record<components['schemas']['AuditTargetType'], string> = {
   INCIDENT: 'Incident',
 };
 
+/** The kind of record and its label on one line, the label linking to an incident that exists. */
 function AuditTargetCell({ target }: { target: AuditEntry['target'] }) {
   if (target === null) {
-    return <span className={styles.muted}>None</span>;
+    return (
+      <td>
+        <span className={tableStyles.muted}>None</span>
+      </td>
+    );
   }
+  const kind = TARGET_KINDS[target.type];
   // A record that no longer exists has no label: say so instead of leaving the cell blank.
-  const label = target.label ?? <span className={styles.muted}>No longer exists</span>;
+  const label = target.label ?? <span className={tableStyles.muted}>No longer exists</span>;
   return (
-    <>
-      <span className={auditStyles.kind}>{TARGET_KINDS[target.type]}</span>
+    <td title={`${kind} ${target.label ?? 'No longer exists'}`}>
+      <span className={auditStyles.kind}>{kind}</span>{' '}
       {target.type === 'INCIDENT' && target.label !== null ? (
-        <Link className={styles.link} to={incidentPath(target.id)}>
-          {label}
-        </Link>
+        <Link to={incidentPath(target.id)}>{label}</Link>
       ) : (
         label
       )}
-    </>
+    </td>
   );
 }
 
-function AuditChanges({ details }: { details: AuditEntry['details'] }) {
+function AuditChangesCell({ details }: { details: AuditEntry['details'] }) {
   const changes = details ? fieldChanges(details) : [];
   if (changes.length === 0) {
-    return <span className={styles.muted}>No details</span>;
+    return (
+      <td>
+        <span className={tableStyles.muted}>No details</span>
+      </td>
+    );
   }
+  // The categories are read only for an entry that names one.
+  return changes.some(({ field }) => field === CATEGORY_FIELD) ? (
+    <ChangesWithCategories changes={changes} />
+  ) : (
+    <ChangesCell changes={changes} />
+  );
+}
+
+function ChangesWithCategories({ changes }: { changes: FieldChange[] }) {
+  const categories = useCategories();
+  return <ChangesCell changes={changes} categories={categories.data} />;
+}
+
+interface ChangesCellProps {
+  changes: FieldChange[];
+  /** The categories that name a category id; `undefined` until they load, or when they fail. */
+  categories?: readonly NamedCategory[];
+}
+
+/** One line per changed field: its name, the value it had and the one it got. */
+function ChangesCell({ changes, categories }: ChangesCellProps) {
+  const lines = changes.map(({ field, before, after }) => ({
+    field,
+    label: fieldLabel(field),
+    before: before === undefined ? undefined : formatFieldValue(field, before, categories),
+    after: after === undefined ? undefined : formatFieldValue(field, after, categories),
+  }));
+  const title = lines
+    .map(({ label, before, after }) =>
+      [`${label}:`, ...(before === undefined ? [] : [before, '→']), after ?? 'removed'].join(' '),
+    )
+    .join('\n');
   return (
-    <ul className={auditStyles.changes}>
-      {changes.map(({ field, before, after }) => (
-        <li key={field}>
-          <span className={auditStyles.field}>{field}:</span>{' '}
-          {before !== undefined && (
-            <>
-              {formatAuditValue(before)} <span aria-label="changed to">→</span>{' '}
-            </>
-          )}
-          {after !== undefined ? (
-            formatAuditValue(after)
-          ) : (
-            <span className={styles.muted}>removed</span>
-          )}
-        </li>
-      ))}
-    </ul>
+    <td className={auditStyles.changes} title={title}>
+      <ul className={auditStyles.changeList}>
+        {lines.map(({ field, label, before, after }) => (
+          <li key={field}>
+            <span className={auditStyles.field}>{label}:</span>{' '}
+            {before !== undefined && (
+              <>
+                {before} <span aria-hidden="true">→</span>
+                <span className={styles.visuallyHidden}> changed to</span>{' '}
+              </>
+            )}
+            {after ?? <span className={tableStyles.muted}>removed</span>}
+          </li>
+        ))}
+      </ul>
+    </td>
   );
 }

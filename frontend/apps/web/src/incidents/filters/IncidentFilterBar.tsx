@@ -3,8 +3,8 @@ import { STATUS_LABELS } from '@urbanpulse/ui';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 
+import { Button } from '../../components/Button';
 import { useCategories, useDepartments } from '../incident-queries';
-import incidentStyles from '../Incidents.module.css';
 import { PRIORITY_LABELS } from '../labels';
 import styles from './IncidentFilterBar.module.css';
 import { cityDay } from '../../reports/report-period';
@@ -165,19 +165,16 @@ export function IncidentFilterBar({ filters, onChange, firstFilterRef }: Inciden
         </div>
       </fieldset>
 
-      <button
-        type="button"
-        className={`${incidentStyles.button} ${styles.clear}`}
-        onClick={() => {
+      <Button
+        variant="secondary"
+        label="Clear filters"
+        disabled={!hasFilters(filters)}
+        onPress={() => {
           onChange({});
-          // The button becomes disabled, which sends the focus to the page; the first filter keeps
-          // a keyboard user in the bar (#78, T1).
+          // With nothing left to clear, the next filter to set is the first one (#78, T1).
           firstFilter.current?.focus();
         }}
-        disabled={!hasFilters(filters)}
-      >
-        Clear filters
-      </button>
+      />
     </form>
   );
 }

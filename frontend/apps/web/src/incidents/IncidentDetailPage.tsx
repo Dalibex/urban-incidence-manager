@@ -9,12 +9,12 @@ import { useIncidentDetail } from './incident-queries';
 import { ACTIONS_TITLE, IncidentActions } from './IncidentActions';
 import { IncidentTimeline } from './IncidentTimeline';
 import styles from './Incidents.module.css';
-import { LoadFailure, RefreshFailure } from './LoadFailure';
+import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
 import { isNotFound } from './not-found';
 import { PRIORITY_LABELS } from './labels';
 import { PhotoGallery } from './PhotoGallery';
-import { LoadingSkeleton, SkeletonLine, SkeletonText } from './Skeleton';
-import { StatusBadge } from './StatusBadge';
+import { LoadingSkeleton, SkeletonLine, SkeletonText } from '../components/LoadingSkeleton';
+import { StatusBadge } from '../components/StatusBadge';
 import { UrbanContextPanel } from './UrbanContextPanel';
 
 type Incident = components['schemas']['IncidentResponse'];

@@ -79,10 +79,45 @@ describe('audit log', () => {
     expect(rows).toHaveLength(3);
     expect(rows[0]!.textContent).toContain('Role changed');
     expect(rows[0]!.textContent).toContain('Pedro Gómez');
-    expect(rows[0]!.textContent).toContain('role: TECHNICIAN → MUNICIPAL_OPERATOR');
+    // The arrow is seen; screen readers hear "changed to" instead.
+    expect(rows[0]!.textContent).toContain('Role: Technician → changed to Municipal operator');
+    expect(within(rows[0]!).getByText('→').getAttribute('aria-hidden')).toBe('true');
     expect(within(rows[1]!).getByRole('link', { name: 'Broken streetlight' })).toBeDefined();
     expect(rows[1]!.textContent).toContain('No details');
     expect(rows[2]!.textContent).toContain('No longer exists');
+  });
+
+  // #382: the changes read as the detail of an incident does, never as keys and ids.
+  it('names the changed fields, the priority and the category of a classification', async () => {
+    const LIGHTING = { id: '3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f', name: 'Street lighting' };
+    const classified = {
+      ...ENTRIES[1],
+      details: {
+        before: { categoryId: null, priority: null, priorityReason: null },
+        after: { categoryId: LIGHTING.id, priority: 'MEDIUM', priorityReason: 'Dark street.' },
+      },
+    };
+    const fetch = fakeApi({
+      'GET /audit-entries': () =>
+        json(200, {
+          content: [classified],
+          page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+        }),
+      'GET /categories': () => json(200, [LIGHTING]),
+    });
+    renderApp(PATHS.auditLog, { role: 'ADMINISTRATOR', fetch });
+
+    const [, row] = within(await screen.findByRole('table')).getAllByRole('row');
+    expect(await within(row!).findByText(/Street lighting/)).toBeDefined();
+    const changes = within(row!)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(changes).toEqual([
+      'Category: none → changed to Street lighting',
+      'Priority: none → changed to Medium',
+      'Priority reason: none → changed to Dark street.',
+    ]);
+    expect(screen.getByText('1 entry').getAttribute('role')).toBe('status');
   });
 
   it('filters by the actor of a row and shows them in a chip that removes the filter', async () => {
@@ -114,7 +149,7 @@ describe('audit log', () => {
       fetch: auditApi([], []),
     });
 
-    expect(await screen.findByText('No entries match these filters.')).toBeDefined();
+    expect(await screen.findByText('No entries match these filters')).toBeDefined();
     expect(
       screen.getByRole('button', { name: 'Remove the actor filter: the chosen user' }),
     ).toBeDefined();

@@ -68,7 +68,7 @@ describe('technician work queue (#187)', () => {
   it('shows an empty queue as an empty state, not as an error', async () => {
     renderApp(PATHS.workQueue, { role: 'TECHNICIAN', fetch: queueApi([]) });
 
-    expect(await screen.findByText('No incidents are assigned to you.')).toBeDefined();
+    expect(await screen.findByText('No incidents are assigned to you')).toBeDefined();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -78,7 +78,7 @@ describe('technician work queue (#187)', () => {
     const requests: URLSearchParams[] = [];
     renderApp(PATHS.home, { role: 'TECHNICIAN', fetch: queueApi([], requests) });
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Assigned', 'In progress']);
     expect(requests.at(-1)!.getAll('status')).toEqual(['ASSIGNED', 'IN_PROGRESS']);
   });
@@ -86,14 +86,14 @@ describe('technician work queue (#187)', () => {
   // #263, AC1
   it('reopens the queue from the menu with the filters last used on it', async () => {
     const router = renderApp(PATHS.home, { role: 'TECHNICIAN', fetch: queueApi([]) });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
 
     await userEvent.click(statusChoice('Resolved'));
     await act(() => router.navigate('/elsewhere'));
     const menu = screen.getByRole('navigation', { name: 'Main' });
     await userEvent.click(within(menu).getByRole('link', { name: 'Work queue' }));
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Assigned', 'In progress', 'Resolved']);
     expect(router.state.location.search).toBe(
       '?status=ASSIGNED&status=IN_PROGRESS&status=RESOLVED',
@@ -103,7 +103,7 @@ describe('technician work queue (#187)', () => {
   // #263, AC2
   it('gives another technician of the browser their own filters, or the defaults', async () => {
     const first = renderApp(PATHS.home, { role: 'TECHNICIAN', fetch: queueApi([]) });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     await userEvent.click(statusChoice('Resolved'));
     await act(() => first.navigate('/elsewhere'));
     cleanup();
@@ -112,7 +112,7 @@ describe('technician work queue (#187)', () => {
     const menu = screen.getByRole('navigation', { name: 'Main' });
     await userEvent.click(within(menu).getByRole('link', { name: 'Work queue' }));
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Assigned', 'In progress']);
   });
 
@@ -122,7 +122,7 @@ describe('technician work queue (#187)', () => {
       role: 'TECHNICIAN',
       fetch: queueApi([], requests),
     });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
 
     await userEvent.click(statusChoice('In progress'));
 

@@ -1,0 +1,34 @@
+/* A part of a screen that could not be loaded, or reloaded (#174, #276, #382). Every value is a
+   token (theme.ts). */
+
+.failure {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl) var(--space-md);
+  border: var(--border-width-control) solid var(--color-danger);
+  border-radius: var(--radius-panel);
+  text-align: center;
+}
+
+.failure p {
+  margin: 0;
+}
+
+/* Above the data it leaves on screen, so it is quieter than a failure that left nothing. */
+.warning {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--border-width-control) solid var(--color-warning);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.warning p {
+  margin: 0;
+}

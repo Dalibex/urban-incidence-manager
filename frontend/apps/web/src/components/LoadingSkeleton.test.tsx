@@ -55,7 +55,8 @@ describe('inbox while it loads (#174)', () => {
   it('says it is loading at once, and draws the table only after a moment', async () => {
     renderApp(PATHS.inbox, { role: 'MUNICIPAL_OPERATOR', fetch: inbox(NO_ANSWER) });
 
-    expect(await screen.findByRole('status')).toHaveProperty('textContent', 'Loading incidents…');
+    // The result count is a status too, empty until the page arrives.
+    expect(await screen.findByText('Loading incidents…')).toBeDefined();
     expect(screen.queryByTestId('skeleton')).toBeNull();
 
     advance(SKELETON_DELAY_MS);
@@ -76,12 +77,12 @@ describe('inbox while it loads (#174)', () => {
 
   it('says the server is slow when the answer takes long', async () => {
     renderApp(PATHS.inbox, { role: 'MUNICIPAL_OPERATOR', fetch: inbox(NO_ANSWER) });
-    await screen.findByRole('status');
+    await screen.findByText('Loading incidents…');
 
     advance(SLOW_LOADING_MS);
-    expect(screen.getByRole('status').textContent).toBe(
-      'Still loading incidents. The server is taking longer than usual.',
-    );
+    expect(
+      screen.getByText('Still loading incidents. The server is taking longer than usual.'),
+    ).toBeDefined();
     expect(screen.getByTestId('skeleton')).toBeDefined();
   });
 

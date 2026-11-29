@@ -16,7 +16,9 @@ describe('Try again while it retries', () => {
       <Failure what="The incidents" error={ERROR} retrying onRetry={onRetry} shownSince={0} />,
     );
 
-    const button = screen.getByRole('button', { name: 'Trying again…' });
+    // The name stays the same while it retries; the label shows that it is busy.
+    const button = screen.getByRole('button', { name: 'Try again' });
+    expect(button.textContent).toContain('Trying again…');
     button.focus();
     await userEvent.click(button);
 

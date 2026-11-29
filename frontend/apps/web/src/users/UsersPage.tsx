@@ -2,10 +2,17 @@ import type { components } from '@urbanpulse/api-client';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { EmptyState } from '../components/EmptyState';
+import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
 import styles from '../incidents/Incidents.module.css';
-import { LoadFailure, RefreshFailure } from '../incidents/LoadFailure';
-import { apiPageOf, pageFrom, Pagination } from '../incidents/Pagination';
 import { ROLE_LABELS } from '../layout/role-labels';
+import { apiPageOf, pageCountText, pageFrom, Pagination } from '../lists/Pagination';
+import { listCountOf, ResultCount } from '../lists/ResultCount';
+import { useResultsFocus } from '../lists/results-focus';
+import { followRowPrimary, ROW_PRIMARY } from '../lists/row-click';
+import { useShownParams } from '../lists/shown-params';
+import { TableColumns, TableSkeleton, type Column } from '../lists/Table';
+import tableStyles from '../lists/Table.module.css';
 import { useSession } from '../session/SessionContext';
 import { CreateUserForm } from './CreateUserForm';
 import { filtersFrom, hasFilters, withFilters, type UserFilters } from './user-filters';
@@ -17,7 +24,16 @@ import userStyles from './Users.module.css';
 type User = components['schemas']['UserResponse'];
 
 const PAGE_PARAM = 'page';
-const COLUMNS = 5;
+
+/** The columns of the table, shared by the skeleton so it has the same shape. */
+const COLUMNS: readonly Column[] = [
+  { label: 'Name', width: '30%' },
+  { label: 'Email', width: '34%' },
+  { label: 'Role', width: '20%' },
+  { label: 'Status', width: '16%' },
+];
+
+const NOUN = ['user', 'users'] as const;
 
 /**
  * The administrator's users screen (#191, RF01, RF02): every account with its role and whether it
@@ -29,6 +45,9 @@ export function UsersPage() {
   const filters = filtersFrom(searchParams);
   const page = pageFrom(searchParams.get(PAGE_PARAM));
   const users = useUserPage(apiPageOf(page, USERS_PAGE_SIZE), filters);
+  // The empty states describe the rows on screen, which are those of the address before while the
+  // next page loads.
+  const shownParams = useShownParams(searchParams, users.isPlaceholderData);
   const { user: signedIn } = useSession();
   const firstFilter = useRef<HTMLInputElement>(null);
   const newAccountButton = useRef<HTMLButtonElement>(null);
@@ -46,6 +65,8 @@ export function UsersPage() {
       }
     }
   }, [users.data, users.isFetching]);
+  // After the effect above, which moves the focus to the filters when a reload removes a row.
+  const resultsFocus = useResultsFocus();
 
   const goTo = (target: number) => {
     const next = new URLSearchParams(searchParams);
@@ -64,6 +85,10 @@ export function UsersPage() {
     setSearchParams(params);
   };
 
+  // The button of an empty state goes away when pressed: the first filter keeps a keyboard user
+  // in the bar.
+  const focusFirstFilter = () => firstFilter.current?.focus();
+
   const closeCreateForm = () => {
     setCreating(false);
     // The button was disabled while the form was open and gets the focus back.
@@ -74,7 +99,7 @@ export function UsersPage() {
     <section className={styles.page} aria-labelledby="page-title">
       <header className={`${styles.header} ${userStyles.header}`}>
         <div>
-          <h1 id="page-title" className={styles.title}>
+          <h1 id="page-title" className={styles.pageTitle}>
             Users
           </h1>
           <p className={styles.lead}>Accounts, roles and access.</p>
@@ -105,81 +130,79 @@ export function UsersPage() {
 
       <UserFilterBar filters={filters} onChange={changeFilters} firstFilterRef={firstFilter} />
 
-      {/* A failed reload keeps the list and an open editor, with what was typed in it (#276). */}
-      {users.isRefetchError && (
-        <RefreshFailure
-          what="The users"
-          error={users.error}
-          shownSince={users.dataUpdatedAt}
-          retrying={users.isFetching}
-          onRetry={() => void users.refetch()}
-        />
-      )}
+      <ResultCount count={listCountOf(users)} noun={NOUN} />
 
       {users.isPending ? (
-        <p className={styles.state} role="status">
-          Loading the users…
-        </p>
-      ) : users.isLoadingError ? (
-        <LoadFailure
-          what="The users"
-          error={users.error}
-          retrying={users.isFetching}
-          onRetry={() => void users.refetch()}
-        />
-      ) : users.data.page.totalElements === 0 && hasFilters(filters) ? (
-        <div className={styles.state}>
-          <p>No users match these filters.</p>
-          <p>
-            <button
-              type="button"
-              className={styles.button}
-              onClick={() => {
-                changeFilters({});
-                // This button goes away with the empty state, like the one of the bar is disabled.
-                firstFilter.current?.focus();
-              }}
-            >
-              Clear filters
-            </button>
-          </p>
-        </div>
-      ) : users.data.page.totalElements === 0 ? (
-        <div className={styles.state}>
-          <p>There are no users yet.</p>
-          <p className={styles.muted}>Create a staff account to start.</p>
-        </div>
-      ) : users.data.content.length === 0 ? (
-        <div className={styles.state}>
-          <p>Page {page} has no users.</p>
-          <p>
-            <button type="button" className={styles.button} onClick={() => goTo(1)}>
-              Go to the first page
-            </button>
-          </p>
-        </div>
+        <TableSkeleton what="users" columns={COLUMNS} rows={USERS_PAGE_SIZE} />
       ) : (
-        <>
-          <UserTable
-            rows={users.data.content}
-            loading={users.isPlaceholderData}
-            signedInId={signedIn?.id}
-            // Another page or other filters show other rows: a panel left open would reopen by itself.
-            viewKey={searchParams.toString()}
-            onReloading={() => {
-              keepFocusAfterReload.current = true;
-            }}
-          />
-          <Pagination
-            label="Pages of the users"
-            noun={['user', 'users']}
-            page={page}
-            totalPages={users.data.page.totalPages}
-            totalElements={users.data.page.totalElements}
-            loading={users.isPlaceholderData}
-            onGoTo={goTo}
-          />
-        </>
+        <div className={tableStyles.results} {...resultsFocus}>
+          {/* A failed reload keeps the list and an open editor, with what was typed in it (#276). */}
+          {users.isRefetchError && (
+            <RefreshFailure
+              what="The users"
+              error={users.error}
+              shownSince={users.dataUpdatedAt}
+              retrying={users.isFetching}
+              onRetry={() => void users.refetch()}
+            />
+          )}
+          {users.isLoadingError ? (
+            <LoadFailure
+              what="The users"
+              error={users.error}
+              retrying={users.isFetching}
+              onRetry={() => void users.refetch()}
+            />
+          ) : users.data.page.totalElements === 0 && hasFilters(filtersFrom(shownParams)) ? (
+            <EmptyState
+              title="No users match these filters"
+              description="Change the filters, or clear them to see every account."
+              action={{
+                label: 'Clear filters',
+                onPress: () => {
+                  focusFirstFilter();
+                  changeFilters({});
+                },
+              }}
+            />
+          ) : users.data.page.totalElements === 0 ? (
+            <EmptyState
+              title="There are no users yet"
+              description="Create a staff account to start."
+            />
+          ) : users.data.content.length === 0 ? (
+            <EmptyState
+              title={`Page ${pageFrom(shownParams.get(PAGE_PARAM))} has no users`}
+              description={pageCountText(users.data.page.totalPages)}
+              action={{
+                label: 'Go to the first page',
+                onPress: () => {
+                  focusFirstFilter();
+                  goTo(1);
+                },
+              }}
+            />
+          ) : (
+            <>
+              <UserTable
+                rows={users.data.content}
+                loading={users.isPlaceholderData}
+                signedInId={signedIn?.id}
+                // Another page or other filters show other rows: a panel left open would reopen by itself.
+                viewKey={searchParams.toString()}
+                onReloading={() => {
+                  keepFocusAfterReload.current = true;
+                }}
+              />
+              <Pagination
+                label="Pages of the users"
+                page={page}
+                totalPages={users.data.page.totalPages}
+                onGoTo={goTo}
+              />
+            </>
+          )}
+        </div>
       )}
     </section>
   );
@@ -222,79 +245,78 @@ function UserTable({ rows, loading, signedInId, viewKey, onReloading }: UserTabl
   };
 
   return (
-    <div className={styles.tableWrapper}>
-      <table className={`${styles.table} ${userStyles.dense}`} aria-busy={loading}>
-        <caption className={styles.visuallyHidden}>Users, by name</caption>
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Email</th>
-            <th scope="col">Role</th>
-            <th scope="col">Status</th>
-            <th scope="col">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((user) => {
-            const own = user.id === signedInId;
-            const editing = editingId === user.id;
-            return (
-              <Fragment key={user.id}>
-                <tr className={user.enabled ? undefined : userStyles.deactivated}>
-                  <td className={userStyles.name}>
-                    {user.name}
-                    {own && <span className={userStyles.you}> (you)</span>}
-                  </td>
-                  <td className={userStyles.email}>{user.email}</td>
-                  <td>{ROLE_LABELS[user.role]}</td>
-                  <td>
-                    <span
-                      className={`${userStyles.status} ${user.enabled ? userStyles.active : userStyles.inactive}`}
-                    >
-                      {user.enabled ? 'Active' : 'Deactivated'}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      ref={(button) => {
-                        if (button) {
-                          editButtons.current.set(user.id, button);
-                        } else {
-                          editButtons.current.delete(user.id);
-                        }
-                      }}
-                      type="button"
-                      className={styles.button}
-                      aria-expanded={editing}
-                      aria-label={`Edit ${user.name}`}
-                      onClick={() => {
-                        setEditingId(editing ? null : user.id);
-                        reloadIfSaved();
-                      }}
-                    >
-                      Edit
-                    </button>
-                  </td>
-                </tr>
-                {editing && (
-                  <tr className={userStyles.editorRow}>
-                    <td colSpan={COLUMNS}>
-                      <UserEditor
-                        user={user}
-                        own={own}
-                        onSaved={() => {
-                          unsaved.current = true;
+    <div className={tableStyles.tableBox}>
+      <div className={tableStyles.scroller}>
+        <table className={tableStyles.table} aria-busy={loading}>
+          <caption className={styles.visuallyHidden}>Users, by name</caption>
+          <TableColumns columns={COLUMNS} />
+          <tbody>
+            {rows.map((user) => {
+              const own = user.id === signedInId;
+              const editing = editingId === user.id;
+              const role = ROLE_LABELS[user.role];
+              return (
+                <Fragment key={user.id}>
+                  {/* The row only opens the editor: a stray click on an open one, say to copy the
+                      email, must not close it and lose what was typed. The name still closes it. */}
+                  <tr
+                    className={`${editing ? '' : tableStyles.clickable} ${user.enabled ? '' : userStyles.deactivated}`}
+                    onClick={editing ? undefined : followRowPrimary}
+                  >
+                    <td title={own ? `${user.name} (you)` : user.name}>
+                      <button
+                        {...ROW_PRIMARY}
+                        ref={(button) => {
+                          if (button) {
+                            editButtons.current.set(user.id, button);
+                          } else {
+                            editButtons.current.delete(user.id);
+                          }
                         }}
-                        onClose={() => close(user.id)}
-                      />
+                        type="button"
+                        className={tableStyles.primary}
+                        aria-expanded={editing}
+                        onClick={() => {
+                          setEditingId(editing ? null : user.id);
+                          reloadIfSaved();
+                        }}
+                      >
+                        <span className={styles.visuallyHidden}>Edit</span> {user.name}
+                      </button>
+                      {own && <span className={userStyles.you}> (you)</span>}
+                    </td>
+                    <td className={userStyles.email} title={user.email}>
+                      {user.email}
+                    </td>
+                    <td title={role}>{role}</td>
+                    <td>
+                      <span
+                        className={`${userStyles.status} ${user.enabled ? userStyles.active : userStyles.inactive}`}
+                      >
+                        {user.enabled ? 'Active' : 'Deactivated'}
+                      </span>
                     </td>
                   </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+                  {editing && (
+                    <tr className={tableStyles.panelRow}>
+                      <td colSpan={COLUMNS.length}>
+                        <UserEditor
+                          user={user}
+                          own={own}
+                          onSaved={() => {
+                            unsaved.current = true;
+                          }}
+                          onClose={() => close(user.id)}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

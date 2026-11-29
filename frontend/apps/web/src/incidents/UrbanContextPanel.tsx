@@ -6,7 +6,7 @@ import { ApiCallError } from '../query-client';
 import { useIncidentUrbanContext } from './incident-queries';
 import styles from './Incidents.module.css';
 import { WEATHER_LABELS } from './labels';
-import { LoadFailure } from './LoadFailure';
+import { LoadFailure } from '../components/LoadFailure';
 
 type UrbanContext = components['schemas']['UrbanContextResponse'];
 type WeatherContext = components['schemas']['WeatherContext'];

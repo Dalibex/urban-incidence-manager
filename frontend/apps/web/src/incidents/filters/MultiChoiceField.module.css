@@ -1,4 +1,5 @@
-/* A button that opens a list of checkboxes. Same label and control as the bar's selects. */
+/* A button that opens a list of checkboxes. Same label and control as the bar's selects. Every
+   value is a token (theme.ts), but the size of the chevron and the box of the floating list. */
 
 .field {
   position: relative;
@@ -10,8 +11,8 @@
 
 .label {
   color: var(--color-text-muted);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
 }
 
 .button {
@@ -19,10 +20,10 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  min-height: 2.5rem;
+  min-height: var(--control-height);
   padding: var(--space-xs) var(--space-sm);
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 50%, transparent);
-  border-radius: 6px;
+  border: var(--border-width-control) solid var(--color-border);
+  border-radius: var(--radius-control);
   background: var(--color-background);
   color: var(--color-text);
   font: inherit;
@@ -30,13 +31,14 @@
   cursor: pointer;
 }
 
-/* The chevron is drawn with borders, so it takes the text color and needs no icon file. */
+/* The chevron is drawn with borders, so it takes the text color and needs no icon file. Its size
+   follows the text, so it has no token. */
 .button::after {
   flex: none;
   width: 0.4rem;
   height: 0.4rem;
-  border-right: 2px solid var(--color-text-muted);
-  border-bottom: 2px solid var(--color-text-muted);
+  border-right: var(--border-width-control) solid var(--color-text-muted);
+  border-bottom: var(--border-width-control) solid var(--color-text-muted);
   content: '';
   transform: translateY(-25%) rotate(45deg);
 }
@@ -57,7 +59,8 @@
   white-space: nowrap;
 }
 
-/* Floats over the content below; scrolls inside itself so a long list never grows the bar. */
+/* Floats over the content below; scrolls inside itself so a long list never grows the bar. Its
+   widest and tallest sizes have no token: they fit a list of category names. */
 .list {
   position: absolute;
   z-index: 10;
@@ -71,11 +74,14 @@
   margin-top: var(--space-xs);
   padding: var(--space-xs);
   overflow-y: auto;
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 50%, transparent);
-  border-radius: 6px;
+  border: var(--border-width-hairline) solid var(--color-line);
+  border-radius: var(--radius-panel);
   background: var(--color-background);
-  box-shadow: 0 8px 24px color-mix(in srgb, black 16%, transparent);
-  animation: fade-in 120ms ease-out;
+  box-shadow: var(--elevation-floating);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: fade-in var(--duration-overlay) var(--ease-out);
+  }
 }
 
 /* Anchored to the right edge of a field that sits at the end of its row. */
@@ -88,15 +94,17 @@
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  min-height: 2.25rem;
+  min-height: var(--control-height);
   padding: 0 var(--space-sm);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   color: var(--color-text);
   cursor: pointer;
 }
 
-.choice:hover {
-  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-background));
+@media (hover: hover) and (pointer: fine) {
+  .choice:hover {
+    background: var(--color-surface);
+  }
 }
 
 .choice input {
@@ -108,11 +116,5 @@
 @keyframes fade-in {
   from {
     opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .list {
-    animation: none;
   }
 }

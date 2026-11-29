@@ -1,0 +1,48 @@
+/* Placeholders of the parts still loading (#174, #382). Every value is a token (theme.ts), but the
+   pulse. */
+
+/* With its margins, a line takes the height of a line of body text (line-height 1.5), so the
+   real content does not push what follows when it arrives. */
+.line {
+  display: block;
+  height: 0.9em;
+  margin-block: 0.3em;
+  border-radius: var(--radius-control);
+  background: var(--color-line);
+}
+
+/* A grid, so the margins of the lines add up instead of collapsing, as lines of text do. */
+.text {
+  display: grid;
+}
+
+/* Only a slow pulse, and none for people who ask for less motion. Its 1.6 s has no token: the
+   durations are for answers to the user, and this is the one thing that repeats on its own
+   (frontend/DESIGN.md, Motion). */
+@media (prefers-reduced-motion: no-preference) {
+  .line {
+    animation: pulse 1.6s var(--ease-in-out) infinite;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.slow {
+  margin: 0 0 var(--space-sm);
+  color: var(--color-text-muted);
+}
+
+/* Read by screen readers, not drawn. The 1 px box is the size the technique needs: an element of
+   no size is skipped by some screen readers. */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
