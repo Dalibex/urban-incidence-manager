@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Each JPEG or PNG photo gets a small version of at most 256 px when it is uploaded, and *My reports* in the mobile app downloads it for the thumbnail of each row instead of the whole photo: tens of KB per photo, about half a megabyte for a page of 20 reports instead of several MB. The detail of a report and the web gallery keep the whole photo. `GET /attachments/{attachmentId}/thumbnail` answers it with the same roles, `404` rules and headers as the photo, and answers the photo itself when it has none (a WebP, an image over 25 megapixels or one that cannot be read). Migration `V24` adds `thumbnail_storage_key` to the attachments. To give a thumbnail to the photos uploaded before, run `docker compose --profile admin run --rm generate-thumbnails` once after updating; it is safe to run again (#423).
+
 ## [0.3.0] - 2026-11-28
 
 This version completes the MVP. Staff confirm each sign-in on the web with a code from an authenticator app. Each new incident gets its street address from OpenStreetMap and the weather at its position from Open-Meteo some seconds after the report, without ever delaying it, and the web detail shows both. Citizens search an address to place their report and see the photos they uploaded in the mobile app. The web map shows the category of each incident, searches titles and descriptions and filters by several categories or departments; the lists remember their filters, and the detail leads back to where it was opened. The backend publishes Prometheus metrics, and many fixes keep the apps working without a connection, with slow answers and with unusual requests. To update a deployment, set the new `MFA_ENCRYPTION_KEY` first, because the backend does not start without it, and read *Changed*: staff can no longer sign in from the mobile app, and the first administrator is created with a new command.
