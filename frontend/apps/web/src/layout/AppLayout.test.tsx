@@ -428,6 +428,27 @@ describe('focus after a navigation', () => {
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
+  // The frame mounts with the screen already at its path, so no change of path is ever seen.
+  it('moves to the heading of the screen the sign-in leads back to', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: [{ pathname: PATHS.signIn, state: { returnTo: PATHS.inbox } }],
+    });
+    renderUi(
+      <QueryClientProvider client={createQueryClient({ retryDelay: 0 })}>
+        <SessionProvider
+          initialUser={userWith('MUNICIPAL_OPERATOR')}
+          fetch={vi.fn(async () => json(404, { title: 'Not found' }))}
+        >
+          <RouterProvider router={router} />
+        </SessionProvider>
+      </QueryClientProvider>,
+    );
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Inbox' });
+    expect(router.state.location.pathname).toBe(PATHS.inbox);
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
   it('moves to the heading of the new screen when the path changes', async () => {
     const router = render();
     await screen.findByRole('heading', { level: 1, name: 'Inbox' });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Outlet, useLocation, useMatches } from 'react-router';
+import { NavigationType, Outlet, useLocation, useMatches, useNavigationType } from 'react-router';
 
 import { routeTitle } from '../routing/route-title';
 import styles from './AppLayout.module.css';
@@ -47,13 +47,16 @@ export function AppLayout() {
  * After a navigation to another screen the focus goes to its heading (or to the content when it has
  * none), so a screen reader says where the user is. A redirect counts as a navigation: entering at
  * `/`, or signing in, lands on the screen of the role, whose heading is the right place for the
- * focus once the sign-in form is gone. Only a screen rendered first, with no redirect, keeps the
- * focus where it is, so the skip link stays the first tab stop; and a change of the query string
- * alone moves nothing, because the filters rewrite it on every change.
+ * focus once the sign-in form is gone. That includes the frame itself appearing because of a
+ * navigation, as when the sign-in leads back to the screen that asked for it. Only a screen that the
+ * browser loaded (`POP`), with no redirect, keeps the focus where it is, so the skip link stays the
+ * first tab stop; and a change of the query string alone moves nothing, because the filters rewrite
+ * it on every change.
  */
 function useFocusPageHeading(content: RefObject<HTMLElement | null>) {
   const { pathname } = useLocation();
-  const shownPath = useRef(pathname);
+  const loaded = useNavigationType() === NavigationType.Pop;
+  const shownPath = useRef<string | null>(loaded ? pathname : null);
   useEffect(() => {
     if (shownPath.current === pathname) {
       return;
