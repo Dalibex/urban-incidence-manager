@@ -124,9 +124,10 @@ session on that device only; your other devices stay signed in.
 icon, the section you are in shown in white (on an incident, the section you opened it from), and
 below them your name, your role and *Sign out*. *Collapse* folds it to its icons to give the screen
 more room, and the website remembers the choice in this browser; folded, each name shows beside its
-icon when you point at it or reach it with the keyboard, and *Escape* hides it. In a window narrower than 640 px the menu becomes a bar above the
-page. With the keyboard, the first *Tab* offers *Skip to content*, and after you open a section the
-focus starts on its heading. The website is made for screens of 1024 px and wider.
+icon when you point at it or reach it with the keyboard, and *Escape* hides it. In a window 640 px
+wide or narrower the menu becomes a bar above the page. With the keyboard, the first *Tab* offers
+*Skip to content*, and after you open a section the focus starts on its heading. The website is
+made for screens of 1024 px and wider.
 
 ## 📱 Citizen (Mobile App)
 

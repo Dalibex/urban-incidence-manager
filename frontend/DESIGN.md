@@ -35,7 +35,8 @@ worded, and the *UI done* checklist a pull request ticks.
 
 **Supported widths.** The web app is designed for windows of 1024 px or more. At 640 px or
 narrower (`breakpoints.narrow`) the side panel becomes a bar above the page, and nothing breaks
-down to 320 px (WCAG 1.4.10, reflow).
+down to 320 px (WCAG 1.4.10, reflow). One exception remains: the notice of the map when its base
+map fails runs under the zoom controls at narrow widths (Planned: #384).
 
 Both are in English, show dates and times in the time zone of Málaga, and are light mode only.
 
@@ -187,8 +188,8 @@ apps is checked in review. An app may add what only its platform has, never rena
 - **`TextField`**: a label that is always visible, a mark on `required` fields beside the label
   (not part of the field's name) and, under the field, the `error` and then an optional `hint`. On
   the web the line of the error is always reserved, one line of `small` text, so nothing below
-  jumps when an error appears. It validates when the field is left, not on every key, clears the message as soon
-  as the value is right, and announces the error.
+  jumps when an error appears. It validates when the field is left, not on every key, clears the
+  message as soon as the value is right, and announces the error.
 - **`StatusBadge`**: a dot in the status colour and the status name. The dot becomes an icon or a
   shape per status, the same as the map markers (Planned: #384).
 - **`LoadingSkeleton`**: the shape of what is loading, the size of what replaces it; screen readers
