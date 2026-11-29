@@ -102,7 +102,8 @@ its attribution stay as they are.
 
 A run of the grid that fails (timeout, no network, `429`, `5xx`, another `4xx` or a body it
 cannot read) stores nothing and writes the cause to the log. The contexts wait for the next run,
-so the weather no longer uses `ERROR`.
+so the weather no longer uses `ERROR`. The value stays in `UrbanContextStatus` and in the
+contract: the contexts already stored with `ERROR` keep it.
 
 **During an outage** the job neither stops nor checks more often. Each run, every 30 minutes,
 still sends its one request with its timeout, so an outage costs at most 48 failed calls a day,
