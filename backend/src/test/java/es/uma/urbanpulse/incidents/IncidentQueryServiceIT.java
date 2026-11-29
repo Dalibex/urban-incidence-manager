@@ -99,13 +99,13 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
     void aTextSearchPlansItsStatementsForTheirValues() {
         var search = new IncidentFilter(Set.of(), Set.of(), Set.of(), null, null, Set.of(), "abc");
 
-        queries.list(operator.getId(), Role.MUNICIPAL_OPERATOR, search, FIRST_PAGE);
+        queries.list(operator.getPublicId(), Role.MUNICIPAL_OPERATOR, search, FIRST_PAGE);
         assertThat(planCacheMode()).isEqualTo("force_custom_plan");
     }
 
     @Test
     void aListWithoutTextKeepsTheUsualPlans() {
-        queries.list(operator.getId(), Role.MUNICIPAL_OPERATOR, NO_FILTER, FIRST_PAGE);
+        queries.list(operator.getPublicId(), Role.MUNICIPAL_OPERATOR, NO_FILTER, FIRST_PAGE);
 
         assertThat(planCacheMode()).isEqualTo("auto");
     }
@@ -116,18 +116,18 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
 
     @Test
     void eachRoleListsOnlyTheIncidentsItMaySee() {
-        assertThat(listedIds(citizen.getId(), Role.CITIZEN))
-                .containsExactly(assigned.getId(), reported.getId());
-        assertThat(listedIds(otherCitizen.getId(), Role.CITIZEN))
-                .containsExactly(reassigned.getId());
-        assertThat(listedIds(technician.getId(), Role.TECHNICIAN))
-                .containsExactly(assigned.getId());
-        assertThat(listedIds(otherTechnician.getId(), Role.TECHNICIAN))
-                .containsExactly(reassigned.getId());
-        assertThat(listedIds(operator.getId(), Role.MUNICIPAL_OPERATOR))
-                .contains(reassigned.getId(), assigned.getId(), reported.getId());
+        assertThat(listedIds(citizen.getPublicId(), Role.CITIZEN))
+                .containsExactly(assigned.getPublicId(), reported.getPublicId());
+        assertThat(listedIds(otherCitizen.getPublicId(), Role.CITIZEN))
+                .containsExactly(reassigned.getPublicId());
+        assertThat(listedIds(technician.getPublicId(), Role.TECHNICIAN))
+                .containsExactly(assigned.getPublicId());
+        assertThat(listedIds(otherTechnician.getPublicId(), Role.TECHNICIAN))
+                .containsExactly(reassigned.getPublicId());
+        assertThat(listedIds(operator.getPublicId(), Role.MUNICIPAL_OPERATOR))
+                .contains(reassigned.getPublicId(), assigned.getPublicId(), reported.getPublicId());
         assertThat(listedIds(UUID.randomUUID(), Role.ADMINISTRATOR))
-                .contains(reassigned.getId(), assigned.getId(), reported.getId());
+                .contains(reassigned.getPublicId(), assigned.getPublicId(), reported.getPublicId());
         assertThat(listedIds(UUID.randomUUID(), Role.ANALYST)).isEmpty();
     }
 
@@ -135,7 +135,7 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
     void theStatusFilterAppliesInsideWhatTheCallerMaySee() {
         var page =
                 queries.list(
-                        citizen.getId(),
+                        citizen.getPublicId(),
                         Role.CITIZEN,
                         new IncidentFilter(
                                 Set.of(IncidentStatus.REPORTED),
@@ -150,31 +150,38 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
         assertThat(page.content())
                 .extracting(IncidentSummaryResponse.Citizen.class::cast)
                 .extracting(IncidentSummaryResponse.Citizen::id)
-                .containsExactly(reported.getId());
+                .containsExactly(reported.getPublicId());
         assertThat(page.page().totalElements()).isEqualTo(1);
     }
 
     @Test
     void anIncidentTheCallerMayNotSeeIsNotFound() {
-        assertThatThrownBy(() -> queries.get(reported.getId(), otherCitizen.getId(), Role.CITIZEN))
+        assertThatThrownBy(
+                        () ->
+                                queries.get(
+                                        reported.getPublicId(),
+                                        otherCitizen.getPublicId(),
+                                        Role.CITIZEN))
                 .isInstanceOf(IncidentNotFoundException.class);
         assertThatThrownBy(
                         () ->
                                 queries.history(
-                                        reassigned.getId(), technician.getId(), Role.TECHNICIAN))
+                                        reassigned.getPublicId(),
+                                        technician.getPublicId(),
+                                        Role.TECHNICIAN))
                 .isInstanceOf(IncidentNotFoundException.class);
         assertThatThrownBy(
                         () ->
                                 queries.get(
                                         UUID.randomUUID(),
-                                        operator.getId(),
+                                        operator.getPublicId(),
                                         Role.MUNICIPAL_OPERATOR))
                 .isInstanceOf(IncidentNotFoundException.class);
     }
 
     @Test
     void theCitizenGetsTheirIncidentWithoutStaffData() {
-        var response = queries.get(reported.getId(), citizen.getId(), Role.CITIZEN);
+        var response = queries.get(reported.getPublicId(), citizen.getPublicId(), Role.CITIZEN);
 
         assertThat(response)
                 .isInstanceOfSatisfying(
@@ -186,7 +193,11 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
                             assertThat(incident.location().district()).isNull();
                             assertThat(incident.reportedAt()).isEqualTo(MONDAY);
                         });
-        assertThat(queries.get(reported.getId(), operator.getId(), Role.MUNICIPAL_OPERATOR))
+        assertThat(
+                        queries.get(
+                                reported.getPublicId(),
+                                operator.getPublicId(),
+                                Role.MUNICIPAL_OPERATOR))
                 .isInstanceOfSatisfying(
                         IncidentResponse.Staff.class,
                         incident -> assertThat(incident.priority()).isEqualTo(Priority.LOW));
@@ -204,9 +215,11 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
                 WEDNESDAY.plusSeconds(60));
         flushAndClear();
 
-        var citizenView = queries.history(assigned.getId(), citizen.getId(), Role.CITIZEN);
+        var citizenView =
+                queries.history(assigned.getPublicId(), citizen.getPublicId(), Role.CITIZEN);
         var staffView =
-                queries.history(assigned.getId(), operator.getId(), Role.MUNICIPAL_OPERATOR);
+                queries.history(
+                        assigned.getPublicId(), operator.getPublicId(), Role.MUNICIPAL_OPERATOR);
 
         assertThat(citizenView)
                 .allSatisfy(
@@ -225,7 +238,7 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
                         StatusChangeResponse.Staff.class,
                         change -> {
                             assertThat(change.reason()).isEqualTo("Bulb replaced");
-                            assertThat(change.actor().id()).isEqualTo(technician.getId());
+                            assertThat(change.actor().id()).isEqualTo(technician.getPublicId());
                             assertThat(change.visibleToCitizen()).isTrue();
                         });
     }

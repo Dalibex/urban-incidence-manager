@@ -116,7 +116,7 @@ class IncidentIdempotencyApiIT {
     void aRetryAnswersWithTheIncidentAsItIsNow() throws Exception {
         String key = UUID.randomUUID().toString();
         UUID id = id(created(report(citizen, key, report("Broken streetlight"))));
-        changeInTheDatabase("UPDATE incident SET status = 'VALIDATED' WHERE id = ?", id);
+        changeInTheDatabase("UPDATE incident SET status = 'VALIDATED' WHERE public_id = ?", id);
 
         report(citizen, key, report("Broken streetlight"))
                 .andExpect(status().isCreated())
@@ -151,7 +151,7 @@ class IncidentIdempotencyApiIT {
         UUID category =
                 jdbc.queryForObject(
                         "INSERT INTO category (name, is_active) VALUES ('Lighting', false)"
-                                + " RETURNING id",
+                                + " RETURNING public_id",
                         UUID.class);
         String withCategory =
                 """
@@ -162,7 +162,7 @@ class IncidentIdempotencyApiIT {
         report(citizen, key, withCategory)
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-        changeInTheDatabase("UPDATE category SET is_active = true WHERE id = ?", category);
+        changeInTheDatabase("UPDATE category SET is_active = true WHERE public_id = ?", category);
 
         created(report(citizen, key, withCategory));
 
@@ -195,7 +195,9 @@ class IncidentIdempotencyApiIT {
         }
 
         assertThat(incidentsOf(citizen)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT title FROM incident WHERE id = ?", String.class, id))
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT title FROM incident WHERE public_id = ?", String.class, id))
                 .isEqualTo("Broken streetlight");
         assertThat(historyOf(id)).isEqualTo(1);
     }
@@ -254,7 +256,7 @@ class IncidentIdempotencyApiIT {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM incident"
-                                        + " WHERE reporter_id = ? AND idempotency_key IS NULL"
+                                        + " WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?) AND idempotency_key IS NULL"
                                         + " AND idempotency_request_hash IS NULL",
                                 Integer.class,
                                 citizen))
@@ -268,7 +270,7 @@ class IncidentIdempotencyApiIT {
         UUID id = id(created(report(citizen, key, report("Broken streetlight"))));
         jdbc.update(
                 "UPDATE incident SET reported_at = reported_at - interval '3 years',"
-                        + " updated_at = updated_at - interval '3 years' WHERE id = ?",
+                        + " updated_at = updated_at - interval '3 years' WHERE public_id = ?",
                 id);
 
         UUID retry = id(created(report(citizen, key, report("Broken streetlight"))));
@@ -334,7 +336,7 @@ class IncidentIdempotencyApiIT {
     private int incidentsOf(UUID reporter) {
         Integer count =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM incident WHERE reporter_id = ?",
+                        "SELECT count(*) FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?)",
                         Integer.class,
                         reporter);
         return count == null ? 0 : count;
@@ -343,7 +345,7 @@ class IncidentIdempotencyApiIT {
     private int historyOf(UUID incident) {
         Integer count =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM status_change WHERE incident_id = ?",
+                        "SELECT count(*) FROM status_change WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                         Integer.class,
                         incident);
         return count == null ? 0 : count;
@@ -352,7 +354,7 @@ class IncidentIdempotencyApiIT {
     private UUID citizen() {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
-                        + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING id",
+                        + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING public_id",
                 UUID.class,
                 "citizen-" + UUID.randomUUID() + "@example.com");
     }

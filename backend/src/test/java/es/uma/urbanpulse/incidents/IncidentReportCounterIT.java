@@ -77,7 +77,7 @@ class IncidentReportCounterIT {
     void aStoredReportIsCountedOnce() {
         double before = count();
 
-        var incident = reports.createIncident(report(null), citizen.getId());
+        var incident = reports.createIncident(report(null), citizen.getPublicId());
 
         assertThat(count()).isEqualTo(before + 1);
         // The report starts its urban context, empty, for the weather worker (ADR-0018).
@@ -93,7 +93,10 @@ class IncidentReportCounterIT {
     void aRejectedReportIsNotCounted() {
         double before = count();
 
-        assertThatThrownBy(() -> reports.createIncident(report(UUID.randomUUID()), citizen.getId()))
+        assertThatThrownBy(
+                        () ->
+                                reports.createIncident(
+                                        report(UUID.randomUUID()), citizen.getPublicId()))
                 .isInstanceOf(InvalidIncidentDataException.class);
 
         assertThat(count()).isEqualTo(before);
@@ -105,8 +108,8 @@ class IncidentReportCounterIT {
         double before = count();
         UUID key = UUID.randomUUID();
 
-        reports.createIncident(report(null), citizen.getId(), key);
-        reports.createIncident(report(null), citizen.getId(), key);
+        reports.createIncident(report(null), citizen.getPublicId(), key);
+        reports.createIncident(report(null), citizen.getPublicId(), key);
 
         assertThat(count()).isEqualTo(before + 1);
     }
@@ -117,7 +120,7 @@ class IncidentReportCounterIT {
 
         transaction.executeWithoutResult(
                 status -> {
-                    reports.createIncident(report(null), citizen.getId());
+                    reports.createIncident(report(null), citizen.getPublicId());
                     status.setRollbackOnly();
                 });
 

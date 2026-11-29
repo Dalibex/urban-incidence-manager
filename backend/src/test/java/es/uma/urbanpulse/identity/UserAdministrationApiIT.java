@@ -250,7 +250,7 @@ class UserAdministrationApiIT {
         flush();
         var entries =
                 jdbc.queryForList(
-                        "SELECT action, actor_id, instant, target_type, details::text AS details"
+                        "SELECT action, (SELECT public_id FROM users WHERE id = actor_id) AS actor_id, instant, target_type, details::text AS details"
                                 + " FROM audit_log WHERE target_id = ? ORDER BY instant, action",
                         id);
         // One entry per kind of change; their instants may be equal, so their order is not checked.
@@ -637,7 +637,7 @@ class UserAdministrationApiIT {
     private UUID user(String name, Role role, boolean enabled, String email) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role, enabled) VALUES (?, ?, ?, ?, ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 name,
                 email,
@@ -657,7 +657,7 @@ class UserAdministrationApiIT {
     private String column(UUID user, String column) {
         flush();
         return jdbc.queryForObject(
-                "SELECT " + column + "::text FROM users WHERE id = ?", String.class, user);
+                "SELECT " + column + "::text FROM users WHERE public_id = ?", String.class, user);
     }
 
     private int countUsers(String email) {
@@ -669,7 +669,7 @@ class UserAdministrationApiIT {
     private int activeRefreshTokens(UUID user) {
         flush();
         return jdbc.queryForObject(
-                "SELECT count(*) FROM refresh_token WHERE user_id = ? AND revoked_at IS NULL",
+                "SELECT count(*) FROM refresh_token WHERE user_id = (SELECT id FROM users WHERE public_id = ?) AND revoked_at IS NULL",
                 Integer.class,
                 user);
     }

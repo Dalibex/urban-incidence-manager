@@ -76,7 +76,7 @@ class TechnicianWithIncidentsInProgressIT {
         technician = user(Role.TECHNICIAN);
         department =
                 jdbc.queryForObject(
-                        "INSERT INTO department (name) VALUES (?) RETURNING id",
+                        "INSERT INTO department (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         "Street lighting " + UUID.randomUUID());
     }
@@ -84,19 +84,28 @@ class TechnicianWithIncidentsInProgressIT {
     @AfterEach
     void deleteTheRowsOfTheTest() {
         for (UUID incident : createdIncidents) {
-            jdbc.update("DELETE FROM notification WHERE incident_id = ?", incident);
-            TestHistories.delete(jdbc, "incident_id = ?", incident);
-            jdbc.update("DELETE FROM assignment WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM location WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM incident WHERE id = ?", incident);
-        }
-        jdbc.update("DELETE FROM department WHERE id = ?", department);
-        for (UUID user : createdUsers) {
-            jdbc.update("DELETE FROM refresh_token WHERE user_id = ?", user);
             jdbc.update(
-                    "DELETE FROM users u WHERE u.id = ?"
+                    "DELETE FROM notification WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            TestHistories.delete(
+                    jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
+            jdbc.update(
+                    "DELETE FROM assignment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update(
+                    "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
+        }
+        jdbc.update("DELETE FROM department WHERE public_id = ?", department);
+        for (UUID user : createdUsers) {
+            jdbc.update(
+                    "DELETE FROM refresh_token WHERE user_id = (SELECT id FROM users WHERE public_id = ?)",
+                    user);
+            jdbc.update(
+                    "DELETE FROM users u WHERE u.public_id = ?"
                             + " AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.actor_id = u.id"
-                            + " OR a.target_id = u.id)",
+                            + " OR a.target_id = u.public_id)",
                     user);
         }
     }
@@ -162,7 +171,9 @@ class TechnicianWithIncidentsInProgressIT {
         incident(technician, "RESOLVED", "Already resolved");
         incident(other, "IN_PROGRESS", "Someone else's");
         var reassigned = incident(technician, "IN_PROGRESS", "No longer theirs");
-        jdbc.update("UPDATE assignment SET is_active = false WHERE incident_id = ?", reassigned);
+        jdbc.update(
+                "UPDATE assignment SET is_active = false WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                reassigned);
 
         assertThat(update(technician, "{\"role\":\"ANALYST\"}").getStatus()).isEqualTo(200);
         assertThat(update(technician, "{\"enabled\":false}").getStatus()).isEqualTo(200);
@@ -229,7 +240,7 @@ class TechnicianWithIncidentsInProgressIT {
                                 transaction.executeWithoutResult(
                                         status -> {
                                             jdbc.queryForList(
-                                                    "SELECT id FROM users WHERE id = ? FOR UPDATE",
+                                                    "SELECT id FROM users WHERE public_id = ? FOR UPDATE",
                                                     technician);
                                             holding.countDown();
                                             await(release);
@@ -275,8 +286,9 @@ class TechnicianWithIncidentsInProgressIT {
         UUID incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status,"
-                                + " reported_at, updated_at) VALUES (?, ?, 'Seen this morning.', ?,"
-                                + " ?, ?) RETURNING id",
+                                + " reported_at, updated_at) VALUES ((SELECT id FROM users WHERE public_id = ?), ?,"
+                                + " 'Seen this morning.', ?,"
+                                + " ?, ?) RETURNING public_id",
                         UUID.class,
                         citizen,
                         title,
@@ -286,18 +298,21 @@ class TechnicianWithIncidentsInProgressIT {
         createdIncidents.add(incident);
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
         jdbc.update(
                 "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at,"
-                        + " is_active) VALUES (?, ?, ?, ?, true)",
+                        + " is_active) VALUES ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?), (SELECT id FROM users WHERE public_id = ?), ?, true)",
                 incident,
                 department,
                 assignee,
                 Timestamp.from(ASSIGNED_AT));
         jdbc.update(
                 "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
-                        + " new_status, visible_to_citizen) VALUES (?, ?, ?, NULL, 'REPORTED', true)",
+                        + " new_status, visible_to_citizen) VALUES ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, NULL, 'REPORTED', true)",
                 incident,
                 citizen,
                 Timestamp.from(REPORTED_AT));
@@ -354,12 +369,12 @@ class TechnicianWithIncidentsInProgressIT {
 
     private String statusOf(UUID incident) {
         return jdbc.queryForObject(
-                "SELECT status FROM incident WHERE id = ?", String.class, incident);
+                "SELECT status FROM incident WHERE public_id = ?", String.class, incident);
     }
 
     private String column(UUID user, String column) {
         return jdbc.queryForObject(
-                "SELECT " + column + "::text FROM users WHERE id = ?", String.class, user);
+                "SELECT " + column + "::text FROM users WHERE public_id = ?", String.class, user);
     }
 
     /** Waits until this many sessions of the database wait for a row lock. */
@@ -394,7 +409,7 @@ class TechnicianWithIncidentsInProgressIT {
         UUID user =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES (?, ?, '{bcrypt}x', ?) RETURNING id",
+                                + " VALUES (?, ?, '{bcrypt}x', ?) RETURNING public_id",
                         UUID.class,
                         "Test " + role,
                         "t" + UUID.randomUUID().toString().substring(0, 8) + "@example.com",

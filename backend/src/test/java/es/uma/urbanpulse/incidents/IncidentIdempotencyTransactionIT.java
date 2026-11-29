@@ -70,7 +70,7 @@ class IncidentIdempotencyTransactionIT {
         citizen =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES ('Test', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING id",
+                                + " VALUES ('Test', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING public_id",
                         UUID.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
     }
@@ -78,7 +78,8 @@ class IncidentIdempotencyTransactionIT {
     @AfterEach
     void deleteTheRowsOfTheTest() {
         Mockito.reset(incidents);
-        var reported = "SELECT id FROM incident WHERE reporter_id = ?";
+        var reported =
+                "SELECT id FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?)";
         TestHistories.delete(jdbc, "incident_id IN (" + reported + ")", citizen);
         jdbc.update(
                 "DELETE FROM external_observation WHERE urban_context_id IN"
@@ -88,8 +89,10 @@ class IncidentIdempotencyTransactionIT {
                 citizen);
         jdbc.update("DELETE FROM urban_context WHERE incident_id IN (" + reported + ")", citizen);
         jdbc.update("DELETE FROM location WHERE incident_id IN (" + reported + ")", citizen);
-        jdbc.update("DELETE FROM incident WHERE reporter_id = ?", citizen);
-        jdbc.update("DELETE FROM users WHERE id = ?", citizen);
+        jdbc.update(
+                "DELETE FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?)",
+                citizen);
+        jdbc.update("DELETE FROM users WHERE public_id = ?", citizen);
     }
 
     // T8: the other request has saved its incident but not committed yet. This one waits for it,
@@ -111,7 +114,7 @@ class IncidentIdempotencyTransactionIT {
                                                                 request(), citizen, key);
                                                 saved.countDown();
                                                 awaitUninterruptibly(commit);
-                                                return incident.getId();
+                                                return incident.getPublicId();
                                             }));
             assertThat(saved.await(10, TimeUnit.SECONDS)).isTrue();
             Future<ResultActions> thisRequest = threads.submit(() -> report(key.toString()));
@@ -171,7 +174,7 @@ class IncidentIdempotencyTransactionIT {
     private int incidentsOfTheCitizen() {
         Integer count =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM incident WHERE reporter_id = ?",
+                        "SELECT count(*) FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?)",
                         Integer.class,
                         citizen);
         return count == null ? 0 : count;

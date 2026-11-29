@@ -72,7 +72,7 @@ class OperationalReportApiIT {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private TestTokens tokens;
 
-    private UUID citizen;
+    private Long citizen;
 
     @BeforeEach
     void createReporter() {
@@ -81,7 +81,7 @@ class OperationalReportApiIT {
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
                                 + " RETURNING id",
-                        UUID.class,
+                        Long.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
     }
 
@@ -546,7 +546,7 @@ class OperationalReportApiIT {
         var formula =
                 jdbc.queryForObject(
                         "INSERT INTO department (name) VALUES ('@SUM(1)') RETURNING id",
-                        UUID.class);
+                        Long.class);
         assign(incident, formula, true, INSIDE);
 
         assertThat(csvRows("district")).containsExactly("\"'=HYPERLINK(\"\"x\"\")\",1,1,0,0,,");
@@ -656,7 +656,7 @@ class OperationalReportApiIT {
             Double resolutionHoursP50,
             Double resolutionHoursP95) {}
 
-    private record Named(UUID id, String name) {}
+    private record Named(Long id, String name) {}
 
     /** A category with a unique name, so it never meets one of another test. */
     private Named category(String name) {
@@ -664,9 +664,9 @@ class OperationalReportApiIT {
         return new Named(categoryNamed(unique), unique);
     }
 
-    private UUID categoryNamed(String name) {
+    private Long categoryNamed(String name) {
         return jdbc.queryForObject(
-                "INSERT INTO category (name) VALUES (?) RETURNING id", UUID.class, name);
+                "INSERT INTO category (name) VALUES (?) RETURNING id", Long.class, name);
     }
 
     private Named department(String name) {
@@ -674,7 +674,7 @@ class OperationalReportApiIT {
         var id =
                 jdbc.queryForObject(
                         "INSERT INTO department (name) VALUES (?) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         unique);
         return new Named(id, unique);
     }
@@ -686,21 +686,21 @@ class OperationalReportApiIT {
      * @param district may be null or blank, as when the address is not resolved
      * @param closedAfter the time from reported to closed of a {@code CLOSED} incident, else null
      */
-    private UUID incident(
-            UUID categoryId,
+    private Long incident(
+            Long categoryId,
             String status,
             String priority,
             String district,
             Instant reportedAt,
             Duration closedAfter) {
-        UUID incident =
+        Long incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, category_id, title, description, status,"
                                 + " priority, priority_reason, priority_source, reported_at,"
                                 + " updated_at, closed_at)"
                                 + " VALUES (?, ?, 'Broken streetlight', 'The lamp is off.', ?, ?, ?,"
                                 + " ?, ?, ?, ?) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         citizen,
                         categoryId,
                         status,
@@ -720,7 +720,7 @@ class OperationalReportApiIT {
         return incident;
     }
 
-    private void assign(UUID incident, UUID department, boolean active, Instant assignedAt) {
+    private void assign(Long incident, Long department, boolean active, Instant assignedAt) {
         jdbc.update(
                 "INSERT INTO assignment (incident_id, department_id, assigned_at, is_active)"
                         + " VALUES (?, ?, ?, ?)",

@@ -46,21 +46,23 @@ class PerformanceDatasetIT {
      */
     static final String CHECKSUMS =
             """
-            SELECT 'incident' AS rows, count(*) AS total, md5(string_agg(id::text || status
-                || coalesce(priority, '') || coalesce(category_id::text, '')
-                || extract(epoch FROM reported_at) || extract(epoch FROM updated_at), ',' ORDER BY id)) AS checksum
-              FROM incident
+            SELECT 'incident' AS rows, count(*) AS total, md5(string_agg(i.public_id::text || i.status
+                || coalesce(i.priority, '') || coalesce(c.public_id::text, '')
+                || extract(epoch FROM i.reported_at) || extract(epoch FROM i.updated_at),
+                ',' ORDER BY i.public_id)) AS checksum
+              FROM incident i LEFT JOIN category c ON c.id = i.category_id
             UNION ALL
-            SELECT 'status_change', count(*), md5(string_agg(id::text || new_status || actor_id::text
-                || extract(epoch FROM instant), ',' ORDER BY id))
-              FROM status_change
+            SELECT 'status_change', count(*), md5(string_agg(s.public_id::text || s.new_status
+                || u.public_id::text || extract(epoch FROM s.instant), ',' ORDER BY s.public_id))
+              FROM status_change s JOIN users u ON u.id = s.actor_id
             UNION ALL
-            SELECT 'location', count(*), md5(string_agg(id::text || ST_AsText(coordinates::geometry)
-                || coalesce(address, ''), ',' ORDER BY id))
-              FROM location
+            SELECT 'location', count(*), md5(string_agg(i.public_id::text
+                || ST_AsText(l.coordinates::geometry) || coalesce(l.address, ''), ',' ORDER BY i.public_id))
+              FROM location l JOIN incident i ON i.id = l.incident_id
             UNION ALL
-            SELECT 'users', count(*), md5(string_agg(id::text || email || password_hash, ',' ORDER BY id))
-              FROM users WHERE id::text LIKE 'f0000000-%'
+            SELECT 'users', count(*), md5(string_agg(public_id::text || email || password_hash, ','
+                ORDER BY public_id))
+              FROM users WHERE public_id::text LIKE 'f0000000-%'
             ORDER BY 1
             """;
 
@@ -69,10 +71,10 @@ class PerformanceDatasetIT {
 
     @Test
     void generatesTheConfiguredVolume() {
-        assertThat(count("SELECT count(*) FROM incident WHERE id::text LIKE 'f1000000-%'"))
+        assertThat(count("SELECT count(*) FROM incident WHERE public_id::text LIKE 'f1000000-%'"))
                 .isEqualTo(INCIDENTS);
         assertThat(count("SELECT count(*) FROM location")).isEqualTo(INCIDENTS);
-        assertThat(count("SELECT count(*) FROM users WHERE id::text LIKE 'f0000000-%'"))
+        assertThat(count("SELECT count(*) FROM users WHERE public_id::text LIKE 'f0000000-%'"))
                 .isEqualTo(CITIZENS + STAFF);
         for (var table : List.of("status_change", "assignment", "comment", "attachment")) {
             assertThat(count("SELECT count(*) FROM " + table)).as(table).isPositive();

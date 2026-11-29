@@ -54,13 +54,13 @@ class AuditEntryQueryServiceTest {
 
     @Test
     void returnsTheActorWithTheCurrentNameAndTheInstantInUtc() {
-        pageOf(entry(AuditAction.CREATE_USER, AuditTargetType.USER, admin.getId(), null));
-        when(users.findAllById(anyCollection())).thenReturn(List.of(admin));
+        pageOf(entry(AuditAction.CREATE_USER, AuditTargetType.USER, admin.getPublicId(), null));
+        when(users.findByPublicIdIn(anyCollection())).thenReturn(List.of(admin));
 
         var response = onlyEntry();
 
         assertThat(response.actor())
-                .isEqualTo(new AuditEntryResponse.Actor(admin.getId(), "Lucía Martín"));
+                .isEqualTo(new AuditEntryResponse.Actor(admin.getPublicId(), "Lucía Martín"));
         assertThat(response.instant()).isEqualTo(INSTANT.toInstant());
         assertThat(response.action()).isEqualTo(AuditAction.CREATE_USER);
     }
@@ -70,10 +70,10 @@ class AuditEntryQueryServiceTest {
         var pedro = user("Pedro Gómez");
         var incidentId = UUID.randomUUID();
         pageOf(
-                entry(AuditAction.CHANGE_ROLE, AuditTargetType.USER, pedro.getId(), null),
+                entry(AuditAction.CHANGE_ROLE, AuditTargetType.USER, pedro.getPublicId(), null),
                 entry(AuditAction.CLASSIFY_INCIDENT, AuditTargetType.INCIDENT, incidentId, null));
-        when(users.findAllById(anyCollection())).thenReturn(List.of(pedro));
-        when(incidents.findTitlesByIdIn(anyCollection()))
+        when(users.findByPublicIdIn(anyCollection())).thenReturn(List.of(pedro));
+        when(incidents.findTitlesByPublicIdIn(anyCollection()))
                 .thenReturn(List.of(title(incidentId, "Broken streetlight")));
 
         var content = service.list(NO_FILTER, PageRequest.of(0, 20)).content();
@@ -81,7 +81,7 @@ class AuditEntryQueryServiceTest {
         assertThat(content.get(0).target())
                 .isEqualTo(
                         new AuditEntryResponse.Target(
-                                AuditTargetType.USER, pedro.getId(), "Pedro Gómez"));
+                                AuditTargetType.USER, pedro.getPublicId(), "Pedro Gómez"));
         assertThat(content.get(1).target())
                 .isEqualTo(
                         new AuditEntryResponse.Target(
@@ -93,7 +93,7 @@ class AuditEntryQueryServiceTest {
     void leavesTheLabelEmptyWhenTheRecordNoLongerExists() {
         var missing = UUID.randomUUID();
         pageOf(entry(AuditAction.CLASSIFY_INCIDENT, AuditTargetType.INCIDENT, missing, null));
-        when(incidents.findTitlesByIdIn(anyCollection())).thenReturn(List.of());
+        when(incidents.findTitlesByPublicIdIn(anyCollection())).thenReturn(List.of());
 
         assertThat(onlyEntry().target())
                 .isEqualTo(new AuditEntryResponse.Target(AuditTargetType.INCIDENT, missing, null));
@@ -105,7 +105,7 @@ class AuditEntryQueryServiceTest {
 
         assertThat(onlyEntry().target()).isNull();
         verify(users, never()).findAllById(any());
-        verify(incidents, never()).findTitlesByIdIn(any());
+        verify(incidents, never()).findTitlesByPublicIdIn(any());
     }
 
     @Test
@@ -165,7 +165,7 @@ class AuditEntryQueryServiceTest {
 
     private static User user(String name) {
         var user = new User();
-        user.setId(UUID.randomUUID());
+        user.setPublicId(UUID.randomUUID());
         user.setName(name);
         return user;
     }

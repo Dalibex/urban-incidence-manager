@@ -76,8 +76,8 @@ class AddressEnrichmentFailureIT {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private AddressEnrichmentWorker worker;
 
-    private final List<UUID> createdIncidents = new ArrayList<>();
-    private UUID citizen;
+    private final List<Long> createdIncidents = new ArrayList<>();
+    private Long citizen;
 
     @BeforeEach
     void startClean() {
@@ -87,13 +87,13 @@ class AddressEnrichmentFailureIT {
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
                                 + " RETURNING id",
-                        UUID.class,
+                        Long.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
     }
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
-        for (UUID incident : createdIncidents) {
+        for (Long incident : createdIncidents) {
             TestHistories.delete(jdbc, "incident_id = ?", incident);
             jdbc.update("DELETE FROM location WHERE incident_id = ?", incident);
             jdbc.update("DELETE FROM incident WHERE id = ?", incident);
@@ -113,15 +113,15 @@ class AddressEnrichmentFailureIT {
     // stops the run, so an outage costs at most two calls per run. The next run takes them again.
     @Test
     void tooManyRequestsAndServerErrorsKeepItPendingAndTwoInARowStopTheRun() {
-        UUID first = pendingIncident(minutesAgo(30));
-        UUID second = pendingIncident(minutesAgo(20));
-        UUID third = pendingIncident(minutesAgo(10));
+        Long first = pendingIncident(minutesAgo(30));
+        Long second = pendingIncident(minutesAgo(20));
+        Long third = pendingIncident(minutesAgo(10));
         NOMINATIM.answerNext(answer(429, "{}"), answer(503, "{}"));
 
         worker.resolvePending();
 
         assertThat(NOMINATIM.calls()).isEqualTo(2);
-        for (UUID incident : List.of(first, second, third)) {
+        for (Long incident : List.of(first, second, third)) {
             assertThat(address(incident))
                     .containsEntry("address_status", "PENDING")
                     .containsEntry("address", null);
@@ -130,7 +130,7 @@ class AddressEnrichmentFailureIT {
         worker.resolvePending();
 
         assertThat(NOMINATIM.calls()).isEqualTo(5);
-        for (UUID incident : List.of(first, second, third)) {
+        for (Long incident : List.of(first, second, third)) {
             assertThat(address(incident)).containsEntry("address_status", "AVAILABLE");
         }
     }
@@ -139,8 +139,8 @@ class AddressEnrichmentFailureIT {
     // and the incident as it was; one failure does not stop the run, so the next one is resolved.
     @Test
     void aSlowAnswerLeavesItPendingAndTheRunGoesOn() {
-        UUID older = pendingIncident(minutesAgo(20));
-        UUID newer = pendingIncident(minutesAgo(10));
+        Long older = pendingIncident(minutesAgo(20));
+        Long newer = pendingIncident(minutesAgo(10));
         Map<String, Object> olderBefore = incidentRow(older);
         NOMINATIM.answerNext(answer(200, LARIOS).after(SLOWER_THAN_THE_TIMEOUT));
 
@@ -160,12 +160,12 @@ class AddressEnrichmentFailureIT {
     // "Unable to geocode", where it knows no place, is outside Málaga.
     @Test
     void aRefusedOrUnreadableAnswerEndsItWithoutAValueAndIsNotRetried() {
-        UUID refused = pendingIncident(minutesAgo(40));
-        UUID unreadable = pendingIncident(minutesAgo(30));
-        UUID withoutAddress = pendingIncident(minutesAgo(20));
-        UUID noPlace = pendingIncident(minutesAgo(10));
-        List<UUID> all = List.of(refused, unreadable, withoutAddress, noPlace);
-        Map<UUID, Map<String, Object>> before = new HashMap<>();
+        Long refused = pendingIncident(minutesAgo(40));
+        Long unreadable = pendingIncident(minutesAgo(30));
+        Long withoutAddress = pendingIncident(minutesAgo(20));
+        Long noPlace = pendingIncident(minutesAgo(10));
+        List<Long> all = List.of(refused, unreadable, withoutAddress, noPlace);
+        Map<Long, Map<String, Object>> before = new HashMap<>();
         all.forEach(incident -> before.put(incident, incidentRow(incident)));
         NOMINATIM.answerNext(
                 answer(400, "{}"),
@@ -179,7 +179,7 @@ class AddressEnrichmentFailureIT {
         assertThat(address(unreadable)).containsEntry("address_status", "UNAVAILABLE");
         assertThat(address(withoutAddress)).containsEntry("address_status", "UNAVAILABLE");
         assertThat(address(noPlace)).containsEntry("address_status", "OUTSIDE_AREA");
-        for (UUID incident : all) {
+        for (Long incident : all) {
             assertThat(address(incident))
                     .containsEntry("address", null)
                     .containsEntry("address_source", null)
@@ -196,7 +196,7 @@ class AddressEnrichmentFailureIT {
     // a different one each. Only one write wins, and the row is a whole answer, never half of each.
     @Test
     void twoRunsAtOnceStoreOneWholeAnswer() {
-        UUID incident = pendingIncident(minutesAgo(5));
+        Long incident = pendingIncident(minutesAgo(5));
         NOMINATIM.answerNext(answer(200, LARIOS), answer(200, TORREMOLINOS));
         // Neither call is answered until both runs have asked, so both took it as pending.
         NOMINATIM.holdAnswersUntil(2);
@@ -225,13 +225,13 @@ class AddressEnrichmentFailureIT {
     /**
      * A location as a report leaves it, with the address pending, reported at {@code reportedAt}.
      */
-    private UUID pendingIncident(Instant reportedAt) {
-        UUID incident =
+    private Long pendingIncident(Instant reportedAt) {
+        Long incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status,"
                                 + " reported_at, updated_at) VALUES (?, 'Broken streetlight',"
                                 + " 'The lamp is off.', 'REPORTED', ?, ?) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         citizen,
                         Timestamp.from(reportedAt),
                         Timestamp.from(reportedAt));
@@ -249,7 +249,7 @@ class AddressEnrichmentFailureIT {
         return Instant.now().minus(Duration.ofMinutes(minutes));
     }
 
-    private Map<String, Object> address(UUID incident) {
+    private Map<String, Object> address(Long incident) {
         return jdbc.queryForMap(
                 "SELECT address, address_status, address_source, address_resolved_at"
                         + " FROM location WHERE incident_id = ?",
@@ -257,7 +257,7 @@ class AddressEnrichmentFailureIT {
     }
 
     /** What the worker must never change in the incident. */
-    private Map<String, Object> incidentRow(UUID incident) {
+    private Map<String, Object> incidentRow(Long incident) {
         return jdbc.queryForMap(
                 "SELECT i.status, i.category_id, i.priority, i.version, i.updated_at,"
                         + " (SELECT count(*) FROM status_change s WHERE s.incident_id = i.id)"
