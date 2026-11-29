@@ -80,6 +80,7 @@ final class ApiAuthorizationRules {
         auth.requestMatchers(GET, API + "/incidents/*/attachments").hasAnyRole(INCIDENT_ROLES);
         auth.requestMatchers(POST, API + "/incidents/*/attachments").hasAnyRole(INCIDENT_ROLES);
         auth.requestMatchers(GET, API + "/attachments/*/content").hasAnyRole(INCIDENT_ROLES);
+        auth.requestMatchers(GET, API + "/attachments/*/thumbnail").hasAnyRole(INCIDENT_ROLES);
 
         // Collaboration and context.
         auth.requestMatchers(GET, API + "/incidents/*/comments").hasAnyRole(STAFF);
