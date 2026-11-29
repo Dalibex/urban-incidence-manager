@@ -2,6 +2,9 @@ import { enrollMfa, type MfaChallenge } from '@urbanpulse/api-client';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
+import { Button } from '../components/Button';
+import { FormMessage } from '../components/FormMessage';
+import { TextField } from '../components/TextField';
 import { useSession } from '../session/SessionContext';
 import {
   CODE_LENGTH,
@@ -14,6 +17,7 @@ import {
   mfaCodeMessage,
 } from './mfa-messages';
 import styles from './Page.module.css';
+import { SignInStep } from './SignInStep';
 
 const ERROR_ID = 'mfa-error';
 
@@ -44,7 +48,9 @@ export function MfaStep({ challenge, onRestart }: MfaStepProps) {
   );
   const [code, setCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // What the server answered, in the message of the form; a code too short to send is the field's.
   const [error, setError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string>();
   const codeField = useRef<HTMLInputElement>(null);
   // Each request replaces the secret on the server, so only one runs at a time.
   const enrolling = useRef(false);
@@ -99,7 +105,8 @@ export function MfaStep({ challenge, onRestart }: MfaStepProps) {
       return;
     }
     if (code.length !== CODE_LENGTH) {
-      setError(INCOMPLETE_CODE);
+      setError(null);
+      setCodeError(INCOMPLETE_CODE);
       codeField.current?.focus();
       return;
     }
@@ -139,90 +146,91 @@ export function MfaStep({ challenge, onRestart }: MfaStepProps) {
   // An account found enrolled already has no QR code to scan: it gets the normal texts.
   const showsSetup = challenge.enrollmentRequired && enrollment.state !== 'none';
 
+  const heading = showsSetup ? 'Set up your second factor' : 'Enter your code';
+
   return (
-    <main className={styles.standalone}>
-      <section className={styles.page} aria-labelledby="page-title">
-        <h1 id="page-title" className={styles.title}>
-          {showsSetup ? 'Set up your second factor' : 'Enter your code'}
-        </h1>
-        <p className={styles.summary}>
-          {showsSetup
-            ? 'Your account needs a second step. Scan the QR code with an authenticator app, then type the code it shows.'
-            : 'Type the code your authenticator app shows now.'}
-        </p>
-        {enrollment.state === 'loading' && (
-          <p role="status" className={styles.notice}>
-            Preparing the setup…
-          </p>
-        )}
-        {enrollment.state === 'failed' && (
-          <div role="alert" className={styles.form}>
-            <p className={styles.error}>{enrollment.message}</p>
-            <button
-              type="button"
-              className={styles.secondaryButton}
-              onClick={() => {
+    <SignInStep
+      title={heading}
+      heading={heading}
+      summary={
+        showsSetup
+          ? 'Your account needs a second step. Scan the QR code with an authenticator app, then type the code it shows.'
+          : 'Type the code your authenticator app shows now.'
+      }
+    >
+      {showsSetup && (
+        <div className={styles.setup}>
+          {enrollment.state === 'loading' && (
+            <p role="status" className={styles.note}>
+              Preparing the setup…
+            </p>
+          )}
+          {/* In the page from the start, so a setup that fails is announced. */}
+          <FormMessage
+            message={enrollment.state === 'failed' ? enrollment.message : null}
+            tone="error"
+          />
+          {enrollment.state === 'failed' && (
+            <Button
+              label="Try again"
+              variant="secondary"
+              onPress={() => {
                 setEnrollment({ state: 'loading' });
                 void requestEnrollment();
               }}
-            >
-              Try again
-            </button>
+            />
+          )}
+          {enrollment.state === 'ready' && (
+            <>
+              <div className={styles.qr}>
+                <QRCodeSVG
+                  value={enrollment.otpauthUri}
+                  size={176}
+                  title="QR code to add UrbanPulse to your authenticator app"
+                />
+              </div>
+              <p className={styles.note}>
+                Cannot scan it? Type this key into the app instead:{' '}
+                <code className={styles.secret}>{enrollment.secret}</code>
+              </p>
+            </>
+          )}
+        </div>
+      )}
+      {asksForCode && (
+        <form className={styles.form} noValidate onSubmit={(event) => void handleSubmit(event)}>
+          <TextField
+            ref={codeField}
+            label="Code"
+            type="text"
+            name="code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={code}
+            error={codeError}
+            // Whatever is not a digit is dropped, such as the space some apps print in the code,
+            // before the limit: with `maxLength` a pasted "123 456" would lose its last digit.
+            onChange={(event) => {
+              setCode(event.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH));
+              setCodeError(undefined);
+            }}
+            {...(error && { 'aria-invalid': true, 'aria-describedby': ERROR_ID })}
+          />
+          {/* Always in the page, so screen readers announce the message when it appears. */}
+          <div id={ERROR_ID}>
+            <FormMessage message={error} tone="error" />
           </div>
-        )}
-        {enrollment.state === 'ready' && (
-          <div className={styles.form}>
-            <div className={styles.qr}>
-              <QRCodeSVG
-                value={enrollment.otpauthUri}
-                size={176}
-                title="QR code to add UrbanPulse to your authenticator app"
-              />
-            </div>
-            <p className={styles.note}>
-              Cannot scan it? Type this key into the app instead:{' '}
-              <code className={styles.secret}>{enrollment.secret}</code>
-            </p>
-          </div>
-        )}
-        {asksForCode && (
-          <form className={styles.form} onSubmit={(event) => void handleSubmit(event)}>
-            <p id={ERROR_ID} role="alert" className={styles.error}>
-              {error}
-            </p>
-            <label className={styles.field}>
-              <span>Code</span>
-              <input
-                ref={codeField}
-                type="text"
-                name="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={code}
-                // Whatever is not a digit is dropped, such as the space some apps print in the code,
-                // before the limit: with `maxLength` a pasted "123 456" would lose its last digit.
-                onChange={(event) =>
-                  setCode(event.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))
-                }
-                {...(error && { 'aria-invalid': true, 'aria-describedby': ERROR_ID })}
-              />
-            </label>
-            <button type="submit" className={styles.primaryButton} disabled={submitting}>
-              {submitting ? 'Verifying…' : 'Verify'}
-            </button>
-          </form>
-        )}
-        <p>
-          <button
-            type="button"
-            className={styles.textButton}
-            onClick={() => onRestart(null)}
-            disabled={submitting}
-          >
-            Back to sign in
-          </button>
-        </p>
-      </section>
-    </main>
+          <Button type="submit" label="Verify" loading={submitting} loadingLabel="Verifying…" />
+        </form>
+      )}
+      <p className={styles.back}>
+        <Button
+          label="Back to sign in"
+          variant="link"
+          disabled={submitting}
+          onPress={() => onRestart(null)}
+        />
+      </p>
+    </SignInStep>
   );
 }

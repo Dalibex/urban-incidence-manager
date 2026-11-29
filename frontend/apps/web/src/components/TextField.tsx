@@ -25,6 +25,7 @@ export function TextField({
   onChange,
   ref,
   'aria-describedby': describedBy,
+  'aria-invalid': invalid,
   ...input
 }: Props) {
   const generatedId = useId();
@@ -51,21 +52,25 @@ export function TextField({
 
   return (
     <div className={styles.field}>
-      <label htmlFor={inputId} className={styles.label}>
-        {label}
+      {/* The mark is beside the label, not in it, so the name of the field is only its label. */}
+      <div className={styles.labelRow}>
+        <label htmlFor={inputId} className={styles.label}>
+          {label}
+        </label>
         {required && (
           <span className={styles.mark} aria-hidden="true">
             *
           </span>
         )}
-      </label>
+      </div>
       <input
         {...input}
         ref={ref}
         id={inputId}
         required={required}
         className={styles.input}
-        aria-invalid={message ? true : undefined}
+        // A form may mark the field invalid for a message it shows elsewhere, such as a refused sign-in.
+        aria-invalid={message ? true : invalid}
         aria-describedby={described || undefined}
         onBlur={handleBlur}
         onChange={handleChange}
