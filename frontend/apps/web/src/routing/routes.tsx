@@ -9,6 +9,7 @@ import { SignInPage } from '../pages/SignInPage';
 import { UseMobilePage } from '../pages/UseMobilePage';
 import { INCIDENT_DETAIL_ROLES, PATHS } from './access';
 import { RequireRole } from './RequireRole';
+import type { RouteHandle } from './route-title';
 import { SECTIONS } from './sections';
 
 export const routes: RouteObject[] = [
@@ -20,21 +21,37 @@ export const routes: RouteObject[] = [
         element: <AppLayout />,
         children: [
           { index: true, element: <LandingRedirect /> },
-          ...SECTIONS.map(({ path, roles, element }) => ({
+          ...SECTIONS.map(({ path, label, roles, element }) => ({
             element: <RequireRole roles={roles} />,
-            children: [{ path, element }],
+            children: [{ path, element, handle: { title: label } satisfies RouteHandle }],
           })),
           // The detail of an incident opens from the inbox or the work queue, so it is not a section
           // of the navbar.
           {
             element: <RequireRole roles={INCIDENT_DETAIL_ROLES} />,
-            children: [{ path: PATHS.incident, element: <IncidentDetailPage /> }],
+            children: [
+              {
+                path: PATHS.incident,
+                element: <IncidentDetailPage />,
+                handle: { title: 'Incident' } satisfies RouteHandle,
+              },
+            ],
           },
           {
             element: <RequireRole roles={['CITIZEN']} />,
-            children: [{ path: PATHS.useMobile, element: <UseMobilePage /> }],
+            children: [
+              {
+                path: PATHS.useMobile,
+                element: <UseMobilePage />,
+                handle: { title: 'Use the mobile app' } satisfies RouteHandle,
+              },
+            ],
           },
-          { path: '*', element: <NotFoundPage /> },
+          {
+            path: '*',
+            element: <NotFoundPage />,
+            handle: { title: 'Page not found' } satisfies RouteHandle,
+          },
         ],
       },
     ],

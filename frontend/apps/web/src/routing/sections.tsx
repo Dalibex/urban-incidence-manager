@@ -1,4 +1,14 @@
 import type { Role } from '@urbanpulse/domain';
+// Lucide, as in `map/category-icons.ts`: each icon is plain drawing data.
+import {
+  ChartColumn,
+  ClipboardCheck,
+  Inbox,
+  Map as MapIcon,
+  ScrollText,
+  Users,
+  type IconNode,
+} from 'lucide';
 import type { ReactNode } from 'react';
 
 import { AuditLogPage } from '../audit/AuditLogPage';
@@ -27,6 +37,8 @@ export interface Section {
    */
   link?: (user: SessionUser) => string;
   label: string;
+  /** The drawing beside the label in the side panel. */
+  icon: IconNode;
   roles: readonly Role[];
   element: ReactNode;
 }
@@ -38,6 +50,7 @@ export const SECTIONS: readonly Section[] = [
     path: PATHS.inbox,
     link: ({ id }) => rememberedPath(PATHS.inbox, 'inbox', id, INBOX_DEFAULT_PATH),
     label: 'Inbox',
+    icon: Inbox,
     roles: OPERATOR_ROLES,
     element: <InboxPage />,
   },
@@ -45,6 +58,7 @@ export const SECTIONS: readonly Section[] = [
     path: PATHS.workQueue,
     link: ({ id }) => rememberedPath(PATHS.workQueue, 'workQueue', id, WORK_QUEUE_DEFAULT_PATH),
     label: 'Work queue',
+    icon: ClipboardCheck,
     roles: ['TECHNICIAN'],
     element: <WorkQueuePage />,
   },
@@ -52,24 +66,28 @@ export const SECTIONS: readonly Section[] = [
     path: PATHS.map,
     link: ({ id, role }) => rememberedPath(PATHS.map, 'map', id, mapDefaultPath(role)),
     label: 'Map',
+    icon: MapIcon,
     roles: INCIDENT_DETAIL_ROLES,
     element: <MapPage />,
   },
   {
     path: PATHS.users,
     label: 'Users',
+    icon: Users,
     roles: ['ADMINISTRATOR'],
     element: <UsersPage />,
   },
   {
     path: PATHS.auditLog,
     label: 'Audit log',
+    icon: ScrollText,
     roles: ['ADMINISTRATOR'],
     element: <AuditLogPage />,
   },
   {
     path: PATHS.reports,
     label: 'Reports',
+    icon: ChartColumn,
     roles: ['ANALYST', 'ADMINISTRATOR'],
     element: <ReportsPage />,
   },
