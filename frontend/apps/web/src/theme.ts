@@ -8,6 +8,7 @@ import {
   fontFamilies,
   fontSizes,
   fontWeights,
+  iconSizes,
   lineHeights,
   opacities,
   radii,
@@ -34,6 +35,7 @@ const GROUPS: TokenGroup[] = [
   { prefix: 'radius', tokens: radii, unit: 'px' },
   { prefix: 'border-width', tokens: borderWidths, unit: 'px' },
   { prefix: 'width', tokens: widths, unit: 'px' },
+  { prefix: 'icon-size', tokens: iconSizes, unit: 'px' },
   { prefix: 'duration', tokens: durations, unit: 'ms' },
   { prefix: 'ease', tokens: easings, unit: '' },
   { prefix: 'scale', tokens: scales, unit: '' },
@@ -44,7 +46,8 @@ const GROUPS: TokenGroup[] = [
 /**
  * Publishes the shared design tokens as CSS custom properties (`--color-primary`, `--space-md`,
  * `--duration-press`...), so the CSS modules read the same values as the mobile app instead of
- * copying them. The list of variables is in `frontend/DESIGN.md`.
+ * copying them. The list of variables is in `frontend/DESIGN.md`. The breakpoints are not here:
+ * a media query cannot read a variable.
  */
 export function applyDesignTokens(root: HTMLElement): void {
   for (const { prefix, tokens, unit } of GROUPS) {

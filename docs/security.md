@@ -395,7 +395,9 @@ second factor and the secret of an enrolment are kept in memory too, and only wh
 lasts. The only things it writes there are
 which parts of the map screen each user folded or opened, under a key with the user's id
 (`urbanpulse.map-preferences.<user id>`, #177), and the filters each user last used on the inbox,
-the work queue and the map (`urbanpulse.list-filters.<list>.<user id>`, #263). The values hold no
+the work queue and the map (`urbanpulse.list-filters.<list>.<user id>`, #263), and whether the
+side panel is folded (`urbanpulse.side-panel-collapsed`, #381), which is one choice for the
+browser, not per user. The values hold no
 personal data and the API never reads them: the text search of the map (#266), which is free text,
 is never kept there. They stay after sign-out because they are only a layout
 and a convenience, so on a shared browser the storage keeps the ids of the users who opened those

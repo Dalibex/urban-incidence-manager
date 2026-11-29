@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { contrastRatio } from './contrast';
-import { colors, controlSizes, durations, type ColorToken } from './tokens';
+import { colors, controlSizes, durations, widths, type ColorToken } from './tokens';
 
 /** WCAG 1.4.6 (AAA): the text contrast `frontend/DESIGN.md` asks of every text color. */
 const TEXT_CONTRAST = 7;
@@ -57,7 +57,28 @@ describe('contrast of the color tokens', () => {
   });
 });
 
+describe('contrast on the side panel', () => {
+  it.each(['navText', 'navTextStrong'] as const)(
+    'writes %s with at least 7:1 on the ink',
+    (color) => {
+      expect(contrastRatio(colors[color], colors.navBackground)).toBeGreaterThanOrEqual(
+        TEXT_CONTRAST,
+      );
+    },
+  );
+
+  it('draws the focus ring of the panel with at least 3:1 on the ink', () => {
+    expect(contrastRatio(colors.navFocus, colors.navBackground)).toBeGreaterThanOrEqual(
+      NON_TEXT_CONTRAST,
+    );
+  });
+});
+
 describe('size and motion tokens', () => {
+  it('folds the side panel narrower than it opens', () => {
+    expect(widths.sidePanelFolded).toBeLessThan(widths.sidePanel);
+  });
+
   it('keeps a touch target at 44 points or more (WCAG 2.5.5)', () => {
     expect(controlSizes.touch).toBeGreaterThanOrEqual(44);
   });

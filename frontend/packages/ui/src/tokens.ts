@@ -23,6 +23,14 @@ export const colors = {
   warning: '#78350F',
   /** Errors and invalid fields. Also the fill of a destructive button. */
   danger: '#991B1B',
+  /** The side panel of the web app: the ink of `text`, so the frame is the brand. */
+  navBackground: '#0B1F33',
+  /** Text and icons on the side panel: 7:1 or more on `navBackground`. */
+  navText: '#E6ECF2',
+  /** The user's name and the mark on the side panel. */
+  navTextStrong: '#FFFFFF',
+  /** The focus ring on the side panel: `primary` is too dark on ink, this one reaches 3:1. */
+  navFocus: '#7FD3BE',
 } as const;
 
 /** Spacing scale in pixels (web) or density-independent pixels (React Native). */
@@ -83,9 +91,29 @@ export const borderWidths = {
   focusOffset: 2,
 } as const;
 
-/** Widest a floating layer gets, in pixels, on the web. */
+/** Widths in pixels, on the web. */
 export const widths = {
+  /** Widest a floating layer gets. */
   dialog: 440,
+  /** The side panel, unfolded. */
+  sidePanel: 208,
+  /** The side panel, folded to its icons. */
+  sidePanelFolded: 68,
+} as const;
+
+/** Sizes of an icon, in pixels (web) or density-independent pixels (React Native). */
+export const iconSizes = {
+  /** An icon beside the name of a menu entry, such as a section of the web side panel. */
+  small: 20,
+} as const;
+
+/**
+ * Window widths in pixels where the web layout changes. CSS cannot read a variable in a media
+ * query, so the stylesheets write the number and a test checks it equals this one.
+ */
+export const breakpoints = {
+  /** Below it the side panel becomes a bar above the page. */
+  narrow: 640,
 } as const;
 
 /** Height of a control: buttons, inputs and, on the web, table rows. */

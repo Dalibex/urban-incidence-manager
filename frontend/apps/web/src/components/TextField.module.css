@@ -5,6 +5,11 @@
   gap: var(--space-xs);
 }
 
+.labelRow {
+  display: flex;
+  align-items: baseline;
+}
+
 .label {
   font-weight: var(--font-weight-semibold);
 }
@@ -35,9 +40,12 @@
   border-color: var(--color-danger);
 }
 
-/* Never `display: none` while empty: a live region has to stay in the page to read what is inserted. */
+/* Never `display: none` while empty: a live region has to stay in the page to read what is inserted.
+   Its first line is always reserved, so nothing below the field jumps when an error appears. */
 .error {
+  min-height: calc(var(--font-size-small) * var(--line-height-body));
   margin: 0;
   color: var(--color-danger);
   font-size: var(--font-size-small);
+  line-height: var(--line-height-body);
 }

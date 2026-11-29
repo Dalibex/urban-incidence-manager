@@ -1,0 +1,22 @@
+.mark {
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+}
+
+/* On ink the ring takes the colour of the focus ring and the dot the colour of the text. */
+.dark .ring {
+  stroke: var(--color-nav-focus);
+}
+
+.dark .dot {
+  fill: var(--color-nav-text-strong);
+}
+
+.light .ring {
+  stroke: var(--color-primary);
+}
+
+.light .dot {
+  fill: var(--color-text);
+}
