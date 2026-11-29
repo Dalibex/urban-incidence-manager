@@ -3,12 +3,11 @@
 - **Status:** Accepted
 - **Decision Makers:** Project Team
 - **Date:** 2026-11-17 (proposed on 2026-10-25 together with traffic)
-- **Amended:** 2026-11-19 (see *Amendments*)
+- **Amended:** 2026-11-19 and 2026-11-29 (see *Amendments*)
 - **Amended by:** [ADR-0028](0028-weather-grid-and-malaga-open-data.md) on 2026-11-29: the weather
   is taken on a grid of 20 points every 30 minutes, and each incident takes the value of its
   nearest point at the time of its report, instead of one request per incident. The source, the
-  mapping, the worker over the pending contexts and the provenance stay. Where this ADR says how
-  the weather is requested, ADR-0028 applies.
+  mapping, the worker over the pending contexts and the provenance stay.
 
 ## Context
 
@@ -50,8 +49,7 @@ The `urbancontext` module ([ADR-0010](0010-modular-monolith.md)) gets the curren
 - **Request:** `GET /v1/forecast` with the incident coordinates and
   `current=weather_code,wind_speed_10m,precipitation`, in UTC. It returns the WMO weather code, the
   wind speed in km/h, the precipitation in mm and the instant they stand for. These are the current
-  conditions of its weather models, in steps of 15 minutes, not readings of a station. In Spain
-  those steps are interpolated from hourly data ([docs](https://open-meteo.com/en/docs)). Open-Meteo
+  conditions of its weather models, in steps of 15 minutes, not readings of a station. Open-Meteo
   covers the whole world, so every valid position gets an answer. No API key and no account are
   needed.
 - **Mapping to `weather`:**
@@ -72,8 +70,8 @@ The `urbancontext` module ([ADR-0010](0010-modular-monolith.md)) gets the curren
   code alone, and no wind observation is stored.
 - **Attribution:** Open-Meteo data is licensed under CC BY 4.0. Wherever the weather is shown,
   the screen shows "Weather data by Open-Meteo.com".
-- **Usage terms:** the free API is for non-commercial use, under 10,000 calls a day, 5,000 an
-  hour, 600 a minute and 300,000 a month ([pricing](https://open-meteo.com/en/pricing)).
+- **Usage terms:** the free API is for non-commercial use, under 10,000 calls a day, 5,000 an hour
+  and 600 a minute.
 
 ### Mechanism: a worker over the pending contexts
 
@@ -164,8 +162,7 @@ whether a cache enters.
   that map directly to the enum. Selected.
 - **AEMET OpenData** (Spain's national weather agency). Official and free, but it needs an API key
   and answers in two steps: one request returns a URL, and a second request returns the data. It
-  gives observations per station and forecasts per municipality, not the current weather at a
-  point. It stays the
+  gives forecasts per municipality or station, not the current weather at a point. It stays the
   fallback if Open-Meteo's terms become a problem.
 - **OpenWeatherMap.** Current weather by point, but it needs an account and a key, and its free
   tier has a daily limit.
@@ -279,3 +276,17 @@ QA-2 in the [architecture overview](../architecture.md) covers the outage of the
   | Variable | Default | Meaning |
   |---|---|---|
   | `OPEN_METEO_PROXY` | empty: direct calls | The HTTP forward proxy of the calls to Open-Meteo, with a host and a port. The deployment Compose fixes it to `http://egress-proxy:3128`; development and the tests leave it empty |
+
+- **2026-11-29** ([ADR-0028](0028-weather-grid-and-malaga-open-data.md), #348).
+  - **How the weather is requested** changes to a grid of 20 points every 30 minutes. Where this
+    ADR says how Open-Meteo is called, the retries and `WEATHER_MAX_DELAY`, ADR-0028 applies; the
+    source, the mapping, the worker over the pending contexts and the provenance stay.
+  - **AEMET is no longer the fallback.** The comparison of #372 kept Open-Meteo as the only
+    source, with no fallback, so *Considered Options* no longer holds where it says that AEMET
+    "stays the fallback".
+  - **Three facts of this ADR were incomplete:**
+    - in Spain the 15-minute steps of Open-Meteo are interpolated from hourly data
+      ([docs](https://open-meteo.com/en/docs));
+    - the free API also has a limit of 300,000 calls a month
+      ([pricing](https://open-meteo.com/en/pricing));
+    - AEMET gives observations per station and forecasts per municipality.

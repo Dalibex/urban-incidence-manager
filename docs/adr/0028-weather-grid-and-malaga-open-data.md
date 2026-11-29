@@ -127,8 +127,8 @@ limit, whatever the number of reports.
     days). While the tables are empty, it tries again every hour.
   - **Only what changed.** Each check is a `GET` with `If-None-Match`. A `304`, or a new file with
     the same hash, changes no polygon and only records the successful check.
-  - **Checked before it is used.** A file must be a `FeatureCollection` of `Polygon` or
-    `MultiPolygon` in EPSG:4326 (each file has one `MultiPolygon`),
+  - **Checked before it is used.** A file must be a `FeatureCollection` in EPSG:4326 whose
+    features are a `Polygon` or a `MultiPolygon` (both files have at least one `MultiPolygon`),
     each with its number and its name, and with at least half the features of the copy in use.
     Otherwise it is rejected, the copy in use stays, and the cause goes to the log.
   - **One copy.** A new file replaces the old one in one transaction, and two checks at the same
@@ -137,8 +137,9 @@ limit, whatever the number of reports.
   finds the district and the neighbourhood that cover its position, in the local tables. The report
   calls no external source.
   - The location keeps a `district_status`, as it keeps `address_status`, so an empty district is
-    never ambiguous: `AVAILABLE` when a polygon covers the position, `UNAVAILABLE` when none does
-    (outside Málaga), and `PENDING` when there is no copy of the polygons yet. The report is
+    never ambiguous, with the values of `address_status`: `AVAILABLE` when a polygon covers the
+    position, `OUTSIDE_AREA` when none does (outside Málaga), and `PENDING` when there is no copy
+    of the polygons yet. `UNAVAILABLE` is not needed: the polygons are local. The report is
     accepted in all three.
   - After each load, the `PENDING` locations are resolved. A load never changes a district
     already set, so a new boundary does not rewrite the past.
@@ -258,9 +259,10 @@ worse (p95 4.8 km/h, against 2.1 km/h with 20 points).
     measurement above, repeated on a day with rain;
   - the share of incidents inside the municipality with a district and a neighbourhood, and the
     time since the last successful check of the polygons;
-  - the p95 of `POST /incidents` in the report experiments of the load tests
-    (`backend/load-tests/practice`, [ADR-0023](0023-load-test-observability.md)), with the
-    district query in the report's transaction.
+  - the time of the district and neighbourhood query, over the 419 neighbourhoods, and the p95
+    of `POST /incidents` in the spike of reports of the load tests
+    (`backend/load-tests/practice/exp3-spike.js`, [ADR-0023](0023-load-test-observability.md)),
+    with the same dataset and load, run with and without that query.
 - **Threshold:**
   - at least 90 % `COMPLETE` within 45 minutes of the report;
   - fewer than 1,500 calls a day (15 % of the free limit), counted on days when Open-Meteo
@@ -269,7 +271,8 @@ worse (p95 4.8 km/h, against 2.1 km/h with 20 points).
   - every incident inside the municipality has its district and its neighbourhood once there is a
     copy, and the last successful check is never older than the refresh interval plus one day
     without a log entry saying why;
-  - the p95 of the report stays under QA-1's 500 ms.
+  - the query takes under 10 ms (median, warm cache), and the p95 of the report in that
+    experiment grows by less than 10 % against the run without it.
 - **Review:** after the measurement on a day with rain, at the first month on the demo machine,
   and when traffic is decided ([ADR-0024](0024-traffic-provider.md)). If the WMO code misses its
   threshold, the grid gets more points; if the 45 minutes are missed, the interval is shortened

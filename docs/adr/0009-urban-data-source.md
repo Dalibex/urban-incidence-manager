@@ -89,8 +89,7 @@ data**, with **OpenStreetMap as a documented fallback** for whatever the portal 
 ## Amendments
 
 - **2026-11-29** ([ADR-0028](0028-weather-grid-and-malaga-open-data.md)). The catalogue has been
-  audited, and the decision keeps the portal
-  as the primary source. What changes:
+  audited, and the decision keeps the portal as the primary source. What changes:
   - **The portal** is at `datosabiertos.malaga.eu`; `datos.malaga.eu` no longer serves the
     catalogue.
   - **The portal publishes the polygons of the districts and the neighbourhoods**, so a district
