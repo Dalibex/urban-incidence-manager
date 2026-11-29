@@ -508,7 +508,9 @@ class UserAdministrationApiIT {
     }
 
     // #282: an administrator token of a user that does not exist, as after a restore of the
-    // database, is a 401 when creating or changing a user, and nothing is stored.
+    // database, is a 401 when creating or changing a user. The request joins the transaction of
+    // this
+    // test, so the rollback of what it wrote is checked in AuditTrailIT, not here.
     @Test
     void aTokenOfAnUnknownAdministratorIsUnauthorized() throws Exception {
         var target = user("Target " + marker, Role.ANALYST, true);
@@ -524,10 +526,11 @@ class UserAdministrationApiIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"enabled\":false}"))) {
             mvc.perform(request.header(HttpHeaders.AUTHORIZATION, bearer))
-                    .andExpect(status().isUnauthorized());
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(
+                            content()
+                                    .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
         }
-        assertThat(countUsers(email)).isZero();
-        assertThat(column(target, "enabled")).isEqualTo("true");
     }
 
     // --- helpers ---
