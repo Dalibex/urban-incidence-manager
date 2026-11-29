@@ -12,9 +12,13 @@ interface PaginationProps {
 /**
  * Previous and next page of a paginated list; `page` starts at 1, as people count. The buttons stay
  * usable while the next page loads: each press moves one page from the address. At the first or
- * the last page the shared button keeps the focus, so a keyboard user is not sent to the top.
+ * the last page the shared button keeps the focus, so a keyboard user is not sent to the top. A
+ * list of one page has no other page to go to, so it shows no buttons.
  */
 export function Pagination({ label, page, totalPages, onGoTo }: PaginationProps) {
+  if (totalPages <= 1) {
+    return null;
+  }
   return (
     <nav className={styles.pagination} aria-label={label}>
       <Button

@@ -65,6 +65,6 @@ describe('audit log, category changes (#382)', () => {
     const cellTitle = within(theRow())
       .getByTitle(/^Category:/)
       .getAttribute('title');
-    expect(cellTitle).toBe('Category: a category → a category');
+    expect(cellTitle).toBe('Category: a category changed to a category');
   });
 });

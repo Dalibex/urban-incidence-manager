@@ -258,6 +258,30 @@ describe.each(LISTS)('$name list (#382)', (list) => {
     });
   });
 
+  describe('the pagination', () => {
+    it('is not shown for a list of one page', async () => {
+      renderApp(list.path, {
+        role: list.role,
+        fetch: apiFor(list, (q) => answerWith(list, PAGE_SIZE, q)),
+      });
+
+      await screen.findByText(`${PAGE_SIZE} ${plural}`);
+
+      expect(screen.queryByRole('navigation', { name: /^Pages of the/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
+    });
+
+    it('is shown from two pages on', async () => {
+      renderApp(list.path, {
+        role: list.role,
+        fetch: apiFor(list, (q) => answerWith(list, PAGE_SIZE + 1, q)),
+      });
+
+      expect(await screen.findByRole('button', { name: 'Next page' })).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Previous page' })).toBeDefined();
+    });
+  });
+
   describe('the empty states', () => {
     it('offers to clear filters that match nothing and moves the focus to the first filter', async () => {
       const requests: URLSearchParams[] = [];

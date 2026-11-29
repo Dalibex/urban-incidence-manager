@@ -11,7 +11,13 @@ import { apiPageOf, pageCountText, pageFrom, Pagination } from '../lists/Paginat
 import { listCountOf, ResultCount } from '../lists/ResultCount';
 import { useResultsFocus } from '../lists/results-focus';
 import { useShownParams } from '../lists/shown-params';
-import { DATE_COLUMN_WIDTH, TableColumns, TableSkeleton, type Column } from '../lists/Table';
+import {
+  DATE_COLUMN_WIDTH,
+  fitWidth,
+  TableColumns,
+  TableSkeleton,
+  type Column,
+} from '../lists/Table';
 import tableStyles from '../lists/Table.module.css';
 import { incidentPath } from '../routing/access';
 import { filtersFrom, hasFilters, withFilters, type AuditFilters } from './audit-filters';
@@ -34,9 +40,11 @@ const PAGE_PARAM = 'page';
 
 /** The columns of the table, in the order of the lead, shared by the skeleton. */
 const COLUMNS: readonly Column[] = [
-  { label: 'Actor', width: '16%' },
-  { label: 'Action', width: '17%' },
-  { label: 'Record', width: '22%' },
+  { label: 'Actor', width: '16%', narrowWidth: '17%' },
+  // A closed list, never cut: the longest, *Second factor locked*, is about 15 ch wide. In a narrow
+  // box (a 1024 px window with the side panel open) the record, free text, gives up room for it.
+  { label: 'Action', width: fitWidth(15) },
+  { label: 'Record', width: '20%', narrowWidth: '13%' },
   { label: 'Changes' },
   { label: 'When', width: DATE_COLUMN_WIDTH, numeric: true },
 ];
@@ -287,7 +295,11 @@ function ChangesCell({ changes, categories }: ChangesCellProps) {
   }));
   const title = lines
     .map(({ label, before, after }) =>
-      [`${label}:`, ...(before === undefined ? [] : [before, '→']), after ?? 'removed'].join(' '),
+      [
+        `${label}:`,
+        ...(before === undefined ? [] : [before, 'changed to']),
+        after ?? 'removed',
+      ].join(' '),
     )
     .join('\n');
   return (
