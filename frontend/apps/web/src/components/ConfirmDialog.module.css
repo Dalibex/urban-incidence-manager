@@ -1,10 +1,11 @@
 /* The shared confirm dialog (#380). Every value is a token (theme.ts). A native `<dialog>` is
-   `display: none` until it is open, so `display` is only set under `[open]`. */
+   `display: none` until it is open, so `display` is only set under `[open]`. The dialog has no
+   padding of its own: the panel fills it, so a click on the dialog itself is on its backdrop. */
 
 .dialog {
   inline-size: 90%;
   max-inline-size: var(--width-dialog);
-  padding: var(--space-lg);
+  padding: 0;
   border: none;
   border-radius: var(--radius-panel);
   background: var(--color-background);
@@ -13,8 +14,7 @@
 }
 
 .dialog[open] {
-  display: grid;
-  gap: var(--space-md);
+  display: block;
   opacity: 1;
   transition: opacity var(--duration-overlay) var(--ease-out);
 
@@ -32,6 +32,12 @@
       scale: var(--scale-enter);
     }
   }
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
 }
 
 .dialog::backdrop {

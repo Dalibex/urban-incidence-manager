@@ -94,6 +94,37 @@ describe('ConfirmDialog', () => {
     expect(notPrevented).toBe(false);
   });
 
+  it('calls onCancel on a click outside, on the backdrop', async () => {
+    const props = dialogProps();
+    render(<ConfirmDialog {...props} />);
+
+    // The panel fills the box of the `<dialog>`, so a click on the element itself is on its backdrop.
+    await userEvent.click(screen.getByRole('dialog'));
+
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    expect(props.onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('does not cancel on a click inside the dialog', async () => {
+    const props = dialogProps();
+    render(<ConfirmDialog {...props} />);
+
+    await userEvent.click(screen.getByText('The citizen is told it was rejected.'));
+
+    expect(props.onCancel).not.toHaveBeenCalled();
+  });
+
+  it('does not cancel when a press that starts inside is released on the backdrop', () => {
+    const props = dialogProps();
+    render(<ConfirmDialog {...props} />);
+
+    // Selecting the message with the mouse and letting go outside ends in a click on the dialog.
+    fireEvent.mouseDown(screen.getByText('The citizen is told it was rejected.'));
+    fireEvent.click(screen.getByRole('dialog'));
+
+    expect(props.onCancel).not.toHaveBeenCalled();
+  });
+
   it('calls onCancel from the Cancel button, not onConfirm', async () => {
     const props = dialogProps();
     render(<ConfirmDialog {...props} />);

@@ -6,8 +6,8 @@ import styles from './ConfirmDialog.module.css';
 
 /**
  * A native `<dialog>` opened with `showModal()`: the browser traps the focus, makes the rest of the
- * page inert and gives the focus back to what opened it. The parent owns `open`, so Escape asks to
- * cancel and the parent closes it. The parent keeps it mounted and drives `open`: unmounting it while
+ * page inert and gives the focus back to what opened it. The parent owns `open`, so Escape and a
+ * click outside ask to cancel and the parent closes it. The parent keeps it mounted and drives `open`: unmounting it while
  * open still closes it first, so the browser gives the focus back before React detaches the node.
  */
 export function ConfirmDialog({
@@ -25,6 +25,7 @@ export function ConfirmDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   const confirmed = useRef(false);
+  const pressedOnBackdrop = useRef(false);
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -70,20 +71,34 @@ export function ConfirmDialog({
         event.preventDefault();
         onCancel();
       }}
+      // A modal `<dialog>` does not close on a click on its backdrop. The panel fills its box, so
+      // a click whose target is the dialog itself is outside. The press has to start there too: a
+      // text selection that ends outside is not a dismissal.
+      onMouseDown={(event) => {
+        pressedOnBackdrop.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        if (pressedOnBackdrop.current && event.target === event.currentTarget) {
+          onCancel();
+        }
+        pressedOnBackdrop.current = false;
+      }}
     >
-      <h2 id={titleId} className={styles.title}>
-        {title}
-      </h2>
-      <p id={messageId} className={styles.message}>
-        {message}
-      </p>
-      <div ref={actions} className={styles.actions}>
-        <Button variant="secondary" label={cancelLabel} onPress={onCancel} />
-        <Button
-          variant={destructive ? 'destructive' : 'primary'}
-          label={confirmLabel}
-          onPress={confirm}
-        />
+      <div className={styles.panel}>
+        <h2 id={titleId} className={styles.title}>
+          {title}
+        </h2>
+        <p id={messageId} className={styles.message}>
+          {message}
+        </p>
+        <div ref={actions} className={styles.actions}>
+          <Button variant="secondary" label={cancelLabel} onPress={onCancel} />
+          <Button
+            variant={destructive ? 'destructive' : 'primary'}
+            label={confirmLabel}
+            onPress={confirm}
+          />
+        </div>
       </div>
     </dialog>
   );
