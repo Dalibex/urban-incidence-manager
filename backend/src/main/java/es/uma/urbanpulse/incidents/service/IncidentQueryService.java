@@ -1,7 +1,7 @@
 package es.uma.urbanpulse.incidents.service;
 
 import es.uma.urbanpulse.identity.entity.Role;
-import es.uma.urbanpulse.incidents.dto.IncidentLocationListResponse;
+import es.uma.urbanpulse.incidents.dto.IncidentPositionResponse;
 import es.uma.urbanpulse.incidents.dto.IncidentResponse;
 import es.uma.urbanpulse.incidents.dto.IncidentStatisticsResponse;
 import es.uma.urbanpulse.incidents.dto.IncidentSummaryResponse;
@@ -12,12 +12,12 @@ import es.uma.urbanpulse.incidents.repository.IncidentRepository;
 import es.uma.urbanpulse.incidents.repository.StatusChangeRepository;
 import es.uma.urbanpulse.shared.web.PageResponse;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -32,10 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class IncidentQueryService {
 
     /**
-     * The most positions {@code listIncidentLocations} returns. The map groups them on the client,
-     * and the whole city fits well below it with the demo data; with more, the most relevant win.
+     * The order of {@code listIncidentStatusChanges}, oldest first; {@code PageRequests} adds the
+     * id, which breaks ties between entries of the same instant.
      */
-    public static final int MAX_LOCATIONS = 1000;
+    public static final Sort HISTORY_ORDER = Sort.by("instant");
 
     private final IncidentRepository incidents;
     private final StatusChangeRepository statusChanges;
@@ -88,29 +88,31 @@ public class IncidentQueryService {
     }
 
     /**
-     * The positions for the map, with the same scope and filters as {@link #list}, the most
-     * relevant first and no more than {@link #MAX_LOCATIONS}. It is not paginated, because the map
-     * needs one answer for the whole view. The controller only lets staff in; a citizen has no map.
+     * One page of the positions for the map, with the same scope and filters as {@link #list}. They
+     * are ordered by {@code id} only, the order of insertion: an incident reported while the map
+     * reads its pages goes after them, so no position repeats or is skipped. The controller only
+     * lets staff in; a citizen has no map.
      *
      * @param box empty for every position, whatever its place
+     * @param page ordered by {@code id}; any other order is ignored
      */
-    public IncidentLocationListResponse locations(
-            UUID userId, Role role, IncidentFilter filter, Optional<BoundingBox> box) {
+    public PageResponse<IncidentPositionResponse> locations(
+            UUID userId,
+            Role role,
+            IncidentFilter filter,
+            Optional<BoundingBox> box,
+            Pageable page) {
         planForTheText(filter);
         var matching = IncidentReadAccess.visibleTo(userId, role).and(filter.specification());
         if (box.isPresent()) {
             matching = matching.and(box.get().specification());
         }
-        // One more than the cap tells whether some were left out, without a count query.
-        var positions = incidents.findPositions(matching, MAX_LOCATIONS + 1);
-        var truncated = positions.size() > MAX_LOCATIONS;
-        return new IncidentLocationListResponse(
-                truncated ? positions.subList(0, MAX_LOCATIONS) : positions, truncated);
+        return PageResponse.of(incidents.findPositions(matching, page), position -> position);
     }
 
     /**
      * The counts of the incidents the map would draw, with the same scope and filters as {@link
-     * #locations} but without a box or a cap. The controller only lets staff in.
+     * #locations} but without a box. The controller only lets staff in.
      */
     // Four queries, one per dimension: REPEATABLE_READ gives them one snapshot, so an incident that
     // changes meanwhile is in the same group in all of them and each list adds up to the total.
@@ -141,16 +143,17 @@ public class IncidentQueryService {
     }
 
     /**
-     * The history, oldest first. A citizen only gets the entries visible to them.
+     * One page of the history, in the order of {@code page}. A citizen only gets the entries
+     * visible to them.
      *
      * @throws IncidentNotFoundException if it does not exist or the caller may not see it
      */
-    public List<StatusChangeResponse> history(UUID incidentId, UUID userId, Role role) {
+    public PageResponse<StatusChangeResponse> history(
+            UUID incidentId, UUID userId, Role role, Pageable page) {
         var incident = visibleIncident(incidentId, userId, role);
-        return statusChanges.findHistory(incident.getId()).stream()
-                .filter(change -> role != Role.CITIZEN || change.isVisibleToCitizen())
-                .map(change -> StatusChangeResponse.of(change, role))
-                .toList();
+        return PageResponse.of(
+                statusChanges.findHistory(incident.getId(), role == Role.CITIZEN, page),
+                change -> StatusChangeResponse.of(change, role));
     }
 
     /**

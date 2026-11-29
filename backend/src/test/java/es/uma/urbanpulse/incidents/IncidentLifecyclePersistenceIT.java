@@ -18,6 +18,8 @@ import es.uma.urbanpulse.incidents.entity.StatusChange;
 import es.uma.urbanpulse.incidents.entity.TransitionDetails;
 import es.uma.urbanpulse.incidents.repository.IncidentRepository;
 import es.uma.urbanpulse.incidents.repository.StatusChangeRepository;
+import es.uma.urbanpulse.incidents.service.IncidentQueryService;
+import es.uma.urbanpulse.shared.web.PageRequests;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -141,7 +143,13 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
         assertThat(incidents.findById(id).orElseThrow().getStatusChanges())
                 .extracting(StatusChange::getId)
                 .containsExactlyElementsOf(
-                        statusChanges.findHistory(id).stream().map(StatusChange::getId).toList());
+                        statusChanges
+                                .findHistory(
+                                        id,
+                                        false,
+                                        PageRequests.of(0, 100, IncidentQueryService.HISTORY_ORDER))
+                                .map(StatusChange::getId)
+                                .toList());
     }
 
     private Incident reported(User citizen) {

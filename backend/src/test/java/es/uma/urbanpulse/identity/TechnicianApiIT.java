@@ -19,6 +19,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -150,7 +151,7 @@ class TechnicianApiIT {
                         .getResponse()
                         .getContentAsString();
 
-        List<Map<String, Object>> technicians = JsonPath.read(body, "$");
+        List<Map<String, Object>> technicians = JsonPath.read(body, "$.content");
         var sergio =
                 technicians.stream()
                         .filter(item -> enabledTechnician.toString().equals(item.get("id")))
@@ -166,6 +167,53 @@ class TechnicianApiIT {
                 .doesNotContain(emailOf(enabledTechnician), passwordHashOf(enabledTechnician));
     }
 
+    // #360: without page and size, the first 20, in the page envelope; the next page goes on where
+    // it stopped, without repeating or skipping anyone.
+    @Test
+    void theListComesInPagesOfTwentyByDefault() throws Exception {
+        for (var i = 0; i < 21; i++) {
+            user("Paged Technician " + i, Role.TECHNICIAN, true);
+        }
+        var inTheDatabase = enabledTechniciansInTheDatabase();
+
+        var firstPage =
+                list(operator, Role.MUNICIPAL_OPERATOR, new String[0])
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.page.number").value(0))
+                        .andExpect(jsonPath("$.page.size").value(20))
+                        .andExpect(jsonPath("$.page.totalElements").value(inTheDatabase.size()));
+        var secondPage =
+                list(operator, Role.MUNICIPAL_OPERATOR, "page", "1", "size", "20")
+                        .andExpect(status().isOk());
+
+        assertThat(idsIn(firstPage)).containsExactlyElementsOf(inTheDatabase.subList(0, 20));
+        assertThat(idsIn(secondPage))
+                .containsExactlyElementsOf(
+                        inTheDatabase.subList(20, Math.min(40, inTheDatabase.size())));
+    }
+
+    // #360: a page or a size out of range, a sort the list does not take, or a repeated parameter.
+    @ParameterizedTest
+    @CsvSource({
+        "size, 101",
+        "size, 0",
+        "page, -1",
+        "sort, 'name,asc'",
+        "unknown, 1",
+    })
+    void aPageOutOfRangeOrAnUnknownParameterIsABadRequest(String name, String value)
+            throws Exception {
+        list(operator, Role.MUNICIPAL_OPERATOR, name, value)
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void aRepeatedPageIsABadRequest() throws Exception {
+        list(operator, Role.MUNICIPAL_OPERATOR, "page", "0", "page", "1")
+                .andExpect(status().isBadRequest());
+    }
+
     // T12: technicians and citizens may not read the list; analysts neither (docs/security.md).
     @ParameterizedTest
     @EnumSource(
@@ -177,7 +225,7 @@ class TechnicianApiIT {
         list(caller, role)
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$[0]").doesNotExist());
+                .andExpect(jsonPath("$.content").doesNotExist());
     }
 
     // T17: without a token, or with one that is not valid.
@@ -185,20 +233,30 @@ class TechnicianApiIT {
     void withoutAValidTokenItIsUnauthorized() throws Exception {
         mvc.perform(get(TECHNICIANS))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$[0]").doesNotExist());
+                .andExpect(jsonPath("$.content").doesNotExist());
         mvc.perform(get(TECHNICIANS).header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$[0]").doesNotExist());
+                .andExpect(jsonPath("$.content").doesNotExist());
     }
 
+    /** The largest page, so the tests see every technician the database holds. */
     private ResultActions list(UUID caller, Role role) throws Exception {
-        return mvc.perform(
-                get(TECHNICIANS).header(HttpHeaders.AUTHORIZATION, tokens.bearer(caller, role)));
+        return list(caller, role, "size", "100");
+    }
+
+    private ResultActions list(UUID caller, Role role, String... nameValuePairs) throws Exception {
+        var request =
+                get(TECHNICIANS).header(HttpHeaders.AUTHORIZATION, tokens.bearer(caller, role));
+        for (var i = 0; i < nameValuePairs.length; i += 2) {
+            request.param(nameValuePairs[i], nameValuePairs[i + 1]);
+        }
+        return mvc.perform(request);
     }
 
     private static List<UUID> idsIn(ResultActions result) throws Exception {
         List<String> ids =
-                JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$[*].id");
+                JsonPath.read(
+                        result.andReturn().getResponse().getContentAsString(), "$.content[*].id");
         return ids.stream().map(UUID::fromString).toList();
     }
 

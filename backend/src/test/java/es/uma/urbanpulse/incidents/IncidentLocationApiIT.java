@@ -12,6 +12,8 @@ import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +48,6 @@ class IncidentLocationApiIT {
 
     private static final String LOCATIONS = "/api/v1/incident-locations";
     private static final String INCIDENTS = "/api/v1/incidents";
-    private static final int CAP = 1000;
 
     private static final Instant JAN_1 = Instant.parse("2031-01-01T00:00:00Z");
 
@@ -132,7 +133,7 @@ class IncidentLocationApiIT {
 
         locations(operator, "categoryId", category.toString())
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.truncated").value(false))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(id.toString()))
                 .andExpect(jsonPath("$.content[0].status").value("VALIDATED"))
@@ -177,13 +178,13 @@ class IncidentLocationApiIT {
     // tests narrow by category, so this is the only one with no filter at all.
     @Test
     void withoutParametersEachRoleKeepsItsScope() throws Exception {
-        // HIGH and the newest of the database, so it is first even if other incidents exist.
         UUID unassigned = incident("VALIDATED", "HIGH", TOWN_HALL_LATITUDE, TOWN_HALL_LONGITUDE);
         UUID assigned = incident("ASSIGNED", "HIGH", TOWN_HALL_LATITUDE, TOWN_HALL_LONGITUDE);
         assign(assigned, technician, true);
 
         for (UUID staff : List.of(operator, administrator)) {
-            assertThat(locationIds(staff))
+            locations(staff).andExpect(status().isOk());
+            assertThat(everyLocationId(staff))
                     .as("positions for %s", roleOf(staff))
                     .contains(unassigned.toString(), assigned.toString());
         }
@@ -199,7 +200,8 @@ class IncidentLocationApiIT {
         locations(operator, concat(new String[] {"categoryId", category.toString()}, CITY_CENTRE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isEmpty())
-                .andExpect(jsonPath("$.truncated").value(false));
+                .andExpect(jsonPath("$.page.totalElements").value(0))
+                .andExpect(jsonPath("$.page.totalPages").value(0));
     }
 
     // T5: citizens and analysts have no map.
@@ -261,36 +263,56 @@ class IncidentLocationApiIT {
                 .containsExactly(corner.toString());
     }
 
-    // T9: over the cap it is flagged as truncated and the most relevant come first.
+    // #360: without page and size, the first 20 in the page envelope.
     @Test
-    void overTheCapItIsTruncatedWithTheMostRelevantFirst() throws Exception {
-        // CAP incidents without priority, newer than the two below.
-        manyIncidents(CAP, JAN_1.plusSeconds(3600));
-        UUID oldHigh = incident("VALIDATED", "HIGH", TOWN_HALL_LATITUDE, TOWN_HALL_LONGITUDE);
-        UUID oldMedium = incident("VALIDATED", "MEDIUM", TOWN_HALL_LATITUDE, TOWN_HALL_LONGITUDE);
-
-        String body =
-                locations(operator, "categoryId", category.toString())
-                        .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.truncated").value(true))
-                        .andExpect(jsonPath("$.content.length()").value(CAP))
-                        .andReturn()
-                        .getResponse()
-                        .getContentAsString();
-
-        List<String> ids = JsonPath.read(body, "$.content[*].id");
-        assertThat(ids.subList(0, 2)).containsExactly(oldHigh.toString(), oldMedium.toString());
-    }
-
-    // T9: exactly the cap is not truncated.
-    @Test
-    void exactlyTheCapIsNotTruncated() throws Exception {
-        manyIncidents(CAP, JAN_1);
+    void withoutPageAndSizeItIsTheFirstTwenty() throws Exception {
+        manyIncidents(21, JAN_1);
 
         locations(operator, "categoryId", category.toString())
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.truncated").value(false))
-                .andExpect(jsonPath("$.content.length()").value(CAP));
+                .andExpect(jsonPath("$.content.length()").value(20))
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.size").value(20))
+                .andExpect(jsonPath("$.page.totalElements").value(21))
+                .andExpect(jsonPath("$.page.totalPages").value(2));
+    }
+
+    // #360: the pages go in the order of insertion, whatever the priority, so together they hold
+    // every incident once; one reported between two pages goes after them.
+    @Test
+    void thePagesHoldEveryIncidentOnceInTheOrderOfInsertion() throws Exception {
+        manyIncidents(30, JAN_1);
+        UUID high = incident("VALIDATED", "HIGH", TOWN_HALL_LATITUDE, TOWN_HALL_LONGITUDE);
+        var inTheDatabase =
+                jdbc.queryForList(
+                        "SELECT i.public_id::text FROM incident i JOIN category c"
+                                + " ON c.id = i.category_id WHERE c.public_id = ? ORDER BY i.id",
+                        String.class,
+                        category);
+
+        var firstPage = locationIds(operator, "categoryId", category.toString(), "size", "20");
+        UUID reportedMeanwhile =
+                incident("VALIDATED", "HIGH", TOWN_HALL_LATITUDE, TOWN_HALL_LONGITUDE);
+        var secondPage =
+                locationIds(operator, "categoryId", category.toString(), "page", "1", "size", "20");
+
+        assertThat(firstPage).containsExactlyElementsOf(inTheDatabase.subList(0, 20));
+        assertThat(secondPage)
+                .containsExactly(
+                        concat(
+                                inTheDatabase.subList(20, 31).toArray(String[]::new),
+                                reportedMeanwhile.toString()))
+                .endsWith(high.toString(), reportedMeanwhile.toString());
+    }
+
+    // #360: a page or a size out of range, and a sort, which the map does not take.
+    @Test
+    void aPageOutOfRangeOrASortIsMalformed() throws Exception {
+        expectMalformed("size", "101");
+        expectMalformed("size", "0");
+        expectMalformed("page", "-1");
+        expectMalformed("page", "2147483647", "size", "100");
+        expectMalformed("sort", "id,asc");
     }
 
     // T15: without a token.
@@ -305,7 +327,7 @@ class IncidentLocationApiIT {
         String[][] queries = {
             {"colour", "red"},
             {"bbox", "36.70,-4.44,36.74,-4.40"},
-            {"page", "0"},
+            {"sort", "reportedAt,desc"},
             {"categoryId", ""},
             {"status", "OPEN"},
             {"priority", "URGENT"},
@@ -319,7 +341,7 @@ class IncidentLocationApiIT {
             // The list answers the same to the same query.
             assertThat(inbox(operator, query).andReturn().getResponse().getStatus())
                     .as("inbox status for %s", String.join(" ", query))
-                    .isEqualTo(query[0].equals("page") ? 200 : 400);
+                    .isEqualTo(query[0].equals("sort") ? 200 : 400);
         }
     }
 
@@ -442,14 +464,33 @@ class IncidentLocationApiIT {
         return mvc.perform(request);
     }
 
+    /** The ids of one page, the first of size 100 unless {@code nameValuePairs} names another. */
     private List<String> locationIds(UUID caller, String... nameValuePairs) throws Exception {
+        boolean sized = Arrays.asList(nameValuePairs).contains("size");
         String body =
-                locations(caller, nameValuePairs)
+                locations(caller, sized ? nameValuePairs : concat(nameValuePairs, "size", "100"))
                         .andExpect(status().isOk())
                         .andReturn()
                         .getResponse()
                         .getContentAsString();
         return JsonPath.read(body, "$.content[*].id");
+    }
+
+    /** The ids of every page, for a test that cannot narrow the query to its own incidents. */
+    private List<String> everyLocationId(UUID caller) throws Exception {
+        var ids = new ArrayList<String>();
+        for (int page = 0; ; page++) {
+            String body =
+                    locations(caller, "page", String.valueOf(page), "size", "100")
+                            .andExpect(status().isOk())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString();
+            ids.addAll(JsonPath.<List<String>>read(body, "$.content[*].id"));
+            if (page + 1 >= JsonPath.<Integer>read(body, "$.page.totalPages")) {
+                return ids;
+            }
+        }
     }
 
     /** The ids of the first inbox page, which holds all the incidents of a test (size 100). */
