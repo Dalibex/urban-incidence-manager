@@ -18,11 +18,11 @@ container at a time, and only by searching the text.
 [ADR-0023](0023-load-test-observability.md) set up Prometheus and Grafana in the `observability`
 profile of the development Compose for the load tests: metrics, not logs. The final delivery asks
 for an observability environment that combines k6, Micrometer, **structured logs**, Prometheus and
-Grafana (*Final-delivery requirements* in the [requirements](../requirements.md), #362), and the
+Grafana ([*Final Delivery*](../requirements.md#-final-delivery) in the requirements, #362), and the
 move to services (DD-001, #412) multiplies the places where one request leaves lines.
 
 The decision has to be taken before the services: the logs (#365) and the SLI dashboards (#366) are
-built on the monolith, and the baseline (#371) is measured with them on v0.5.0.
+built on the monolith, and the baseline (#371) is measured with them.
 
 What format should the logs have, how are they collected and read next to the metrics, and how is one
 request followed across services?
@@ -37,14 +37,20 @@ request followed across services?
   `./mvnw spring-boot:run`, the log stays plain text, which a person reads more easily.
 - **Fields:** the ones of ECS (`@timestamp`, `log.level`, `log.logger`, `process.thread.name`,
   `message`, `error.*`), `service.name` from `spring.application.name` (`urbanpulse` for the core),
-  and two from the MDC: `requestId` in every line of a request, as today, and `incidentId`, the incident's public
-  UUID, while a request or a job works on one incident.
+  and two from the MDC: `requestId` in every line of a request, as today, and `incidentId`, the
+  incident's public UUID, while a request or a job works on one incident.
 - **Never logged:** passwords, tokens, refresh tokens, challenge tokens, second-factor secrets and
   codes, request and response bodies, query strings, emails, names, addresses, coordinates and the
   content of photos. A user appears only by their id, as today ([security guide](../security.md)).
 - **Collection: Loki, fed by Grafana Alloy**, in the same `observability` profile as Prometheus and
   Grafana, with pinned images and ports on `127.0.0.1` only. Alloy discovers the containers through the
-  Docker socket and sends their stdout to Loki; Grafana gets Loki as a second data source.
+  Docker socket and sends to Loki the stdout of the application's containers only, chosen by their
+  Compose service (`backend` today, each service when it exists); Grafana gets Loki as a second data
+  source.
+- **The other containers are not collected.** PostgreSQL, Prometheus, Grafana, Loki and Alloy do
+  not write this format, and PostgreSQL writes the values of a row it rejects: two sign-ups with the
+  same email reach its unique constraint, and its log line says `Key (email)=(…)`. Their logs are
+  read with `docker compose logs`, as today.
 - **Labels stay few:** `service` and `level` only. `requestId` and `incidentId` are fields searched with
   LogQL (`| json | requestId="..."`), never labels, because one label value per request would make
   Loki create one stream per request.
@@ -95,12 +101,21 @@ request followed across services?
     `X-Request-ID` sent to other services.
 - **Negatives:**
   - Two more containers (Loki and Alloy) and their images to keep up to date, in the profile only.
+  - An error the database writes is not next to the request in Grafana: it is read with
+    `docker compose logs postgres` at the same instant; the backend line of that request only has
+    its status, method and path.
   - Alloy reads the Docker socket, which gives it control of the Docker daemon. That is acceptable only
     on a developer's machine, in the profile, and it is a reason the deployment does not run it.
   - A JSON line is harder to read in a terminal than plain text; `docker compose logs` needs `jq` to be
     pleasant, and runs outside a container keep plain text.
   - A request whose work continues in a message or a scheduled job loses its `requestId` unless the id
     travels with the message; the asynchronous flows of DD-001 have to carry it.
+- **When this ADR is accepted,** ADR-0023 stays *Accepted*, amended by this one. The same commit
+  changes every mention of this ADR as proposed:
+  - the *Status* line of this ADR, and the *Amended by* line and the ADR-0030 link of ADR-0023;
+  - the two lists of *Proposed* ADRs in `architecture.md`;
+  - the *Load test observability* row of the containers table in `architecture.md`, which links this
+    ADR and says the logs are built only once #365 is.
 
 ## How it will be evaluated
 
@@ -113,9 +128,10 @@ request followed across services?
 - **Review:** after #367, or before if an asynchronous flow cannot carry the request id, or if the
   measurements need the time per service: then distributed tracing is reconsidered in DD-004.
 
-No quality attribute scenario of the [architecture overview](../architecture.md#-quality-attribute-scenarios)
-evaluates it yet: QA-1 to QA-4 measure response time, availability, sign-in and restarts, not
-diagnosis.
+No quality attribute scenario of the
+[architecture overview](../architecture.md#-quality-attribute-scenarios) evaluates it yet: QA-1 to
+QA-4 measure response time, resilience to a source outage, the sign-in limit and restarts without
+data loss, not diagnosis.
 
 ## Links Related
 

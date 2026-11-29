@@ -3,6 +3,9 @@
 - **Status:** Accepted
 - **Decision Makers:** Project Team
 - **Date:** 2026-11-15
+- **Amended by:** [ADR-0030](0030-structured-logs.md) (proposed): the `observability` profile also
+  collects the backend's structured logs, with Loki and Grafana Alloy; the metrics stay as decided
+  here.
 
 ## Context
 
