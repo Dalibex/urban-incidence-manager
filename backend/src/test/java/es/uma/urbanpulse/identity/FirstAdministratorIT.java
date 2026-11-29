@@ -82,7 +82,7 @@ class FirstAdministratorIT {
 
         var user =
                 jdbc.queryForMap(
-                        "SELECT id, name, email, role, enabled, password_hash FROM users"
+                        "SELECT public_id, name, email, role, enabled, password_hash FROM users"
                                 + " WHERE email = ?",
                         email.toLowerCase());
         assertThat(user)
@@ -93,11 +93,11 @@ class FirstAdministratorIT {
                 .startsWith("{bcrypt}")
                 .doesNotContain(PASSWORD);
 
-        var userId = (UUID) user.get("id");
+        var userId = (UUID) user.get("public_id");
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM audit_log WHERE action = 'CREATE_USER'"
-                                        + " AND actor_id = ? AND target_id = ?"
+                                        + " AND actor_id = (SELECT id FROM users WHERE public_id = ?) AND target_id = ?"
                                         + " AND details -> 'after'"
                                         + " = '{\"role\": \"ADMINISTRATOR\", \"origin\": \"BOOTSTRAP\"}'::jsonb",
                                 Integer.class,
@@ -202,7 +202,7 @@ class FirstAdministratorIT {
     void rejectsTheEmailOfAnotherAccount() {
         var citizenId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO users (id, name, email, password_hash, role) VALUES (?, 'Ana', ?,"
+                "INSERT INTO users (public_id, name, email, password_hash, role) VALUES (?, 'Ana', ?,"
                         + " 'citizen-hash', 'CITIZEN')",
                 citizenId,
                 email.toLowerCase());
@@ -212,7 +212,7 @@ class FirstAdministratorIT {
 
         assertThat(
                         jdbc.queryForMap(
-                                "SELECT role, password_hash, enabled FROM users WHERE id = ?",
+                                "SELECT role, password_hash, enabled FROM users WHERE public_id = ?",
                                 citizenId))
                 .containsEntry("role", "CITIZEN")
                 .containsEntry("password_hash", "citizen-hash")

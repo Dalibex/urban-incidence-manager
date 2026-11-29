@@ -250,7 +250,7 @@ class UserAdministrationApiIT {
         flush();
         var entries =
                 jdbc.queryForList(
-                        "SELECT action, actor_id, instant, target_type, details::text AS details"
+                        "SELECT action, (SELECT public_id FROM users WHERE id = actor_id) AS actor_id, instant, target_type, details::text AS details"
                                 + " FROM audit_log WHERE target_id = ? ORDER BY instant, action",
                         id);
         // One entry per kind of change; their instants may be equal, so their order is not checked.
@@ -507,6 +507,32 @@ class UserAdministrationApiIT {
         assertThat(column(target, "enabled")).isEqualTo("true");
     }
 
+    // #282: an administrator token of a user that does not exist, as after a restore of the
+    // database, is a 401 when creating or changing a user. The request joins the transaction of
+    // this
+    // test, so the rollback of what it wrote is checked in AuditTrailIT, not here.
+    @Test
+    void aTokenOfAnUnknownAdministratorIsUnauthorized() throws Exception {
+        var target = user("Target " + marker, Role.ANALYST, true);
+        var bearer = tokens.bearer(UUID.randomUUID(), Role.ADMINISTRATOR);
+        var email = "x." + marker + "@example.com";
+
+        for (var request :
+                List.of(
+                        post(USERS)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body("X " + marker, email, GIVEN_PASSWORD, "ANALYST")),
+                        patch(USERS + "/" + target)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"enabled\":false}"))) {
+            mvc.perform(request.header(HttpHeaders.AUTHORIZATION, bearer))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(
+                            content()
+                                    .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        }
+    }
+
     // --- helpers ---
 
     private record SignedIn(UUID id, String email, String access, String refresh) {}
@@ -637,7 +663,7 @@ class UserAdministrationApiIT {
     private UUID user(String name, Role role, boolean enabled, String email) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role, enabled) VALUES (?, ?, ?, ?, ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 name,
                 email,
@@ -657,7 +683,7 @@ class UserAdministrationApiIT {
     private String column(UUID user, String column) {
         flush();
         return jdbc.queryForObject(
-                "SELECT " + column + "::text FROM users WHERE id = ?", String.class, user);
+                "SELECT " + column + "::text FROM users WHERE public_id = ?", String.class, user);
     }
 
     private int countUsers(String email) {
@@ -669,7 +695,7 @@ class UserAdministrationApiIT {
     private int activeRefreshTokens(UUID user) {
         flush();
         return jdbc.queryForObject(
-                "SELECT count(*) FROM refresh_token WHERE user_id = ? AND revoked_at IS NULL",
+                "SELECT count(*) FROM refresh_token WHERE user_id = (SELECT id FROM users WHERE public_id = ?) AND revoked_at IS NULL",
                 Integer.class,
                 user);
     }

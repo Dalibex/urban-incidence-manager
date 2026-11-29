@@ -205,8 +205,8 @@ Every user signs in with the password `urbanpulse-dev`:
 password before it signs in. Once changed, it keeps the new one until `R__dev_data.sql` changes or
 the database is reset.
 
-When `R__dev_data.sql` changes, its users and urban assets are updated in place by their fixed ids;
-incidents are deleted and inserted again (see *When the data reloads* in the
+When `R__dev_data.sql` changes, its users are updated in place by their fixed public ids and its
+urban assets are replaced, found by their external id; incidents are deleted and inserted again (see *When the data reloads* in the
 [database guide](database.md)).
 
 ## 📱 Client Workspace

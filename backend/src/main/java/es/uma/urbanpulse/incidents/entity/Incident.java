@@ -34,6 +34,7 @@ import java.util.function.Supplier;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.UuidGenerator;
 
 /**
  * An incident and its lifecycle (ADR-0020). The status only changes through {@link #report} and
@@ -63,8 +64,12 @@ public class Incident {
     private static final String NULL_CHARACTER = "The %s cannot contain the null character.";
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    @Column(name = "public_id", nullable = false, updatable = false, unique = true)
+    private UUID publicId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reporter_id", nullable = false)
@@ -473,11 +478,11 @@ public class Incident {
             case ASSIGNMENT -> {
                 var data =
                         new StringBuilder("{\"departmentId\": \"")
-                                .append(details.department().getId())
+                                .append(details.department().getPublicId())
                                 .append('"');
                 if (details.technician() != null) {
                     data.append(", \"technicianId\": \"")
-                            .append(details.technician().getId())
+                            .append(details.technician().getPublicId())
                             .append('"');
                 }
                 if (details.team() != null) {

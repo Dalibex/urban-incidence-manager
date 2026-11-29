@@ -7,6 +7,6 @@ import java.util.UUID;
 public record DepartmentResponse(UUID id, String name) {
 
     public static DepartmentResponse of(Department department) {
-        return new DepartmentResponse(department.getId(), department.getName());
+        return new DepartmentResponse(department.getPublicId(), department.getName());
     }
 }

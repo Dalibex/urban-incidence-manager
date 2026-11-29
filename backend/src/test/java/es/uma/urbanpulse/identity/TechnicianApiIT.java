@@ -130,10 +130,10 @@ class TechnicianApiIT {
         var twice = idsIn(list(administrator, Role.ADMINISTRATOR));
 
         assertThat(once).isEqualTo(twice);
-        // The id breaks the tie as the database orders it, which is not the order of UUID in Java.
+        // The id breaks the tie as the database orders it: the internal key (#369), not the UUID.
         var byId =
                 jdbc.queryForList(
-                        "SELECT id FROM users WHERE id IN (?, ?) ORDER BY id",
+                        "SELECT public_id FROM users WHERE public_id IN (?, ?) ORDER BY id",
                         UUID.class,
                         first,
                         second);
@@ -205,19 +205,19 @@ class TechnicianApiIT {
     /** The enabled technicians, in the order the contract asks: by name, then by id. */
     private List<UUID> enabledTechniciansInTheDatabase() {
         return jdbc.queryForList(
-                "SELECT id FROM users WHERE role = 'TECHNICIAN' AND enabled ORDER BY name, id",
+                "SELECT public_id FROM users WHERE role = 'TECHNICIAN' AND enabled ORDER BY name, id",
                 UUID.class);
     }
 
     private String roleAndEnabledOf(UUID user) {
         return jdbc.queryForObject(
-                "SELECT role || ' ' || enabled FROM users WHERE id = ?", String.class, user);
+                "SELECT role || ' ' || enabled FROM users WHERE public_id = ?", String.class, user);
     }
 
     private UUID user(String name, Role role, boolean enabled) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role, enabled) VALUES (?, ?, ?, ?, ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 name,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -226,10 +226,10 @@ class TechnicianApiIT {
                 enabled);
     }
 
-    /** An enabled technician with a chosen id, so a test controls the order of the ids. */
+    /** An enabled technician with a chosen public id. */
     private UUID user(UUID id, String name) {
         jdbc.update(
-                "INSERT INTO users (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO users (public_id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)",
                 id,
                 name,
                 "technician-" + UUID.randomUUID() + "@example.com",
@@ -239,15 +239,17 @@ class TechnicianApiIT {
     }
 
     private String nameOf(UUID user) {
-        return jdbc.queryForObject("SELECT name FROM users WHERE id = ?", String.class, user);
+        return jdbc.queryForObject(
+                "SELECT name FROM users WHERE public_id = ?", String.class, user);
     }
 
     private String emailOf(UUID user) {
-        return jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, user);
+        return jdbc.queryForObject(
+                "SELECT email FROM users WHERE public_id = ?", String.class, user);
     }
 
     private String passwordHashOf(UUID user) {
         return jdbc.queryForObject(
-                "SELECT password_hash FROM users WHERE id = ?", String.class, user);
+                "SELECT password_hash FROM users WHERE public_id = ?", String.class, user);
     }
 }

@@ -61,9 +61,9 @@ public class AuditEntryQueryService {
             AuditLog entry, Map<AuditTargetType, Map<UUID, String>> labels) {
         var actor = entry.getActor();
         return new AuditEntryResponse(
-                entry.getId(),
+                entry.getPublicId(),
                 entry.getInstant().toInstant(),
-                new AuditEntryResponse.Actor(actor.getId(), actor.getName()),
+                new AuditEntryResponse.Actor(actor.getPublicId(), actor.getName()),
                 entry.getAction(),
                 targetOf(entry, labels),
                 detailsOf(entry));
@@ -95,10 +95,10 @@ public class AuditEntryQueryService {
     private Map<UUID, String> labelsOf(AuditTargetType type, Set<UUID> ids) {
         return switch (type) {
             case USER ->
-                    users.findAllById(ids).stream()
-                            .collect(Collectors.toMap(User::getId, User::getName));
+                    users.findByPublicIdIn(ids).stream()
+                            .collect(Collectors.toMap(User::getPublicId, User::getName));
             case INCIDENT ->
-                    incidents.findTitlesByIdIn(ids).stream()
+                    incidents.findTitlesByPublicIdIn(ids).stream()
                             .collect(
                                     Collectors.toMap(
                                             IncidentRepository.Title::getId,

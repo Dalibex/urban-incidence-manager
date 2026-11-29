@@ -13,7 +13,7 @@ public record CommentResponse(
 
     public static CommentResponse of(Comment comment) {
         return new CommentResponse(
-                comment.getId(),
+                comment.getPublicId(),
                 StatusChangeResponse.Actor.of(comment.getAuthor()),
                 comment.getText(),
                 comment.getCreatedAt().toInstant());

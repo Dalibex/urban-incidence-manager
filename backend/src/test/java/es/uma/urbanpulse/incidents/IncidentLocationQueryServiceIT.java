@@ -73,7 +73,13 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
         entityManager.persist(category);
         onlyThisTest =
                 new IncidentFilter(
-                        Set.of(), Set.of(category.getId()), Set.of(), null, null, Set.of(), null);
+                        Set.of(),
+                        Set.of(category.getPublicId()),
+                        Set.of(),
+                        null,
+                        null,
+                        Set.of(),
+                        null);
     }
 
     @Test
@@ -90,11 +96,11 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
         assertThat(result.content())
                 .extracting(IncidentPositionResponse::id)
                 .containsExactly(
-                        newHigh.getId(),
-                        oldHigh.getId(),
-                        medium.getId(),
-                        newLow.getId(),
-                        none.getId());
+                        newHigh.getPublicId(),
+                        oldHigh.getPublicId(),
+                        medium.getPublicId(),
+                        newLow.getPublicId(),
+                        none.getPublicId());
         assertThat(result.truncated()).isFalse();
     }
 
@@ -106,9 +112,9 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
         assertThat(operatorLocations(onlyThisTest, Optional.empty()).content())
                 .containsExactly(
                         new IncidentPositionResponse(
-                                incident.getId(),
+                                incident.getPublicId(),
                                 IncidentStatus.REPORTED,
-                                category.getId(),
+                                category.getPublicId(),
                                 null,
                                 CATHEDRAL.getY(),
                                 CATHEDRAL.getX()));
@@ -123,8 +129,8 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
 
         assertThat(operatorLocations(onlyThisTest, Optional.of(CITY_CENTRE)).content())
                 .extracting(IncidentPositionResponse::id)
-                .containsExactlyInAnyOrder(inside.getId(), onTheEdge.getId())
-                .doesNotContain(outside.getId());
+                .containsExactlyInAnyOrder(inside.getPublicId(), onTheEdge.getPublicId())
+                .doesNotContain(outside.getPublicId());
     }
 
     @Test
@@ -151,11 +157,11 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
 
         var result =
                 queries.locations(
-                        technician.getId(), Role.TECHNICIAN, onlyThisTest, Optional.empty());
+                        technician.getPublicId(), Role.TECHNICIAN, onlyThisTest, Optional.empty());
 
         assertThat(result.content())
                 .extracting(IncidentPositionResponse::id)
-                .containsExactly(assigned.getId());
+                .containsExactly(assigned.getPublicId());
     }
 
     @Test
@@ -168,7 +174,7 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
         var filter =
                 new IncidentFilter(
                         Set.of(IncidentStatus.REPORTED, IncidentStatus.ASSIGNED),
-                        Set.of(category.getId()),
+                        Set.of(category.getPublicId()),
                         Set.of(Priority.HIGH),
                         null,
                         null,
@@ -178,7 +184,7 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
         var listed =
                 queries
                         .list(
-                                operator.getId(),
+                                operator.getPublicId(),
                                 Role.MUNICIPAL_OPERATOR,
                                 filter,
                                 PageRequest.of(0, 100, Sort.by("id")))
@@ -191,7 +197,7 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
         assertThat(operatorLocations(filter, Optional.empty()).content())
                 .extracting(IncidentPositionResponse::id)
                 .containsExactlyInAnyOrderElementsOf(listed)
-                .containsExactlyInAnyOrder(high.getId(), assignedHigh.getId());
+                .containsExactlyInAnyOrder(high.getPublicId(), assignedHigh.getPublicId());
     }
 
     @Test
@@ -215,13 +221,13 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
 
         assertThat(overTheCap.content()).hasSize(IncidentQueryService.MAX_LOCATIONS);
         assertThat(overTheCap.truncated()).isTrue();
-        assertThat(overTheCap.content().getFirst().id()).isEqualTo(high.getId());
-        assertThat(overTheCap.content().get(1).id()).isEqualTo(newest.getId());
+        assertThat(overTheCap.content().getFirst().id()).isEqualTo(high.getPublicId());
+        assertThat(overTheCap.content().get(1).id()).isEqualTo(newest.getPublicId());
     }
 
     private IncidentLocationListResponse operatorLocations(
             IncidentFilter filter, Optional<BoundingBox> box) {
-        return queries.locations(operator.getId(), Role.MUNICIPAL_OPERATOR, filter, box);
+        return queries.locations(operator.getPublicId(), Role.MUNICIPAL_OPERATOR, filter, box);
     }
 
     private Incident persistedIncident(Coordinate position, Instant reportedAt, Priority priority) {

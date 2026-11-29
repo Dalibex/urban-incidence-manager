@@ -31,7 +31,7 @@ public class UrbanContextQueryService {
      */
     public UrbanContextResponse get(UUID incidentId, UUID userId, Role role) {
         incidents.requireVisible(incidentId, userId, role);
-        return contexts.findByIncidentId(incidentId)
+        return contexts.findByIncidentPublicId(incidentId)
                 .map(UrbanContextResponse::of)
                 .orElseGet(UrbanContextResponse::unavailable);
     }

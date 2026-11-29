@@ -17,11 +17,11 @@ import org.springframework.data.repository.Repository;
  * fragment, not in {@code JpaSpecificationExecutor}, which would bring {@code
  * delete(Specification)} with it.
  */
-public interface AuditLogRepository extends Repository<AuditLog, UUID>, AuditLogQueries {
+public interface AuditLogRepository extends Repository<AuditLog, Long>, AuditLogQueries {
 
     AuditLog save(AuditLog entry);
 
-    Optional<AuditLog> findById(UUID id);
+    Optional<AuditLog> findById(Long id);
 
     /**
      * The entries of one action on one record, such as the classification changes of an incident

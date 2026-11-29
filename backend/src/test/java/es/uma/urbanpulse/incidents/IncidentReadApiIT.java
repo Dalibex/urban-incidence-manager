@@ -88,11 +88,12 @@ class IncidentReadApiIT {
         analyst = user(Role.ANALYST);
         department =
                 jdbc.queryForObject(
-                        "INSERT INTO department (name) VALUES ('Street lighting') RETURNING id",
+                        "INSERT INTO department (name) VALUES ('Street lighting') RETURNING public_id",
                         UUID.class);
         category =
                 jdbc.queryForObject(
-                        "INSERT INTO category (name) VALUES ('Lighting') RETURNING id", UUID.class);
+                        "INSERT INTO category (name) VALUES ('Lighting') RETURNING public_id",
+                        UUID.class);
     }
 
     // T2
@@ -369,6 +370,25 @@ class IncidentReadApiIT {
                 mvc.perform(as(citizenA, Role.CITIZEN, get(INCIDENTS + "/not-a-uuid"))), "id");
     }
 
+    // T7 of #370: the numeric key of an incident is not an id of the API, not even for staff.
+    @Test
+    void theNumericKeyOfAnIncidentIsABadRequest() throws Exception {
+        UUID incident = incident(citizenA, "REPORTED", MONDAY);
+        Long key =
+                jdbc.queryForObject(
+                        "SELECT id FROM incident WHERE public_id = ?", Long.class, incident);
+
+        for (String suffix : new String[] {"", "/status-changes"}) {
+            expectMalformed(
+                    mvc.perform(
+                            as(
+                                    operator,
+                                    Role.MUNICIPAL_OPERATOR,
+                                    get(INCIDENTS + "/" + key + suffix))),
+                    "numeric key");
+        }
+    }
+
     // T12
     @Test
     void tiesAreBrokenByIdSoPagesNeitherRepeatNorSkip() throws Exception {
@@ -398,10 +418,8 @@ class IncidentReadApiIT {
 
         assertThat(firstRun).containsExactlyInAnyOrderElementsOf(created).doesNotHaveDuplicates();
         assertThat(secondRun).isEqualTo(firstRun);
-        // PostgreSQL orders uuid byte by byte, which is the text order of their lower-case form
-        // (UUID.compareTo in Java compares signed numbers and gives another order).
-        List<String> byId = created.stream().sorted().toList();
-        assertThat(firstRun).isIn(byId, byId.reversed());
+        // The tie is broken by the numeric key (#369), so by the order they were stored.
+        assertThat(firstRun).isEqualTo(created);
     }
 
     // T13
@@ -508,18 +526,18 @@ class IncidentReadApiIT {
     }
 
     @Test
-    void citizenSummaryBreaksATieOnTheUploadInstantWithTheSmallerId() throws Exception {
+    void citizenSummaryBreaksATieOnTheUploadInstantWithTheFirstStored() throws Exception {
         UUID incident = incident(citizenA, "REPORTED", MONDAY);
-        // PostgreSQL compares uuid byte by byte, so 0000... is the smaller one; inserted last.
-        UUID larger = UUID.fromString("ffffffff-ffff-4fff-bfff-ffffffffffff");
-        UUID smaller = UUID.fromString("00000000-0000-4000-8000-000000000001");
-        photo(larger, incident, citizenA, MONDAY);
-        photo(smaller, incident, citizenA, MONDAY);
+        // The tie is broken by the numeric key (#369), not by the public id: the first photo
+        // stored wins, although its public id is the larger one.
+        UUID first = UUID.fromString("ffffffff-ffff-4fff-bfff-ffffffffffff");
+        UUID second = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        photo(first, incident, citizenA, MONDAY);
+        photo(second, incident, citizenA, MONDAY);
 
         list(citizenA, "")
                 .andExpect(status().isOk())
-                .andExpect(
-                        jsonPath("$.content[0].thumbnailAttachmentId").value(smaller.toString()));
+                .andExpect(jsonPath("$.content[0].thumbnailAttachmentId").value(first.toString()));
     }
 
     @Test
@@ -633,9 +651,12 @@ class IncidentReadApiIT {
 
     private UUID photo(UUID id, UUID incident, UUID uploader, Instant uploadedAt) {
         return jdbc.queryForObject(
-                "INSERT INTO attachment (id, incident_id, uploader_id, file_name, file_type,"
-                        + " file_size, storage_key, content_hash, uploaded_at)"
-                        + " VALUES (?, ?, ?, 'photo.jpg', 'image/jpeg', 4, ?, ?, ?) RETURNING id",
+                "INSERT INTO attachment (public_id, incident_id, uploader_id,"
+                        + " file_name, file_type, file_size, storage_key, content_hash,"
+                        + " uploaded_at) VALUES (?,"
+                        + " (SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), 'photo.jpg',"
+                        + " 'image/jpeg', 4, ?, ?, ?) RETURNING public_id",
                 UUID.class,
                 id,
                 incident,
@@ -655,7 +676,7 @@ class IncidentReadApiIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '{bcrypt}not-used', ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -668,7 +689,7 @@ class IncidentReadApiIT {
 
     private UUID newCategory() {
         return jdbc.queryForObject(
-                "INSERT INTO category (name) VALUES (?) RETURNING id",
+                "INSERT INTO category (name) VALUES (?) RETURNING public_id",
                 UUID.class,
                 "Category " + UUID.randomUUID());
     }
@@ -676,10 +697,12 @@ class IncidentReadApiIT {
     private UUID incident(UUID reporter, String status, Instant reportedAt, UUID categoryId) {
         UUID incident =
                 jdbc.queryForObject(
-                        "INSERT INTO incident (reporter_id, category_id, title, description, status, priority,"
-                                + " priority_reason, priority_source, reported_at, updated_at)"
-                                + " VALUES (?, ?, 'Broken streetlight', 'The lamp is off.', ?, 'HIGH',"
-                                + " 'Dark crossing', 'MANUAL', ?, ?) RETURNING id",
+                        "INSERT INTO incident (reporter_id, category_id, title, description,"
+                                + " status, priority, priority_reason, priority_source, reported_at,"
+                                + " updated_at) VALUES ((SELECT id FROM users WHERE public_id = ?),"
+                                + " (SELECT id FROM category WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', ?, 'HIGH', 'Dark crossing', 'MANUAL', ?, ?)"
+                                + " RETURNING public_id",
                         UUID.class,
                         reporter,
                         categoryId,
@@ -688,15 +711,19 @@ class IncidentReadApiIT {
                         Timestamp.from(reportedAt));
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
         return incident;
     }
 
     private void assign(UUID incident, UUID assignedTechnician, boolean active) {
         jdbc.update(
-                "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at, is_active)"
-                        + " VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO assignment (incident_id, department_id, technician_id,"
+                        + " assigned_at, is_active) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?)",
                 incident,
                 department,
                 assignedTechnician,
@@ -713,8 +740,10 @@ class IncidentReadApiIT {
             String reason,
             boolean visibleToCitizen) {
         jdbc.update(
-                "INSERT INTO status_change (incident_id, actor_id, instant, previous_status, new_status,"
-                        + " reason, visible_to_citizen) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO status_change (incident_id, actor_id, instant,"
+                        + " previous_status, new_status, reason, visible_to_citizen) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?, ?, ?, ?)",
                 incident,
                 actor,
                 Timestamp.from(instant),
@@ -726,7 +755,8 @@ class IncidentReadApiIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     private MockHttpServletRequestBuilder as(

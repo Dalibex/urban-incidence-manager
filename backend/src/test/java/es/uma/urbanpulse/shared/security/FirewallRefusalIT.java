@@ -102,7 +102,7 @@ class FirewallRefusalIT {
 
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT count(*) FROM incident WHERE reporter_id = ?",
+                                "SELECT count(*) FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?)",
                                 Integer.class,
                                 citizen))
                 .isZero();
@@ -140,7 +140,7 @@ class FirewallRefusalIT {
     private UUID citizen() {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
-                        + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING id",
+                        + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING public_id",
                 UUID.class,
                 "citizen-" + UUID.randomUUID() + "@example.com");
     }

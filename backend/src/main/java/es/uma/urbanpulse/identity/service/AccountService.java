@@ -63,6 +63,6 @@ public class AccountService {
     /** Empty when the user of a valid token no longer exists. */
     @Transactional(readOnly = true)
     public Optional<UserResponse> profile(UUID userId) {
-        return users.findById(userId).map(UserResponse::from);
+        return users.findByPublicId(userId).map(UserResponse::from);
     }
 }
