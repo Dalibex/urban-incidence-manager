@@ -70,11 +70,11 @@ describe('dashboardCharts', () => {
   it('names the groups without a value, in gray so they never read as one more group', () => {
     expect(byCategory!.bars).toEqual([
       { label: 'Pavement', count: 3, color: colors.primary, icon: 'PAVEMENT' },
-      { label: NOT_CLASSIFIED, count: 2, color: colors.textMuted, icon: GENERIC_ICON },
+      { label: NOT_CLASSIFIED, count: 2, color: colors.neutral, icon: GENERIC_ICON },
     ]);
     expect(byDepartment!.bars).toEqual([
       { label: 'Public works', count: 2, color: colors.primary },
-      { label: NOT_ASSIGNED, count: 3, color: colors.textMuted },
+      { label: NOT_ASSIGNED, count: 3, color: colors.neutral },
     ]);
   });
 

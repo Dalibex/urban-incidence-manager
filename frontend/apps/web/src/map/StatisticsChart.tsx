@@ -1,4 +1,4 @@
-import { colors } from '@urbanpulse/ui';
+import { colors, fontFamilies } from '@urbanpulse/ui';
 import Plotly, { type Config, type Data, type Layout } from 'plotly.js-basic-dist-min';
 import { useMemo, useState, type CSSProperties } from 'react';
 import createPlotlyComponent from 'react-plotly.js/factory';
@@ -105,7 +105,7 @@ function toLayout({ bars }: DashboardChart): Partial<Layout> {
     // same top and bottom margins as the column of names, so its rows match the bands.
     margin: { t: CHART_MARGIN_PX, r: 36, b: CHART_MARGIN_PX, l: 8 },
     bargap: 0.25,
-    font: { family: 'system-ui, sans-serif', size: 12, color: colors.text },
+    font: { family: fontFamilies.web, size: 12, color: colors.text },
     paper_bgcolor: colors.background,
     plot_bgcolor: colors.background,
     showlegend: false,
