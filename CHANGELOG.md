@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- New incidents, users, comments, photos and the other records the API names get a UUIDv7 as their id, which grows with the time of creation; existing records keep theirs, and every endpoint takes and returns the same ids as before. Inside the database every table now has a numeric key: migration `V25` rewrites the keys of every table in one transaction when the backend starts, which takes a while on a large database (72 seconds with 100,000 incidents, on a developer laptop). Back up the database before upgrading: once `V25` has run, an image of an earlier version no longer starts on it (#369).
+
 ## [0.3.0] - 2026-11-28
 
 This version completes the MVP. Staff confirm each sign-in on the web with a code from an authenticator app. Each new incident gets its street address from OpenStreetMap and the weather at its position from Open-Meteo some seconds after the report, without ever delaying it, and the web detail shows both. Citizens search an address to place their report and see the photos they uploaded in the mobile app. The web map shows the category of each incident, searches titles and descriptions and filters by several categories or departments; the lists remember their filters, and the detail leads back to where it was opened. The backend publishes Prometheus metrics, and many fixes keep the apps working without a connection, with slow answers and with unusual requests. To update a deployment, set the new `MFA_ENCRYPTION_KEY` first, because the backend does not start without it, and read *Changed*: staff can no longer sign in from the mobile app, and the first administrator is created with a new command.
