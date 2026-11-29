@@ -507,6 +507,29 @@ class UserAdministrationApiIT {
         assertThat(column(target, "enabled")).isEqualTo("true");
     }
 
+    // #282: an administrator token of a user that does not exist, as after a restore of the
+    // database, is a 401 when creating or changing a user, and nothing is stored.
+    @Test
+    void aTokenOfAnUnknownAdministratorIsUnauthorized() throws Exception {
+        var target = user("Target " + marker, Role.ANALYST, true);
+        var bearer = tokens.bearer(UUID.randomUUID(), Role.ADMINISTRATOR);
+        var email = "x." + marker + "@example.com";
+
+        for (var request :
+                List.of(
+                        post(USERS)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(body("X " + marker, email, GIVEN_PASSWORD, "ANALYST")),
+                        patch(USERS + "/" + target)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"enabled\":false}"))) {
+            mvc.perform(request.header(HttpHeaders.AUTHORIZATION, bearer))
+                    .andExpect(status().isUnauthorized());
+        }
+        assertThat(countUsers(email)).isZero();
+        assertThat(column(target, "enabled")).isEqualTo("true");
+    }
+
     // --- helpers ---
 
     private record SignedIn(UUID id, String email, String access, String refresh) {}

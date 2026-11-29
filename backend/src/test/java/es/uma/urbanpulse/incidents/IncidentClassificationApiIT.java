@@ -307,6 +307,24 @@ class IncidentClassificationApiIT {
         assertUnclassified(incident);
     }
 
+    // #282: a token of a user that does not exist is a 401, also when only the category changes,
+    // which records the audit entry without looking the user up first; nothing changes.
+    @Test
+    void aTokenOfAnUnknownUserIsUnauthorizedWhenOnlyTheCategoryChanges() throws Exception {
+        UUID incident = unclassifiedIncident("REPORTED");
+
+        mvc.perform(
+                        patch(path(incident))
+                                .header(
+                                        HttpHeaders.AUTHORIZATION,
+                                        tokens.bearer(UUID.randomUUID(), Role.MUNICIPAL_OPERATOR))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json(Map.of("version", 0, "categoryId", lighting))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        assertUnclassified(incident);
+    }
+
     // T6: being linked to the incident does not let a role classify it. The technician assigned to
     // it and the citizen who reported it are refused as any other, and the reporter cannot read the
     // classification changes either (T17).

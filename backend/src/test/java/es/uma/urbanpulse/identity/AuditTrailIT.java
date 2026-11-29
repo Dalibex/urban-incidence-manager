@@ -25,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -100,7 +101,7 @@ class AuditTrailIT {
                         () ->
                                 transaction.executeWithoutResult(
                                         status -> changeTechnicianRole(unknownActor)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(InsufficientAuthenticationException.class);
 
         assertThat(roleOf(technician)).isEqualTo("TECHNICIAN");
         assertThat(entriesAbout(technician)).isZero();

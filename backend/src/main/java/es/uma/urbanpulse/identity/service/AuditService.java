@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,7 +58,9 @@ public class AuditService {
      *
      * <p>{@code actorId} is the public id of the actor, from the authenticated user (#369).
      *
-     * @throws IllegalArgumentException if a value is not a scalar, or no user has {@code actorId}
+     * @throws IllegalArgumentException if a value is not a scalar
+     * @throws InsufficientAuthenticationException if no user has {@code actorId}, as with a valid
+     *     token of a user deleted since: {@code 401}, the same as any other action (#282)
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(
@@ -79,8 +82,8 @@ public class AuditService {
                         users.findByPublicId(actorId)
                                 .orElseThrow(
                                         () ->
-                                                new IllegalArgumentException(
-                                                        "Unknown audit actor " + actorId)),
+                                                new InsufficientAuthenticationException(
+                                                        "The user does not exist")),
                         OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC),
                         action,
                         target.type(),
