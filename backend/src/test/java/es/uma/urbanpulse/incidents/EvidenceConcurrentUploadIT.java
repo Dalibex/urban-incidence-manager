@@ -170,7 +170,7 @@ class EvidenceConcurrentUploadIT {
                 whileStoring(
                         () ->
                                 jdbc.update(
-                                        "UPDATE incident SET status = 'VALIDATED' WHERE id = ?",
+                                        "UPDATE incident SET status = 'VALIDATED' WHERE public_id = ?",
                                         incident));
 
         upload(TestImages.jpeg(640, 480))
