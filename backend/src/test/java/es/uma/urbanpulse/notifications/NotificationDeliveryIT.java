@@ -222,6 +222,7 @@ class NotificationDeliveryIT {
         static Stream<Arguments> transientFailures() {
             return Stream.of(
                     Arguments.of("PUSH", "503", httpStatus(503)),
+                    Arguments.of("PUSH", "500", httpStatus(500)),
                     Arguments.of("PUSH", "429", httpStatus(429)),
                     Arguments.of("PUSH", "a timeout", okWith("{}").after(SLOWER_THAN_THE_TIMEOUT)),
                     Arguments.of("PUSH", "a network error", droppedConnection()),
