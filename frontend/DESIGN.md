@@ -114,7 +114,8 @@ name, which is written in `text`.
   are drawn to be told apart. The mobile app keeps the font of its system.
 - **Scale** (`fontSizes`): `small` 14, `body` 16, `heading` 20, `title` 24, `pageTitle` 32. On the
   web a page has one `pageTitle` and its panels a `heading`; the mobile app titles with `title`.
-  Nothing is smaller than `small`, which is for labels, table headers and metadata.
+  Nothing is smaller than `small`, which is for labels, table headers and metadata. The charts of
+  the web dashboard and the names beside them still use 12 px (Planned: #384).
 - **Line height** (`lineHeights`): `body` 1.5 for text, `tight` 1.25 for titles and one-line
   controls. **Weight** (`fontWeights`): `regular`, `semibold` for labels and buttons, `bold` for
   titles.
@@ -139,9 +140,9 @@ name, which is written in `text`.
 ### Motion
 
 - **Durations** (`durations`, in ms): `hover` 80, `press` 120, `tooltip` 150, `overlay` 200 for a
-  dialog or a menu entering, `exit` 120 for anything leaving. No transition lasts more than 300 ms. The only thing that
-  repeats is the pulse of a `LoadingSkeleton` while its data loads: opacity only, and off with
-  reduced motion.
+  dialog or a menu entering, `exit` 120 for anything leaving. No transition lasts more than
+  300 ms. The only thing that repeats is the pulse of a `LoadingSkeleton` while its data loads:
+  opacity only, and off with reduced motion.
 - **Easing** (`easings`): `out` for entering and leaving, `inOut` for moving on screen. Never
   ease-in, which delays the moment people watch.
 - **Scale** (`scales`): `pressed` 0.97 for a pressable, `enter` 0.95 for where a dialog or a
@@ -157,9 +158,8 @@ apps is checked in review. An app may add what only its platform has, never rena
 
 - **`Button`**: `primary` (one per view), `secondary`, `destructive` and `link`. While `loading` it
   keeps its size and the look of its variant, shows its `loadingLabel` (the types ask for one
-  with `loading`) and ignores a second press;
-  it stays focusable, and its accessible name does not change. A `disabled` button is grey and
-  gives its `disabledReason`.
+  with `loading`) and ignores a second press; it stays focusable, and its accessible name does
+  not change. A `disabled` button is grey and gives its `disabledReason`.
 - **`TextField`**: a label that is always visible, a mark on `required` fields and, under the
   field, the `error` and then an optional `hint`. It validates when the field is left, not on every
   key, clears the message as soon as the value is right, and announces the error.
@@ -173,8 +173,8 @@ apps is checked in review. An app may add what only its platform has, never rena
   politely; `error`, `info` or `success`, never told by colour alone.
 - **`ConfirmDialog`**: asks before an action that destroys or is hard to undo. A native `<dialog>`
   on the web and the system alert on the mobile app: the focus stays inside and returns to where
-  it was, Escape or the back button cancels, and the first focus is on *Cancel* when the action is
-  destructive. The screen keeps it mounted and opens it with `open`.
+  it was, Escape, the back button or a click outside cancels, and the first focus is on *Cancel*
+  when the action is destructive. The screen keeps it mounted and opens it with `open`.
 
 On the web, `StatusBadge`, `LoadingSkeleton` and `LoadFailure` still live in `src/incidents`; they
 move to `src/components` with the screens that use them (Planned: #382, #383).
