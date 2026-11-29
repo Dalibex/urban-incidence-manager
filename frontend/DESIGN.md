@@ -203,8 +203,8 @@ apps is checked in review. An app may add what only its platform has, never rena
   it was, Escape, the back button or a click outside cancels, and the first focus is on *Cancel*
   when the action is destructive. The screen keeps it mounted and opens it with `open`.
 
-On the web, `StatusBadge`, `LoadingSkeleton` and `LoadFailure` still live in `src/incidents`; they
-move to `src/components` with the screens that use them (Planned: #382, #383).
+On the web, `StatusBadge`, `LoadingSkeleton` and `LoadFailure` live in `src/components` with the
+other shared components; the staff lists share their table, count and pagination in `src/lists`.
 
 ## 🚦 States of a screen
 
