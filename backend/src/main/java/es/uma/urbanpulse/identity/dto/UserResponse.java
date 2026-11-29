@@ -9,7 +9,7 @@ public record UserResponse(UUID id, String name, String email, Role role, boolea
 
     public static UserResponse from(User user) {
         return new UserResponse(
-                user.getId(),
+                user.getPublicId(),
                 user.getName(),
                 user.getEmail(),
                 user.getRole(),

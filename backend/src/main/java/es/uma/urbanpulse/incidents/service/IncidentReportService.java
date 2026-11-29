@@ -58,7 +58,8 @@ public class IncidentReportService {
     /** A report sent without an {@code Idempotency-Key}: every call creates an incident. */
     @Transactional
     public Incident createIncident(CreateIncidentRequest request, UUID reporterId) {
-        User reporter = users.findById(reporterId).orElseThrow(IncidentReportService::unknownUser);
+        User reporter =
+                users.findByPublicId(reporterId).orElseThrow(IncidentReportService::unknownUser);
         return report(request, reporter, null);
     }
 
@@ -77,9 +78,10 @@ public class IncidentReportService {
         // one after the other, so the second finds the incident of the first instead of creating
         // another. The unique constraint of V18 is the database rule behind it.
         User reporter =
-                users.findLockedById(reporterId).orElseThrow(IncidentReportService::unknownUser);
+                users.findLockedByPublicId(reporterId)
+                        .orElseThrow(IncidentReportService::unknownUser);
         var key = new IdempotencyKey(idempotencyKey, ReportFingerprint.of(request));
-        var previous = incidents.findByIdempotencyKey(reporterId, idempotencyKey);
+        var previous = incidents.findByIdempotencyKey(reporter.getId(), idempotencyKey);
         if (previous.isPresent()) {
             var stored = previous.get();
             // Found by its key, so it has one.
@@ -99,7 +101,7 @@ public class IncidentReportService {
         if (request.categoryId() != null) {
             category =
                     categories
-                            .findById(request.categoryId())
+                            .findByPublicId(request.categoryId())
                             .orElseThrow(InvalidIncidentDataException::invalidCategory);
             if (!Boolean.TRUE.equals(category.getIsActive())) {
                 throw InvalidIncidentDataException.invalidCategory();

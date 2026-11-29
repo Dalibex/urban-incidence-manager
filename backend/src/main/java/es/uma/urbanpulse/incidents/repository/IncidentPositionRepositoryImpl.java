@@ -6,6 +6,7 @@ import es.uma.urbanpulse.incidents.entity.IncidentStatus;
 import es.uma.urbanpulse.incidents.entity.Priority;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
+import jakarta.persistence.criteria.JoinType;
 import java.util.List;
 import java.util.UUID;
 import org.locationtech.jts.geom.Point;
@@ -29,6 +30,9 @@ class IncidentPositionRepositoryImpl implements IncidentPositionRepository {
         var incident = query.from(Incident.class);
         // The same path as the bounding box uses, so Hibernate joins the location only once.
         var coordinates = incident.get("location").get("coordinates");
+        // Left, so an incident without category is still drawn. The API publishes the category by
+        // its public id, which only the category row holds (#369).
+        var category = incident.join("category", JoinType.LEFT);
 
         // The priority is stored as text, so its order is spelled out: HIGH first, none last.
         var priorityRank =
@@ -39,10 +43,9 @@ class IncidentPositionRepositoryImpl implements IncidentPositionRepository {
                         .otherwise(3);
 
         query.multiselect(
-                        incident.get("id").alias("id"),
+                        incident.get("publicId").alias("id"),
                         incident.get("status").alias("status"),
-                        // The foreign key itself: no join, and null for an incident without one.
-                        incident.get("category").get("id").alias("categoryId"),
+                        category.get("publicId").alias("categoryId"),
                         incident.get("priority").alias("priority"),
                         coordinates.alias("coordinates"))
                 .where(spec.toPredicate(incident, query, cb))

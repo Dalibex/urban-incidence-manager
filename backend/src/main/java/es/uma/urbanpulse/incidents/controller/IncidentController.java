@@ -144,7 +144,7 @@ class IncidentController {
         URI location =
                 ServletUriComponentsBuilder.fromCurrentRequest()
                         .path("/{id}")
-                        .buildAndExpand(incident.getId())
+                        .buildAndExpand(incident.getPublicId())
                         .toUri();
         return ResponseEntity.created(location).body(response);
     }

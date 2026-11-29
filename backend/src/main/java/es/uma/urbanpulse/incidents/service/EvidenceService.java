@@ -76,12 +76,12 @@ public class EvidenceService {
      */
     @Transactional(readOnly = true)
     public List<AttachmentResponse> list(UUID incidentId, UUID userId, Role role) {
-        visibleIncident(incidentId, userId, role);
+        var incident = visibleIncident(incidentId, userId, role);
         var photos =
                 role == Role.CITIZEN
-                        ? attachments.findByIncidentIdAndUploaderIdOrderByUploadedAtAscIdAsc(
-                                incidentId, userId)
-                        : attachments.findByIncidentIdOrderByUploadedAtAscIdAsc(incidentId);
+                        ? attachments.findByIncidentIdAndUploaderPublicIdOrderByUploadedAtAscIdAsc(
+                                incident.getId(), userId)
+                        : attachments.findByIncidentIdOrderByUploadedAtAscIdAsc(incident.getId());
         return photos.stream().map(AttachmentResponse::of).toList();
     }
 
@@ -150,12 +150,12 @@ public class EvidenceService {
             throw InvalidIncidentDataException.invalidFileName();
         }
         var content = EvidenceContent.of(bytes);
-        var existing = existing(incidentId, content.sha256());
+        var existing = existing(incident.getId(), content.sha256());
         if (existing != null) {
             return new Checked(content, existing);
         }
-        requireRoomIn(incidentId);
-        if (!users.existsById(userId)) {
+        requireRoomIn(incident.getId());
+        if (!users.existsByPublicId(userId)) {
             throw new InsufficientAuthenticationException("The user does not exist");
         }
         return new Checked(content, null);
@@ -171,19 +171,24 @@ public class EvidenceService {
             String key) {
         var incident =
                 incidents
-                        .findLockedById(incidentId)
+                        .findLockedByPublicId(incidentId)
                         .filter(locked -> isVisible(incidentId, userId, role))
                         .orElseThrow(() -> new IncidentNotFoundException(incidentId));
         requireOpenTo(role, incident);
-        var existing = existing(incidentId, content.sha256());
+        var existing = existing(incident.getId(), content.sha256());
         if (existing != null) {
             return new Upload(existing, false);
         }
-        requireRoomIn(incidentId);
+        requireRoomIn(incident.getId());
 
         var attachment = new Attachment();
         attachment.setIncident(incident);
-        attachment.setUploader(users.getReferenceById(userId));
+        attachment.setUploader(
+                users.findByPublicId(userId)
+                        .orElseThrow(
+                                () ->
+                                        new InsufficientAuthenticationException(
+                                                "The user does not exist")));
         attachment.setFileName(fileName);
         attachment.setFileType(content.contentType());
         attachment.setFileSize(content.size());
@@ -200,14 +205,14 @@ public class EvidenceService {
         }
     }
 
-    private void requireRoomIn(UUID incidentId) {
+    private void requireRoomIn(Long incidentId) {
         if (attachments.countByIncidentId(incidentId) >= limits.maxFilesPerIncident()) {
             throw InvalidIncidentDataException.tooManyFiles(limits.maxFilesPerIncident());
         }
     }
 
     /** The photo of the incident with this content, or {@code null}. */
-    private AttachmentResponse existing(UUID incidentId, String contentHash) {
+    private AttachmentResponse existing(Long incidentId, String contentHash) {
         return attachments
                 .findByIncidentIdAndContentHash(incidentId, contentHash)
                 .map(AttachmentResponse::of)
@@ -235,9 +240,9 @@ public class EvidenceService {
     public Photo content(UUID attachmentId, UUID userId, Role role) {
         var attachment =
                 attachments
-                        .findById(attachmentId)
+                        .findByPublicId(attachmentId)
                         .filter(found -> role != Role.CITIZEN || isUploadedBy(found, userId))
-                        .filter(found -> isVisible(found.getIncident().getId(), userId, role))
+                        .filter(found -> isVisible(found.getIncident().getPublicId(), userId, role))
                         .orElseThrow(() -> new AttachmentNotFoundException(attachmentId));
         return new Photo(
                 attachment.getFileType(),
@@ -253,7 +258,7 @@ public class EvidenceService {
     }
 
     private static boolean isUploadedBy(Attachment attachment, UUID userId) {
-        return attachment.getUploader().getId().equals(userId);
+        return attachment.getUploader().getPublicId().equals(userId);
     }
 
     private boolean isVisible(UUID incidentId, UUID userId, Role role) {

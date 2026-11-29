@@ -48,8 +48,9 @@ public class IncidentCommentService {
     @Transactional(readOnly = true)
     public PageResponse<CommentResponse> list(
             UUID incidentId, UUID userId, Role role, Pageable page) {
-        visibleIncident(incidentId, userId, role);
-        return PageResponse.of(comments.findByIncidentId(incidentId, page), CommentResponse::of);
+        var incident = visibleIncident(incidentId, userId, role);
+        return PageResponse.of(
+                comments.findByIncidentId(incident.getId(), page), CommentResponse::of);
     }
 
     /**
@@ -62,7 +63,7 @@ public class IncidentCommentService {
     public CommentResponse create(UUID incidentId, UUID userId, Role role, String text) {
         var incident = visibleIncident(incidentId, userId, role);
         var author =
-                users.findById(userId)
+                users.findByPublicId(userId)
                         .orElseThrow(
                                 () ->
                                         new InsufficientAuthenticationException(

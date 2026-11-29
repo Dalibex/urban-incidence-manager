@@ -55,10 +55,9 @@ public class AuditService {
      * values (a role, a priority): never a password, a token or personal data the entry does not
      * need, such as an email.
      *
-     * <p>{@code actorId} should come from the authenticated user: an unknown id only fails when the
-     * transaction flushes, through the foreign key.
+     * <p>{@code actorId} is the public id of the actor, from the authenticated user (#369).
      *
-     * @throws IllegalArgumentException if a value is not a scalar
+     * @throws IllegalArgumentException if a value is not a scalar, or no user has {@code actorId}
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(
@@ -77,8 +76,11 @@ public class AuditService {
 
         auditLogs.save(
                 new AuditLog(
-                        // A reference, not a SELECT: the foreign key already checks the actor.
-                        users.getReferenceById(actorId),
+                        users.findByPublicId(actorId)
+                                .orElseThrow(
+                                        () ->
+                                                new IllegalArgumentException(
+                                                        "Unknown audit actor " + actorId)),
                         OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC),
                         action,
                         target.type(),

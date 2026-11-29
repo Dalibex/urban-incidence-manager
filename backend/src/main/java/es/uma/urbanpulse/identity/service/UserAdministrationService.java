@@ -93,7 +93,7 @@ public class UserAdministrationService {
 
     @Transactional(readOnly = true)
     public UserResponse get(UUID userId) {
-        return users.findById(userId)
+        return users.findByPublicId(userId)
                 .map(UserResponse::from)
                 .orElseThrow(() -> new UserNotFoundException(userId));
     }
@@ -143,7 +143,7 @@ public class UserAdministrationService {
         audit.record(
                 administratorId,
                 AuditAction.CREATE_USER,
-                AuditTarget.user(saved.getId()),
+                AuditTarget.user(saved.getPublicId()),
                 Map.of(),
                 Map.of(
                         ROLE, saved.getRole(),
@@ -171,8 +171,9 @@ public class UserAdministrationService {
     @Transactional
     public UserResponse update(UUID administratorId, UUID userId, UpdateUserRequest request) {
         var user =
-                users.findLockedById(userId).orElseThrow(() -> new UserNotFoundException(userId));
-        var self = user.getId().equals(administratorId);
+                users.findLockedByPublicId(userId)
+                        .orElseThrow(() -> new UserNotFoundException(userId));
+        var self = user.getPublicId().equals(administratorId);
 
         var newName = request.name() == null ? null : Texts.strip(request.name());
         var renames = newName != null && !newName.equals(user.getName());
@@ -197,7 +198,7 @@ public class UserAdministrationService {
         var disablesTechnician = changesEnabled && wasEnabled && user.getRole() == Role.TECHNICIAN;
         var demotesTechnician = changesRole && user.getRole() == Role.TECHNICIAN;
         if (disablesTechnician || demotesTechnician) {
-            var inProgress = incidents.findTitlesInProgressFor(userId);
+            var inProgress = incidents.findTitlesInProgressFor(user.getId());
             if (!inProgress.isEmpty()) {
                 if (demotesTechnician) {
                     errors.add(
@@ -239,7 +240,7 @@ public class UserAdministrationService {
         if (changesEnabled) {
             user.setEnabled(request.enabled());
             if (wasEnabled) {
-                sessions.revokeAllSessions(userId);
+                sessions.revokeAllSessions(user.getId());
             }
             audit.record(
                     administratorId,
@@ -271,7 +272,8 @@ public class UserAdministrationService {
     @Transactional
     public void resetMfa(UUID administratorId, UUID userId, CreateUserMfaResetRequest request) {
         var user =
-                users.findLockedById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+                users.findLockedByPublicId(userId)
+                        .orElseThrow(() -> new UserNotFoundException(userId));
         var errors = constraintErrors(request);
         if (!errors.isEmpty()) {
             throw new InvalidUserChangeException(errors);
@@ -290,8 +292,9 @@ public class UserAdministrationService {
         user.setMfaSecret(null);
         user.setMfaLastTimeStep(null);
         user.setMfaFailedCodes(0);
-        challenges.spendOpen(userId, OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
-        sessions.revokeAllSessions(userId);
+        challenges.spendOpen(
+                user.getId(), OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        sessions.revokeAllSessions(user.getId());
         audit.record(
                 administratorId,
                 AuditAction.RESET_MFA,
