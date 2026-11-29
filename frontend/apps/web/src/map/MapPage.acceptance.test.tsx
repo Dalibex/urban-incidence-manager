@@ -718,3 +718,104 @@ describe('incident map on the web (#196, test #76)', () => {
     );
   });
 });
+
+/**
+ * #361: the map reads every page of a large view (T4), and a page that fails with a 5xx keeps what
+ * the map had and says so (T8). The fake API answers each page as the API would, from the `page`
+ * and `size` the map asks for.
+ */
+describe('the map over many pages (#360, test #361)', () => {
+  /** `count` positions, each with its own id. */
+  function manyPositions(count: number): IncidentPosition[] {
+    return Array.from({ length: count }, (_, index) => ({ ...POTHOLE, id: `incident-${index}` }));
+  }
+
+  /** The page of `all` that `query` asks for, with the metadata of the contract. */
+  function pageOf(all: IncidentPosition[], query: URLSearchParams) {
+    const page = Number(query.get('page'));
+    const size = Number(query.get('size'));
+    return json(200, {
+      content: all.slice(page * size, (page + 1) * size),
+      page: {
+        number: page,
+        size,
+        totalElements: all.length,
+        totalPages: Math.ceil(all.length / size),
+      },
+    });
+  }
+
+  // T4: 250 incidents in three pages, every one drawn.
+  it('T4 draws every one of 250 incidents read in three pages', async () => {
+    const all = manyPositions(250);
+    const pages: (string | null)[] = [];
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: pagedMapApi((query) => {
+        pages.push(query.get('page'));
+        return pageOf(all, query);
+      }),
+    });
+
+    expect(await screen.findByText('250 incidents on the map')).toBeDefined();
+    expect(markers()).toEqual(all.map((position) => `Marker ${position.id}`));
+    expect(pages).toEqual(['0', '1', '2']);
+    expect(screen.queryByText(/Zoom in or narrow the filters/)).toBeNull();
+  });
+
+  // T8: once the map has drawn, the second page of a new read answers 500, also on its retries:
+  // the map says so and keeps every marker it had; Try again reads them again.
+  it('T8 keeps its markers and says so when the second page answers 500', async () => {
+    const user = userEvent.setup();
+    const all = manyPositions(150);
+    let secondPageFails = false;
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: pagedMapApi((query) =>
+        secondPageFails && query.get('page') === '1'
+          ? json(500, { status: 500, title: 'Internal Server Error' })
+          : pageOf(all, query),
+      ),
+    });
+    await screen.findByText('150 incidents on the map');
+    secondPageFails = true;
+
+    await user.click(screen.getByRole('button', { name: 'Move to the centre' }));
+
+    const warning = await screen.findByRole('alert');
+    expect(warning.textContent).toContain('The incidents of the map could not be refreshed');
+    expect(markers()).toHaveLength(150);
+    expect(screen.getByText('150 incidents on the map')).toBeDefined();
+
+    secondPageFails = false;
+    await user.click(within(warning).getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(markers()).toHaveLength(150);
+  });
+
+  // T8: on the first read, the second page answers 500: the map says so with Try again, and
+  // shows the incidents once the read works.
+  it('T8 says so when the second page of the first read answers 500, and recovers', async () => {
+    const user = userEvent.setup();
+    const all = manyPositions(150);
+    let secondPageFails = true;
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: pagedMapApi((query) =>
+        secondPageFails && query.get('page') === '1'
+          ? json(500, { status: 500, title: 'Internal Server Error' })
+          : pageOf(all, query),
+      ),
+    });
+
+    const warning = await screen.findByRole('alert');
+    expect(screen.queryByText('150 incidents on the map')).toBeNull();
+
+    secondPageFails = false;
+    await user.click(within(warning).getByRole('button', { name: /Try again/ }));
+
+    expect(await screen.findByText('150 incidents on the map')).toBeDefined();
+    expect(markers()).toHaveLength(150);
+  });
+});

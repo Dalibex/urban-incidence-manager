@@ -76,15 +76,16 @@ type Answer = () => Response | Promise<Response>;
 
 interface Answers {
   assignment?: Answer;
-  technicians?: Answer;
+  /** Sees the request, so it can answer the page asked for. */
+  technicians?: (request: Request) => Response | Promise<Response>;
 }
 
 function api(server: Server, answers: Answers = {}) {
   return fakeApi({
     'GET /categories': () => json(200, [VALIDATED.category]),
     'GET /departments': () => json(200, [PARKS, LIGHTING]),
-    'GET /technicians': () =>
-      (answers.technicians ?? (() => json(200, onePage([LUCIA, SERGIO]))))(),
+    'GET /technicians': (request) =>
+      (answers.technicians ?? (() => json(200, onePage([LUCIA, SERGIO]))))(request),
     [`GET /incidents/${VALIDATED.id}`]: () => {
       server.detailReads++;
       return json(200, server.incident);
@@ -305,6 +306,51 @@ describe('assign an incident from its detail (#185)', () => {
     expect(await form.findByText('The technician is not active.')).toBeDefined();
     expect(form.getByLabelText('Technician')).toHaveProperty('ariaInvalid', 'true');
     expect(screen.queryByText('Incident assigned.')).toBeNull();
+  });
+
+  // T3 of #361: with more technicians than one page holds, the form offers every one and assigns
+  // one from the last page. The fake API answers each page from the `page` and `size` asked for.
+  it('T3 offers every technician of every page and assigns one from the last page', async () => {
+    const technicians = Array.from({ length: 150 }, (_, index) => ({
+      id: `technician-${index}`,
+      name: `Technician ${String(index).padStart(3, '0')}`,
+    }));
+    const pages: (string | null)[] = [];
+    const server = newServer();
+    renderApp(incidentPath(VALIDATED.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(server, {
+        technicians: (request) => {
+          const query = new URL(request.url).searchParams;
+          pages.push(query.get('page'));
+          const page = Number(query.get('page'));
+          const size = Number(query.get('size'));
+          return json(200, {
+            content: technicians.slice(page * size, (page + 1) * size),
+            page: {
+              number: page,
+              size,
+              totalElements: technicians.length,
+              totalPages: Math.ceil(technicians.length / size),
+            },
+          });
+        },
+      }),
+    });
+    const form = await assignForm();
+
+    await choose(form, 'Department', 'Street lighting service');
+    await choose(form, 'Technician', 'Technician 149');
+    const offered = within(form.getByLabelText('Technician'))
+      .getAllByRole('option')
+      .map((option) => option.textContent)
+      .filter((name) => name?.startsWith('Technician '));
+    expect(offered).toEqual(technicians.map((technician) => technician.name));
+    expect(pages).toEqual(['0', '1']);
+    await userEvent.click(form.getByRole('button', { name: 'Assign the incident' }));
+
+    await waitFor(() => expect(server.sent).toHaveLength(1));
+    expect(server.sent[0]).toMatchObject({ technicianId: 'technician-149' });
   });
 
   it('still assigns the department when the technicians cannot be loaded', async () => {
