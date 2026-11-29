@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { colors } from '@urbanpulse/ui';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 
 import { TextField } from './TextField';
 
@@ -31,6 +31,15 @@ describe('TextField', () => {
     expect(screen.getByText('Enter a valid email.')).toBeOnTheScreen();
     expect(screen.getByLabelText('Email')).toHaveStyle({ borderColor: colors.danger });
     expect(announce).toHaveBeenCalledWith('Enter a valid email.');
+  });
+
+  it('leaves the error to the live region on Android, so TalkBack does not read it twice', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+
+    await render(<TextField label="Phone" error="Enter nine digits." />);
+
+    expect(screen.getByText('Enter nine digits.').props.accessibilityLiveRegion).toBe('polite');
+    expect(announce).not.toHaveBeenCalledWith('Enter nine digits.');
   });
 
   it('says it is required with a visible mark and in the accessibility label', async () => {

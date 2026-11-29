@@ -3,6 +3,7 @@ import { borderWidths, colors, fontSizes, fontWeights, radii, spacing } from '@u
 import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -33,8 +34,9 @@ export function TextField({
   const shownError = error ?? validationError;
 
   useEffect(() => {
-    if (shownError) {
-      // Android reads the live region; iOS has none, so the message is also announced.
+    // Android reads the live region of the error. iOS has none, so there the message is announced;
+    // announcing it on Android too would make TalkBack read it twice.
+    if (shownError && Platform.OS === 'ios') {
       AccessibilityInfo.announceForAccessibility(shownError);
     }
   }, [shownError]);
