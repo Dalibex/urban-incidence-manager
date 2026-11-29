@@ -13,6 +13,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Both apps have a new look, from one set of design tokens: ink text, one deep green for buttons, links and the focus ring in place of the blue, and darker secondary text and message colours, for more contrast. The web app uses the font Atkinson Hyperlegible Next, served by the app itself, its buttons and inputs take the font of the page, numbers align in columns, the keyboard focus ring is 3 px wide, and the dashboard draws the bar of the incidents without category or department in a lighter grey. In the mobile app, a button answers a press with a slight scale, or only a dim when *Reduce Motion* is on, a disabled one is grey instead of faded, and its messages show an icon beside the text, so an error is not told by its colour alone (#380).
+
 - New incidents, users, comments, photos and the other records the API names get a UUIDv7 as their id, which grows with the time of creation; existing records keep theirs, and every endpoint takes and returns the same ids as before. Inside the database every table now has a numeric key: migration `V25` rewrites the keys of every table in one transaction when the backend starts, which takes a while on a large database (72 seconds with 100,000 incidents, on a developer laptop). Back up the database before upgrading: once `V25` has run, an image of an earlier version no longer starts on it (#369).
 
 ## [0.3.0] - 2026-11-28

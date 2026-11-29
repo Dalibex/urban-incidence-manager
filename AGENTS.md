@@ -31,6 +31,7 @@ Read the source before relying on any summary, including this file. Do not descr
 | What each version contains and what still holds it | The checkpoint issue of the version (`[Task]: Checkpoint vX.Y.Z`) and its **Blocked by**; the rules in *Versioning* of `CONTRIBUTING.md` |
 | Requirements, priorities and screens per role | `docs/requirements.md` |
 | How each role uses the apps | `docs/user-guide.md` |
+| The design system of the clients: tokens, shared components, screen states, motion, copy and the *UI done* checklist | `frontend/DESIGN.md` |
 | Design proposals, their validation by the client and their status | `docs/design/`: the index and how a design is validated in `docs/design/README.md`, the template in `docs/design/TEMPLATE.md` |
 | Decisions and their status | `docs/adr/`: read the `Status:` line of each ADR |
 | Architecture, quality scenarios and accepted risks | `docs/architecture.md`; structure in the C4 model, `docs/architecture/workspace.dsl` |

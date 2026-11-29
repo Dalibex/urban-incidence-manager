@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react-native';
+import { colors } from '@urbanpulse/ui';
 import { AccessibilityInfo } from 'react-native';
 
 import { FormMessage } from './FormMessage';
@@ -38,5 +39,14 @@ describe('FormMessage', () => {
     expect(screen.getByText('Wrong email or password.')).toBeOnTheScreen();
     expect(announce).toHaveBeenLastCalledWith('Wrong email or password.');
     expect(announce).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the success tone with a mark that is not color alone', async () => {
+    await render(<FormMessage message="Report sent." tone="success" />);
+
+    expect(screen.getByText('Report sent.')).toBeOnTheScreen();
+    expect(screen.getByText('Report sent.')).toHaveStyle({ color: colors.success });
+    expect(screen.getByTestId('form-message-icon')).toBeOnTheScreen();
+    expect(announce).toHaveBeenCalledWith('Report sent.');
   });
 });

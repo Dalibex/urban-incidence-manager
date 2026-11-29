@@ -1,0 +1,21 @@
+/* The shared form message (#380). Every value is a token (theme.ts). */
+
+.message {
+  margin: 0;
+}
+
+.prefix {
+  font-weight: var(--font-weight-bold);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.info {
+  color: var(--color-text);
+}
+
+.success {
+  color: var(--color-success);
+}
