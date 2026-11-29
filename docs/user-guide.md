@@ -211,8 +211,8 @@ position is outside Málaga*, and an address that cannot be found says *Not avai
 - **Open:** still being handled.
 - **Closed:** finished, either closed or rejected.
 
-A report with photos shows a small thumbnail of the first photo you uploaded. Scroll down to load
-more. Tap a report to see:
+A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
+a small version of it, so it loads quickly on a slow connection. Scroll down to load more. Tap a report to see:
 
 - **Details:** its category (*Not set yet* when nobody has classified it), when it was reported,
   when it was last updated and, once closed, when it was closed.

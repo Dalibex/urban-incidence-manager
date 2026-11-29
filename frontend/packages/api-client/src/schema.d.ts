@@ -844,7 +844,8 @@ export interface paths {
          * List the photos of an incident
          * @description Metadata of the photos, oldest first. The limit of files per incident bounds it, so it is not
          *     paginated. It never holds a storage key or a public URL: the file is read with
-         *     `getAttachmentContent`, after authorisation.
+         *     `getAttachmentContent`, and its small version with `getAttachmentThumbnail`, after
+         *     authorisation.
          *
          *     Roles: `CITIZEN` (own incidents, and only the photos they uploaded themselves: a photo added
          *     by staff is never listed to them), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
@@ -897,6 +898,36 @@ export interface paths {
          *     Roles: the same as `listIncidentAttachments`.
          */
         get: operations["getAttachmentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attachments/{attachmentId}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the small version of a photo
+         * @description A JPEG of the photo whose longest side is at most 256 px, for the thumbnails of a list
+         *     (#423). The backend generates it when the photo is uploaded. A photo without one answers
+         *     the photo itself, with its own type, so the client always gets an image: a WebP, an image
+         *     over the pixel limit or one that could not be read, and a photo uploaded before the
+         *     thumbnails until the one-off process of the deployment generates it.
+         *
+         *     It reveals nothing the photo does not: the same rules, the same `404` and the same headers
+         *     as `getAttachmentContent`. A `CITIZEN` asking for the thumbnail of a photo of their incident
+         *     that they did not upload gets `404`.
+         *
+         *     Roles: the same as `listIncidentAttachments`.
+         */
+        get: operations["getAttachmentThumbnail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1699,7 +1730,7 @@ export interface components {
             updatedAt: string;
             /**
              * Format: uuid
-             * @description Citizen only. The first photo the citizen uploaded to the incident, oldest first, to download with `getAttachmentContent`; `null` when they uploaded none. It is never a photo added by staff.
+             * @description Citizen only. The first photo the citizen uploaded to the incident, oldest first, to download with `getAttachmentThumbnail` (or `getAttachmentContent` for the whole photo); `null` when they uploaded none. It is never a photo added by staff.
              * @example 7c0e5d3a-2b9f-4e61-8a14-3d5f6e7a8b9c
              */
             thumbnailAttachmentId?: string | null;
@@ -3735,6 +3766,36 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAttachmentThumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the attachment. */
+                attachmentId: components["parameters"]["AttachmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thumbnail, or the photo itself when it has none. */
             200: {
                 headers: {
                     [name: string]: unknown;

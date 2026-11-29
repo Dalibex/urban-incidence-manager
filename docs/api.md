@@ -69,6 +69,7 @@ Added later, together with its implementation:
 |---|---|---|
 | `incidents` | `getIncidentStatistics` | #177 |
 | `urbancontext` | `getIncidentUrbanContext` | #306 |
+| `incidents` | `getAttachmentThumbnail` | #423 |
 
 The features after the MVP that change the API were agreed ahead in #301, and say `Planned: #N`
 like the Sprint 2 ones:

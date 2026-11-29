@@ -17,8 +17,8 @@ x-logging: &logging
     max-file: "3"
 
 # The image, the logging and the environment of the backend, shared by the backend service and
-# the bootstrap-admin one-off process, which must run the same code with the same settings
-# (12-factor XII).
+# the bootstrap-admin and generate-thumbnails one-off processes, which must run the same code with
+# the same settings (12-factor XII).
 x-backend: &backend
   # One tag for both services: `up --build` rebuilds it for the backend, and bootstrap-admin then
   # runs that same image, never an older one of its own. It is the name Compose would give the
@@ -143,6 +143,22 @@ services:
       BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+
+  generate-thumbnails:
+    # One-off admin process (12-factor XII) that generates the thumbnails of the photos that have
+    # none, such as the ones uploaded before #423, and exits (docs/deployment.md). Safe to run again,
+    # with the backend running. In the "admin" profile, so `up` never starts it:
+    #   docker compose --profile admin run --rm generate-thumbnails
+    # It reads and writes the photos, so it mounts their volume; it needs no proxy and no way out.
+    <<: *backend
+    profiles: [admin]
+    command: ["--spring.profiles.include=generate-thumbnails"]
+    volumes:
+      - evidence_data:/app/storage
     depends_on:
       postgres:
         condition: service_healthy
