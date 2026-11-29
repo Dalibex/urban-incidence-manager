@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 
@@ -67,7 +67,7 @@ function api(server: Server, answers: { closure?: Answer; reopening?: Answer } =
       server.detailReads++;
       return json(200, server.incident);
     },
-    [`GET /incidents/${RESOLVED.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${RESOLVED.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${RESOLVED.id}/attachments`]: () => json(200, []),
     // The weather of the Context section (#308); these tests do not look at it.
     [`GET /incidents/${RESOLVED.id}/urban-context`]: () =>

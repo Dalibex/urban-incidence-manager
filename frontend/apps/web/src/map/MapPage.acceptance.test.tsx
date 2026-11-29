@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event';
 import type { components } from '@urbanpulse/api-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { MAP_REFRESH_INTERVAL_MS } from '../incidents/incident-queries';
+import { MAP_MAX_PAGES, MAP_REFRESH_INTERVAL_MS } from '../incidents/incident-queries';
 import { incidentPath, PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 import type { IncidentMapProps } from './IncidentMap';
 
 type IncidentPosition = components['schemas']['IncidentPosition'];
@@ -17,8 +17,22 @@ type Incident = components['schemas']['IncidentResponse'];
 vi.mock('./IncidentMap', async () => {
   const { iconKeyOf } = await import('./category-icons');
   return {
-    IncidentMap: ({ positions, categories, onSelect }: IncidentMapProps) => (
+    IncidentMap: ({ positions, categories, onSelect, onAreaChange }: IncidentMapProps) => (
       <div role="region" aria-label="Map stand-in">
+        {/* What MapLibre reports once a move ends: the part of the map on screen. */}
+        <button
+          type="button"
+          onClick={() =>
+            onAreaChange?.({
+              minLatitude: 36.7,
+              minLongitude: -4.44,
+              maxLatitude: 36.74,
+              maxLongitude: -4.4,
+            })
+          }
+        >
+          Move to the centre
+        </button>
         {positions.map((position) => (
           <button
             key={position.id}
@@ -84,29 +98,58 @@ type Answer = () => Response;
 function mapApi(answers: Answer[], requests: URLSearchParams[] = [], categories: unknown[] = []) {
   let call = 0;
   return fakeApi({
+    ...otherAnswers(categories),
     'GET /incident-locations': (request) => {
       requests.push(new URL(request.url).searchParams);
       const answer = answers[Math.min(call, answers.length - 1)]!;
       call += 1;
       return answer();
     },
+  });
+}
+
+/** A fake API whose positions are answered by `locations`, which sees each request. */
+function pagedMapApi(locations: (query: URLSearchParams) => Response) {
+  return fakeApi({
+    ...otherAnswers([]),
+    'GET /incident-locations': (request) => locations(new URL(request.url).searchParams),
+  });
+}
+
+/** What the screen reads besides the positions. */
+function otherAnswers(categories: unknown[]) {
+  return {
     [`GET /incidents/${POTHOLE.id}`]: () => json(200, POTHOLE_DETAIL),
     'GET /categories': () => json(200, categories),
     'GET /departments': () => json(200, []),
     'GET /incident-statistics': statistics,
     'GET /incidents': latest,
+  };
+}
+
+/** One of `totalPages` pages of `totalElements` positions, holding `content`. */
+function positionPage(
+  query: URLSearchParams,
+  content: IncidentPosition[],
+  totalElements: number,
+  totalPages: number,
+) {
+  return json(200, {
+    content,
+    page: { number: Number(query.get('page')), size: 100, totalElements, totalPages },
   });
 }
 
 const positions =
-  (content: IncidentPosition[], truncated = false): Answer =>
+  (content: IncidentPosition[]): Answer =>
   () =>
-    json(200, { content, truncated });
+    json(200, onePage(content));
 
 function markers(): string[] {
   return within(screen.getByRole('region', { name: 'Map stand-in' }))
     .queryAllByRole('button')
-    .map((marker) => marker.textContent ?? '');
+    .map((marker) => marker.textContent ?? '')
+    .filter((label) => label.startsWith('Marker'));
 }
 
 describe('incident map on the web (#196, test #76)', () => {
@@ -142,6 +185,7 @@ describe('incident map on the web (#196, test #76)', () => {
       expect(
         within(screen.getByRole('region', { name: 'Map stand-in' }))
           .getAllByRole('button')
+          .filter((button) => button.textContent?.startsWith('Marker'))
           .map((marker) => marker.dataset.icon),
       ).toEqual(['STREET_LIGHTING', 'GENERIC']),
     );
@@ -194,7 +238,8 @@ describe('incident map on the web (#196, test #76)', () => {
 
     await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
     const warning = await screen.findByRole('alert');
-    expect(warning.textContent).toContain('The map could not be refreshed.');
+    expect(warning.textContent).toContain('The incidents of the map could not be refreshed');
+    expect(within(warning).getByRole('button', { name: 'Try again' })).toBeDefined();
     expect(markers()).toEqual([`Marker ${POTHOLE.id}`]);
 
     await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
@@ -216,17 +261,94 @@ describe('incident map on the web (#196, test #76)', () => {
     expect(await screen.findByText('2 incidents on the map')).toBeDefined();
   });
 
-  it('says when the API left incidents out, so the user narrows the filters', async () => {
+  // #360: the map reads every page of its view, one after another, in pages of 100.
+  it('reads every page of the positions and draws them all', async () => {
+    const requests: URLSearchParams[] = [];
     renderApp(PATHS.map, {
       role: 'MUNICIPAL_OPERATOR',
-      fetch: mapApi([positions([POTHOLE, LAMP], true)]),
+      fetch: pagedMapApi((query) => {
+        requests.push(query);
+        return positionPage(query, [query.get('page') === '0' ? POTHOLE : LAMP], 2, 2);
+      }),
+    });
+
+    expect(await screen.findByText('2 incidents on the map')).toBeDefined();
+    expect(markers()).toEqual([`Marker ${POTHOLE.id}`, `Marker ${LAMP.id}`]);
+    expect(requests.map((query) => [query.get('page'), query.get('size')])).toEqual([
+      ['0', '100'],
+      ['1', '100'],
+    ]);
+  });
+
+  // #360: with more incidents in the view than the map reads, it says so instead of sending a
+  // request per hundred incidents of the whole city.
+  it('stops at its limit of pages and says how many incidents it left out', async () => {
+    const requests: URLSearchParams[] = [];
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: pagedMapApi((query) => {
+        requests.push(query);
+        return positionPage(query, [{ ...POTHOLE, id: `p${query.get('page')}` }], 1500, 15);
+      }),
     });
 
     expect(
       await screen.findByText(
-        'The map shows the 2 most relevant incidents. Narrow the filters to see the rest.',
+        `The map shows ${MAP_MAX_PAGES} of the 1500 incidents in this area. Zoom in or narrow the filters to see the rest.`,
       ),
     ).toBeDefined();
+    expect(requests).toHaveLength(MAP_MAX_PAGES);
+  });
+
+  // #360: once the map has drawn, it asks for the part of the map on screen, and again after each
+  // move.
+  it('asks for the positions of the part of the map on screen', async () => {
+    const user = userEvent.setup();
+    const requests: URLSearchParams[] = [];
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: mapApi([positions([POTHOLE, LAMP]), positions([POTHOLE])], requests),
+    });
+    await screen.findByText('2 incidents on the map');
+
+    await user.click(screen.getByRole('button', { name: 'Move to the centre' }));
+
+    expect(await screen.findByText('1 incident on the map')).toBeDefined();
+    const last = requests.at(-1)!;
+    expect(last.get('minLatitude')).toBe('36.7');
+    expect(last.get('minLongitude')).toBe('-4.44');
+    expect(last.get('maxLatitude')).toBe('36.74');
+    expect(last.get('maxLongitude')).toBe('-4.4');
+  });
+
+  // #360: a page that fails in the middle of the read keeps what the map had and says so, and the
+  // map can be read again at once.
+  it('keeps the markers when a page fails in the middle, and reads them again on Try again', async () => {
+    const user = userEvent.setup();
+    let failSecondPage = false;
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: pagedMapApi((query) => {
+        if (failSecondPage && query.get('page') === '1') {
+          return json(422, { status: 422 });
+        }
+        return positionPage(query, [query.get('page') === '0' ? POTHOLE : LAMP], 2, 2);
+      }),
+    });
+    await screen.findByText('2 incidents on the map');
+    failSecondPage = true;
+
+    await user.click(screen.getByRole('button', { name: 'Move to the centre' }));
+
+    const warning = await screen.findByRole('alert');
+    expect(warning.textContent).toContain('The incidents of the map could not be refreshed');
+    expect(markers()).toEqual([`Marker ${POTHOLE.id}`, `Marker ${LAMP.id}`]);
+
+    failSecondPage = false;
+    await user.click(within(warning).getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(markers()).toEqual([`Marker ${POTHOLE.id}`, `Marker ${LAMP.id}`]);
   });
 
   it('opens the summary of a marker, with Manage leading to its detail', async () => {

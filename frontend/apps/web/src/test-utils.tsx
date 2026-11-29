@@ -32,6 +32,19 @@ export function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': contentType } });
 }
 
+/** The only page of a paginated listing, as the API answers it when everything fits in one. */
+export function onePage<T>(content: T[]) {
+  return {
+    content,
+    page: {
+      number: 0,
+      size: 100,
+      totalElements: content.length,
+      totalPages: content.length === 0 ? 0 : 1,
+    },
+  };
+}
+
 interface RenderOptions {
   role?: Role | null;
   fetch?: (request: Request) => Promise<Response>;

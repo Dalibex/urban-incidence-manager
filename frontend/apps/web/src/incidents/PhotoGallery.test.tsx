@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Attachment = components['schemas']['AttachmentResponse'];
 type Answer = () => Response;
@@ -57,7 +57,7 @@ const SERVER_ERROR = () => json(500, { status: 500, code: 'INTERNAL_ERROR' });
 function detailApi(list: Answer, content: Record<string, Answer> = {}) {
   return fakeApi({
     [`GET /incidents/${INCIDENT.id}`]: () => json(200, INCIDENT),
-    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${INCIDENT.id}/classification-changes`]: () =>
       json(200, { content: [], page: { number: 0, size: 100, totalElements: 0, totalPages: 0 } }),
     [`GET /incidents/${INCIDENT.id}/comments`]: () =>

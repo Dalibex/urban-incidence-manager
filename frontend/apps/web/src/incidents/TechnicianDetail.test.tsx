@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { incidentPath, PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 
@@ -81,7 +81,7 @@ function api(
     'GET /categories': () => json(200, []),
     'GET /departments': () => json(200, []),
     [`GET /incidents/${ASSIGNED.id}`]: () => json(200, server.incident),
-    [`GET /incidents/${ASSIGNED.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${ASSIGNED.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${ASSIGNED.id}/classification-changes`]: () =>
       json(200, { content: [], page: { number: 0, size: 100, totalElements: 0, totalPages: 0 } }),
     [`GET /incidents/${ASSIGNED.id}/comments`]: () =>

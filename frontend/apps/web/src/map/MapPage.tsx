@@ -1,5 +1,5 @@
-import type { components } from '@urbanpulse/api-client';
-import { formatInstant, STATUS_LABELS, statusColor } from '@urbanpulse/ui';
+import type { components, ReadPages } from '@urbanpulse/api-client';
+import { STATUS_LABELS, statusColor } from '@urbanpulse/ui';
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { MapRef } from 'react-map-gl/maplibre';
 import { useSearchParams } from 'react-router';
@@ -14,10 +14,15 @@ import {
   type IncidentFilters,
 } from '../incidents/filters/incident-filters';
 import { useRememberFilters } from '../incidents/filters/remembered-filters';
-import { useCategories, useDepartments, useIncidentLocations } from '../incidents/incident-queries';
+import {
+  useCategories,
+  useDepartments,
+  useIncidentLocations,
+  type MapArea,
+} from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
-import { LoadFailure } from '../incidents/LoadFailure';
+import { LoadFailure, RefreshFailure } from '../incidents/LoadFailure';
 import { filterSummary } from './filter-summary';
 import { IncidentPanel } from './IncidentPanel';
 import { MapDashboard } from './MapDashboard';
@@ -39,8 +44,9 @@ const FILTERS_ID = 'map-filters';
 /**
  * The live map of incidents (#53, #196): the incidents the user may see that match the filters, the
  * same filters as the lists, kept in the address. The API decides which ones the user may see: an
- * operator gets every incident, a technician their active assignments. The positions are read again
- * on an interval, so new incidents appear without reloading. Beside the map, the summary of the
+ * operator gets every incident, a technician their active assignments. The positions are those of
+ * the part of the map on screen, read in pages up to a limit (#360), and read again on an interval
+ * and after each move, so new incidents appear without reloading. Beside the map, the summary of the
  * same incidents (#177), or the incident selected on it. Every incident is also in a list under
  * the summary, which opens the same panel from the keyboard.
  *
@@ -56,7 +62,9 @@ export function MapPage() {
   useRememberFilters('map', listFilters);
   const search = searchFrom(searchParams);
   const filters: IncidentFilters = { ...listFilters, ...(search && { q: search }) };
-  const locations = useIncidentLocations(filters);
+  // The part of the map on screen, once the map has drawn: the positions are read for it (#360).
+  const [area, setArea] = useState<MapArea>();
+  const locations = useIncidentLocations(filters, area);
   const categories = useCategories();
   const departments = useDepartments();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -70,7 +78,23 @@ export function MapPage() {
   // Where the focus goes back when the panel closes: the button that opened it. The dashboard stays
   // mounted while the panel is open, only hidden, so a button inside it is still there.
   const opener = useRef<HTMLElement | null>(null);
-  const positions = locations.data?.content ?? [];
+  // The last complete read, kept when the read of another area or other filters fails: the
+  // query of the new key has no data then, and the map must keep what it had (#360).
+  const [lastRead, setLastRead] = useState<{
+    positions: ReadPages<IncidentPosition>;
+    readAt: number;
+  }>();
+  if (
+    locations.data &&
+    !locations.isPlaceholderData &&
+    locations.dataUpdatedAt !== lastRead?.readAt
+  ) {
+    setLastRead({ positions: locations.data, readAt: locations.dataUpdatedAt });
+  }
+  const shown = locations.data ?? lastRead?.positions;
+  const positions = shown?.items ?? [];
+  // More incidents in the view than the map reads (MAP_MAX_PAGES): it shows the first ones.
+  const leftOut = (shown?.totalElements ?? 0) - positions.length;
   const activeFilters = filterSummary(filters, categories.data, departments.data);
 
   // Drawn at once (`flushSync`), not as a transition: the filter bar builds each change on the
@@ -182,9 +206,9 @@ export function MapPage() {
       )}
 
       <div className={styles.messages}>
-        {locations.isPending ? (
+        {locations.isPending && !shown ? (
           <p role="status">Loading the incidents…</p>
-        ) : locations.isError && !locations.data ? (
+        ) : locations.isError && !shown ? (
           <LoadFailure
             what="The incidents"
             error={locations.error}
@@ -194,29 +218,39 @@ export function MapPage() {
         ) : (
           <>
             {locations.isError && (
-              <p className={styles.warning} role="alert">
-                The map could not be refreshed. It shows the incidents as of{' '}
-                {formatInstant(new Date(locations.dataUpdatedAt).toISOString())} and will try again
-                on its own.
-              </p>
+              <RefreshFailure
+                what="The incidents of the map"
+                error={locations.error}
+                retrying={locations.isFetching}
+                onRetry={() => void locations.refetch()}
+                shownSince={lastRead?.readAt ?? locations.dataUpdatedAt}
+              />
             )}
-            {locations.data?.truncated && (
+            {leftOut > 0 && (
               <p className={styles.warning}>
-                The map shows the {positions.length} most relevant incidents. Narrow the filters to
-                see the rest.
+                The map shows {positions.length} of the {shown?.totalElements} incidents in this
+                area. Zoom in or narrow the filters to see the rest.
               </p>
             )}
             {positions.length === 0 ? (
               <div className={styles.empty}>
                 {hasFilters(filters) ? (
                   <>
-                    <p>No incidents match these filters.</p>
+                    <p>
+                      {area
+                        ? 'No incidents in this part of the map match these filters.'
+                        : 'No incidents match these filters.'}
+                    </p>
                     <button type="button" className={incidentStyles.button} onClick={clearFilters}>
                       Clear filters
                     </button>
                   </>
                 ) : (
-                  <p>There are no incidents to show.</p>
+                  <p>
+                    {area
+                      ? 'There are no incidents in this part of the map.'
+                      : 'There are no incidents to show.'}
+                  </p>
                 )}
               </div>
             ) : (
@@ -246,6 +280,7 @@ export function MapPage() {
               categories={categories.data}
               selectedId={selectedId}
               onSelect={select}
+              onAreaChange={setArea}
             />
           </Suspense>
           <MapKey
@@ -270,7 +305,7 @@ export function MapPage() {
             {/* In the column, not under the map, so opening it never takes height from the map. */}
             {positions.length > 0 && (
               <details className={styles.list}>
-                <summary>List of the incidents on the map, the most relevant first</summary>
+                <summary>List of the incidents on the map, in the order they were reported</summary>
                 <ol>
                   {positions.map((position) => (
                     <li key={position.id}>

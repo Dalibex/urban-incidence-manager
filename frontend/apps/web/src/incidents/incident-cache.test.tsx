@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { useAuditEntryPage } from '../audit/audit-queries';
 import { createQueryClient } from '../query-client';
 import { SessionProvider, useSession } from '../session/SessionContext';
-import { fakeApi, json, userWith } from '../test-utils';
+import { fakeApi, json, onePage, userWith } from '../test-utils';
 import { useCreateUser, useUserPage } from '../users/user-queries';
 import {
   useAcceptIncident,
@@ -123,7 +123,7 @@ describe('cache after a change of an incident or a user (#287)', () => {
             content: [],
             page: { number: 0, size: 20, totalElements: 0, totalPages: 0 },
           }),
-        'GET /technicians': () => json(200, [{ id: 't1', name: server.technician }]),
+        'GET /technicians': () => json(200, onePage([{ id: 't1', name: server.technician }])),
         'GET /audit-entries': () =>
           json(200, {
             content: [],

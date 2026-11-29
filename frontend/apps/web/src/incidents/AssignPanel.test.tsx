@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createQueryClient } from '../query-client';
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 type Assignment = components['schemas']['AssignmentResponse'];
@@ -83,7 +83,8 @@ function api(server: Server, answers: Answers = {}) {
   return fakeApi({
     'GET /categories': () => json(200, [VALIDATED.category]),
     'GET /departments': () => json(200, [PARKS, LIGHTING]),
-    'GET /technicians': () => (answers.technicians ?? (() => json(200, [LUCIA, SERGIO])))(),
+    'GET /technicians': () =>
+      (answers.technicians ?? (() => json(200, onePage([LUCIA, SERGIO]))))(),
     [`GET /incidents/${VALIDATED.id}`]: () => {
       server.detailReads++;
       return json(200, server.incident);
@@ -105,7 +106,7 @@ function api(server: Server, answers: Answers = {}) {
       };
       return json(200, server.incident);
     },
-    [`GET /incidents/${VALIDATED.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${VALIDATED.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${VALIDATED.id}/attachments`]: () => json(200, []),
     // The weather of the Context section (#308); these tests do not look at it.
     [`GET /incidents/${VALIDATED.id}/urban-context`]: () =>

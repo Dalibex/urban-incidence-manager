@@ -20,6 +20,19 @@ export function ok<T>(data: T): ApiResult<T> {
   return { ok: true, data };
 }
 
+/** The only page of a paginated listing, as the API answers it when everything fits in one. */
+export function onePage<T>(content: T[]) {
+  return {
+    content,
+    page: {
+      number: 0,
+      size: 100,
+      totalElements: content.length,
+      totalPages: content.length === 0 ? 0 : 1,
+    },
+  };
+}
+
 export function failed<T>(failure: ApiFailure): ApiResult<T> {
   return { ok: false, failure };
 }

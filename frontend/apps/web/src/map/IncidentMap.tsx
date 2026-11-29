@@ -22,6 +22,7 @@ import Map, {
   type MapRef,
 } from 'react-map-gl/maplibre';
 
+import type { MapArea } from '../incidents/incident-queries';
 import { iconDataUrl } from './category-icons';
 import {
   CLUSTER_COLOR,
@@ -34,6 +35,7 @@ import {
   type PriorityMark,
 } from './incident-features';
 import styles from './Map.module.css';
+import { areaOf } from './map-area';
 import { CLUSTER_MAX_ZOOM, MALAGA_VIEW, MAP_SCREEN_ID, mapStyleUrl } from './map-config';
 
 type IncidentPosition = components['schemas']['IncidentPosition'];
@@ -228,6 +230,8 @@ export interface IncidentMapProps {
   categories?: readonly Category[];
   selectedId: string | null;
   onSelect: (incidentId: string) => void;
+  /** The part of the map on screen, once it has drawn and after each move or zoom ends (#360). */
+  onAreaChange?: (area: MapArea) => void;
   ref?: Ref<MapRef>;
 }
 
@@ -243,6 +247,7 @@ export function IncidentMap({
   categories,
   selectedId,
   onSelect,
+  onAreaChange,
   ref,
 }: IncidentMapProps) {
   const data = useMemo(() => toFeatureCollection(positions, categories), [positions, categories]);
@@ -294,8 +299,11 @@ export function IncidentMap({
         onMouseLeave={() => setCursor('')}
         onClick={handleClick}
         onError={() => setBaseMapFailed(true)}
+        // Once a move ends, not while it lasts, so a drag asks the API once.
+        onMoveEnd={(event) => onAreaChange?.(areaOf(event.target.getBounds()))}
         onLoad={(event) => {
           setBaseMapFailed(false);
+          onAreaChange?.(areaOf(event.target.getBounds()));
           addIconImages(event.target).then(
             () => setIconsReady(true),
             (error: unknown) => {

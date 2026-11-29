@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MAP_REFRESH_INTERVAL_MS } from '../incidents/incident-queries';
 import { PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 import { chartDescription } from './dashboard-data';
 import type { IncidentMapProps } from './IncidentMap';
 import type { StatisticsChartProps } from './StatisticsChart';
@@ -148,7 +148,7 @@ function dashboardApi(
   return fakeApi({
     'GET /incident-locations': (request) => {
       requests.locations.push(new URL(request.url).searchParams);
-      return json(200, { content: [POTHOLE], truncated: false });
+      return json(200, onePage([POTHOLE]));
     },
     'GET /incident-statistics': (request) => {
       requests.statistics.push(new URL(request.url).searchParams);
@@ -208,7 +208,11 @@ describe('staff dashboard on the map (#177, test #258)', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Priority' }), 'HIGH');
 
     await waitFor(() => expect(requests.statistics.at(-1)?.getAll('priority')).toEqual(['HIGH']));
-    expect(requests.statistics.at(-1)?.toString()).toBe(requests.locations.at(-1)?.toString());
+    // The map adds only its page to the same filters.
+    const mapFilters = new URLSearchParams(requests.locations.at(-1));
+    mapFilters.delete('page');
+    mapFilters.delete('size');
+    expect(requests.statistics.at(-1)?.toString()).toBe(mapFilters.toString());
     // The latest list uses the same filters, on the first page of the newest.
     await waitFor(() => expect(requests.latest.at(-1)?.getAll('priority')).toEqual(['HIGH']));
     expect(requests.latest.at(-1)?.get('size')).toBe('5');

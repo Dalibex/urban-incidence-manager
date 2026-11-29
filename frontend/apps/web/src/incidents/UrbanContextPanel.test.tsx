@@ -6,7 +6,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 import { PENDING_POLL_CHECKS, PENDING_POLL_INTERVAL_MS } from './incident-queries';
 
 type UrbanContext = components['schemas']['UrbanContextResponse'];
@@ -80,7 +80,7 @@ const CLIENT_RETRIES = 2;
 function detailApi(context: Answer) {
   return fakeApi({
     [`GET /incidents/${INCIDENT.id}`]: () => json(200, INCIDENT),
-    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${INCIDENT.id}/classification-changes`]: () => json(200, EMPTY_PAGE),
     [`GET /incidents/${INCIDENT.id}/comments`]: () => json(200, EMPTY_PAGE),
     [`GET /incidents/${INCIDENT.id}/attachments`]: () => json(200, []),

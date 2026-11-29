@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MAP_REFRESH_INTERVAL_MS } from '../incidents/incident-queries';
 import { PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 import type { IncidentMapProps } from './IncidentMap';
 
 type Incident = components['schemas']['IncidentResponse'];
@@ -42,8 +42,9 @@ const POTHOLE: Incident = {
 function mapApi(server: { incident: Incident; detailUnavailable?: boolean }) {
   return fakeApi({
     'GET /incident-locations': () =>
-      json(200, {
-        content: [
+      json(
+        200,
+        onePage([
           {
             id: POTHOLE.id,
             status: server.incident.status,
@@ -51,9 +52,8 @@ function mapApi(server: { incident: Incident; detailUnavailable?: boolean }) {
             latitude: 36.7213,
             longitude: -4.4214,
           },
-        ],
-        truncated: false,
-      }),
+        ]),
+      ),
     [`GET /incidents/${POTHOLE.id}`]: () =>
       server.detailUnavailable ? json(503, { status: 503 }) : json(200, server.incident),
     'GET /categories': () => json(200, []),

@@ -3,7 +3,7 @@ import { SKELETON_DELAY_MS, SLOW_LOADING_MS } from '@urbanpulse/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { incidentPath, PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 /**
  * The inbox while its first page loads, and the incident detail while its incident loads (#174),
@@ -126,7 +126,7 @@ const NO_ENTRIES = { content: [], page: { number: 0, size: 100, totalElements: 0
 function detail(incident: () => Response | Promise<Response>) {
   return fakeApi({
     [`GET /incidents/${INCIDENT.id}`]: incident,
-    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${INCIDENT.id}/classification-changes`]: () => json(200, NO_ENTRIES),
     [`GET /incidents/${INCIDENT.id}/comments`]: () => json(200, NO_ENTRIES),
     [`GET /incidents/${INCIDENT.id}/attachments`]: () => json(200, []),

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createQueryClient } from '../query-client';
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 
@@ -66,7 +66,7 @@ function api(server: Server) {
   return fakeApi({
     'GET /categories': () => json(200, [REPORTED.category]),
     [`GET /incidents/${REPORTED.id}`]: () => server.detail?.() ?? json(200, REPORTED),
-    [`GET /incidents/${REPORTED.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${REPORTED.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${REPORTED.id}/attachments`]: () => json(200, []),
     // The weather of the Context section (#308); these tests do not look at it.
     [`GET /incidents/${REPORTED.id}/urban-context`]: () =>
