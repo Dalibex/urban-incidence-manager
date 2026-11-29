@@ -443,7 +443,7 @@
   margin: 0;
   padding: 4px var(--space-xs) 4px 0;
   list-style: none;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-family);
   font-size: 12px;
 }
 

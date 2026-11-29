@@ -49,9 +49,9 @@ export interface PriorityFigure {
 }
 
 // A category or a department is not a status: one hue for all of them, as one ranked series, and
-// the group without a value in gray, so it never reads as one more category.
+// the group without a value in a lighter gray, so it never reads as one more category.
 const GROUP_COLOR = colors.primary;
-const NO_VALUE_COLOR = colors.textMuted;
+const NO_VALUE_COLOR = colors.neutral;
 
 /** The priorities the API counted, in its order: `HIGH` to `LOW`, then without priority. */
 export function priorityFigures(statistics: Statistics): PriorityFigure[] {
