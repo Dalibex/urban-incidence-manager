@@ -63,7 +63,7 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
                 operator,
                 TransitionDetails.assignment(department, technician),
                 LATER.plusSeconds(60));
-        UUID id = incident.getId();
+        Long id = incident.getId();
         flushAndClear();
 
         Incident found = incidents.findById(id).orElseThrow();
@@ -79,14 +79,14 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
                                         + " WHERE incident_id = ? AND new_status = 'ASSIGNED'",
                                 String.class,
                                 id))
-                .isEqualTo(technician.getId().toString());
+                .isEqualTo(technician.getPublicId().toString());
     }
 
     // #180: the history is never rewritten, not even with native SQL (V17).
     @Test
     void theDatabaseRefusesToRewriteTheHistory() {
         Incident incident = incidents.save(reported(persistedUser(Role.CITIZEN)));
-        UUID id = incident.getId();
+        Long id = incident.getId();
         flushAndClear();
 
         assertThatThrownBy(
@@ -94,7 +94,7 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
                                 queryNative(
                                         "UPDATE status_change SET reason = 'Rewritten'"
                                                 + " WHERE incident_id = ? RETURNING id",
-                                        UUID.class,
+                                        Long.class,
                                         id))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("status_change is append-only: UPDATE");
@@ -104,7 +104,7 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
     @Test
     void theDatabaseRefusesToDeleteAnEntryOfTheHistory() {
         Incident incident = incidents.save(reported(persistedUser(Role.CITIZEN)));
-        UUID id = incident.getId();
+        Long id = incident.getId();
         flushAndClear();
 
         assertThatThrownBy(
@@ -112,7 +112,7 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
                                 queryNative(
                                         "DELETE FROM status_change WHERE incident_id = ?"
                                                 + " RETURNING id",
-                                        UUID.class,
+                                        Long.class,
                                         id))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("status_change is append-only: DELETE");
@@ -135,7 +135,7 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
                 operator,
                 TransitionDetails.assignment(persistedDepartment(), null),
                 LATER);
-        UUID id = incident.getId();
+        Long id = incident.getId();
         flushAndClear();
 
         assertThat(incidents.findById(id).orElseThrow().getStatusChanges())

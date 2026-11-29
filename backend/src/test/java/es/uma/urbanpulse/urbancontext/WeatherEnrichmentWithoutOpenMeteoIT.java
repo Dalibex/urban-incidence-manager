@@ -76,7 +76,7 @@ class WeatherEnrichmentWithoutOpenMeteoIT {
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
-                                + " RETURNING id",
+                                + " RETURNING public_id",
                         UUID.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
     }
@@ -85,13 +85,18 @@ class WeatherEnrichmentWithoutOpenMeteoIT {
     void deleteTheRowsOfTheTest() {
         clock.reset();
         for (UUID incident : createdIncidents) {
-            jdbc.update("DELETE FROM urban_context WHERE incident_id = ?", incident);
-            TestHistories.delete(jdbc, "incident_id = ?", incident);
-            jdbc.update("DELETE FROM location WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM incident WHERE id = ?", incident);
+            jdbc.update(
+                    "DELETE FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            TestHistories.delete(
+                    jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
+            jdbc.update(
+                    "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
         }
         jdbc.update(
-                "DELETE FROM users u WHERE u.id = ?"
+                "DELETE FROM users u WHERE u.public_id = ?"
                         + " AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.actor_id = u.id)",
                 citizen);
     }
@@ -132,7 +137,7 @@ class WeatherEnrichmentWithoutOpenMeteoIT {
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM external_observation o"
                                         + " JOIN urban_context c ON c.id = o.urban_context_id"
-                                        + " WHERE c.incident_id = ?",
+                                        + " WHERE c.incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                                 Integer.class,
                                 incident))
                 .isZero();
@@ -151,7 +156,7 @@ class WeatherEnrichmentWithoutOpenMeteoIT {
         return jdbc.queryForMap(
                 "SELECT i.status, i.category_id, i.priority, i.version, i.updated_at,"
                         + " (SELECT count(*) FROM status_change s WHERE s.incident_id = i.id)"
-                        + " AS history FROM incident i WHERE i.id = ?",
+                        + " AS history FROM incident i WHERE i.public_id = ?",
                 incident);
     }
 
@@ -181,6 +186,8 @@ class WeatherEnrichmentWithoutOpenMeteoIT {
 
     private String contextStatus(UUID incident) {
         return jdbc.queryForObject(
-                "SELECT status FROM urban_context WHERE incident_id = ?", String.class, incident);
+                "SELECT status FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                String.class,
+                incident);
     }
 }

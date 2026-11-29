@@ -22,7 +22,7 @@ public sealed interface StatusChangeResponse {
     record Actor(UUID id, String name, Role role) {
 
         static Actor of(User user) {
-            return new Actor(user.getId(), user.getName(), user.getRole());
+            return new Actor(user.getPublicId(), user.getName(), user.getRole());
         }
     }
 
@@ -38,7 +38,7 @@ public sealed interface StatusChangeResponse {
 
         static Staff of(StatusChange change) {
             return new Staff(
-                    change.getId(),
+                    change.getPublicId(),
                     change.getInstant().toInstant(),
                     change.getPreviousStatus(),
                     change.getNewStatus(),
@@ -58,7 +58,7 @@ public sealed interface StatusChangeResponse {
 
         static Citizen of(StatusChange change) {
             return new Citizen(
-                    change.getId(),
+                    change.getPublicId(),
                     change.getInstant().toInstant(),
                     change.getPreviousStatus(),
                     change.getNewStatus(),

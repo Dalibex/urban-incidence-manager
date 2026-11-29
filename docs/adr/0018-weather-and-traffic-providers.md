@@ -3,7 +3,11 @@
 - **Status:** Accepted
 - **Decision Makers:** Project Team
 - **Date:** 2026-11-17 (proposed on 2026-10-25 together with traffic)
-- **Amended:** 2026-11-19 (see *Amendments*)
+- **Amended:** 2026-11-19 and 2026-11-29 (see *Amendments*)
+- **Amended by:** [ADR-0028](0028-weather-grid-and-malaga-open-data.md) on 2026-11-29: the weather
+  is taken on a grid of 20 points every 30 minutes, and each incident takes the value of its
+  nearest point at the time of its report, instead of one request per incident. The source, the
+  mapping, the worker over the pending contexts and the provenance stay.
 
 ## Context
 
@@ -272,3 +276,17 @@ QA-2 in the [architecture overview](../architecture.md) covers the outage of the
   | Variable | Default | Meaning |
   |---|---|---|
   | `OPEN_METEO_PROXY` | empty: direct calls | The HTTP forward proxy of the calls to Open-Meteo, with a host and a port. The deployment Compose fixes it to `http://egress-proxy:3128`; development and the tests leave it empty |
+
+- **2026-11-29** ([ADR-0028](0028-weather-grid-and-malaga-open-data.md), #348).
+  - **How the weather is requested** changes to a grid of 20 points every 30 minutes. Where this
+    ADR says how Open-Meteo is called, the retries and `WEATHER_MAX_DELAY`, ADR-0028 applies; the
+    source, the mapping, the worker over the pending contexts and the provenance stay.
+  - **AEMET is no longer the fallback.** The comparison of #372 kept Open-Meteo as the only
+    source, with no fallback, so *Considered Options* no longer holds where it says that AEMET
+    "stays the fallback".
+  - **Three facts of this ADR were incomplete:**
+    - in Spain the 15-minute steps of Open-Meteo are interpolated from hourly data
+      ([docs](https://open-meteo.com/en/docs));
+    - the free API also has a limit of 300,000 calls a month
+      ([pricing](https://open-meteo.com/en/pricing));
+    - AEMET gives observations per station and forecasts per municipality.

@@ -73,7 +73,7 @@ class UrbanContextApiIT {
         analyst = user(Role.ANALYST);
         department =
                 jdbc.queryForObject(
-                        "INSERT INTO department (name) VALUES (?) RETURNING id",
+                        "INSERT INTO department (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         "Street lighting " + UUID.randomUUID());
     }
@@ -81,17 +81,23 @@ class UrbanContextApiIT {
     @AfterEach
     void deleteTheRowsOfTheTest() {
         for (UUID incident : createdIncidents) {
-            jdbc.update("DELETE FROM urban_context WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM assignment WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM location WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM incident WHERE id = ?", incident);
+            jdbc.update(
+                    "DELETE FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update(
+                    "DELETE FROM assignment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update(
+                    "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
         }
-        jdbc.update("DELETE FROM department WHERE id = ?", department);
+        jdbc.update("DELETE FROM department WHERE public_id = ?", department);
         // The audit trail is append-only and references its actor: a user who acted in it stays,
         // with a random email, so it cannot clash with another test.
         for (UUID user : createdUsers) {
             jdbc.update(
-                    "DELETE FROM users u WHERE u.id = ?"
+                    "DELETE FROM users u WHERE u.public_id = ?"
                             + " AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.actor_id = u.id)",
                     user);
         }
@@ -183,7 +189,9 @@ class UrbanContextApiIT {
     void aFormerTechnicianGetsNotFound() throws Exception {
         UUID incident = assignedTo(technician);
         context(incident, "COMPLETE", "RAINY", CAPTURED_AT);
-        jdbc.update("UPDATE assignment SET is_active = false WHERE incident_id = ?", incident);
+        jdbc.update(
+                "UPDATE assignment SET is_active = false WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                incident);
         assign(incident, otherTechnician);
 
         expectNothingAbout(read(technician, incident).andExpect(status().isNotFound()));
@@ -225,8 +233,9 @@ class UrbanContextApiIT {
         UUID incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status,"
-                                + " reported_at, updated_at) VALUES (?, 'Broken streetlight',"
-                                + " 'The lamp is off.', 'ASSIGNED', ?, ?) RETURNING id",
+                                + " reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', 'ASSIGNED', ?, ?) RETURNING public_id",
                         UUID.class,
                         citizen,
                         Timestamp.from(REPORTED_AT),
@@ -234,7 +243,8 @@ class UrbanContextApiIT {
         createdIncidents.add(incident);
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
         assign(incident, assignee);
         return incident;
@@ -242,8 +252,11 @@ class UrbanContextApiIT {
 
     private void assign(UUID incident, UUID assignee) {
         jdbc.update(
-                "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at, is_active)"
-                        + " VALUES (?, ?, ?, ?, true)",
+                "INSERT INTO assignment (incident_id, department_id, technician_id,"
+                        + " assigned_at, is_active) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, true)",
                 incident,
                 department,
                 assignee,
@@ -253,7 +266,7 @@ class UrbanContextApiIT {
     private void context(UUID incident, String status, String weather, Instant capturedAt) {
         jdbc.update(
                 "INSERT INTO urban_context (incident_id, status, weather, captured_at)"
-                        + " VALUES (?, ?, ?, ?)",
+                        + " VALUES ((SELECT id FROM incident WHERE public_id = ?), ?, ?, ?)",
                 incident,
                 status,
                 weather,
@@ -262,7 +275,7 @@ class UrbanContextApiIT {
 
     private int contextRows(UUID incident) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM urban_context WHERE incident_id = ?",
+                "SELECT count(*) FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                 Integer.class,
                 incident);
     }
@@ -271,7 +284,7 @@ class UrbanContextApiIT {
         UUID user =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                                + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                         UUID.class,
                         "Test " + role,
                         role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -288,7 +301,8 @@ class UrbanContextApiIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     private static String contextPath(UUID incident) {

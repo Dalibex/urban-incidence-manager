@@ -142,6 +142,7 @@ Every document of the project, grouped by what you want to do.
 ### 🛠 Build and run it
 
 - **[Development guide](docs/development.md)**: run and develop the backend and the apps, and fix what usually goes wrong.
+- **[Design system](frontend/DESIGN.md)**: change a screen of the web or the mobile app so it looks and behaves like the rest.
 - **[Testing guide](docs/testing.md)**: run the tests and know what each kind checks.
 - **[CI guide](docs/ci.md)**: know what the CI checks, and fix a red job.
 - **[Deployment guide](docs/deployment.md)**: deploy on a server, configure it, back it up and update it.

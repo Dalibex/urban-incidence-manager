@@ -415,7 +415,7 @@ class AuthenticationApiIT {
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test Operator', ?, '{bcrypt}not-used', 'MUNICIPAL_OPERATOR')"
-                                + " RETURNING id",
+                                + " RETURNING public_id",
                         UUID.class,
                         email);
 

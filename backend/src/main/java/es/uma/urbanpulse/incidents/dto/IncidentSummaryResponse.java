@@ -42,7 +42,7 @@ public sealed interface IncidentSummaryResponse {
         static Staff of(Incident incident) {
             var address = IncidentLocationResponse.AddressView.of(incident.getLocation());
             return new Staff(
-                    incident.getId(),
+                    incident.getPublicId(),
                     incident.getTitle(),
                     incident.getStatus(),
                     incident.getPriority(),
@@ -66,7 +66,7 @@ public sealed interface IncidentSummaryResponse {
 
         static Citizen of(Incident incident, UUID thumbnailAttachmentId) {
             return new Citizen(
-                    incident.getId(),
+                    incident.getPublicId(),
                     incident.getTitle(),
                     incident.getStatus(),
                     CategorySummary.of(incident.getCategory()),

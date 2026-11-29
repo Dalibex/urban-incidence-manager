@@ -13,10 +13,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface UrbanContextRepository extends JpaRepository<UrbanContext, UUID> {
+public interface UrbanContextRepository extends JpaRepository<UrbanContext, Long> {
 
     /** Empty for an incident reported before the enrichment existed (ADR-0018). */
-    Optional<UrbanContext> findByIncidentId(UUID incidentId);
+    Optional<UrbanContext> findByIncidentPublicId(UUID incidentPublicId);
 
     /** The oldest reports first, as the worker of ADR-0018 takes them. */
     @Query(
@@ -61,7 +61,7 @@ public interface UrbanContextRepository extends JpaRepository<UrbanContext, UUID
               AND c.status = es.uma.urbanpulse.urbancontext.entity.UrbanContextStatus.PENDING
             """)
     int completeIfPending(
-            @Param("id") UUID id,
+            @Param("id") Long id,
             @Param("weather") Weather weather,
             @Param("capturedAt") OffsetDateTime capturedAt);
 
@@ -77,5 +77,5 @@ public interface UrbanContextRepository extends JpaRepository<UrbanContext, UUID
             WHERE c.id = :id
               AND c.status = es.uma.urbanpulse.urbancontext.entity.UrbanContextStatus.PENDING
             """)
-    int endIfPending(@Param("id") UUID id, @Param("status") UrbanContextStatus status);
+    int endIfPending(@Param("id") Long id, @Param("status") UrbanContextStatus status);
 }

@@ -100,8 +100,10 @@ class IncidentClassificationApiIT {
         assertThat((Integer) JsonPath.read(body, "$.version")).isPositive();
         var row =
                 jdbc.queryForMap(
-                        "SELECT category_id, priority, priority_reason, priority_source,"
-                                + " priority_setter_id FROM incident WHERE id = ?",
+                        "SELECT (SELECT public_id FROM category WHERE id = category_id) AS category_id, priority,"
+                                + " priority_reason, priority_source,"
+                                + " (SELECT public_id FROM users WHERE id = priority_setter_id) AS priority_setter_id"
+                                + " FROM incident WHERE public_id = ?",
                         incident);
         assertThat(row.get("category_id")).isEqualTo(lighting);
         assertThat(row.get("priority")).isEqualTo("HIGH");
@@ -305,6 +307,24 @@ class IncidentClassificationApiIT {
         assertUnclassified(incident);
     }
 
+    // #282: a token of a user that does not exist is a 401, also when only the category changes,
+    // which records the audit entry without looking the user up first; nothing changes.
+    @Test
+    void aTokenOfAnUnknownUserIsUnauthorizedWhenOnlyTheCategoryChanges() throws Exception {
+        UUID incident = unclassifiedIncident("REPORTED");
+
+        mvc.perform(
+                        patch(path(incident))
+                                .header(
+                                        HttpHeaders.AUTHORIZATION,
+                                        tokens.bearer(UUID.randomUUID(), Role.MUNICIPAL_OPERATOR))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json(Map.of("version", 0, "categoryId", lighting))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        assertUnclassified(incident);
+    }
+
     // T6: being linked to the incident does not let a role classify it. The technician assigned to
     // it and the citizen who reported it are refused as any other, and the reporter cannot read the
     // classification changes either (T17).
@@ -374,7 +394,7 @@ class IncidentClassificationApiIT {
     @Test
     void aStaleVersionIsAConcurrentModificationAndChangesNothing() throws Exception {
         UUID incident = unclassifiedIncident("REPORTED");
-        jdbc.update("UPDATE incident SET version = 4 WHERE id = ?", incident);
+        jdbc.update("UPDATE incident SET version = 4 WHERE public_id = ?", incident);
 
         expectConflict(
                 classify(
@@ -650,7 +670,7 @@ class IncidentClassificationApiIT {
     private void assertUnclassified(UUID incident) {
         var row =
                 jdbc.queryForMap(
-                        "SELECT category_id, priority, priority_reason FROM incident WHERE id = ?",
+                        "SELECT category_id, priority, priority_reason FROM incident WHERE public_id = ?",
                         incident);
         assertThat(row.get("category_id")).isNull();
         assertThat(row.get("priority")).isNull();
@@ -685,7 +705,7 @@ class IncidentClassificationApiIT {
     private UUID user(Role role, String name) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '{bcrypt}not-used', ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 name,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -694,12 +714,13 @@ class IncidentClassificationApiIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     private UUID category(String name, boolean active) {
         return jdbc.queryForObject(
-                "INSERT INTO category (name, is_active) VALUES (?, ?) RETURNING id",
+                "INSERT INTO category (name, is_active) VALUES (?, ?) RETURNING public_id",
                 UUID.class,
                 name,
                 active);
@@ -708,9 +729,10 @@ class IncidentClassificationApiIT {
     private UUID unclassifiedIncident(String status) {
         UUID incident =
                 jdbc.queryForObject(
-                        "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
-                                + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.', ?,"
-                                + " ?, ?) RETURNING id",
+                        "INSERT INTO incident (reporter_id, title, description, status,"
+                                + " reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', ?, ?, ?) RETURNING public_id",
                         UUID.class,
                         citizen,
                         status,
@@ -723,11 +745,13 @@ class IncidentClassificationApiIT {
     private UUID classifiedIncident(String status) {
         UUID incident =
                 jdbc.queryForObject(
-                        "INSERT INTO incident (reporter_id, category_id, title, description, status,"
-                                + " priority, priority_reason, priority_source, priority_setter_id,"
-                                + " reported_at, updated_at) VALUES (?, ?, 'Broken streetlight', 'The"
-                                + " lamp is off.', ?, 'HIGH', 'Dark crossing', 'MANUAL', ?, ?, ?)"
-                                + " RETURNING id",
+                        "INSERT INTO incident (reporter_id, category_id, title, description,"
+                                + " status, priority, priority_reason, priority_source,"
+                                + " priority_setter_id, reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?),"
+                                + " (SELECT id FROM category WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', ?, 'HIGH', 'Dark crossing', 'MANUAL',"
+                                + " (SELECT id FROM users WHERE public_id = ?), ?, ?) RETURNING public_id",
                         UUID.class,
                         citizen,
                         lighting,
@@ -742,19 +766,22 @@ class IncidentClassificationApiIT {
     private void location(UUID incident) {
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
     }
 
     private void assign(UUID incident, UUID assignedTechnician) {
         UUID department =
                 jdbc.queryForObject(
-                        "INSERT INTO department (name) VALUES (?) RETURNING id",
+                        "INSERT INTO department (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         "Street lighting " + UUID.randomUUID());
         jdbc.update(
-                "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at)"
-                        + " VALUES (?, ?, ?, ?)",
+                "INSERT INTO assignment (incident_id, department_id, technician_id,"
+                        + " assigned_at) VALUES ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?)",
                 incident,
                 department,
                 assignedTechnician,
@@ -763,8 +790,10 @@ class IncidentClassificationApiIT {
 
     private void auditEntry(String action, String targetType, UUID targetId) {
         jdbc.update(
-                "INSERT INTO audit_log (actor_id, instant, action, target_type, target_id, details)"
-                        + " VALUES (?, now(), ?, ?, ?, '{\"before\": {}, \"after\": {}}'::jsonb)",
+                "INSERT INTO audit_log (actor_id, instant, action, target_type,"
+                        + " target_id, details) VALUES"
+                        + " ((SELECT id FROM users WHERE public_id = ?), now(), ?, ?, ?,"
+                        + " '{\"before\": {}, \"after\": {}}'::jsonb)",
                 administrator,
                 action,
                 targetType,
@@ -773,18 +802,21 @@ class IncidentClassificationApiIT {
 
     private int versionOf(UUID incident) {
         return jdbc.queryForObject(
-                "SELECT version FROM incident WHERE id = ?", Integer.class, incident);
+                "SELECT version FROM incident WHERE public_id = ?", Integer.class, incident);
     }
 
     private long historyEntries(UUID incident) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM status_change WHERE incident_id = ?", Long.class, incident);
+                "SELECT count(*) FROM status_change WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                Long.class,
+                incident);
     }
 
     /** The CLASSIFY_INCIDENT entries of the incident, oldest first, with their two sides. */
     private List<Map<String, Object>> auditEntries(UUID incident) {
         return jdbc.queryForList(
-                "SELECT id, actor_id, (details -> 'before')::text AS before, (details -> 'after')::text AS after"
+                "SELECT public_id AS id, (SELECT public_id FROM users WHERE id = actor_id) AS actor_id,"
+                        + " (details -> 'before')::text AS before, (details -> 'after')::text AS after"
                         + " FROM audit_log WHERE action = 'CLASSIFY_INCIDENT' AND target_id = ?"
                         + " ORDER BY instant, id",
                 incident);

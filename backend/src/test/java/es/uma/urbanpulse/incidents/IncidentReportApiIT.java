@@ -63,7 +63,8 @@ class IncidentReportApiIT {
         citizen = user(Role.CITIZEN);
         category =
                 jdbc.queryForObject(
-                        "INSERT INTO category (name) VALUES ('Lighting') RETURNING id", UUID.class);
+                        "INSERT INTO category (name) VALUES ('Lighting') RETURNING public_id",
+                        UUID.class);
     }
 
     // T4
@@ -84,7 +85,10 @@ class IncidentReportApiIT {
 
         Map<String, Object> stored =
                 jdbc.queryForMap(
-                        "SELECT reporter_id, status, category_id FROM incident WHERE id = ?",
+                        "SELECT (SELECT public_id FROM users WHERE id = reporter_id) AS reporter_id,"
+                                + " status,"
+                                + " (SELECT public_id FROM category WHERE id = category_id) AS category_id"
+                                + " FROM incident WHERE public_id = ?",
                         UUID.fromString(id));
         assertThat(stored.get("reporter_id")).isEqualTo(citizen);
         assertThat(stored.get("status")).isEqualTo("REPORTED");
@@ -103,6 +107,14 @@ class IncidentReportApiIT {
                 .endsWith(INCIDENTS + "/" + id);
     }
 
+    // T3 of #370: the id of a new incident is a UUIDv7, which grows with the time of creation.
+    @Test
+    void aNewIncidentGetsAVersion7Id() throws Exception {
+        UUID id = created(report(citizen, Role.CITIZEN, validReport(category)));
+
+        assertThat(id.version()).isEqualTo(7);
+    }
+
     // T4: the first history entry is created with the incident (ADR-0020).
     @Test
     void reportStartsTheHistoryWithOneEntryByTheCitizen() throws Exception {
@@ -110,8 +122,9 @@ class IncidentReportApiIT {
 
         Map<String, Object> entry =
                 jdbc.queryForMap(
-                        "SELECT actor_id, previous_status, new_status, visible_to_citizen"
-                                + " FROM status_change WHERE incident_id = ?",
+                        "SELECT (SELECT public_id FROM users WHERE id = actor_id) AS actor_id,"
+                                + " previous_status, new_status, visible_to_citizen FROM status_change"
+                                + " WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                         id);
         assertThat(entry.get("actor_id")).isEqualTo(citizen);
         assertThat(entry.get("previous_status")).isNull();
@@ -145,7 +158,7 @@ class IncidentReportApiIT {
                 jdbc.queryForMap(
                         "SELECT ST_Y(coordinates::geometry) AS lat, ST_X(coordinates::geometry) AS lon,"
                                 + " ST_SRID(coordinates::geometry) AS srid, accuracy"
-                                + " FROM location WHERE incident_id = ?",
+                                + " FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                         id);
         assertThat((Double) point.get("lat")).isCloseTo(LATITUDE, offset(TOLERANCE));
         assertThat((Double) point.get("lon")).isCloseTo(LONGITUDE, offset(TOLERANCE));
@@ -234,7 +247,7 @@ class IncidentReportApiIT {
     void unknownOrInactiveCategoryIsRejected() throws Exception {
         UUID inactive =
                 jdbc.queryForObject(
-                        "INSERT INTO category (name, is_active) VALUES ('Old', false) RETURNING id",
+                        "INSERT INTO category (name, is_active) VALUES ('Old', false) RETURNING public_id",
                         UUID.class);
 
         for (UUID categoryId : new UUID[] {UUID.randomUUID(), inactive}) {
@@ -310,7 +323,10 @@ class IncidentReportApiIT {
         UUID id = created(report(citizen, Role.CITIZEN, withExtras));
 
         Map<String, Object> stored =
-                jdbc.queryForMap("SELECT reporter_id, status FROM incident WHERE id = ?", id);
+                jdbc.queryForMap(
+                        "SELECT (SELECT public_id FROM users WHERE id = reporter_id) AS reporter_id, status FROM incident"
+                                + " WHERE public_id = ?",
+                        id);
         assertThat(stored.get("reporter_id")).isEqualTo(citizen);
         assertThat(stored.get("status")).isEqualTo("REPORTED");
         assertThat(incidentsOf(otherCitizen)).isZero();
@@ -354,7 +370,7 @@ class IncidentReportApiIT {
     private int incidentsOf(UUID reporter) {
         Integer count =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM incident WHERE reporter_id = ?",
+                        "SELECT count(*) FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?)",
                         Integer.class,
                         reporter);
         return count == null ? 0 : count;
@@ -371,7 +387,7 @@ class IncidentReportApiIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '{bcrypt}not-used', ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",

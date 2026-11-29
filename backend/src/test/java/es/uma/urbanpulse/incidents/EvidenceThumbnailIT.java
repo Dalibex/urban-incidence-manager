@@ -259,7 +259,7 @@ class EvidenceThumbnailIT {
         verify(storage, times(2)).put(any(byte[].class));
         Integer rows =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM attachment WHERE incident_id = ?",
+                        "SELECT count(*) FROM attachment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                         Integer.class,
                         incident);
         assertThat(rows).isOne();
@@ -283,7 +283,7 @@ class EvidenceThumbnailIT {
 
     private Map<String, Object> keysOf(UUID attachment) {
         return jdbc.queryForMap(
-                "SELECT storage_key, thumbnail_storage_key FROM attachment WHERE id = ?",
+                "SELECT storage_key, thumbnail_storage_key FROM attachment WHERE public_id = ?",
                 attachment);
     }
 
@@ -317,7 +317,8 @@ class EvidenceThumbnailIT {
         return jdbc.queryForObject(
                 "INSERT INTO attachment (incident_id, uploader_id, file_name, file_type, file_size,"
                         + " storage_key, content_hash, uploaded_at)"
-                        + " VALUES (?, ?, 'IMG_0001.jpg', 'image/jpeg', ?, ?, ?, now()) RETURNING id",
+                        + " VALUES ((SELECT id FROM incident WHERE public_id = ?), (SELECT id FROM users WHERE public_id = ?),"
+                        + " 'IMG_0001.jpg', 'image/jpeg', ?, ?, ?, now()) RETURNING public_id",
                 UUID.class,
                 incident,
                 uploader,
@@ -329,7 +330,7 @@ class EvidenceThumbnailIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '{bcrypt}not-used', ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -338,7 +339,8 @@ class EvidenceThumbnailIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     private UUID incident(UUID reporter) {
@@ -346,15 +348,15 @@ class EvidenceThumbnailIT {
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status,"
                                 + " reported_at, updated_at)"
-                                + " VALUES (?, 'Broken streetlight', 'The lamp is off.', 'REPORTED',"
-                                + " ?, ?) RETURNING id",
+                                + " VALUES ((SELECT id FROM users WHERE public_id = ?), 'Broken streetlight', 'The lamp is off.', 'REPORTED',"
+                                + " ?, ?) RETURNING public_id",
                         UUID.class,
                         reporter,
                         Timestamp.from(MONDAY),
                         Timestamp.from(MONDAY));
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?), ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 created);
         return created;
     }

@@ -281,7 +281,7 @@ class SecondFactorLockIT {
                         "INSERT INTO users (name, email, password_hash, role, enabled)"
                                 + " VALUES ('Test "
                                 + role
-                                + "', ?, ?, ?, true) RETURNING id",
+                                + "', ?, ?, ?, true) RETURNING public_id",
                         UUID.class,
                         email,
                         passwordEncoder.encode(PASSWORD),
@@ -407,12 +407,12 @@ class SecondFactorLockIT {
 
     private int wrongCodes(UUID userId) {
         return jdbc.queryForObject(
-                "SELECT mfa_failed_codes FROM users WHERE id = ?", Integer.class, userId);
+                "SELECT mfa_failed_codes FROM users WHERE public_id = ?", Integer.class, userId);
     }
 
     private int activeRefreshTokens(UUID userId) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM refresh_token WHERE user_id = ? AND revoked_at IS NULL",
+                "SELECT count(*) FROM refresh_token WHERE user_id = (SELECT id FROM users WHERE public_id = ?) AND revoked_at IS NULL",
                 Integer.class,
                 userId);
     }
@@ -426,7 +426,7 @@ class SecondFactorLockIT {
 
     private UUID lockActor(UUID target) {
         return jdbc.queryForObject(
-                "SELECT actor_id FROM audit_log WHERE target_id = ? AND action = 'LOCK_MFA'",
+                "SELECT (SELECT public_id FROM users WHERE id = actor_id) AS actor_id FROM audit_log WHERE target_id = ? AND action = 'LOCK_MFA'",
                 UUID.class,
                 target);
     }

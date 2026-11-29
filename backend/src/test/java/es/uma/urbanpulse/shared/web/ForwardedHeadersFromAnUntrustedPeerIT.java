@@ -62,17 +62,19 @@ class ForwardedHeadersFromAnUntrustedPeerIT {
         if (citizenId != null) {
             TestHistories.delete(
                     jdbc,
-                    "incident_id IN (SELECT id FROM incident WHERE reporter_id = ?)",
+                    "incident_id IN (SELECT id FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?))",
                     citizenId);
             jdbc.update(
-                    "DELETE FROM urban_context WHERE incident_id IN (SELECT id FROM incident WHERE reporter_id = ?)",
+                    "DELETE FROM urban_context WHERE incident_id IN (SELECT id FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?))",
                     citizenId);
             jdbc.update(
-                    "DELETE FROM location WHERE incident_id IN (SELECT id FROM incident WHERE reporter_id = ?)",
+                    "DELETE FROM location WHERE incident_id IN (SELECT id FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?))",
                     citizenId);
-            jdbc.update("DELETE FROM incident WHERE reporter_id = ?", citizenId);
             jdbc.update(
-                    "DELETE FROM users u WHERE u.id = ? AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.actor_id = u.id)",
+                    "DELETE FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?)",
+                    citizenId);
+            jdbc.update(
+                    "DELETE FROM users u WHERE u.public_id = ? AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.actor_id = u.id)",
                     citizenId);
         }
     }
@@ -92,7 +94,7 @@ class ForwardedHeadersFromAnUntrustedPeerIT {
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
-                                + " RETURNING id",
+                                + " RETURNING public_id",
                         UUID.class,
                         newEmail());
 

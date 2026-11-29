@@ -17,7 +17,7 @@ public record AttachmentResponse(
 
     public static AttachmentResponse of(Attachment attachment) {
         return new AttachmentResponse(
-                attachment.getId(),
+                attachment.getPublicId(),
                 attachment.getFileName(),
                 attachment.getFileType(),
                 attachment.getFileSize(),

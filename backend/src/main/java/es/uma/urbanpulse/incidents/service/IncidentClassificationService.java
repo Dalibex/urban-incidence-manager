@@ -34,6 +34,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Pageable;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -117,9 +118,9 @@ public class IncidentClassificationService {
         var before = new LinkedHashMap<String, Object>();
         var after = new LinkedHashMap<String, Object>();
         var now = clock.instant();
-        if (category != null && !category.getId().equals(idOf(incident.getCategory()))) {
+        if (category != null && !category.getPublicId().equals(idOf(incident.getCategory()))) {
             before.put(CATEGORY_ID, idOf(incident.getCategory()));
-            after.put(CATEGORY_ID, category.getId());
+            after.put(CATEGORY_ID, category.getPublicId());
             incident.classify(category, now);
         }
         var priority = request.priority();
@@ -139,7 +140,11 @@ public class IncidentClassificationService {
                         priority,
                         request.priorityReason(),
                         PrioritySource.MANUAL,
-                        users.getReferenceById(userId),
+                        users.findByPublicId(userId)
+                                .orElseThrow(
+                                        () ->
+                                                new InsufficientAuthenticationException(
+                                                        "The user does not exist")),
                         now);
             }
         }
@@ -190,18 +195,18 @@ public class IncidentClassificationService {
                                                     }
                                                 }));
         Map<UUID, Category> names =
-                categories.findAllById(categoryIds).stream()
-                        .collect(Collectors.toMap(Category::getId, Function.identity()));
+                categories.findByPublicIdIn(categoryIds).stream()
+                        .collect(Collectors.toMap(Category::getPublicId, Function.identity()));
 
         return PageResponse.of(
                 entries,
                 entry -> {
                     var detail = details.get(entry.getId());
                     return new ClassificationChangeResponse(
-                            entry.getId(),
+                            entry.getPublicId(),
                             entry.getInstant().toInstant(),
                             new ClassificationChangeResponse.AuditActor(
-                                    entry.getActor().getId(), entry.getActor().getName()),
+                                    entry.getActor().getPublicId(), entry.getActor().getName()),
                             values(detail.path("before"), names),
                             values(detail.path("after"), names));
                 });
@@ -220,7 +225,7 @@ public class IncidentClassificationService {
         if (request.categoryId() != null) {
             category =
                     categories
-                            .findById(request.categoryId())
+                            .findByPublicId(request.categoryId())
                             .filter(found -> Boolean.TRUE.equals(found.getIsActive()))
                             .orElse(null);
             if (category == null) {
@@ -261,7 +266,7 @@ public class IncidentClassificationService {
         var category =
                 Objects.requireNonNull(
                         categoriesById.get(id), () -> "Category " + id + " of the audit trail");
-        return new CategorySummary(category.getId(), category.getName());
+        return new CategorySummary(category.getPublicId(), category.getName());
     }
 
     private Incident visibleIncident(UUID incidentId, UUID userId, Role role) {
@@ -273,6 +278,6 @@ public class IncidentClassificationService {
     }
 
     private static UUID idOf(Category category) {
-        return category == null ? null : category.getId();
+        return category == null ? null : category.getPublicId();
     }
 }

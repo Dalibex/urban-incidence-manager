@@ -161,7 +161,8 @@ class PasswordChangeApiIT {
 
         List<Map<String, Object>> entries =
                 jdbc.queryForList(
-                        "SELECT actor_id, instant, action, target_type, details::text AS details"
+                        "SELECT (SELECT public_id FROM users WHERE id = actor_id) AS actor_id, instant, action, target_type,"
+                                + " details::text AS details"
                                 + " FROM audit_log WHERE target_id = ?",
                         userId);
         assertThat(entries).hasSize(1);
@@ -346,7 +347,7 @@ class PasswordChangeApiIT {
     void aDisabledAccountCannotChangeItsPassword() throws Exception {
         UUID userId = staffAccount(true);
         String givenHash = storedHash();
-        jdbc.update("UPDATE users SET enabled = false WHERE id = ?", userId);
+        jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", userId);
 
         expectProblem(changePassword(email, GIVEN_PASSWORD, NEW_PASSWORD), 403, "ACCOUNT_DISABLED");
 
@@ -477,7 +478,7 @@ class PasswordChangeApiIT {
     private UUID staffAccount(boolean passwordChangeRequired) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role, password_change_required)"
-                        + " VALUES ('Test Operator', ?, ?, 'MUNICIPAL_OPERATOR', ?) RETURNING id",
+                        + " VALUES ('Test Operator', ?, ?, 'MUNICIPAL_OPERATOR', ?) RETURNING public_id",
                 UUID.class,
                 email,
                 passwordEncoder.encode(GIVEN_PASSWORD),
@@ -516,7 +517,7 @@ class PasswordChangeApiIT {
     private int refreshTokensOf(UUID userId) {
         Integer count =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM refresh_token WHERE user_id = ?",
+                        "SELECT count(*) FROM refresh_token WHERE user_id = (SELECT id FROM users WHERE public_id = ?)",
                         Integer.class,
                         userId);
         return count == null ? 0 : count;

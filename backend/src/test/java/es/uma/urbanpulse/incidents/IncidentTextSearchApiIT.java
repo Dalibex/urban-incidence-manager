@@ -331,7 +331,7 @@ class IncidentTextSearchApiIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
-                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -342,8 +342,9 @@ class IncidentTextSearchApiIT {
         UUID incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status,"
-                                + " reported_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
-                                + " RETURNING id",
+                                + " reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?), ?, ?, ?, ?, ?) RETURNING"
+                                + " public_id",
                         UUID.class,
                         reporter,
                         title,
@@ -353,7 +354,8 @@ class IncidentTextSearchApiIT {
                         Timestamp.from(REPORTED_AT));
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
         return incident;
     }
@@ -361,12 +363,15 @@ class IncidentTextSearchApiIT {
     private void assign(UUID incident, UUID assignedTechnician) {
         UUID department =
                 jdbc.queryForObject(
-                        "INSERT INTO department (name) VALUES (?) RETURNING id",
+                        "INSERT INTO department (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         "Lighting " + UUID.randomUUID());
         jdbc.update(
-                "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at,"
-                        + " is_active) VALUES (?, ?, ?, ?, true)",
+                "INSERT INTO assignment (incident_id, department_id, technician_id,"
+                        + " assigned_at, is_active) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, true)",
                 incident,
                 department,
                 assignedTechnician,
@@ -375,7 +380,8 @@ class IncidentTextSearchApiIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     private ResultActions request(String path, UUID caller, String... nameValuePairs)

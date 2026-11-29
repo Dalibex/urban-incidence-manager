@@ -11,19 +11,21 @@
 -- the same volume give the same rows, on any machine.
 --
 -- Running it again gives the same rows without duplicates: users are inserted or updated by their
--- fixed id and never deleted, and the incident data is emptied and inserted again.
+-- fixed public id and never deleted, and the incident data is emptied and inserted again, its
+-- numeric keys from 1.
 --
--- Fixed ids: the first group says the table (f0 users, f1 incident, f2 status_change, f3 location,
--- f4 assignment, f5 comment, f6 attachment, fb notification) and the last one is a number in hex.
--- Users carry their role in the fourth group (8000 citizen, 8001 operator, 8002 technician,
--- 8003 administrator, 8004 analyst); history entries number n * 8 + their position.
+-- Fixed public ids, in the tables that have one (#369): the first group says the table (f0 users,
+-- f1 incident, f2 status_change, f4 assignment, f5 comment, f6 attachment) and the last one is a
+-- number in hex. Users carry their role in the fourth group (8000 citizen, 8001 operator,
+-- 8002 technician, 8003 administrator, 8004 analyst); history entries number n * 8 + their
+-- position. The foreign keys are the numeric keys of those rows, found by their public id.
 --
 -- Every user's password is "urbanpulse-perf". Coordinates are WGS 84, longitude first.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 TRUNCATE incident, location, status_change, assignment, comment, attachment, urban_context,
-    external_observation, incident_asset, notification CASCADE;
+    external_observation, incident_asset, notification RESTART IDENTITY CASCADE;
 
 SELECT setseed(0.84);
 
@@ -49,10 +51,10 @@ DROP TABLE IF EXISTS perf_password;
 CREATE TEMPORARY TABLE perf_password AS
 SELECT '{bcrypt}' || crypt('urbanpulse-perf', '$2a$10$UrbanPulsePerfDataSalt') AS hash;
 
-INSERT INTO users (id, name, email, password_hash, role, enabled)
+INSERT INTO users (public_id, name, email, password_hash, role, enabled)
 SELECT u.id, u.name, u.email, p.hash, u.role, true
 FROM perf_user u CROSS JOIN perf_password p
-ON CONFLICT (id) DO UPDATE SET
+ON CONFLICT (public_id) DO UPDATE SET
     name = EXCLUDED.name,
     email = EXCLUDED.email,
     password_hash = EXCLUDED.password_hash,
@@ -167,6 +169,19 @@ FROM perf_draw d
 JOIN perf_category c ON c.idx = 1 + floor(d.r_category * 23)::int
 JOIN perf_cluster k ON k.idx = 1 + floor(d.r_cluster ^ 1.6 * 12)::int;
 
+-- The numeric keys the rows point to (#369): those of the users, the category and the department,
+-- found by their public id, and the incident's once it is inserted.
+DROP TABLE IF EXISTS perf_key;
+CREATE TEMPORARY TABLE perf_key AS
+SELECT i.id, r.id AS reporter_key, o.id AS operator_key, t.id AS technician_key,
+       c.id AS category_key, d.id AS department_key, NULL::bigint AS incident_key
+FROM perf_incident i
+JOIN users r ON r.public_id = i.reporter_id
+JOIN users o ON o.public_id = i.operator_id
+JOIN users t ON t.public_id = i.technician_id
+JOIN category c ON c.public_id = i.category_id
+JOIN department d ON d.public_id = i.department_id;
+
 -- The transitions of the ADR-0020 table that lead to each final status, after the report and an
 -- optional information request.
 DROP TABLE IF EXISTS perf_path;
@@ -206,12 +221,13 @@ FROM perf_incident i
 LEFT JOIN perf_path p ON p.final_status = i.final_status
 GROUP BY i.id, i.info_steps;
 
-INSERT INTO incident (id, reporter_id, priority_setter_id, category_id, title, description, status,
-                      priority, priority_reason, priority_source, reported_at, updated_at, closed_at)
+INSERT INTO incident (public_id, reporter_id, priority_setter_id, category_id, title, description,
+                      status, priority, priority_reason, priority_source, reported_at, updated_at,
+                      closed_at)
 SELECT i.id,
-       i.reporter_id,
-       CASE WHEN s.validated THEN i.operator_id END,
-       CASE WHEN s.validated OR i.r_has_category < 0.75 THEN i.category_id END,
+       x.reporter_key,
+       CASE WHEN s.validated THEN x.operator_key END,
+       CASE WHEN s.validated OR i.r_has_category < 0.75 THEN x.category_key END,
        format('%s on %s', i.category_title, i.street),
        format('%s near number %s of %s, reported for the performance measurements.',
               i.category_title, 1 + floor(i.r_number * 150)::int, i.street),
@@ -226,14 +242,17 @@ SELECT i.id,
        i.reported_at + s.last_step * i.gap,
        CASE WHEN i.final_status = 'CLOSED' THEN i.reported_at + s.last_step * i.gap END
 FROM perf_incident i
-JOIN perf_shape s ON s.id = i.id;
+JOIN perf_shape s ON s.id = i.id
+JOIN perf_key x ON x.id = i.id
+ORDER BY i.n;
+
+UPDATE perf_key x SET incident_key = n.id FROM incident n WHERE n.public_id = x.id;
 
 -- A few positions without accuracy, and a few places not resolved ("not available"). A resolved
 -- address is stored as the address worker (#375) leaves it, 30 s after the report.
-INSERT INTO location (id, incident_id, coordinates, accuracy, address, neighborhood, district,
+INSERT INTO location (incident_id, coordinates, accuracy, address, neighborhood, district,
                       address_status, address_source, address_resolved_at)
-SELECT format('f3000000-0000-4000-8000-%s', lpad(to_hex(i.n), 12, '0'))::uuid,
-       i.id,
+SELECT x.incident_key,
        ST_SetSRID(ST_MakePoint(i.longitude, i.latitude), 4326)::geography,
        CASE WHEN i.r_accuracy < 0.05 THEN NULL ELSE round((3 + i.r_accuracy * 40)::numeric, 1) END,
        CASE WHEN i.r_place < 0.08 THEN NULL ELSE format('%s, %s', i.street, 1 + floor(i.r_number * 150)::int) END,
@@ -242,26 +261,30 @@ SELECT format('f3000000-0000-4000-8000-%s', lpad(to_hex(i.n), 12, '0'))::uuid,
        CASE WHEN i.r_place < 0.08 THEN 'UNAVAILABLE' ELSE 'AVAILABLE' END,
        CASE WHEN i.r_place < 0.08 THEN NULL ELSE 'OpenStreetMap' END,
        CASE WHEN i.r_place < 0.08 THEN NULL ELSE i.reported_at + interval '30 seconds' END
-FROM perf_incident i;
+FROM perf_incident i
+JOIN perf_key x ON x.id = i.id
+ORDER BY i.n;
 
 -- The report, then the information request when there is one, then the steps of the path, one gap
 -- apart. Only transitions of the ADR-0020 table, made by who may make them.
-INSERT INTO status_change (id, incident_id, actor_id, instant, previous_status, new_status, reason,
+INSERT INTO status_change (public_id, incident_id, actor_id, instant, previous_status, new_status, reason,
                            associated_data, visible_to_citizen)
 SELECT format('f2000000-0000-4000-8000-%s', lpad(to_hex(i.n * 8), 12, '0'))::uuid,
-       i.id, i.reporter_id, i.reported_at, NULL, 'REPORTED', NULL, NULL, true
+       x.incident_key, x.reporter_key, i.reported_at, NULL, 'REPORTED', NULL, NULL, true
 FROM perf_incident i
+JOIN perf_key x ON x.id = i.id
 UNION ALL
 SELECT format('f2000000-0000-4000-8000-%s', lpad(to_hex(i.n * 8 + 1), 12, '0'))::uuid,
-       i.id, i.operator_id, i.reported_at + i.gap, 'REPORTED', 'REPORTED',
+       x.incident_key, x.operator_key, i.reported_at + i.gap, 'REPORTED', 'REPORTED',
        'Please add a photo so the crew can find the exact place.',
        '{"action": "INFORMATION_REQUESTED"}'::jsonb, true
 FROM perf_incident i
+JOIN perf_key x ON x.id = i.id
 WHERE i.info_steps = 1
 UNION ALL
 SELECT format('f2000000-0000-4000-8000-%s', lpad(to_hex(i.n * 8 + i.info_steps + p.k), 12, '0'))::uuid,
-       i.id,
-       CASE WHEN p.transition IN ('ACCEPTANCE', 'RESOLUTION') THEN i.technician_id ELSE i.operator_id END,
+       x.incident_key,
+       CASE WHEN p.transition IN ('ACCEPTANCE', 'RESOLUTION') THEN x.technician_key ELSE x.operator_key END,
        i.reported_at + (i.info_steps + p.k) * i.gap,
        p.previous_status,
        p.new_status,
@@ -275,21 +298,24 @@ SELECT format('f2000000-0000-4000-8000-%s', lpad(to_hex(i.n * 8 + i.info_steps +
        END,
        true
 FROM perf_incident i
+JOIN perf_key x ON x.id = i.id
 JOIN perf_path p ON p.final_status = i.final_status;
 
 -- One row per ASSIGNMENT entry above.
-INSERT INTO assignment (id, incident_id, department_id, technician_id, team, assigned_at, is_active)
+INSERT INTO assignment (public_id, incident_id, department_id, technician_id, team, assigned_at,
+                        is_active)
 SELECT format('f4000000-0000-4000-8000-%s', lpad(to_hex(i.n), 12, '0'))::uuid,
-       i.id, i.department_id, i.technician_id, NULL,
+       x.incident_key, x.department_key, x.technician_key, NULL,
        i.reported_at + (i.info_steps + 2) * i.gap, true
 FROM perf_incident i
 JOIN perf_shape s ON s.id = i.id
+JOIN perf_key x ON x.id = i.id
 WHERE s.assigned;
 
-INSERT INTO comment (id, incident_id, author_id, text, created_at, visible_to_citizen)
+INSERT INTO comment (public_id, incident_id, author_id, text, created_at, visible_to_citizen)
 SELECT format('f5000000-0000-4000-8000-%s', lpad(to_hex(i.n), 12, '0'))::uuid,
-       i.id,
-       CASE WHEN s.assigned THEN i.technician_id ELSE i.operator_id END,
+       x.incident_key,
+       CASE WHEN s.assigned THEN x.technician_key ELSE x.operator_key END,
        CASE WHEN s.assigned THEN 'Checked on site; the crew will come back with the right tools.'
             WHEN s.validated THEN 'Waiting for a department to take it.'
             ELSE 'Asked the district office whether this spot was already reported.' END,
@@ -297,25 +323,26 @@ SELECT format('f5000000-0000-4000-8000-%s', lpad(to_hex(i.n), 12, '0'))::uuid,
        false
 FROM perf_incident i
 JOIN perf_shape s ON s.id = i.id
+JOIN perf_key x ON x.id = i.id
 WHERE i.r_comment < 0.3;
 
 -- Metadata only (ADR-0013): no file exists behind the storage key, and the hash is not of any
 -- content.
-INSERT INTO attachment (id, incident_id, comment_id, uploader_id, file_name, file_type, file_size,
+INSERT INTO attachment (public_id, incident_id, comment_id, uploader_id, file_name, file_type, file_size,
                         storage_key, content_hash, uploaded_at)
 SELECT format('f6000000-0000-4000-8000-%s', lpad(to_hex(i.n), 12, '0'))::uuid,
-       i.id, NULL, i.reporter_id, 'photo.jpg', 'image/jpeg',
+       x.incident_key, NULL, x.reporter_key, 'photo.jpg', 'image/jpeg',
        150000 + floor(i.r_file_size * 2850000)::bigint,
        format('perf/%s', i.n),
        md5(i.n::text) || md5((i.n + 1)::text),
        i.reported_at
 FROM perf_incident i
+JOIN perf_key x ON x.id = i.id
 WHERE i.r_attachment < 0.4;
 
 -- The citizen hears about the last change of every incident that changed after the report.
-INSERT INTO notification (id, incident_id, recipient_id, message, channel, delivery_status, sent_at)
-SELECT format('fb000000-0000-4000-8000-%s', lpad(to_hex(i.n), 12, '0'))::uuid,
-       i.id, i.reporter_id,
+INSERT INTO notification (incident_id, recipient_id, message, channel, delivery_status, sent_at)
+SELECT x.incident_key, x.reporter_key,
        format('Your incident "%s on %s" is now %s.', i.category_title, i.street,
               lower(replace(i.final_status, '_', ' '))),
        CASE WHEN i.r_channel < 0.7 THEN 'APP' WHEN i.r_channel < 0.95 THEN 'EMAIL' ELSE 'SMS' END,
@@ -323,7 +350,8 @@ SELECT format('fb000000-0000-4000-8000-%s', lpad(to_hex(i.n), 12, '0'))::uuid,
        CASE WHEN i.r_delivery < 0.9 OR i.r_delivery >= 0.95 THEN i.reported_at + s.last_step * i.gap END
 FROM perf_incident i
 JOIN perf_shape s ON s.id = i.id
+JOIN perf_key x ON x.id = i.id
 WHERE s.last_step > 0;
 
-DROP TABLE perf_user, perf_password, perf_draw, perf_cluster, perf_category, perf_incident, perf_path,
-    perf_shape;
+DROP TABLE perf_user, perf_password, perf_draw, perf_cluster, perf_category, perf_incident, perf_key,
+    perf_path, perf_shape;
