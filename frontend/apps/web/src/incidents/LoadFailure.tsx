@@ -1,15 +1,7 @@
-import { formatInstant } from '@urbanpulse/ui';
+import { formatInstant, type LoadFailureProps } from '@urbanpulse/ui';
 
 import { ApiCallError } from '../query-client';
 import styles from './Incidents.module.css';
-
-interface LoadFailureProps {
-  /** What could not be loaded, as in "The incidents could not be loaded." */
-  what: string;
-  error: unknown;
-  retrying: boolean;
-  onRetry: () => void;
-}
 
 function isUnreachable(error: unknown): boolean {
   return error instanceof ApiCallError && error.failure.kind === 'network';
