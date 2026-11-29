@@ -1,3 +1,4 @@
+import { Button } from '../components/Button';
 import type { Credentials } from '../session/SessionContext';
 import styles from './Page.module.css';
 import { QUICK_SIGN_IN_USERS, quickSignInConfig } from './quick-sign-in';
@@ -25,15 +26,13 @@ export function QuickSignIn({ onSignIn, disabled }: QuickSignInProps) {
       ) : (
         <div className={styles.buttonRow}>
           {QUICK_SIGN_IN_USERS.map(({ role, label, email }) => (
-            <button
+            <Button
               key={role}
-              type="button"
-              className={styles.secondaryButton}
+              label={label}
+              variant="secondary"
               disabled={disabled}
-              onClick={() => onSignIn({ email, password: config.password })}
-            >
-              {label}
-            </button>
+              onPress={() => onSignIn({ email, password: config.password })}
+            />
           ))}
         </div>
       )}

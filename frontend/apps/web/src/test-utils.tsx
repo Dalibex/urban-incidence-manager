@@ -1,5 +1,5 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import type { Role } from '@urbanpulse/domain';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -62,4 +62,24 @@ export function renderApp(
     </QueryClientProvider>,
   );
   return router;
+}
+
+const TONE_PREFIX = { error: 'Error', info: 'Note', success: 'Done' } as const;
+type Tone = keyof typeof TONE_PREFIX;
+
+/** The polite region of a `FormMessage` that says `message` now, if there is one. */
+export function queryFormMessage(message: string, tone: Tone = 'error'): HTMLElement | undefined {
+  const text = `${TONE_PREFIX[tone]}: ${message}`;
+  return screen.queryAllByRole('status').find((region) => region.textContent === text);
+}
+
+/** Waits for the polite region of a `FormMessage` that says `message`, and returns it. */
+export function findFormMessage(message: string, tone: Tone = 'error'): Promise<HTMLElement> {
+  return waitFor(() => {
+    const region = queryFormMessage(message, tone);
+    if (!region) {
+      throw new Error(`No ${tone} message says "${message}"`);
+    }
+    return region;
+  });
 }
