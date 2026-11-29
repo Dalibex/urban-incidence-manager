@@ -73,7 +73,8 @@ class IncidentAssignmentApiIT {
         department = department("Street lighting " + UUID.randomUUID(), true);
         category =
                 jdbc.queryForObject(
-                        "INSERT INTO category (name) VALUES ('Lighting') RETURNING id", UUID.class);
+                        "INSERT INTO category (name) VALUES ('Lighting') RETURNING public_id",
+                        UUID.class);
     }
 
     // T2
@@ -238,7 +239,7 @@ class IncidentAssignmentApiIT {
     @Test
     void onlyAnActiveTechnicianCanBeAssigned() throws Exception {
         UUID disabled = user(Role.TECHNICIAN, "Disabled Technician");
-        jdbc.update("UPDATE users SET enabled = false WHERE id = ?", disabled);
+        jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", disabled);
 
         for (UUID notATechnician : List.of(operator, citizen, disabled, UUID.randomUUID())) {
             UUID incident = incident("VALIDATED");
@@ -302,7 +303,7 @@ class IncidentAssignmentApiIT {
     @Test
     void aStaleVersionIsAConcurrentModification() throws Exception {
         UUID incident = incident("VALIDATED");
-        jdbc.update("UPDATE incident SET version = 4 WHERE id = ?", incident);
+        jdbc.update("UPDATE incident SET version = 4 WHERE public_id = ?", incident);
 
         expectConflict(
                 assign(operator, incident, Map.of("version", 3, "departmentId", department)),
@@ -317,7 +318,7 @@ class IncidentAssignmentApiIT {
     void theChecksFollowTheOrderOfAdr0020() throws Exception {
         UUID reported = incident("REPORTED");
 
-        jdbc.update("UPDATE incident SET version = 1 WHERE id = ?", reported);
+        jdbc.update("UPDATE incident SET version = 1 WHERE public_id = ?", reported);
         Map<String, Object> stale =
                 Map.of("version", 0, "departmentId", UUID.randomUUID(), "technicianId", citizen);
         Map<String, Object> current =
@@ -422,7 +423,7 @@ class IncidentAssignmentApiIT {
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT associated_data ->> 'team' FROM status_change"
-                                        + " WHERE incident_id = ? AND new_status = 'ASSIGNED'",
+                                        + " WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?) AND new_status = 'ASSIGNED'",
                                 String.class,
                                 incident))
                 .isEqualTo("Turno \"noche\"");
@@ -581,7 +582,7 @@ class IncidentAssignmentApiIT {
         assertThat(assignments(incident)).isEmpty();
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT count(*) FROM status_change WHERE incident_id = ?",
+                                "SELECT count(*) FROM status_change WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                                 Long.class,
                                 incident))
                 .isZero();
@@ -610,7 +611,7 @@ class IncidentAssignmentApiIT {
     private UUID user(Role role, String name) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '{bcrypt}not-used', ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 name,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -619,12 +620,13 @@ class IncidentAssignmentApiIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     private UUID department(String name, boolean active) {
         return jdbc.queryForObject(
-                "INSERT INTO department (name, is_active) VALUES (?, ?) RETURNING id",
+                "INSERT INTO department (name, is_active) VALUES (?, ?) RETURNING public_id",
                 UUID.class,
                 name,
                 active);
@@ -633,10 +635,12 @@ class IncidentAssignmentApiIT {
     private UUID incident(String status) {
         UUID incident =
                 jdbc.queryForObject(
-                        "INSERT INTO incident (reporter_id, category_id, title, description, status, priority,"
-                                + " priority_reason, priority_source, reported_at, updated_at)"
-                                + " VALUES (?, ?, 'Broken streetlight', 'The lamp is off.', ?, 'HIGH',"
-                                + " 'Dark crossing', 'MANUAL', ?, ?) RETURNING id",
+                        "INSERT INTO incident (reporter_id, category_id, title, description,"
+                                + " status, priority, priority_reason, priority_source, reported_at,"
+                                + " updated_at) VALUES ((SELECT id FROM users WHERE public_id = ?),"
+                                + " (SELECT id FROM category WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', ?, 'HIGH', 'Dark crossing', 'MANUAL', ?, ?)"
+                                + " RETURNING public_id",
                         UUID.class,
                         citizen,
                         category,
@@ -645,7 +649,8 @@ class IncidentAssignmentApiIT {
                         Timestamp.from(MONDAY));
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
         return incident;
     }
@@ -656,8 +661,11 @@ class IncidentAssignmentApiIT {
 
     private UUID assignment(UUID incident, UUID assignedTechnician, boolean active) {
         return jdbc.queryForObject(
-                "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at,"
-                        + " is_active) VALUES (?, ?, ?, ?, ?) RETURNING id",
+                "INSERT INTO assignment (incident_id, department_id, technician_id,"
+                        + " assigned_at, is_active) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?) RETURNING public_id",
                 UUID.class,
                 incident,
                 department,
@@ -677,19 +685,22 @@ class IncidentAssignmentApiIT {
 
     private List<Map<String, Object>> assignments(UUID incident) {
         return jdbc.queryForList(
-                "SELECT id, department_id, technician_id, team, is_active FROM assignment WHERE incident_id = ?",
+                "SELECT public_id AS id, (SELECT public_id FROM department WHERE id = department_id) AS department_id,"
+                        + " (SELECT public_id FROM users WHERE id = technician_id) AS technician_id, team, is_active"
+                        + " FROM assignment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                 incident);
     }
 
     private Map<String, Object> lastChange(UUID incident) {
         return jdbc.queryForMap(
-                "SELECT previous_status, new_status, actor_id FROM status_change WHERE incident_id = ?"
+                "SELECT previous_status, new_status, (SELECT public_id FROM users WHERE id = actor_id) AS actor_id"
+                        + " FROM status_change WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)"
                         + " ORDER BY instant DESC LIMIT 1",
                 incident);
     }
 
     private String statusOf(UUID incident) {
         return jdbc.queryForObject(
-                "SELECT status FROM incident WHERE id = ?", String.class, incident);
+                "SELECT status FROM incident WHERE public_id = ?", String.class, incident);
     }
 }

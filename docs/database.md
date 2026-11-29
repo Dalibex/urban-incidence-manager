@@ -11,6 +11,7 @@ create gets into it ([ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geosp
 ## 📑 Contents
 
 - **[Schema](#-schema)**: the diagram of every table.
+- **[Keys](#-keys)**: the numeric keys, and the public id of the rows the API shows.
 - **[Migrations](#-migrations)**: how to write a migration, and the rules that protect them.
 - **[Indexes](#-indexes)**: every index, its migration and the query it serves.
 - **[Reference Data](#-reference-data)**: how the initial categories and departments are added and changed.
@@ -23,6 +24,29 @@ create gets into it ([ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geosp
 The schema diagram above opens at full size with a click. It is a `.drawio.svg`: GitHub shows it as
 an image, and draw.io opens it as an editable diagram. The migrations are the source of truth: if
 the diagram and the migrations disagree, the migrations are right.
+
+## 🔑 Keys
+
+Since V25 (#369), every table has a numeric key that the database generates, and every foreign key
+points to it:
+
+- The primary key is `id bigint GENERATED ALWAYS AS IDENTITY`. It never leaves the database: the
+  API, the tokens and the audit log do not show it.
+- A table whose id does leave the database also has `public_id uuid`, unique (`uq_<table>_public_id`)
+  and filled by the database with `uuidv7()` when the insert gives none. The API publishes it as
+  `id`; a lookup by an id of the API is a lookup by `public_id`.
+- The tables with a public id are `users`, `refresh_token` (its id is the `sid` of the access
+  token, [ADR-0004](adr/0004-authentication-strategy.md)), `audit_log`, `category`,
+  `department`, `incident`, `status_change`, `assignment`, `comment` and `attachment`. The others
+  (`location`, `urban_context`, `external_observation`, `urban_asset`, `incident_asset`,
+  `data_source_config`, `notification`, `mfa_challenges`) have only the numeric key.
+- New public ids are UUIDv7, which grow with the time of creation; the rows that existed before
+  V25 kept the UUID they had.
+- `audit_log.target_id` holds the public id of the record, the id the audit screen shows, and is
+  not a foreign key.
+- A listing that breaks ties by `id` breaks them by the numeric key, which follows the order of
+  insertion for the rows stored since V25. The rows that existed before got their keys in the order
+  V25 read the table, which is stable but not the order in which they were stored.
 
 ## 🧱 Migrations
 
@@ -39,8 +63,10 @@ jobs.
   tables ([ADR-0010](adr/0010-modular-monolith.md)) and a description in lowercase with
   underscores, for example `V<n>__incidents_add_incident_source.sql`. Take the highest `V<n>` in
   `db/migration` plus one: a listing sorted by name puts `V9` after `V15`, so read the numbers.
-- Write SQL keywords in uppercase and identifiers and types in lowercase (`varchar`, `uuid`,
+- Write SQL keywords in uppercase and identifiers and types in lowercase (`varchar`, `bigint`,
   `timestamptz`), like the existing migrations.
+- Give a new table the keys of *Keys*: a numeric `id`, and a `public_id` only if its id will
+  leave the database.
 - Update the [schema diagram](database.drawio.svg) in the same pull request.
 - Add an index only with a measured query plan behind it, and write the measurement down (see
   *Indexes*).
@@ -62,7 +88,9 @@ jobs.
   `UPDATE`, `DELETE` and `TRUNCATE` (V8), and `status_change` refuses `UPDATE` and `DELETE` (V17).
   `TRUNCATE` of `status_change` stays allowed, because the datasets empty it together with
   `incident` before they load it again. The integration tests remove the history they wrote with
-  `TestHistories`, which turns the triggers off for its own transaction.
+  `TestHistories`, which turns the triggers off for its own transaction. A migration that has to
+  rewrite every row, as V25 did to change the keys, turns them off and on again in its own
+  transaction.
 
 ## 📇 Indexes
 
@@ -98,7 +126,9 @@ of staff, because the daily clean-up deletes the expired ones, so reading it by 
 few rows. Add one only with a measurement.
 
 The indexes of V10 to V21, apart from the unique one, have their measurement in the
-[datasets guide](datasets.md#query-plans-of-the-indexes).
+[datasets guide](datasets.md#query-plans-of-the-indexes). V25 (#369) built again, on the
+numeric keys, those that hold a key column, with the same name and columns; the table keeps the
+migration that added each one.
 
 ## 📚 Reference Data
 
@@ -108,8 +138,9 @@ insert them by hand or with a script run from a database client (Twelve-Factor X
 
 - To add or change initial reference data, write a new migration with `INSERT` or `UPDATE`
   statements, for example `V<n>__incidents_add_graffiti_category.sql`. Do not edit V7.
-- Give each row a fixed `id` (a UUID written in the migration), so the datasets and the tests can
-  refer to it in every environment.
+- Give each row a fixed `public_id` (a UUID written in the migration), so the datasets, the tests
+  and the clients can refer to it in every environment. Its numeric key depends on the order of
+  insertion, so nothing outside the database refers to it.
 - Give a new category its `icon`, one of the `CategoryIcon` values of the API contract, or leave it
   `NULL` for the generic icon (#267). A kind of icon the list lacks needs a new value in the
   contract, in the check of the column and in the web app, which draws it.
@@ -142,8 +173,8 @@ Every data profile follows the same pattern:
 - Restarting the backend keeps everything, including what you created yourself.
 - When the dataset file changes (you edit it, or you pull a change to it), the next start runs it
   again: it deletes every incident and what belongs to it, yours too, and inserts the dataset
-  again. The users of the dataset are updated in place by their fixed ids; users you signed up
-  yourself stay.
+  again, with numeric keys from 1. The users of the dataset are updated in place by their fixed
+  public ids; users you signed up yourself stay.
 - Each developer has their own database: what you create or delete never reaches your teammates.
 - Restarting is not enough to undo your changes, because the file did not change. To start again
   from the dataset, reset the database and start with the profile.
@@ -163,7 +194,9 @@ Every data profile follows the same pattern:
 
 - Any change to the file, even to a comment, reloads the dataset on the next start of every
   teammate who uses that profile. Change it only when the data needs it.
-- Give every new row a fixed id that follows the scheme described at the top of its file.
+- Give every new row of a table with a public id a fixed `public_id` that follows the scheme
+  described at the top of its file, and point its foreign keys to the numeric keys of those rows
+  through their public ids, as the file does.
 - Never delete a user of a dataset: set `enabled = false`, because other records may still point to
   it.
 - Do not write `${` in the file: Flyway would read it as a placeholder. Only the placeholders the

@@ -121,8 +121,8 @@ public class SessionService {
             log.warn(
                     "Revoked refresh token of session {} presented again: revoking every session"
                             + " of user {}",
-                    token.getId(),
-                    user.getId());
+                    token.getPublicId(),
+                    user.getPublicId());
             refreshTokens.endAll(user.getId(), now);
             throw new InvalidRefreshTokenException();
         }
@@ -133,8 +133,8 @@ public class SessionService {
             log.warn(
                     "Refresh of session {} of user {} opened without the second factor: ending"
                             + " that session",
-                    token.getId(),
-                    user.getId());
+                    token.getPublicId(),
+                    user.getPublicId());
             // Revoked and expired, like endAll does, so presenting it again is only refused and
             // never taken for a reuse that ends every session (#275).
             token.setRevokedAt(now);
@@ -157,7 +157,7 @@ public class SessionService {
      * minutes, ADR-0004).
      */
     @Transactional
-    public void revokeAllSessions(UUID userId) {
+    public void revokeAllSessions(Long userId) {
         refreshTokens.endAll(userId, now());
     }
 
@@ -191,7 +191,8 @@ public class SessionService {
         refreshToken.setSecondFactor(secondFactor);
         var saved = refreshTokens.save(refreshToken);
 
-        var accessToken = accessTokens.issue(user.getId(), user.getRole(), saved.getId());
+        var accessToken =
+                accessTokens.issue(user.getPublicId(), user.getRole(), saved.getPublicId());
         return new SessionResponse(
                 accessToken.value(),
                 accessToken.expiresAt(),

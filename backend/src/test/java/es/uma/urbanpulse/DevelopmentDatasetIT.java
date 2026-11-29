@@ -18,6 +18,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -36,33 +37,56 @@ class DevelopmentDatasetIT {
     private static final String DATASET = "db/dev-data/R__dev_data.sql";
     private static final String PASSWORD = "urbanpulse-dev";
 
-    /** Rows of the dataset per table, counted by the prefix of their fixed ids. */
+    /** The incidents of the dataset, by the prefix of their fixed public ids. */
+    private static final String OF_THE_INCIDENTS =
+            "incident_id IN (SELECT id FROM incident WHERE public_id::text LIKE 'd1000000-%')";
+
+    /**
+     * Rows of the dataset per table: counted by the prefix of their fixed public ids, or, in a
+     * table without one (#369), by the incident they belong to.
+     */
     private static final Map<String, DatasetRows> ROWS =
             Map.ofEntries(
-                    Map.entry("users", new DatasetRows("d0000000-", 8)),
-                    Map.entry("incident", new DatasetRows("d1000000-", 10)),
-                    Map.entry("status_change", new DatasetRows("d2000000-", 35)),
-                    Map.entry("location", new DatasetRows("d3000000-", 10)),
-                    Map.entry("assignment", new DatasetRows("d4000000-", 7)),
-                    Map.entry("comment", new DatasetRows("d5000000-", 3)),
-                    Map.entry("attachment", new DatasetRows("d6000000-", 3)),
-                    Map.entry("urban_context", new DatasetRows("d7000000-", 6)),
-                    Map.entry("external_observation", new DatasetRows("d8000000-", 4)),
-                    Map.entry("urban_asset", new DatasetRows("d9000000-", 4)),
-                    Map.entry("incident_asset", new DatasetRows("da000000-", 4)),
-                    Map.entry("notification", new DatasetRows("db000000-", 4)));
+                    Map.entry("users", DatasetRows.withPrefix("d0000000-", 8)),
+                    Map.entry("incident", DatasetRows.withPrefix("d1000000-", 10)),
+                    Map.entry("status_change", DatasetRows.withPrefix("d2000000-", 35)),
+                    Map.entry("location", new DatasetRows(OF_THE_INCIDENTS, 10)),
+                    Map.entry("assignment", DatasetRows.withPrefix("d4000000-", 7)),
+                    Map.entry("comment", DatasetRows.withPrefix("d5000000-", 3)),
+                    Map.entry("attachment", DatasetRows.withPrefix("d6000000-", 3)),
+                    Map.entry("urban_context", new DatasetRows(OF_THE_INCIDENTS, 6)),
+                    Map.entry(
+                            "external_observation",
+                            new DatasetRows(
+                                    "urban_context_id IN (SELECT id FROM urban_context WHERE "
+                                            + OF_THE_INCIDENTS
+                                            + ")",
+                                    4)),
+                    Map.entry(
+                            "urban_asset",
+                            new DatasetRows(
+                                    "external_id IN ('MLG-FOUNTAIN-0412', 'MLG-FOUNTAIN-0413',"
+                                            + " 'EMT-STOP-1287', 'MLG-PARK-0087')",
+                                    4)),
+                    Map.entry("incident_asset", new DatasetRows(OF_THE_INCIDENTS, 4)),
+                    Map.entry("notification", new DatasetRows(OF_THE_INCIDENTS, 4)));
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
     @Autowired private MockMvc mvc;
 
-    private record DatasetRows(String idPrefix, int count) {}
+    private record DatasetRows(String condition, int count) {
+
+        static DatasetRows withPrefix(String publicIdPrefix, int count) {
+            return new DatasetRows("public_id::text LIKE '" + publicIdPrefix + "%'", count);
+        }
+    }
 
     @Test
     void fillsEveryTableOfTheDatasetAndNotTheOthers() {
         ROWS.forEach(
                 (table, rows) ->
-                        assertThat(datasetRows(table, rows.idPrefix()))
+                        assertThat(datasetRows(table, rows.condition()))
                                 .as(table)
                                 .isEqualTo(rows.count()));
         assertThat(count("SELECT count(*) FROM audit_log")).isZero();
@@ -90,25 +114,34 @@ class DevelopmentDatasetIT {
     void runningItAgainKeepsTheUsersAndReloadsTheIncidentData() {
         var userSignedUpByHand = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO users (id, name, email, password_hash, role) VALUES (?, 'Hand', ?, 'x', 'CITIZEN')",
+                "INSERT INTO users (public_id, name, email, password_hash, role) VALUES (?, 'Hand', ?, 'x', 'CITIZEN')",
                 userSignedUpByHand,
                 userSignedUpByHand + "@example.com");
         jdbc.update(
                 "INSERT INTO incident (reporter_id, title, description, status, reported_at, updated_at)"
-                        + " VALUES (?, 'By hand', 'Created while testing', 'REPORTED', now(), now())",
+                        + " VALUES ((SELECT id FROM users WHERE public_id = ?), 'By hand',"
+                        + " 'Created while testing', 'REPORTED', now(), now())",
                 userSignedUpByHand);
 
-        new ResourceDatabasePopulator(new ClassPathResource(DATASET)).execute(dataSource);
+        // One statement, as Flyway runs it: the dollar-quoted body of its key_of function has
+        // semicolons that the populator would split on (#369).
+        var populator = new ResourceDatabasePopulator(new ClassPathResource(DATASET));
+        populator.setSeparator(ScriptUtils.EOF_STATEMENT_SEPARATOR);
+        populator.execute(dataSource);
 
         ROWS.forEach(
                 (table, rows) ->
-                        assertThat(datasetRows(table, rows.idPrefix()))
+                        assertThat(datasetRows(table, rows.condition()))
                                 .as(table)
                                 .isEqualTo(rows.count()));
         assertThat(count("SELECT count(*) FROM incident")).isEqualTo(ROWS.get("incident").count());
-        assertThat(count("SELECT count(*) FROM users WHERE id = '" + userSignedUpByHand + "'"))
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM users WHERE public_id = '"
+                                        + userSignedUpByHand
+                                        + "'"))
                 .isOne();
-        jdbc.update("DELETE FROM users WHERE id = ?", userSignedUpByHand);
+        jdbc.update("DELETE FROM users WHERE public_id = ?", userSignedUpByHand);
     }
 
     /** Only comments the API could create (#50): internal, and written by staff. */
@@ -131,7 +164,7 @@ class DevelopmentDatasetIT {
         var emails =
                 jdbc.queryForList(
                         "SELECT email FROM users WHERE enabled AND NOT password_change_required"
-                                + " AND id::text LIKE 'd0000000-%'",
+                                + " AND public_id::text LIKE 'd0000000-%'",
                         String.class);
         // dev.newstaff must change the password first (#165): every other user signs in.
         assertThat(emails).hasSize(ROWS.get("users").count() - 1);
@@ -155,8 +188,8 @@ class DevelopmentDatasetIT {
         }
     }
 
-    private int datasetRows(String table, String idPrefix) {
-        return count("SELECT count(*) FROM " + table + " WHERE id::text LIKE '" + idPrefix + "%'");
+    private int datasetRows(String table, String condition) {
+        return count("SELECT count(*) FROM " + table + " WHERE " + condition);
     }
 
     private int count(String sql) {

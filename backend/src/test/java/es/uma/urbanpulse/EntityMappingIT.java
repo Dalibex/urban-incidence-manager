@@ -57,11 +57,11 @@ class EntityMappingIT extends PersistenceTestSupport {
      */
     @Test
     void readsAStoredPointAsLongitudeAndLatitude() {
-        UUID incidentId = incidents.save(incidentReportedBy(citizen())).getId();
+        Long incidentId = incidents.save(incidentReportedBy(citizen())).getId();
         flushAndClear();
 
-        UUID locationId =
-                (UUID)
+        Long locationId =
+                (Long)
                         entityManager
                                 .createNativeQuery("SELECT id FROM location WHERE incident_id = ?")
                                 .setParameter(1, incidentId)
@@ -93,7 +93,7 @@ class EntityMappingIT extends PersistenceTestSupport {
                         REPORTED_AT,
                         AuditAction.DISABLE_USER,
                         AuditTargetType.USER,
-                        actor.getId(),
+                        actor.getPublicId(),
                         "{\"reason\": \"spam\"}");
 
         AuditLog saved = auditLogs.save(entry);

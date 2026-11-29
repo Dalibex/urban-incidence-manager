@@ -89,12 +89,12 @@ class IncidentLocationApiIT {
         analyst = user(Role.ANALYST);
         category =
                 jdbc.queryForObject(
-                        "INSERT INTO category (name) VALUES (?) RETURNING id",
+                        "INSERT INTO category (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         "Lighting " + UUID.randomUUID());
         department =
                 jdbc.queryForObject(
-                        "INSERT INTO department (name) VALUES (?) RETURNING id",
+                        "INSERT INTO department (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         "Street lighting " + UUID.randomUUID());
     }
@@ -147,7 +147,7 @@ class IncidentLocationApiIT {
     @Test
     void anIncidentWithoutCategoryHasANullCategory() throws Exception {
         UUID id = incident("REPORTED", null, TOWN_HALL_LATITUDE, TOWN_HALL_LONGITUDE);
-        jdbc.update("UPDATE incident SET category_id = NULL WHERE id = ?", id);
+        jdbc.update("UPDATE incident SET category_id = NULL WHERE public_id = ?", id);
 
         String body =
                 locations(operator, CITY_CENTRE)
@@ -344,7 +344,7 @@ class IncidentLocationApiIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
-                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -355,10 +355,11 @@ class IncidentLocationApiIT {
     private UUID incident(String status, String priority, double latitude, double longitude) {
         UUID incident =
                 jdbc.queryForObject(
-                        "INSERT INTO incident (reporter_id, category_id, title, description, status,"
-                                + " priority, priority_reason, priority_source, reported_at, updated_at)"
-                                + " VALUES (?, ?, 'Broken streetlight', 'The lamp is off.', ?, ?, ?, ?, ?, ?)"
-                                + " RETURNING id",
+                        "INSERT INTO incident (reporter_id, category_id, title, description,"
+                                + " status, priority, priority_reason, priority_source, reported_at,"
+                                + " updated_at) VALUES ((SELECT id FROM users WHERE public_id = ?),"
+                                + " (SELECT id FROM category WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', ?, ?, ?, ?, ?, ?) RETURNING public_id",
                         UUID.class,
                         citizen,
                         category,
@@ -370,7 +371,8 @@ class IncidentLocationApiIT {
                         Timestamp.from(JAN_1));
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography)",
                 incident,
                 longitude,
                 latitude);
@@ -384,7 +386,9 @@ class IncidentLocationApiIT {
                         + " INSERT INTO incident (reporter_id, category_id, title, description, status,"
                         + " reported_at, updated_at)"
                         // A parameter in a SELECT has no type to infer, so each one is cast.
-                        + " SELECT CAST(? AS uuid), CAST(? AS uuid), 'Broken streetlight',"
+                        + " SELECT (SELECT id FROM users WHERE public_id = CAST(? AS uuid)),"
+                        + " (SELECT id FROM category WHERE public_id = CAST(? AS uuid)),"
+                        + " 'Broken streetlight',"
                         + " 'The lamp is off.', 'REPORTED',"
                         + " CAST(? AS timestamptz) + n * interval '1 second',"
                         + " CAST(? AS timestamptz) + n * interval '1 second'"
@@ -401,8 +405,11 @@ class IncidentLocationApiIT {
 
     private void assign(UUID incident, UUID assignedTechnician, boolean active) {
         jdbc.update(
-                "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at, is_active)"
-                        + " VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO assignment (incident_id, department_id, technician_id,"
+                        + " assigned_at, is_active) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?)",
                 incident,
                 department,
                 assignedTechnician,
@@ -412,7 +419,8 @@ class IncidentLocationApiIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     private ResultActions locations(UUID caller, String... nameValuePairs) throws Exception {

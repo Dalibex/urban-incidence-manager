@@ -80,7 +80,7 @@ public class MfaService {
             throw new MfaAlreadyEnrolledException();
         }
         var secret = codes.newSecret();
-        challenge.setPendingSecret(cipher.encrypt(secret, user.getId()));
+        challenge.setPendingSecret(cipher.encrypt(secret, user.getPublicId()));
         return new MfaEnrollmentResponse(
                 MfaCodes.otpauthUri(properties.issuer(), user.getEmail(), secret),
                 MfaCodes.base32(secret));
@@ -119,7 +119,7 @@ public class MfaService {
         var challenge = locked.challenge();
         var now = now();
 
-        var limiterKey = user.getId().toString();
+        var limiterKey = user.getPublicId().toString();
         limiter.acquire(limiterKey);
 
         if (!Boolean.TRUE.equals(user.getEnabled())) {
@@ -143,7 +143,7 @@ public class MfaService {
                 storedSecret == null
                         ? OptionalLong.empty()
                         : codes.acceptedStep(
-                                cipher.decrypt(storedSecret, user.getId()),
+                                cipher.decrypt(storedSecret, user.getPublicId()),
                                 code,
                                 user.getMfaLastTimeStep());
         if (step.isEmpty()) {
@@ -151,7 +151,7 @@ public class MfaService {
             if (challenge.getFailedAttempts() >= properties.codeAttemptsPerChallenge()) {
                 challenge.setSpentAt(now);
             }
-            log.warn("Wrong second-factor code for user {}", user.getId());
+            log.warn("Wrong second-factor code for user {}", user.getPublicId());
             countWrongCode(user, challenge, now);
             throw new InvalidMfaCodeException();
         }
@@ -164,9 +164,9 @@ public class MfaService {
             // The other pending enrolments had their own secret, which is no longer the one.
             challenges.spendOpen(user.getId(), now);
             audit.record(
-                    user.getId(),
+                    user.getPublicId(),
                     AuditAction.ENROLL_MFA,
-                    AuditTarget.user(user.getId()),
+                    AuditTarget.user(user.getPublicId()),
                     Map.of(),
                     Map.of());
         }
@@ -200,12 +200,12 @@ public class MfaService {
         challenge.setSpentAt(now);
         log.warn(
                 "Second factor of user {} locked after {} consecutive wrong codes",
-                user.getId(),
+                user.getPublicId(),
                 user.getMfaFailedCodes());
         audit.record(
-                user.getId(),
+                user.getPublicId(),
                 AuditAction.LOCK_MFA,
-                AuditTarget.user(user.getId()),
+                AuditTarget.user(user.getPublicId()),
                 Map.of(),
                 Map.of("consecutiveWrongCodes", user.getMfaFailedCodes()));
     }

@@ -214,7 +214,9 @@ class SecondFactorApiIT {
     void aPasswordThatMustBeChangedIsSaidBeforeAnyChallenge() throws Exception {
         // Arrange
         var account = account(Role.ANALYST);
-        jdbc.update("UPDATE users SET password_change_required = true WHERE id = ?", account.id());
+        jdbc.update(
+                "UPDATE users SET password_change_required = true WHERE public_id = ?",
+                account.id());
 
         // Act
         var result = signIn(account.email());
@@ -431,7 +433,7 @@ class SecondFactorApiIT {
         assertThat(storedSecret(account.id())).isNotNull();
         var entries =
                 jdbc.queryForList(
-                        "SELECT action, actor_id, target_type FROM audit_log WHERE target_id = ?",
+                        "SELECT action, (SELECT public_id FROM users WHERE id = actor_id) AS actor_id, target_type FROM audit_log WHERE target_id = ?",
                         account.id());
         assertThat(entries).hasSize(1);
         assertThat(entries.getFirst().get("action")).isEqualTo("ENROLL_MFA");
@@ -544,7 +546,7 @@ class SecondFactorApiIT {
         assertThat(storedSecret(enrolled.id())).isNull();
         var entries =
                 jdbc.queryForList(
-                        "SELECT actor_id, target_type, details::text AS details FROM audit_log"
+                        "SELECT (SELECT public_id FROM users WHERE id = actor_id) AS actor_id, target_type, details::text AS details FROM audit_log"
                                 + " WHERE target_id = ? AND action = 'RESET_MFA'",
                         enrolled.id());
         assertThat(entries).hasSize(1);
@@ -653,7 +655,7 @@ class SecondFactorApiIT {
         assertThat(activeRefreshTokens(administrator.id())).isZero();
         var entries =
                 jdbc.queryForList(
-                        "SELECT actor_id FROM audit_log WHERE target_id = ? AND action = 'RESET_MFA'",
+                        "SELECT (SELECT public_id FROM users WHERE id = actor_id) AS actor_id FROM audit_log WHERE target_id = ? AND action = 'RESET_MFA'",
                         administrator.id());
         assertThat(entries).hasSize(1);
         assertThat(entries.getFirst().get("actor_id")).isEqualTo(administrator.id());
@@ -1013,7 +1015,7 @@ class SecondFactorApiIT {
         // Arrange
         var enrolled = enrolled(Role.TECHNICIAN);
         var challenge = challenge(enrolled.email());
-        jdbc.update("UPDATE users SET enabled = false WHERE id = ?", enrolled.id());
+        jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", enrolled.id());
         var sessionsBefore = activeRefreshTokens(enrolled.id());
 
         // Act
@@ -1035,7 +1037,7 @@ class SecondFactorApiIT {
         // Arrange
         var enrolled = enrolled(Role.ANALYST);
         var challenge = challenge(enrolled.email());
-        jdbc.update("UPDATE users SET role = 'CITIZEN' WHERE id = ?", enrolled.id());
+        jdbc.update("UPDATE users SET role = 'CITIZEN' WHERE public_id = ?", enrolled.id());
         var sessionsBefore = activeRefreshTokens(enrolled.id());
 
         // Act
@@ -1114,7 +1116,8 @@ class SecondFactorApiIT {
         var account = account(Role.CITIZEN);
         var refreshToken =
                 read(signIn(account.email()).andExpect(status().isCreated()), "$.refreshToken");
-        jdbc.update("UPDATE users SET role = 'MUNICIPAL_OPERATOR' WHERE id = ?", account.id());
+        jdbc.update(
+                "UPDATE users SET role = 'MUNICIPAL_OPERATOR' WHERE public_id = ?", account.id());
 
         // Act
         var result = refresh(refreshToken);
@@ -1173,7 +1176,8 @@ class SecondFactorApiIT {
         var plainToken = "no-code-" + UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO refresh_token (user_id, token_hash, expires_at, second_factor)"
-                        + " VALUES (?, encode(sha256(convert_to(?, 'UTF8')), 'hex'), ?, false)",
+                        + " VALUES ((SELECT id FROM users WHERE public_id = ?),"
+                        + " encode(sha256(convert_to(?, 'UTF8')), 'hex'), ?, false)",
                 userId,
                 plainToken,
                 OffsetDateTime.ofInstant(clock.instant().plus(Duration.ofDays(1)), ZoneOffset.UTC));
@@ -1196,7 +1200,7 @@ class SecondFactorApiIT {
                         "INSERT INTO users (name, email, password_hash, role, enabled)"
                                 + " VALUES ('Test "
                                 + role
-                                + "', ?, ?, ?, true) RETURNING id",
+                                + "', ?, ?, ?, true) RETURNING public_id",
                         UUID.class,
                         email,
                         passwordEncoder.encode(PASSWORD),
@@ -1338,24 +1342,28 @@ class SecondFactorApiIT {
 
     private String storedSecret(UUID userId) {
         return jdbc.queryForObject(
-                "SELECT mfa_secret FROM users WHERE id = ?", String.class, userId);
+                "SELECT mfa_secret FROM users WHERE public_id = ?", String.class, userId);
     }
 
     private int refreshTokens(UUID userId) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM refresh_token WHERE user_id = ?", Integer.class, userId);
+                "SELECT count(*) FROM refresh_token WHERE user_id = (SELECT id FROM users WHERE public_id = ?)",
+                Integer.class,
+                userId);
     }
 
     private int activeRefreshTokens(UUID userId) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM refresh_token WHERE user_id = ? AND revoked_at IS NULL",
+                "SELECT count(*) FROM refresh_token WHERE user_id = (SELECT id FROM users WHERE public_id = ?) AND revoked_at IS NULL",
                 Integer.class,
                 userId);
     }
 
     private int challenges(UUID userId) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM mfa_challenges WHERE user_id = ?", Integer.class, userId);
+                "SELECT count(*) FROM mfa_challenges WHERE user_id = (SELECT id FROM users WHERE public_id = ?)",
+                Integer.class,
+                userId);
     }
 
     private boolean isSpent(String challengeToken) {

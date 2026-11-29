@@ -67,8 +67,8 @@ class ThumbnailBackfillIT {
     @Autowired private ThumbnailBackfill backfill;
     @MockitoSpyBean private StorageService storage;
 
-    private UUID citizen;
-    private UUID incident;
+    private Long citizen;
+    private Long incident;
 
     @BeforeEach
     void createCitizenAndIncident() {
@@ -76,14 +76,14 @@ class ThumbnailBackfillIT {
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING id",
-                        UUID.class,
+                        Long.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
         incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
                                 + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.',"
                                 + " 'REPORTED', ?, ?) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         citizen,
                         Timestamp.from(MONDAY),
                         Timestamp.from(MONDAY));
@@ -99,17 +99,17 @@ class ThumbnailBackfillIT {
     // T7
     @Test
     void generatesTheMissingThumbnailsAndASecondRunChangesNothing() {
-        List<UUID> without = new ArrayList<>();
+        List<Long> without = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
             without.add(photo("image/jpeg", TestImages.jpeg(800 + i, 600), null));
         }
         String ownThumbnail = storage.put(TestImages.jpeg(256, 192));
-        UUID with = photo("image/jpeg", TestImages.jpeg(1024, 768), ownThumbnail);
-        UUID webp = photo("image/webp", TestImages.webp(), null);
+        Long with = photo("image/jpeg", TestImages.jpeg(1024, 768), ownThumbnail);
+        Long webp = photo("image/webp", TestImages.webp(), null);
 
         runTheProcess();
 
-        for (UUID id : without) {
+        for (Long id : without) {
             String key = thumbnailKeyOf(id);
             assertThat(key).as("the thumbnail of %s", id).isNotNull();
             var image = TestImages.read(storage.get(key));
@@ -130,7 +130,7 @@ class ThumbnailBackfillIT {
     // the one stored second is removed, so no file is left without a row.
     @Test
     void theRunThatComesSecondRemovesItsThumbnail() {
-        UUID id = photo("image/jpeg", TestImages.jpeg(800, 600), null);
+        Long id = photo("image/jpeg", TestImages.jpeg(800, 600), null);
         String firstRunsKey = storage.put(TestImages.jpeg(256, 192));
         List<String> storedBySecondRun = new ArrayList<>();
         doAnswer(
@@ -159,7 +159,7 @@ class ThumbnailBackfillIT {
     // not a failure: the process must not end with an error for it.
     @Test
     void aFileTheSecondRunCannotRemoveIsNotAFailure() {
-        UUID id = photo("image/jpeg", TestImages.jpeg(800, 600), null);
+        Long id = photo("image/jpeg", TestImages.jpeg(800, 600), null);
         String firstRunsKey = storage.put(TestImages.jpeg(256, 192));
         doAnswer(
                         invocation -> {
@@ -212,13 +212,13 @@ class ThumbnailBackfillIT {
     }
 
     /** A row whose file is in the storage, as a photo uploaded before #423 or since. */
-    private UUID photo(String fileType, byte[] content, String thumbnailKey) {
+    private Long photo(String fileType, byte[] content, String thumbnailKey) {
         String key = storage.put(content);
         return jdbc.queryForObject(
                 "INSERT INTO attachment (incident_id, uploader_id, file_name, file_type, file_size,"
                         + " storage_key, thumbnail_storage_key, content_hash, uploaded_at)"
                         + " VALUES (?, ?, 'IMG_0001.jpg', ?, ?, ?, ?, ?, now()) RETURNING id",
-                UUID.class,
+                Long.class,
                 incident,
                 citizen,
                 fileType,
@@ -228,7 +228,7 @@ class ThumbnailBackfillIT {
                 (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", ""));
     }
 
-    private String thumbnailKeyOf(UUID attachment) {
+    private String thumbnailKeyOf(Long attachment) {
         return jdbc.queryForObject(
                 "SELECT thumbnail_storage_key FROM attachment WHERE id = ?",
                 String.class,

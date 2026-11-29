@@ -9,7 +9,6 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -75,7 +74,7 @@ public class PasswordChangeService {
                 status -> replacePassword(user.getId(), user.getPasswordHash(), newHash));
     }
 
-    private void replacePassword(UUID userId, String verifiedHash, String newHash) {
+    private void replacePassword(Long userId, String verifiedHash, String newHash) {
         // Locked and read again: of two changes at once with the same current password, the second
         // waits for the first and then finds that the password it checked is no longer the one
         // stored, so it gets the same 401 as a wrong password.
@@ -95,9 +94,9 @@ public class PasswordChangeService {
         challenges.spendOpen(userId, now);
         // The account is its own actor: it is the only one who knows the password.
         audit.record(
-                userId,
+                user.getPublicId(),
                 AuditAction.CHANGE_PASSWORD,
-                AuditTarget.user(userId),
+                AuditTarget.user(user.getPublicId()),
                 Map.of(PASSWORD_CHANGE_REQUIRED, wasRequired),
                 Map.of(PASSWORD_CHANGE_REQUIRED, false));
     }

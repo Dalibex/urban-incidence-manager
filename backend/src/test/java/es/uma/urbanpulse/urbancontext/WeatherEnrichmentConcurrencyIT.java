@@ -60,7 +60,7 @@ class WeatherEnrichmentConcurrencyIT {
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
-                                + " RETURNING id",
+                                + " RETURNING public_id",
                         UUID.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
     }
@@ -70,14 +70,19 @@ class WeatherEnrichmentConcurrencyIT {
         if (incident != null) {
             jdbc.update(
                     "DELETE FROM external_observation WHERE urban_context_id IN"
-                            + " (SELECT id FROM urban_context WHERE incident_id = ?)",
+                            + " (SELECT id FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?))",
                     incident);
-            jdbc.update("DELETE FROM urban_context WHERE incident_id = ?", incident);
-            TestHistories.delete(jdbc, "incident_id = ?", incident);
-            jdbc.update("DELETE FROM location WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM incident WHERE id = ?", incident);
+            jdbc.update(
+                    "DELETE FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            TestHistories.delete(
+                    jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
+            jdbc.update(
+                    "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
         }
-        jdbc.update("DELETE FROM users WHERE id = ?", citizen);
+        jdbc.update("DELETE FROM users WHERE public_id = ?", citizen);
     }
 
     @AfterAll
@@ -106,13 +111,13 @@ class WeatherEnrichmentConcurrencyIT {
         assertThat(answeredCalls() - answeredBefore).isEqualTo(2);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT count(*) FROM urban_context WHERE incident_id = ?",
+                                "SELECT count(*) FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                                 Integer.class,
                                 incident))
                 .isEqualTo(1);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT status FROM urban_context WHERE incident_id = ?",
+                                "SELECT status FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                                 String.class,
                                 incident))
                 .isEqualTo("COMPLETE");
@@ -120,7 +125,7 @@ class WeatherEnrichmentConcurrencyIT {
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM external_observation o"
                                         + " JOIN urban_context c ON c.id = o.urban_context_id"
-                                        + " WHERE c.incident_id = ?",
+                                        + " WHERE c.incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                                 Integer.class,
                                 incident))
                 .isEqualTo(3);
@@ -134,17 +139,22 @@ class WeatherEnrichmentConcurrencyIT {
         UUID id =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status,"
-                                + " reported_at, updated_at) VALUES (?, 'Broken streetlight',"
-                                + " 'The lamp is off.', 'REPORTED', ?, ?) RETURNING id",
+                                + " reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', 'REPORTED', ?, ?) RETURNING public_id",
                         UUID.class,
                         citizen,
                         reportedAt,
                         reportedAt);
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 id);
-        jdbc.update("INSERT INTO urban_context (incident_id, status) VALUES (?, 'PENDING')", id);
+        jdbc.update(
+                "INSERT INTO urban_context (incident_id, status) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?), 'PENDING')",
+                id);
         return id;
     }
 

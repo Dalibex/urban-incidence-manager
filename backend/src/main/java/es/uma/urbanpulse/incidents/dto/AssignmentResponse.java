@@ -23,13 +23,13 @@ public record AssignmentResponse(
     public record Technician(UUID id, String name) {
 
         static Technician of(User user) {
-            return user == null ? null : new Technician(user.getId(), user.getName());
+            return user == null ? null : new Technician(user.getPublicId(), user.getName());
         }
     }
 
     public static AssignmentResponse of(Assignment assignment) {
         return new AssignmentResponse(
-                assignment.getId(),
+                assignment.getPublicId(),
                 DepartmentResponse.of(assignment.getDepartment()),
                 Technician.of(assignment.getTechnician()),
                 assignment.getTeam(),

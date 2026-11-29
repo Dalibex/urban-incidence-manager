@@ -1,17 +1,10 @@
+import type { LoadFailureProps } from '@urbanpulse/ui';
 import { View } from 'react-native';
 
 import { ApiCallError } from '../query-client';
 import { screenStyles } from '../screens/styles';
 import { Button } from './Button';
 import { FormMessage } from './FormMessage';
-
-interface LoadFailureProps {
-  /** What could not be loaded, as in "Your reports could not be loaded." */
-  what: string;
-  error: unknown;
-  retrying: boolean;
-  onRetry: () => void;
-}
 
 /** A query that failed, with the reason the user can act on and a way to try again. */
 export function LoadFailure({ what, error, retrying, onRetry }: LoadFailureProps) {
@@ -27,10 +20,11 @@ export function LoadFailure({ what, error, retrying, onRetry }: LoadFailureProps
         }
       />
       <Button
-        label={retrying ? 'Trying again…' : 'Try again'}
+        label="Try again"
+        loadingLabel="Trying again…"
         onPress={onRetry}
         variant="secondary"
-        disabled={retrying}
+        loading={retrying}
       />
     </View>
   );

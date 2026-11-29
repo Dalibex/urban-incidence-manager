@@ -4,7 +4,6 @@ import es.uma.urbanpulse.incidents.entity.EvidenceContent;
 import es.uma.urbanpulse.incidents.repository.AttachmentRepository;
 import es.uma.urbanpulse.incidents.repository.AttachmentRepository.PhotoWithoutThumbnail;
 import es.uma.urbanpulse.shared.storage.StorageService;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Limit;
@@ -28,7 +27,7 @@ public class ThumbnailBackfill {
     private static final Logger log = LoggerFactory.getLogger(ThumbnailBackfill.class);
 
     /** Below every id the database generates: the walk starts after it. */
-    private static final UUID BEFORE_EVERY_ID = new UUID(0, 0);
+    private static final long BEFORE_EVERY_ID = 0;
 
     private final AttachmentRepository attachments;
     private final StorageService storage;

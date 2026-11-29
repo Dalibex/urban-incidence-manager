@@ -54,6 +54,7 @@ class IncidentAssignmentServiceIT {
     private UUID otherTechnician;
     private UUID department;
     private UUID incident;
+    private Long incidentKey;
 
     @BeforeEach
     void createTheData() {
@@ -63,32 +64,34 @@ class IncidentAssignmentServiceIT {
         otherTechnician = user(Role.TECHNICIAN);
         department =
                 jdbc.queryForObject(
-                        "INSERT INTO department (name) VALUES (?) RETURNING id",
+                        "INSERT INTO department (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         "Department " + UUID.randomUUID());
-        incident =
-                jdbc.queryForObject(
+        var created =
+                jdbc.queryForMap(
                         "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
-                                + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.',"
-                                + " 'VALIDATED', ?, ?) RETURNING id",
-                        UUID.class,
+                                + " updated_at) VALUES ((SELECT id FROM users WHERE public_id = ?),"
+                                + " 'Broken streetlight', 'The lamp is off.', 'VALIDATED', ?, ?)"
+                                + " RETURNING id, public_id",
                         user(Role.CITIZEN),
                         Timestamp.from(MONDAY),
                         Timestamp.from(MONDAY));
+        incidentKey = (Long) created.get("id");
+        incident = (UUID) created.get("public_id");
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
                         + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
-                incident);
+                incidentKey);
     }
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
-        TestHistories.delete(jdbc, "incident_id = ?", incident);
-        jdbc.update("DELETE FROM assignment WHERE incident_id = ?", incident);
-        jdbc.update("DELETE FROM location WHERE incident_id = ?", incident);
-        jdbc.update("DELETE FROM incident WHERE id = ?", incident);
-        jdbc.update("DELETE FROM department WHERE id = ?", department);
-        users.forEach(user -> jdbc.update("DELETE FROM users WHERE id = ?", user));
+        TestHistories.delete(jdbc, "incident_id = ?", incidentKey);
+        jdbc.update("DELETE FROM assignment WHERE incident_id = ?", incidentKey);
+        jdbc.update("DELETE FROM location WHERE incident_id = ?", incidentKey);
+        jdbc.update("DELETE FROM incident WHERE id = ?", incidentKey);
+        jdbc.update("DELETE FROM department WHERE public_id = ?", department);
+        users.forEach(user -> jdbc.update("DELETE FROM users WHERE public_id = ?", user));
     }
 
     // T9: both operators read the same version; the second one gets 409.
@@ -114,7 +117,7 @@ class IncidentAssignmentServiceIT {
                                 transaction.executeWithoutResult(
                                         status -> {
                                             // The incident is read in this transaction at `read`...
-                                            incidents.findById(incident).orElseThrow();
+                                            incidents.findById(incidentKey).orElseThrow();
                                             // ...another operator commits a change meanwhile...
                                             changeFromAnotherConnection();
                                             // ...and this reassignment is saved on what it read.
@@ -127,7 +130,7 @@ class IncidentAssignmentServiceIT {
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM assignment WHERE incident_id = ?",
                                 Long.class,
-                                incident))
+                                incidentKey))
                 .isOne();
         assertThat(storedHistory()).containsExactly("ASSIGNED");
         assertThat(storedStatus()).isEqualTo("ASSIGNED");
@@ -149,7 +152,7 @@ class IncidentAssignmentServiceIT {
                         connection.prepareStatement(
                                 "UPDATE incident SET version = version + 1 WHERE id = ?")) {
             connection.setAutoCommit(true);
-            update.setObject(1, incident);
+            update.setObject(1, incidentKey);
             assertThat(update.executeUpdate()).isEqualTo(1);
         } catch (SQLException e) {
             throw new IllegalStateException(e);
@@ -160,7 +163,7 @@ class IncidentAssignmentServiceIT {
         UUID id =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?,"
-                                + " '{bcrypt}not-used', ?) RETURNING id",
+                                + " '{bcrypt}not-used', ?) RETURNING public_id",
                         UUID.class,
                         "Test " + role,
                         role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -171,25 +174,26 @@ class IncidentAssignmentServiceIT {
 
     private List<UUID> activeTechnicians() {
         return jdbc.queryForList(
-                "SELECT technician_id FROM assignment WHERE incident_id = ? AND is_active",
+                "SELECT u.public_id FROM assignment a JOIN users u ON u.id = a.technician_id"
+                        + " WHERE a.incident_id = ? AND a.is_active",
                 UUID.class,
-                incident);
+                incidentKey);
     }
 
     private List<String> storedHistory() {
         return jdbc.queryForList(
                 "SELECT new_status FROM status_change WHERE incident_id = ? ORDER BY instant",
                 String.class,
-                incident);
+                incidentKey);
     }
 
     private int storedVersion() {
         return jdbc.queryForObject(
-                "SELECT version FROM incident WHERE id = ?", Integer.class, incident);
+                "SELECT version FROM incident WHERE id = ?", Integer.class, incidentKey);
     }
 
     private String storedStatus() {
         return jdbc.queryForObject(
-                "SELECT status FROM incident WHERE id = ?", String.class, incident);
+                "SELECT status FROM incident WHERE id = ?", String.class, incidentKey);
     }
 }

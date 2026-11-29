@@ -65,7 +65,7 @@ public class IncidentQueryService {
         var visible = IncidentReadAccess.visibleTo(userId, role).and(filter.specification());
         var found = incidents.findAll(visible, page);
         var thumbnails =
-                role == Role.CITIZEN ? firstOwnPhotos(userId, found) : Map.<UUID, UUID>of();
+                role == Role.CITIZEN ? firstOwnPhotos(userId, found) : Map.<Long, UUID>of();
         return PageResponse.of(
                 found,
                 incident ->
@@ -74,12 +74,12 @@ public class IncidentQueryService {
     }
 
     /** One query for the whole page, not one per incident: incident id to its first own photo. */
-    private Map<UUID, UUID> firstOwnPhotos(UUID citizenId, Page<Incident> found) {
+    private Map<Long, UUID> firstOwnPhotos(UUID citizenId, Page<Incident> found) {
         if (found.isEmpty()) {
             return Map.of();
         }
         var ids = found.map(Incident::getId).toList();
-        var firstPerIncident = new HashMap<UUID, UUID>();
+        var firstPerIncident = new HashMap<Long, UUID>();
         // They come oldest first: keep the first of each incident.
         for (var photo : attachments.findPhotosOfIncidentsUploadedBy(ids, citizenId)) {
             firstPerIncident.putIfAbsent(photo.incidentId(), photo.attachmentId());
@@ -146,8 +146,8 @@ public class IncidentQueryService {
      * @throws IncidentNotFoundException if it does not exist or the caller may not see it
      */
     public List<StatusChangeResponse> history(UUID incidentId, UUID userId, Role role) {
-        visibleIncident(incidentId, userId, role);
-        return statusChanges.findHistory(incidentId).stream()
+        var incident = visibleIncident(incidentId, userId, role);
+        return statusChanges.findHistory(incident.getId()).stream()
                 .filter(change -> role != Role.CITIZEN || change.isVisibleToCitizen())
                 .map(change -> StatusChangeResponse.of(change, role))
                 .toList();
