@@ -56,6 +56,10 @@ public class Attachment {
     @Column(name = "storage_key", nullable = false)
     private String storageKey;
 
+    /** The key of the small version of the photo (#423), or {@code null} when it has none. */
+    @Column(name = "thumbnail_storage_key")
+    private String thumbnailStorageKey;
+
     @Column(name = "content_hash", nullable = false)
     private String contentHash;
 

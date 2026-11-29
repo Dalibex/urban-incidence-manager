@@ -163,6 +163,48 @@ class EvidenceConcurrentUploadIT {
         assertThatTheFileOfTheLoserIsRemoved(storedKeys);
     }
 
+    // #425 T16: a photo with a thumbnail refused in the second transaction leaves neither file.
+    @Test
+    void theThumbnailOfARefusedPhotoIsRemovedWithIt() throws Exception {
+        List<String> storedKeys =
+                whileStoring(
+                        () ->
+                                jdbc.update(
+                                        "UPDATE incident SET status = 'VALIDATED' WHERE id = ?",
+                                        incident));
+
+        upload(TestImages.jpeg(640, 480))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ATTACHMENT_NOT_ALLOWED"));
+
+        assertThat(photos()).isZero();
+        assertThat(storedKeys).as("the photo and its thumbnail").hasSize(2);
+        assertThat(storedKeys).noneMatch(storage::exists);
+    }
+
+    // #425 T17: of two uploads of the same photo at once, the one answered as a retry removes its
+    // thumbnail too, so the photo keeps one thumbnail.
+    @Test
+    void theRetryOfASimultaneousUploadRemovesItsThumbnailToo() throws Exception {
+        byte[] photo = TestImages.jpeg(640, 480);
+        UUID[] winner = new UUID[1];
+        List<String> storedKeys =
+                whileStoring(
+                        () -> {
+                            if (winner[0] == null) {
+                                winner[0] = otherRequestCommits(photo);
+                            }
+                        });
+
+        upload(photo)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(winner[0].toString()));
+
+        assertThat(photos()).isEqualTo(1);
+        assertThat(storedKeys).hasSize(2);
+        assertThat(storedKeys).noneMatch(storage::exists);
+    }
+
     // #275 B: the other upload holds the incident while it writes its row, so this one must wait
     // for it before counting. The side transaction plays that upload and commits only once this
     // one is waiting for it.

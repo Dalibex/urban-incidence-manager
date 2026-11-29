@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Each JPEG or PNG photo gets a small version of at most 256 px when it is uploaded, and *My reports* in the mobile app downloads it for the thumbnail of each row instead of the whole photo: tens of KB per photo, about half a megabyte for a page of 20 reports instead of several MB. The detail of a report and the web gallery keep the whole photo. `GET /attachments/{attachmentId}/thumbnail` answers it with the same roles, `404` rules and headers as the photo, and answers the photo itself when it has none (a WebP, an image over 25 megapixels or one that cannot be read). Migration `V24` adds `thumbnail_storage_key` to the attachments. To give a thumbnail to the photos uploaded before, run `docker compose --profile admin run --rm generate-thumbnails` once after updating; it is safe to run again (#423).
+
 ### Changed
 
 - New incidents, users, comments, photos and the other records the API names get a UUIDv7 as their id, which grows with the time of creation; existing records keep theirs, and every endpoint takes and returns the same ids as before. Inside the database every table now has a numeric key: migration `V25` rewrites the keys of every table in one transaction when the backend starts, which takes a while on a large database (72 seconds with 100,000 incidents, on a developer laptop). Back up the database before upgrading: once `V25` has run, an image of an earlier version no longer starts on it (#369).

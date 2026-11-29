@@ -17,6 +17,7 @@ import es.uma.urbanpulse.shared.web.FileTooLargeException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -33,7 +34,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * The photos of an incident (ADR-0013). Who may read or add them is who may see the incident
  * ({@link IncidentReadAccess}), so an incident the caller may not see, or a photo of one, is a
  * {@code 404}; a citizen may only add them while the incident is {@code REPORTED}, and only sees
- * the photos they uploaded themselves (#284).
+ * the photos they uploaded themselves (#284). Each JPEG or PNG photo gets a small version for the
+ * thumbnails ({@link PhotoThumbnail}, #423), which follows the same rules as its photo.
  */
 @Service
 public class EvidenceService {
@@ -95,7 +97,11 @@ public class EvidenceService {
      * transaction locks the incident and repeats the checks before writing the row (#275). Of two
      * uploads at once, the second one waits for the first and then finds the same content, which it
      * answers as a retry, or no room left; if the incident left {@code REPORTED}, a citizen's
-     * upload is refused. In every case the file it stored is removed.
+     * upload is refused. In every case the files it stored are removed.
+     *
+     * <p>The thumbnail is generated and stored with the photo, before the second transaction. A
+     * thumbnail that cannot be generated or stored leaves the photo without one; it never fails the
+     * upload (#423).
      *
      * @throws IncidentNotFoundException if it does not exist or the caller may not see it
      * @throws AttachmentNotAllowedException if a citizen adds it after {@code REPORTED}
@@ -111,25 +117,51 @@ public class EvidenceService {
         }
 
         var content = checked.content();
-        String key = storage.put(content.bytes());
+        // Generated before any file is stored, so a failure while decoding leaves none behind.
+        var thumbnail = PhotoThumbnail.of(content);
+        var keys = new StoredKeys(storage.put(content.bytes()), store(thumbnail, content));
         Upload upload;
         try {
-            upload = inTransaction(() -> insert(incidentId, userId, role, fileName, content, key));
+            upload = inTransaction(() -> insert(incidentId, userId, role, fileName, content, keys));
         } catch (RuntimeException e) {
-            discard(key, e);
+            discard(keys.photo(), e);
+            discard(keys.thumbnail(), e);
             throw e;
         }
         if (!upload.created()) {
-            removeUnusedFile(key);
+            removeUnusedFile(keys.photo());
+            removeUnusedFile(keys.thumbnail());
         }
         return upload;
     }
 
+    /** The keys of a stored photo and of its thumbnail, {@code null} when it has none. */
+    private record StoredKeys(String photo, String thumbnail) {}
+
     /**
-     * Removes the file of an upload answered with the photo another upload stored. The answer is
+     * Stores the thumbnail of a photo and returns its key, or {@code null} when the photo cannot
+     * have one or the storage fails: the photo is then kept without it (#423).
+     */
+    private String store(Optional<PhotoThumbnail> thumbnail, EvidenceContent content) {
+        if (thumbnail.isEmpty()) {
+            return null;
+        }
+        try {
+            return storage.put(thumbnail.get().bytes());
+        } catch (RuntimeException e) {
+            log.warn("Could not store the thumbnail of the photo {}", content.sha256(), e);
+            return null;
+        }
+    }
+
+    /**
+     * Removes a file of an upload answered with the photo another upload stored. The answer is
      * already right, so a failure only leaves a file no row points to, which is logged.
      */
     private void removeUnusedFile(String key) {
+        if (key == null) {
+            return;
+        }
         try {
             storage.delete(key);
         } catch (RuntimeException e) {
@@ -168,7 +200,7 @@ public class EvidenceService {
             Role role,
             String fileName,
             EvidenceContent content,
-            String key) {
+            StoredKeys keys) {
         var incident =
                 incidents
                         .findLockedByPublicId(incidentId)
@@ -193,7 +225,8 @@ public class EvidenceService {
         attachment.setFileType(content.contentType());
         attachment.setFileSize(content.size());
         attachment.setContentHash(content.sha256());
-        attachment.setStorageKey(key);
+        attachment.setStorageKey(keys.photo());
+        attachment.setThumbnailStorageKey(keys.thumbnail());
         attachment.setUploadedAt(OffsetDateTime.now(clock));
         return new Upload(AttachmentResponse.of(attachments.saveAndFlush(attachment)), true);
     }
@@ -221,6 +254,9 @@ public class EvidenceService {
 
     /** Removes a stored file whose row was not written; a failure to do so is kept in {@code e}. */
     private void discard(String key, RuntimeException e) {
+        if (key == null) {
+            return;
+        }
         try {
             storage.delete(key);
         } catch (RuntimeException deleteFailure) {
@@ -238,15 +274,42 @@ public class EvidenceService {
      */
     @Transactional(readOnly = true)
     public Photo content(UUID attachmentId, UUID userId, Role role) {
-        var attachment =
-                attachments
-                        .findByPublicId(attachmentId)
-                        .filter(found -> role != Role.CITIZEN || isUploadedBy(found, userId))
-                        .filter(found -> isVisible(found.getIncident().getPublicId(), userId, role))
-                        .orElseThrow(() -> new AttachmentNotFoundException(attachmentId));
+        var attachment = readable(attachmentId, userId, role);
         return new Photo(
                 attachment.getFileType(),
                 new ByteArrayResource(storage.get(attachment.getStorageKey())));
+    }
+
+    /**
+     * The small version of a photo (#423), with the same rules as {@link #content}. A photo without
+     * one (a WebP, one over the pixel limit, one not processed yet) answers the photo itself, so
+     * the client always gets an image.
+     *
+     * @throws AttachmentNotFoundException as {@link #content}
+     */
+    @Transactional(readOnly = true)
+    public Photo thumbnail(UUID attachmentId, UUID userId, Role role) {
+        var attachment = readable(attachmentId, userId, role);
+        if (attachment.getThumbnailStorageKey() == null) {
+            return new Photo(
+                    attachment.getFileType(),
+                    new ByteArrayResource(storage.get(attachment.getStorageKey())));
+        }
+        return new Photo(
+                PhotoThumbnail.CONTENT_TYPE,
+                new ByteArrayResource(storage.get(attachment.getThumbnailStorageKey())));
+    }
+
+    /**
+     * @throws AttachmentNotFoundException if it does not exist, the caller may not see its
+     *     incident, or the caller is a citizen who did not upload it
+     */
+    private Attachment readable(UUID attachmentId, UUID userId, Role role) {
+        return attachments
+                .findByPublicId(attachmentId)
+                .filter(found -> role != Role.CITIZEN || isUploadedBy(found, userId))
+                .filter(found -> isVisible(found.getIncident().getPublicId(), userId, role))
+                .orElseThrow(() -> new AttachmentNotFoundException(attachmentId));
     }
 
     private Incident visibleIncident(UUID incidentId, UUID userId, Role role) {

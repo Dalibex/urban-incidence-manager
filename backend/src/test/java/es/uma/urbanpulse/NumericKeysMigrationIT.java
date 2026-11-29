@@ -34,7 +34,7 @@ class NumericKeysMigrationIT {
                             .asCompatibleSubstituteFor("postgres"));
 
     /** The last migration with UUID keys. */
-    private static final String BEFORE_THE_NUMERIC_KEYS = "23";
+    private static final String BEFORE_THE_NUMERIC_KEYS = "24";
 
     private static final UUID CITIZEN = UUID.fromString("a0000000-0000-4000-8000-000000000001");
     private static final UUID OPERATOR = UUID.fromString("a0000000-0000-4000-8000-000000000002");

@@ -213,7 +213,8 @@ A new role of the [final delivery](#-final-delivery), not built yet.
   accuracy is sent only while the pin is on the phone's position. After sending, optional photos
   from the camera or the gallery (#193).
 - **My reports** (#45): the citizen's incidents filtered by open or closed; title, date and status,
-  and a thumbnail of the first photo the citizen uploaded when there is one (#279).
+  and a thumbnail of the first photo the citizen uploaded when there is one (#279), downloaded as
+  its small version of at most 256 px (#423).
 - **Detail** (#45): the report, its position, the photos the citizen uploaded (#279, never those
   added by staff: #284) and the history the citizen may see (ADR-0020, *Citizen sees*): an
   information request shows as a message from the city council, and a rejection shows its reason.

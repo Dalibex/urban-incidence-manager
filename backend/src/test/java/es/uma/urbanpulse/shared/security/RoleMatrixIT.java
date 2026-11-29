@@ -301,6 +301,14 @@ class RoleMatrixIT {
                                 Role.MUNICIPAL_OPERATOR,
                                 Role.TECHNICIAN,
                                 Role.ADMINISTRATOR)),
+                row(
+                        "GET /attachments/{id}/thumbnail, id not a UUID",
+                        () -> get(API + "/attachments/" + NOT_A_UUID + "/thumbnail"),
+                        roles(
+                                Role.CITIZEN,
+                                Role.MUNICIPAL_OPERATOR,
+                                Role.TECHNICIAN,
+                                Role.ADMINISTRATOR)),
                 // Collaboration and context.
                 row(
                         "GET /incidents/{id}/comments, id not a UUID",
