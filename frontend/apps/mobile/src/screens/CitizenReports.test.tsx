@@ -26,7 +26,7 @@ jest.mock('@urbanpulse/api-client', () => ({
 }));
 jest.mock('../session/SessionContext', () => ({ useSession: () => ({ api: {} }) }));
 jest.mock('@react-navigation/native', () => ({ useFocusEffect: jest.fn() }));
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons', () => ({ Feather: () => null, Ionicons: () => null }));
 
 type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
 type Incident = components['schemas']['IncidentResponse'];
