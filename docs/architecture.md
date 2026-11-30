@@ -79,7 +79,7 @@ same REST API and a set of TypeScript packages ([ADR-0007](adr/0007-client-appli
 | Backend API | Spring Boot, REST, contract first | [ADR-0008](adr/0008-backend.md), [ADR-0010](adr/0010-modular-monolith.md) | Yes; the second factor of staff ([ADR-0021](adr/0021-multi-factor-authentication.md)) since #57 |
 | Database | PostgreSQL with PostGIS, Flyway migrations | [ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geospatial-data-management.md), [ADR-0014](adr/0014-database-migrations-flyway.md) | Yes |
 | Tiles builder | One-off process that builds the base map | [ADR-0016](adr/0016-self-hosted-osm-base-map.md) | Yes |
-| Evidence storage | Cloudinary behind a storage interface; a Docker volume until #344 | [ADR-0027](adr/0027-evidence-in-an-external-image-service.md), which supersedes [ADR-0013](adr/0013-evidence-storage.md) | The volume, in the API (#192), the mobile upload (#193) and the web gallery (#194); Cloudinary no, Planned: #344 |
+| Evidence storage | Cloudinary behind a storage interface, chosen by `STORAGE_PROVIDER`; the Docker volume in development, the tests and until the photos are copied | [ADR-0027](adr/0027-evidence-in-an-external-image-service.md), which supersedes [ADR-0013](adr/0013-evidence-storage.md) | Yes: the volume since #192, Cloudinary and the copy and cleanup processes since #344 |
 | Reverse proxy | nginx, the single published entry point, that also serves the web app and the base map | [ADR-0017](adr/0017-reverse-proxy.md) | Yes (#199, #200) |
 | Cache | Redis | [ADR-0022](adr/0022-redis-from-measurements.md), which supersedes [ADR-0012](adr/0012-cache-redis.md) | No, until a measurement or a second replica asks for it |
 | Load test observability | Prometheus and Grafana, with the backend's Micrometer metrics, and the backend's structured logs in Loki, collected by Grafana Alloy; development only | [ADR-0023](adr/0023-load-test-observability.md), amended by [ADR-0030](adr/0030-structured-logs.md) | The metrics, in the `observability` profile of the development Compose (#176); the logs, no (Planned: #365) |
@@ -216,14 +216,14 @@ Open-Meteo slow (`WeatherEnrichmentIT`) and down (`WeatherEnrichmentWithoutOpenM
 only correct with one replica; [ADR-0022](adr/0022-redis-from-measurements.md) says when they move
 to Redis.
 
-### QA-4: A backend restart loses no confirmed data or evidence (ADR-0011, ADR-0013)
+### QA-4: A backend restart loses no confirmed data or evidence (ADR-0011, ADR-0027)
 
 | Part | Value |
 | --- | --- |
 | Source | The operator of the deployment, or a crash |
 | Stimulus | The backend container is stopped (`SIGTERM`) and started again, or replaced by a new image |
 | Environment | Normal operation, with incidents, history and evidence already confirmed to the clients |
-| Artifact | Backend container, the `postgres-data` and `evidence_data` volumes |
+| Artifact | Backend container, the `postgres-data` volume, and the storage of the photos (the `evidence_data` volume or Cloudinary, ADR-0027) |
 | Response | The backend stops cleanly and, once started, serves every confirmed incident, history entry and evidence file |
 | Response measure | 0 confirmed records or files lost; the container stops within 30 s of `SIGTERM`; the API is healthy again within 60 s of the start |
 
