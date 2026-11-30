@@ -84,8 +84,11 @@ in a new final status, `MERGED`, and its reports move to the incident that remai
 
 ### The merge
 
-`POST /incidents/{incidentId}/merges` merges incident B (in the body) into incident A (the path),
-in one transaction:
+`POST /incidents/{incidentId}/merge` merges incident B (the path) into incident A
+(`targetIncidentId` in the body), in one transaction. The action is a sub-resource of B because B
+is the incident whose status changes, as every domain action of ADR-0020 is a sub-resource of the
+incident it moves. The body carries the two versions the operator read: `version` for B, as in
+every action of ADR-0020 (`IncidentActionRequest`), and `targetVersion` for A.
 
 1. **Who:** `MUNICIPAL_OPERATOR` or `ADMINISTRATOR`, with a required **reason**.
 2. **Lock** A and B in the order of their keys, so two merges in opposite directions cannot
@@ -121,7 +124,7 @@ Once this ADR is accepted, the table of ADR-0020 gets one row, and `MERGED` join
 
 | From | To | Domain action (sub-resource) | Who | Required data | Citizen sees |
 |---|---|---|---|---|---|
-| `REPORTED`, `VALIDATED` | `MERGED` | `POST /incidents/{incidentId}/merges` (on the incident that remains) | Operator | Reason | *Joined to another report of the same problem*; never the reason |
+| `REPORTED`, `VALIDATED` | `MERGED` | `POST /incidents/{incidentId}/merge` (on the merged incident) | Operator | Target incident, the versions of both incidents, reason | *Joined to another report of the same problem*; never the reason |
 
 The `CHECK` constraints of `incident.status`, `status_change.previous_status` and
 `status_change.new_status` get `MERGED`; `IncidentStatus`, `IncidentTransition`, the contract and
