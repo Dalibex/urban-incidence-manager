@@ -46,7 +46,8 @@ export function ReopenPanel({ incident, ...callbacks }: PanelProps) {
       variant="secondary"
       confirm={{
         title: 'Reopen this incident?',
-        message: 'It can be assigned again. The citizen sees it as reopened, not your reason.',
+        message:
+          'Reopening cannot be undone: it has to be assigned and resolved again. The citizen sees it as reopened, not your reason.',
         confirmLabel: 'Reopen the incident',
         destructive: false,
       }}

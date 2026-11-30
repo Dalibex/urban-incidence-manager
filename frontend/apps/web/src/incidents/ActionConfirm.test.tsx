@@ -269,7 +269,7 @@ describe('confirm before an action that is final or hard to undo (#383)', () => 
       expect(asked.getByRole('heading', { name: 'Reopen this incident?' })).toBeTruthy();
       expect(
         asked.getByText(
-          'It can be assigned again. The citizen sees it as reopened, not your reason.',
+          'Reopening cannot be undone: it has to be assigned and resolved again. The citizen sees it as reopened, not your reason.',
         ),
       ).toBeTruthy();
       expect(document.activeElement).toBe(
