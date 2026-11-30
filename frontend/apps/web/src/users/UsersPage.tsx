@@ -54,6 +54,27 @@ export function UsersPage() {
   // `Button` takes no ref, so the focus is found through the element that holds it.
   const newAccount = useRef<HTMLDivElement>(null);
   const [creating, setCreating] = useState(false);
+  // The account whose editor is open. Here, not in the table, because the buttons of the header and
+  // of the editor share the one primary action of the view.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  // Another page or other filters show other rows: an editor left open would reopen by itself.
+  const viewKey = searchParams.toString();
+  const [seenViewKey, setSeenViewKey] = useState(viewKey);
+  if (viewKey !== seenViewKey) {
+    setSeenViewKey(viewKey);
+    setEditingId(null);
+  }
+  // A reload that no longer lists the edited account closes its editor, so it does not come back
+  // by itself with the row, and the header and the table agree on whether one is open.
+  if (
+    editingId !== null &&
+    users.data &&
+    !users.isPlaceholderData &&
+    !users.data.content.some((row) => row.id === editingId)
+  ) {
+    setEditingId(null);
+  }
+  const editorOpen = editingId !== null;
   const keepFocusAfterReload = useRef(false);
   const reload = useReloadUsers();
 
@@ -107,8 +128,15 @@ export function UsersPage() {
           <p className={styles.lead}>Accounts, roles and access.</p>
         </div>
         <div ref={newAccount}>
-          {/* The form is titled the same: while it is open there is one primary action in the view. */}
-          {!creating && <Button label="New staff account" onPress={() => setCreating(true)} />}
+          {/* The form is titled the same: while it is open there is one primary action in the view,
+              and an open editor has its own, so this one steps back. */}
+          {!creating && (
+            <Button
+              variant={editorOpen ? 'secondary' : 'primary'}
+              label="New staff account"
+              onPress={() => setCreating(true)}
+            />
+          )}
         </div>
       </header>
 
@@ -184,8 +212,10 @@ export function UsersPage() {
                 rows={users.data.content}
                 loading={users.isPlaceholderData}
                 signedInId={signedIn?.id}
-                // Another page or other filters show other rows: a panel left open would reopen by itself.
-                viewKey={searchParams.toString()}
+                editingId={editingId}
+                onEdit={setEditingId}
+                // The form is the primary action while it is open.
+                savePrimary={!creating}
                 onReloading={() => {
                   keepFocusAfterReload.current = true;
                 }}
@@ -208,19 +238,24 @@ interface UserTableProps {
   rows: User[];
   loading: boolean;
   signedInId: string | undefined;
-  /** Changes with the page and the filters. */
-  viewKey: string;
+  /** The account whose editor is open. */
+  editingId: string | null;
+  onEdit: (userId: string | null) => void;
+  /** Whether *Save changes* of the editor is the primary action of the view. */
+  savePrimary: boolean;
   /** The lists are reloading because a panel closed after a change. */
   onReloading: () => void;
 }
 
-function UserTable({ rows, loading, signedInId, viewKey, onReloading }: UserTableProps) {
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [seenViewKey, setSeenViewKey] = useState(viewKey);
-  if (viewKey !== seenViewKey) {
-    setSeenViewKey(viewKey);
-    setEditingId(null);
-  }
+function UserTable({
+  rows,
+  loading,
+  signedInId,
+  editingId,
+  onEdit,
+  savePrimary,
+  onReloading,
+}: UserTableProps) {
   const reload = useReloadUsers();
   // A saved change leaves the lists out of date; they reload when the panel closes, not before.
   const unsaved = useRef(false);
@@ -234,7 +269,7 @@ function UserTable({ rows, loading, signedInId, viewKey, onReloading }: UserTabl
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const close = (userId: string) => {
-    setEditingId(null);
+    onEdit(null);
     // The panel took the focus when it opened; it goes back to the row that opened it.
     editButtons.current.get(userId)?.focus();
     reloadIfSaved();
@@ -275,7 +310,7 @@ function UserTable({ rows, loading, signedInId, viewKey, onReloading }: UserTabl
                         className={tableStyles.primary}
                         aria-expanded={editing}
                         onClick={() => {
-                          setEditingId(editing ? null : user.id);
+                          onEdit(editing ? null : user.id);
                           reloadIfSaved();
                         }}
                       >
@@ -301,6 +336,7 @@ function UserTable({ rows, loading, signedInId, viewKey, onReloading }: UserTabl
                         <UserEditor
                           user={user}
                           own={own}
+                          savePrimary={savePrimary}
                           onSaved={() => {
                             unsaved.current = true;
                           }}

@@ -26,6 +26,8 @@ interface UserEditorProps {
   user: User;
   /** The row is the account of the signed-in administrator. */
   own: boolean;
+  /** *Save changes* is the primary action of the view; it is not while another form is open. */
+  savePrimary: boolean;
   /** The API answered a change: the list behind this panel is out of date until it reloads. */
   onSaved: () => void;
   onClose: () => void;
@@ -39,7 +41,7 @@ interface UserEditorProps {
  * meanwhile. The panel offers only what the API accepts: the own role and account, and the role of a
  * citizen, are shown but disabled; the API checks them again.
  */
-export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
+export function UserEditor({ user, own, savePrimary, onSaved, onClose }: UserEditorProps) {
   const titleId = useId();
   const update = useUpdateUser(user.id);
   const sending = useRef(false);
@@ -56,8 +58,8 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
   // it untouched, for instance to press Close, must not show a line that moves the button.
   const [nameTouched, setNameTouched] = useState(false);
   const [nothingToSave, setNothingToSave] = useState(false);
-  // While one request runs, the buttons of the other are unavailable without a reason line: it would
-  // appear and go within a second and move the panel each time.
+  // While one request runs, the buttons of the other are unavailable and say why (DESIGN.md): the line
+  // appears and goes with the request.
   const [pending, setPending] = useState<'details' | 'status' | null>(null);
   // `Button` takes no ref, so the focus is found through the element that holds it.
   const statusAction = useRef<HTMLDivElement>(null);
@@ -258,10 +260,16 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
         <div className={styles.buttons}>
           <Button
             type="submit"
+            variant={savePrimary ? 'primary' : 'secondary'}
             label="Save changes"
             loading={pending === 'details'}
             loadingLabel="Saving…"
             disabled={pending === 'status'}
+            disabledReason={
+              known.enabled
+                ? 'Wait until the account is deactivated.'
+                : 'Wait until the account is reactivated.'
+            }
           />
           <Button variant="secondary" label="Close" onPress={onClose} />
         </div>
@@ -283,7 +291,11 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
               loading={pending === 'status'}
               loadingLabel="Deactivating…"
               disabled={own || pending === 'details'}
-              disabledReason={own ? 'You cannot deactivate your own account.' : undefined}
+              disabledReason={
+                own
+                  ? 'You cannot deactivate your own account.'
+                  : 'Wait until the changes are saved.'
+              }
               onPress={() => setConfirmingDeactivation(true)}
             />
           ) : (
@@ -293,6 +305,7 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
               loading={pending === 'status'}
               loadingLabel="Reactivating…"
               disabled={pending === 'details'}
+              disabledReason="Wait until the changes are saved."
               onPress={() => void changeStatus(true)}
             />
           )}

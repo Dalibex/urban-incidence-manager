@@ -423,6 +423,35 @@ describe('users screen', () => {
   });
 });
 
+describe('the editor of an account that leaves the list', () => {
+  it('lets the rows open again when the edited row is gone after a reload', async () => {
+    let rows = USERS;
+    const queryClient = createQueryClient({ retryDelay: 0 });
+    renderApp(PATHS.users, {
+      role: 'ADMINISTRATOR',
+      fetch: fakeApi({ 'GET /users': () => page(rows) }),
+      queryClient,
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+
+    rows = [USERS[0]!, USERS[2]!];
+    await queryClient.refetchQueries({ queryKey: ['users'] });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Edit Pedro Gómez' })).toBeNull(),
+    );
+
+    expect(screen.queryByLabelText(/^Name\*?$/)).toBeNull();
+    expect(primaryButtons()).toEqual(['New staff account']);
+    // The row is back: its editor does not reopen by itself.
+    rows = USERS;
+    await queryClient.refetchQueries({ queryKey: ['users'] });
+    expect(await screen.findByRole('button', { name: 'Edit Pedro Gómez' })).toBeDefined();
+    expect(screen.queryByLabelText(/^Name\*?$/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Rosa Díaz' }));
+    expect(await screen.findByRole('heading', { name: 'Edit Rosa Díaz' })).toBeDefined();
+  });
+});
+
 describe('new staff account button', () => {
   it('is not shown while the form is open, and gets the focus back when it closes', async () => {
     renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
@@ -437,5 +466,66 @@ describe('new staff account button', () => {
     expect(screen.queryByRole('form', { name: 'New staff account' })).toBeNull();
     const button = await screen.findByRole('button', { name: 'New staff account' });
     await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+});
+
+/** The labels of the primary buttons on screen: `Button`, not the names that open a row. */
+function primaryButtons(): string[] {
+  return screen
+    .getAllByRole('button')
+    .filter((button) => /_button_\w+ _primary_/.test(button.className))
+    .map((button) => button.querySelector('span')?.textContent ?? button.textContent ?? '');
+}
+
+describe('one primary button per view', () => {
+  it('is New staff account when nothing is open', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await screen.findByRole('button', { name: 'Edit Pedro Gómez' });
+
+    expect(primaryButtons()).toEqual(['New staff account']);
+  });
+
+  it('is Save changes when an account is open', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+
+    expect(primaryButtons()).toEqual(['Save changes']);
+    expect(screen.getByRole('button', { name: 'New staff account' }).className).toContain(
+      '_secondary_',
+    );
+  });
+
+  it('is Create account when the form is open', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'New staff account' }));
+
+    expect(primaryButtons()).toEqual(['Create account']);
+  });
+
+  it('is Create account when the form and an account are both open', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New staff account' }));
+
+    expect(primaryButtons()).toEqual(['Create account']);
+    expect(screen.getByRole('button', { name: 'Save changes' }).className).toContain('_secondary_');
+  });
+
+  it('goes back to New staff account when the open editor is closed', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(primaryButtons()).toEqual(['New staff account']);
+  });
+
+  it('goes back to Save changes when the form closes with an account open', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New staff account' }));
+    const form = screen.getByRole('form', { name: 'New staff account' });
+    await userEvent.click(within(form).getByRole('button', { name: 'Close' }));
+
+    expect(primaryButtons()).toEqual(['Save changes']);
   });
 });

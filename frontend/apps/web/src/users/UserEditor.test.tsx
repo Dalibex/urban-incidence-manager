@@ -298,7 +298,7 @@ async function rename(to: string) {
 }
 
 describe('buttons of the user editor while another request is on its way', () => {
-  it('makes Deactivate unavailable while the details are saving, without a reason line', async () => {
+  it('makes Deactivate unavailable while the details are saving, and says why', async () => {
     const fetch = usersApi({ [`PATCH /users/${PEDRO.id}`]: () => new Promise<Response>(() => {}) });
     renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch });
 
@@ -311,12 +311,13 @@ describe('buttons of the user editor while another request is on its way', () =>
     await userEvent.click(deactivate);
 
     expect(deactivate.getAttribute('aria-disabled')).toBe('true');
-    expect(deactivate.getAttribute('aria-describedby')).toBeNull();
+    expect(deactivate.getAttribute('aria-describedby')).not.toBeNull();
+    expect(screen.getByText('Wait until the changes are saved.')).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(patches(fetch)).toHaveLength(1);
   });
 
-  it('makes Reactivate unavailable while the details are saving, without a reason line', async () => {
+  it('makes Reactivate unavailable while the details are saving, and says why', async () => {
     const fetch = usersApi({ [`PATCH /users/${ROSA.id}`]: () => new Promise<Response>(() => {}) });
     renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch });
 
@@ -329,11 +330,12 @@ describe('buttons of the user editor while another request is on its way', () =>
     await userEvent.click(reactivate);
 
     expect(reactivate.getAttribute('aria-disabled')).toBe('true');
-    expect(reactivate.getAttribute('aria-describedby')).toBeNull();
+    expect(reactivate.getAttribute('aria-describedby')).not.toBeNull();
+    expect(screen.getByText('Wait until the changes are saved.')).toBeDefined();
     expect(patches(fetch)).toHaveLength(1);
   });
 
-  it('makes Save changes unavailable while the access change is saving, without a reason line', async () => {
+  it('makes Save changes unavailable while the access change is saving, and says why', async () => {
     const fetch = usersApi({ [`PATCH /users/${PEDRO.id}`]: () => new Promise<Response>(() => {}) });
     renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch });
 
@@ -348,7 +350,8 @@ describe('buttons of the user editor while another request is on its way', () =>
     await userEvent.click(save);
 
     expect(save.getAttribute('aria-disabled')).toBe('true');
-    expect(save.getAttribute('aria-describedby')).toBeNull();
+    expect(save.getAttribute('aria-describedby')).not.toBeNull();
+    expect(screen.getByText('Wait until the account is deactivated.')).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(patches(fetch)).toHaveLength(1);
   });
@@ -502,5 +505,21 @@ describe('messages of the user editor', () => {
 
     expect(screen.queryByText('Enter the name.')).toBeNull();
     expect(screen.getByLabelText(/^Name\*?$/).getAttribute('aria-invalid')).toBeNull();
+  });
+});
+
+describe('reason of Save changes while a reactivation is on its way', () => {
+  it('says to wait until the account is reactivated', async () => {
+    const fetch = usersApi({ [`PATCH /users/${ROSA.id}`]: () => new Promise<Response>(() => {}) });
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch });
+
+    await openEditor('Rosa Díaz');
+    await userEvent.click(screen.getByRole('button', { name: 'Reactivate account' }));
+    await waitFor(() => expect(patches(fetch)).toHaveLength(1));
+
+    expect(screen.getByRole('button', { name: 'Save changes' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    expect(screen.getByText('Wait until the account is reactivated.')).toBeDefined();
   });
 });
