@@ -40,9 +40,10 @@ export function TextField({
     onBlur?.(event);
   }
 
-  // A message that is showing goes away as soon as the value is fixed; a new one waits for the blur.
+  // A message that is showing goes away as soon as it no longer applies (the value is right, or wrong
+  // in another way); a new one waits for the blur.
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    if (validationMessage && !validate?.(event.target.value)) {
+    if (validationMessage && validate?.(event.target.value) !== validationMessage) {
       setValidationMessage(undefined);
     }
     onChange?.(event);
