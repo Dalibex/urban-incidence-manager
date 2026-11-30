@@ -33,6 +33,22 @@ const USERS = [
   },
 ];
 
+/** Answers the confirmation dialog that opened, by its title. */
+async function answerDialog(title: string, button: string) {
+  const dialog = await screen.findByRole('dialog', { name: title });
+  await userEvent.click(within(dialog).getByRole('button', { name: button }));
+}
+
+/**
+ * Checks that a message sits in a polite `role="status"` region, so it is announced, and returns
+ * the container of the outcome: the message and its *Try again* button.
+ */
+function announced(message: HTMLElement): HTMLElement {
+  const status = message.closest('[role="status"]');
+  expect(status).not.toBeNull();
+  return status!.parentElement!;
+}
+
 function page(content: unknown[]) {
   return json(200, {
     content,
@@ -123,10 +139,10 @@ describe('users screen', () => {
     });
 
     await userEvent.click(await screen.findByRole('button', { name: 'New staff account' }));
-    await userEvent.type(screen.getByLabelText('Name'), 'Ana Torres');
-    await userEvent.type(screen.getByLabelText('Email'), 'ana.torres@example.com');
-    await userEvent.type(screen.getByLabelText('Initial password'), 'correct-horse');
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'Analyst');
+    await userEvent.type(screen.getByLabelText(/^Name\*?$/), 'Ana Torres');
+    await userEvent.type(screen.getByLabelText(/^Email\*?$/), 'ana.torres@example.com');
+    await userEvent.type(screen.getByLabelText(/^Initial password\*?$/), 'correct-horse');
+    await userEvent.selectOptions(screen.getByLabelText(/^Role\*?$/), 'Analyst');
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
     expect(await screen.findByText(/Account created/)).toBeDefined();
@@ -136,7 +152,7 @@ describe('users screen', () => {
       password: 'correct-horse',
       role: 'ANALYST',
     });
-    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText(/^Name\*?$/) as HTMLInputElement).value).toBe('');
     // The list is read again after the creation.
     await waitFor(() => expect(requests.length).toBeGreaterThan(1));
   });
@@ -155,18 +171,18 @@ describe('users screen', () => {
     });
 
     await userEvent.click(await screen.findByRole('button', { name: 'New staff account' }));
-    await userEvent.type(screen.getByLabelText('Name'), 'Ana Torres');
-    await userEvent.type(screen.getByLabelText('Email'), 'ana.torres@example.com');
-    await userEvent.type(screen.getByLabelText('Initial password'), 'password1');
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'Analyst');
+    await userEvent.type(screen.getByLabelText(/^Name\*?$/), 'Ana Torres');
+    await userEvent.type(screen.getByLabelText(/^Email\*?$/), 'ana.torres@example.com');
+    await userEvent.type(screen.getByLabelText(/^Initial password\*?$/), 'password1');
+    await userEvent.selectOptions(screen.getByLabelText(/^Role\*?$/), 'Analyst');
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
     const message = await screen.findByText('This password is too common.');
-    expect(screen.getByLabelText('Initial password').getAttribute('aria-describedby')).toContain(
-      message.id,
-    );
+    expect(
+      screen.getByLabelText(/^Initial password\*?$/).getAttribute('aria-describedby'),
+    ).toContain(message.id);
     expect(screen.queryByText(/Account created/)).toBeNull();
-    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ana Torres');
+    expect((screen.getByLabelText(/^Name\*?$/) as HTMLInputElement).value).toBe('Ana Torres');
   });
 
   it('sends only the changed field when an account is edited', async () => {
@@ -182,7 +198,7 @@ describe('users screen', () => {
     });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
-    const name = screen.getByLabelText('Name');
+    const name = screen.getByLabelText(/^Name\*?$/);
     await userEvent.clear(name);
     await userEvent.type(name, 'Pedro G.');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -196,11 +212,12 @@ describe('users screen', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: `Edit ${ME.name}` }));
 
-    expect((screen.getByLabelText('Role') as HTMLSelectElement).disabled).toBe(true);
-    expect(
-      (screen.getByRole('button', { name: 'Deactivate account' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect((screen.getByLabelText('Name') as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText(/^Role\*?$/) as HTMLSelectElement).disabled).toBe(true);
+    const deactivate = screen.getByRole('button', { name: 'Deactivate account' });
+    expect(deactivate.getAttribute('aria-disabled')).toBe('true');
+    expect(deactivate.getAttribute('aria-describedby')).not.toBeNull();
+    expect(screen.getByText('You cannot deactivate your own account.')).toBeDefined();
+    expect((screen.getByLabelText(/^Name\*?$/) as HTMLInputElement).disabled).toBe(false);
   });
 
   // #274: only the technician can resolve their incidents in progress, so the API keeps the account.
@@ -231,17 +248,20 @@ describe('users screen', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
     await userEvent.click(screen.getByRole('button', { name: 'Deactivate account' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, deactivate' }));
+    await answerDialog('Deactivate Pedro Gómez?', 'Deactivate account');
 
     expect(await screen.findByText(inProgress('Deactivate the account'))).toBeDefined();
     expect(screen.queryByText('Account deactivated.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Deactivate account' })).toBeDefined();
 
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'Municipal operator');
+    await userEvent.selectOptions(screen.getByLabelText(/^Role\*?$/), 'Municipal operator');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await answerDialog('Change the role of Pedro Gómez?', 'Change role');
 
     const message = await screen.findByText(inProgress('Change the role'));
-    expect(screen.getByLabelText('Role').getAttribute('aria-describedby')).toContain(message.id);
+    expect(screen.getByLabelText(/^Role\*?$/).getAttribute('aria-describedby')).toContain(
+      message.id,
+    );
     expect(screen.queryByText('Changes saved.')).toBeNull();
   });
 
@@ -251,10 +271,10 @@ describe('users screen', () => {
 
     async function fillCreateForm() {
       await userEvent.click(await screen.findByRole('button', { name: 'New staff account' }));
-      await userEvent.type(screen.getByLabelText('Name'), 'Ana Torres');
-      await userEvent.type(screen.getByLabelText('Email'), 'ana.torres@example.com');
-      await userEvent.type(screen.getByLabelText('Initial password'), 'correct-horse');
-      await userEvent.selectOptions(screen.getByLabelText('Role'), 'Analyst');
+      await userEvent.type(screen.getByLabelText(/^Name\*?$/), 'Ana Torres');
+      await userEvent.type(screen.getByLabelText(/^Email\*?$/), 'ana.torres@example.com');
+      await userEvent.type(screen.getByLabelText(/^Initial password\*?$/), 'correct-horse');
+      await userEvent.selectOptions(screen.getByLabelText(/^Role\*?$/), 'Analyst');
     }
 
     // Another administrator renamed the account: the answer carries it, and it is not our change.
@@ -278,16 +298,17 @@ describe('users screen', () => {
 
       await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
       await userEvent.click(screen.getByRole('button', { name: 'Deactivate account' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Yes, deactivate' }));
+      await answerDialog('Deactivate Pedro Gómez?', 'Deactivate account');
       await screen.findByText('Account deactivated.');
 
-      expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Peter');
-      expect(
-        (screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled,
-      ).toBe(true);
-
-      await userEvent.selectOptions(screen.getByLabelText('Role'), 'Analyst');
+      expect((screen.getByLabelText(/^Name\*?$/) as HTMLInputElement).value).toBe('Peter');
+      // Nothing differs from the account as the answer left it, so there is nothing to send.
       await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      announced(await screen.findByText('Nothing to save. Change the name or the role first.'));
+
+      await userEvent.selectOptions(screen.getByLabelText(/^Role\*?$/), 'Analyst');
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await answerDialog('Change the role of Peter?', 'Change role');
       await screen.findByText('Changes saved.');
       expect(bodies).toEqual([{ enabled: false }, { role: 'ANALYST' }]);
     });
@@ -306,8 +327,9 @@ describe('users screen', () => {
       });
 
       await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
-      await userEvent.selectOptions(screen.getByLabelText('Role'), 'Analyst');
+      await userEvent.selectOptions(screen.getByLabelText(/^Role\*?$/), 'Analyst');
       await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await answerDialog('Change the role of Pedro Gómez?', 'Change role');
 
       expect(await screen.findByText('Changes saved.')).toBeDefined();
       expect(document.activeElement).not.toBe(document.body);
@@ -341,15 +363,15 @@ describe('users screen', () => {
       retry.focus();
       await userEvent.keyboard('{Enter}');
 
-      const trying = await screen.findByRole('button', { name: 'Trying again…' });
       // aria-disabled, not disabled: a browser would move the focus of a disabled button to the page.
+      const trying = screen.getByRole('button', { name: 'Try again' });
+      await waitFor(() => expect(trying.getAttribute('aria-disabled')).toBe('true'));
       expect(trying.hasAttribute('disabled')).toBe(false);
-      expect(trying.getAttribute('aria-disabled')).toBe('true');
       expect(document.activeElement).toBe(trying);
       await userEvent.click(trying);
       expect(calls).toBe(2);
       // What was typed cannot change while the request goes.
-      expect((screen.getByLabelText('Name') as HTMLInputElement).readOnly).toBe(true);
+      expect((screen.getByLabelText(/^Name\*?$/) as HTMLInputElement).readOnly).toBe(true);
 
       await act(async () => answer(json(201, PEDRO)));
       expect(await screen.findByText(/Account created/)).toBeDefined();
@@ -364,10 +386,10 @@ describe('users screen', () => {
       await fillCreateForm();
       await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
-      expect((await screen.findByRole('alert')).textContent).toContain(
-        'You are no longer allowed to manage users.',
+      const outcome = announced(
+        await screen.findByText(/You are no longer allowed to manage users\./),
       );
-      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(within(outcome).queryByRole('button', { name: 'Try again' })).toBeNull();
     });
   });
 
@@ -382,7 +404,7 @@ describe('users screen', () => {
       queryClient,
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
-    const name = screen.getByLabelText('Name');
+    const name = screen.getByLabelText(/^Name\*?$/);
     await userEvent.clear(name);
     await userEvent.type(name, 'Pedro Gómez Ruiz');
 
@@ -392,11 +414,118 @@ describe('users screen', () => {
     const notice = await screen.findByRole('alert');
     expect(notice.textContent).toContain('The users could not be refreshed.');
     expect(screen.getByRole('table')).toBeDefined();
-    expect(screen.getByLabelText('Name')).toHaveProperty('value', 'Pedro Gómez Ruiz');
+    expect(screen.getByLabelText(/^Name\*?$/)).toHaveProperty('value', 'Pedro Gómez Ruiz');
 
     failing = false;
     await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(screen.getByLabelText('Name')).toHaveProperty('value', 'Pedro Gómez Ruiz');
+    expect(screen.getByLabelText(/^Name\*?$/)).toHaveProperty('value', 'Pedro Gómez Ruiz');
+  });
+});
+
+describe('the editor of an account that leaves the list', () => {
+  it('lets the rows open again when the edited row is gone after a reload', async () => {
+    let rows = USERS;
+    const queryClient = createQueryClient({ retryDelay: 0 });
+    renderApp(PATHS.users, {
+      role: 'ADMINISTRATOR',
+      fetch: fakeApi({ 'GET /users': () => page(rows) }),
+      queryClient,
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+
+    rows = [USERS[0]!, USERS[2]!];
+    await queryClient.refetchQueries({ queryKey: ['users'] });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Edit Pedro Gómez' })).toBeNull(),
+    );
+
+    expect(screen.queryByLabelText(/^Name\*?$/)).toBeNull();
+    expect(primaryButtons()).toEqual(['New staff account']);
+    // The row is back: its editor does not reopen by itself.
+    rows = USERS;
+    await queryClient.refetchQueries({ queryKey: ['users'] });
+    expect(await screen.findByRole('button', { name: 'Edit Pedro Gómez' })).toBeDefined();
+    expect(screen.queryByLabelText(/^Name\*?$/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Rosa Díaz' }));
+    expect(await screen.findByRole('heading', { name: 'Edit Rosa Díaz' })).toBeDefined();
+  });
+});
+
+describe('new staff account button', () => {
+  it('is not shown while the form is open, and gets the focus back when it closes', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New staff account' }));
+
+    expect(screen.queryByRole('button', { name: 'New staff account' })).toBeNull();
+    expect(screen.getByRole('form', { name: 'New staff account' })).toBeDefined();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('form', { name: 'New staff account' })).toBeNull();
+    const button = await screen.findByRole('button', { name: 'New staff account' });
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+});
+
+/** The labels of the primary buttons on screen: `Button`, not the names that open a row. */
+function primaryButtons(): string[] {
+  return screen
+    .getAllByRole('button')
+    .filter((button) => /_button_\w+ _primary_/.test(button.className))
+    .map((button) => button.querySelector('span')?.textContent ?? button.textContent ?? '');
+}
+
+describe('one primary button per view', () => {
+  it('is New staff account when nothing is open', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await screen.findByRole('button', { name: 'Edit Pedro Gómez' });
+
+    expect(primaryButtons()).toEqual(['New staff account']);
+  });
+
+  it('is Save changes when an account is open', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+
+    expect(primaryButtons()).toEqual(['Save changes']);
+    expect(screen.getByRole('button', { name: 'New staff account' }).className).toContain(
+      '_secondary_',
+    );
+  });
+
+  it('is Create account when the form is open', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'New staff account' }));
+
+    expect(primaryButtons()).toEqual(['Create account']);
+  });
+
+  it('is Create account when the form and an account are both open', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New staff account' }));
+
+    expect(primaryButtons()).toEqual(['Create account']);
+    expect(screen.getByRole('button', { name: 'Save changes' }).className).toContain('_secondary_');
+  });
+
+  it('goes back to New staff account when the open editor is closed', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(primaryButtons()).toEqual(['New staff account']);
+  });
+
+  it('goes back to Save changes when the form closes with an account open', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New staff account' }));
+    const form = screen.getByRole('form', { name: 'New staff account' });
+    await userEvent.click(within(form).getByRole('button', { name: 'Close' }));
+
+    expect(primaryButtons()).toEqual(['Save changes']);
   });
 });

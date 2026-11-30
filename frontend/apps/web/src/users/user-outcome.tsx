@@ -1,6 +1,9 @@
 import type { ApiResult, FieldError, FormResult } from '@urbanpulse/api-client';
+import type { ReactNode } from 'react';
 
-import styles from '../incidents/Incidents.module.css';
+import { Button } from '../components/Button';
+import { FormMessage } from '../components/FormMessage';
+import styles from './Users.module.css';
 
 /** What a form of this screen shows after its request, as the classification panel does. */
 export type Outcome =
@@ -60,12 +63,26 @@ export function fieldErrorOf(outcome: Outcome | null, field: string): string | u
     : undefined;
 }
 
+/**
+ * The outcome without the error of `field`, once the administrator edits it: the message goes away
+ * as soon as the value changes, and the field checks it again when it loses the focus. An outcome
+ * left without field errors is dropped, so its "check the fields above" does not outlive them.
+ */
+export function withoutFieldError(outcome: Outcome | null, field: string): Outcome | null {
+  if (outcome?.kind !== 'invalid' || !outcome.fieldErrors.some((error) => error.field === field)) {
+    return outcome;
+  }
+  const fieldErrors = outcome.fieldErrors.filter((error) => error.field !== field);
+  return fieldErrors.length > 0 ? { kind: 'invalid', fieldErrors } : null;
+}
+
+/** The error of a field. It stays in the page while empty: a live region reads what is inserted. */
 export function FieldMessage({ id, message }: { id: string; message: string | undefined }) {
-  return message ? (
-    <span id={id} className={styles.fieldError}>
+  return (
+    <p id={id} className={styles.fieldError} aria-live="polite">
       {message}
-    </span>
-  ) : null;
+    </p>
+  );
 }
 
 interface OutcomeMessageProps {
@@ -80,6 +97,12 @@ interface OutcomeMessageProps {
   onRetry: () => void;
   /** The request sent by *Try again* is on its way: the alert stays until its answer arrives. */
   retrying?: boolean;
+  /** Shown, as a note, while there is no outcome: one message region, so no extra gap in the form. */
+  notice?: string;
+  /** How the notice reads: `info` by default; `error` for a warning the administrator must act on. */
+  noticeTone?: 'info' | 'error';
+  /** The action of the notice, in the place of *Try again*, which belongs to a failure. */
+  noticeAction?: ReactNode;
 }
 
 export function OutcomeMessage({
@@ -89,57 +112,50 @@ export function OutcomeMessage({
   invalid,
   onRetry,
   retrying = false,
+  notice,
+  noticeTone = 'info',
+  noticeAction,
 }: OutcomeMessageProps) {
-  if (outcome === null) {
-    // Kept in the page while empty, so screen readers announce the message when it appears.
-    return <p role="status" className={styles.formMessage} />;
-  }
+  const retryable = canRetry(outcome);
+  return (
+    <div className={styles.outcome}>
+      {/* The message is always in the page, even when empty, so its announcement is read. */}
+      <FormMessage
+        message={outcome === null ? (notice ?? '') : messageOf(outcome, saved, failed, invalid)}
+        tone={outcome === null ? noticeTone : outcome.kind === 'saved' ? 'success' : 'error'}
+      />
+      {outcome === null && noticeAction}
+      {retryable && (
+        <Button
+          variant="secondary"
+          label="Try again"
+          loading={retrying}
+          loadingLabel="Trying again…"
+          onPress={onRetry}
+        />
+      )}
+    </div>
+  );
+}
+
+function messageOf(
+  outcome: Outcome,
+  saved: string,
+  failed: string,
+  invalid: string | undefined,
+): string {
   switch (outcome.kind) {
     case 'saved':
-      return (
-        <p role="status" className={styles.formMessage}>
-          {saved}
-        </p>
-      );
+      return saved;
     case 'invalid':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          {invalid ?? 'Check the fields marked above.'}
-        </p>
-      );
+      return invalid ?? 'Check the fields marked above.';
     case 'missing':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          This account no longer exists. Close this panel and check the list.
-        </p>
-      );
+      return 'This account no longer exists. Close this panel and check the list.';
     case 'forbidden':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          You are no longer allowed to manage users. Sign in again to refresh your access.
-        </p>
-      );
+      return 'You are no longer allowed to manage users. Sign in again to refresh your access.';
     case 'unreachable':
+      return 'The server cannot be reached. Check your connection and try again.';
     case 'failed':
-      return (
-        <div role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          <p>
-            {outcome.kind === 'unreachable'
-              ? 'The server cannot be reached. Check your connection and try again.'
-              : `${failed} Try again in a moment.`}
-          </p>
-          <p>
-            {/* Not `disabled`: a browser moves the focus of a disabled button to the page. */}
-            <button
-              type="button"
-              className={styles.button}
-              aria-disabled={retrying || undefined}
-              onClick={retrying ? undefined : onRetry}
-            >
-              {retrying ? 'Trying again…' : 'Try again'}
-            </button>
-          </p>
-        </div>
-      );
+      return `${failed} Try again in a moment.`;
   }
 }

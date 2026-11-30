@@ -20,8 +20,8 @@ export type DownloadState =
 
 /**
  * Downloads the CSV of a request and hands it to the browser as a file. A failed download saves
- * nothing. The screen disables its button while `state` is `downloading`, so a double click starts
- * one download: React applies that state before it handles the next click.
+ * nothing. The screen's button ignores a press while `state` is `downloading`, so a double click
+ * starts one download: React applies that state before it handles the next click.
  */
 export function useReportDownload() {
   const { api } = useSession();
