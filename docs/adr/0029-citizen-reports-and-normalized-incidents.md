@@ -124,7 +124,11 @@ The errors follow the order and the codes of ADR-0020, and none of them changes 
 
 #340 T9 follows these codes: a broken status rule gets `409`, invalid data `422`.
 
-A repeated merge with the same `Idempotency-Key` returns the first result, as #289 does for reports; without a key it gets `409`, because B is `MERGED`.
+A merge answers `200` with B, now `MERGED` and pointing to A, as every action of ADR-0020 answers
+with its incident. It takes no `Idempotency-Key`, like the other actions of ADR-0020: a second
+submission of the same merge carries the version of B read before the first one, so it gets
+`409 CONCURRENT_MODIFICATION` and changes nothing, and the client reloads B and shows it merged.
+No key or result has to be stored, and a double submission still makes one merge (#340 T11).
 
 **A merge is not undone** in this version. A wrong merge is fixed by staff handling the problem in
 A. If A is later merged into C, every report of A, those that came from B included, moves to C,
