@@ -42,23 +42,6 @@
   white-space: nowrap;
 }
 
-/* Status: the color is a mark next to the name, so the text keeps full contrast. */
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-.status::before {
-  content: '';
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--status-color);
-}
-
 /* Inbox table */
 
 .tableWrapper {
