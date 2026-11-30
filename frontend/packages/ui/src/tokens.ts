@@ -99,6 +99,10 @@ export const widths = {
   sidePanel: 208,
   /** The side panel, folded to its icons. */
   sidePanelFolded: 68,
+  /** Widest the content of a page gets, such as the incident detail. */
+  page: 1100,
+  /** Narrowest a photo of a gallery gets; the row fits as many as it can. */
+  photoTile: 180,
 } as const;
 
 /** Sizes of an icon, in pixels (web) or density-independent pixels (React Native). */
@@ -114,6 +118,8 @@ export const iconSizes = {
 export const breakpoints = {
   /** Below it the side panel becomes a bar above the page. */
   narrow: 640,
+  /** From it the incident detail shows its actions beside the report, in a second column. */
+  wide: 900,
 } as const;
 
 /** Height of a control: buttons, inputs and, on the web, table rows. */
