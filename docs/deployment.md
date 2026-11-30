@@ -382,7 +382,7 @@ How it behaves:
 The thumbnails live in the `evidence_data` volume with the photos, so [backing up the photos](#-back-up-and-restore)
 also backs them up.
 
-## ☁️ Move the Photos to Cloudinary
+## 📤 Move the Photos to Cloudinary
 
 The photos live where `STORAGE_PROVIDER` says: `local`, the `evidence_data` volume, or
 `cloudinary` ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md)). Either way the
