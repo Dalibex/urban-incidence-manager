@@ -124,6 +124,41 @@ describe('the category icons of the map', () => {
     expect(screen.getByText('layer incident-cluster-collision')).toBeDefined();
   });
 
+  it('still adds the status badges when a category icon cannot be loaded', async () => {
+    // The icons are loaded first: the first image to decode is one of them.
+    decode.mockRejectedValueOnce(new Error('EncodingError')).mockResolvedValue();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    renderMap();
+
+    expect(await screen.findByText('layer incident-status-badges')).toBeDefined();
+    expect(warn).toHaveBeenCalledWith(
+      'The category icons of the map could not be loaded',
+      expect.anything(),
+    );
+    expect(screen.queryByText('layer incident-icons')).toBeNull();
+  });
+
+  it('still adds the category icons when a status badge cannot be loaded', async () => {
+    let decoded = 0;
+    const icons = markerIconImages().length;
+    decode.mockImplementation(() =>
+      decoded++ < icons ? Promise.resolve() : Promise.reject(new Error('EncodingError')),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    renderMap();
+
+    expect(await screen.findByText('layer incident-icons')).toBeDefined();
+    await waitFor(() =>
+      expect(warn).toHaveBeenCalledWith(
+        'The status badges of the map could not be loaded',
+        expect.anything(),
+      ),
+    );
+    expect(screen.queryByText('layer incident-status-badges')).toBeNull();
+  });
+
   it('does not add an image the map already has', async () => {
     decode.mockResolvedValue();
     map.hasImage.mockReturnValue(true);

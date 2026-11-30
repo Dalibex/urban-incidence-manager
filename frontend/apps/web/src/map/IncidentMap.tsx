@@ -1,7 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import type { components } from '@urbanpulse/api-client';
-import { colors, fontSizes } from '@urbanpulse/ui';
+import { colors, fontSizes, iconSizes, spacing } from '@urbanpulse/ui';
 import {
   addProtocol,
   setWorkerUrl,
@@ -93,7 +93,7 @@ const CLUSTER_SIZES = { small: 16, medium: 22, large: 28, mediumFrom: 10, largeF
  */
 const CLUSTER_LABEL_SIZE = fontSizes.small;
 /** Room around a label that another label may not enter, so two never overlap. */
-const LABEL_PADDING = 4;
+const LABEL_PADDING = spacing.xs;
 
 const clusterLayer: LayerProps = {
   id: CLUSTER_LAYER,
@@ -291,7 +291,7 @@ const iconLayer: LayerProps = {
 };
 
 /** The size on screen of the status badge at the edge of a marker, in pixels (#384). */
-const STATUS_BADGE_PX = 16;
+const STATUS_BADGE_PX = iconSizes.inline;
 /** The badge sits on the edge of its marker, at 45 degrees up and to the right. */
 const BADGE_DIAGONAL = Math.SQRT1_2;
 
@@ -321,27 +321,32 @@ const statusBadgeLayer: LayerProps = {
   },
 };
 
-/**
- * Adds an image of every icon in each glyph colour, and of the badge of every status. MapLibre
- * draws images, not markup, so each SVG is loaded as one first.
- */
-async function addIconImages(map: MapLibreMap): Promise<void> {
-  const addImage = async (id: string, source: string) => {
-    const image = new Image();
-    image.src = source;
-    await image.decode();
-    if (!map.hasImage(id)) {
-      map.addImage(id, image, { pixelRatio: ICON_PIXEL_RATIO });
-    }
-  };
-  await Promise.all([
-    ...markerIconImages().map(({ id, key, color }) =>
-      addImage(id, iconDataUrl(key, color, ICON_IMAGE_SIZE * ICON_PIXEL_RATIO)),
+/** Loads an SVG as an image and adds it to the map under `id`: MapLibre draws images, not markup. */
+async function addImage(map: MapLibreMap, id: string, source: string): Promise<void> {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  if (!map.hasImage(id)) {
+    map.addImage(id, image, { pixelRatio: ICON_PIXEL_RATIO });
+  }
+}
+
+/** Adds an image of every category icon in each glyph colour. */
+async function addCategoryIcons(map: MapLibreMap): Promise<void> {
+  await Promise.all(
+    markerIconImages().map(({ id, key, color }) =>
+      addImage(map, id, iconDataUrl(key, color, ICON_IMAGE_SIZE * ICON_PIXEL_RATIO)),
     ),
-    ...statusBadgeImages().map(({ id, status, color }) =>
-      addImage(id, statusBadgeDataUrl(status, color, STATUS_BADGE_PX * ICON_PIXEL_RATIO)),
+  );
+}
+
+/** Adds the badge of every status. */
+async function addStatusBadges(map: MapLibreMap): Promise<void> {
+  await Promise.all(
+    statusBadgeImages().map(({ id, status, color }) =>
+      addImage(map, id, statusBadgeDataUrl(status, color, STATUS_BADGE_PX * ICON_PIXEL_RATIO)),
     ),
-  ]);
+  );
 }
 
 /** The gap between the edge of a marker, or of its badge, and the ring of the selected incident. */
@@ -385,7 +390,9 @@ export interface IncidentMapProps {
  * many incidents it holds and, beside it, the highest priority among them (left out when there is
  * no room: zoom in to read it), and a click on it zooms in until it splits. A click on a marker
  * selects its incident. If the base map cannot load, a notice says so and the
- * rest of the screen keeps working.
+ * rest of the screen keeps working. The category icons and the status badges load apart: if one
+ * group cannot load, the markers lack only that group, and the category or the status stays in
+ * words in the panel and the list.
  */
 export function IncidentMap({
   positions,
@@ -398,9 +405,12 @@ export function IncidentMap({
   const styleUrl = useMemo(() => mapStyleUrl(), []);
   const [cursor, setCursor] = useState<string>('');
   const [baseMapFailed, setBaseMapFailed] = useState(false);
-  // The icon layer waits for its images; if they cannot load, the markers keep their colour and
-  // size, and the category stays in the panel and the list.
+  // Each layer waits for its own images, and one group failing leaves the other: without the
+  // category icons the markers keep their colour and size and the category stays in words in the
+  // panel and the list; without the badges the status is told by colour alone on the map, and in
+  // words in the panel and the list.
   const [iconsReady, setIconsReady] = useState(false);
+  const [badgesReady, setBadgesReady] = useState(false);
   // The invisible boxes need only an image made in memory, so they never wait for the icons.
   const [collisionReady, setCollisionReady] = useState(false);
   // The controls move the map as much as the page that holds it does, so both get the same ref.
@@ -467,11 +477,18 @@ export function IncidentMap({
         onLoad={(event) => {
           addCollisionImage(event.target);
           setCollisionReady(true);
-          addIconImages(event.target).then(
+          addCategoryIcons(event.target).then(
             () => setIconsReady(true),
             (error: unknown) => {
               console.warn('The category icons of the map could not be loaded', error);
               setIconsReady(false);
+            },
+          );
+          addStatusBadges(event.target).then(
+            () => setBadgesReady(true),
+            (error: unknown) => {
+              console.warn('The status badges of the map could not be loaded', error);
+              setBadgesReady(false);
             },
           );
         }}
@@ -492,7 +509,7 @@ export function IncidentMap({
           <Layer {...pointLayer} />
           {collisionReady && <Layer {...markerCollisionLayer} />}
           {iconsReady && <Layer {...iconLayer} />}
-          {iconsReady && <Layer {...statusBadgeLayer} />}
+          {badgesReady && <Layer {...statusBadgeLayer} />}
           <Layer {...selectedLayer(selectedId)} />
         </Source>
       </Map>
