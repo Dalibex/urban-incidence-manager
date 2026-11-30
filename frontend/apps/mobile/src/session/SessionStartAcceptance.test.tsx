@@ -391,7 +391,8 @@ describe('session check at start-up, acceptance of #164', () => {
         }),
     });
     await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
-    const trying = await screen.findByRole('button', { name: 'Trying again…' });
+    const trying = screen.getByRole('button', { name: 'Try again' });
+    expect(trying).toBeBusy();
     expect(trying).toBeDisabled();
     await userEvent.press(trying);
     await userEvent.press(trying);
