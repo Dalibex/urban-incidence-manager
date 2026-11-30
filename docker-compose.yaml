@@ -42,7 +42,7 @@ x-backend: &backend
     # Second factor of the staff (docs/security.md). Without MFA_ENCRYPTION_KEY the backend does not
     # start.
     MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY}
-    MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES-MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST}
+    MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES-MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST,AUDITOR}
     MFA_ISSUER: ${MFA_ISSUER:-UrbanPulse}
     # Data profile (docs/datasets.md): empty in a real deployment, demo for the demo.
     SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}

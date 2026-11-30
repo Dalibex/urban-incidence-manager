@@ -76,7 +76,7 @@ urbanpulse:
     # application does not start (MfaProperties checks it). An empty MFA_REQUIRED_ROLES asks no role
     # for a code.
     mfa:
-      required-roles: ${MFA_REQUIRED_ROLES:MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST}
+      required-roles: ${MFA_REQUIRED_ROLES:MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST,AUDITOR}
       encryption-key: ${MFA_ENCRYPTION_KEY:}
       issuer: ${MFA_ISSUER:UrbanPulse}
       challenge-ttl: PT5M
