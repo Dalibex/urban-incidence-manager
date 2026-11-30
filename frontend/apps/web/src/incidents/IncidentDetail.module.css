@@ -326,6 +326,15 @@
   border-radius: var(--radius-control);
   background: none;
   cursor: zoom-in;
+
+  /* A press answers like a shared button, and not for people who ask for less motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    transition: scale var(--duration-press) var(--ease-out);
+
+    &:active {
+      scale: var(--scale-pressed);
+    }
+  }
 }
 
 .photoFrame {

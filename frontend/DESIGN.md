@@ -150,7 +150,8 @@ name, which is written in `text`.
   and `sidePanelFolded` 68, the side panel open and folded to its icons; `page` 1100, the widest
   the content of a page gets, such as the incident detail; `photoTile` 180, the narrowest photo of
   a gallery. The photo viewer of the incident detail is the one layer wider than `dialog`: it takes
-  90% of the window, because a photo needs the room.
+  90% of the window, and the photo up to 60% of its height, leaving room for its caption and
+  buttons, because a photo needs the room.
 - **Icon size** (`iconSizes.small`): 20, the icon beside a name in the side panel
   (`--icon-size-small`). The web draws its icons with Lucide.
 - **Breakpoints** (`breakpoints`): `narrow` 640, below which the side panel becomes a bar; `wide`
