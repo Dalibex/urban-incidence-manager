@@ -2,6 +2,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { FetchError } from 'expo/build/winter/fetch/FetchErrors';
 import * as SecureStore from 'expo-secure-store';
+import { SKELETON_DELAY_MS } from '@urbanpulse/ui';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { RootNavigator } from '../navigation/RootNavigator';
@@ -402,5 +403,22 @@ describe('session check at start-up, acceptance of #164', () => {
 
     expect(await screen.findByText('Signed in as Lucía Citizen')).toBeOnTheScreen();
     expect(server.count('GET /users/me')).toBe(2);
+  });
+});
+
+describe('loading state of the session check, #389 T3 for #386', () => {
+  it('shows the shared skeleton, not a spinner, only once the check takes a while (#389 T3)', async () => {
+    jest.useFakeTimers();
+    items.set(TOKENS_KEY, JSON.stringify(SAVED));
+    api({ 'GET /users/me': NEVER });
+
+    await startApp();
+
+    expect(screen.getByLabelText('Loading your session')).toBeOnTheScreen();
+    expect(screen.queryByTestId('skeleton')).not.toBeOnTheScreen();
+
+    await act(() => jest.advanceTimersByTimeAsync(SKELETON_DELAY_MS));
+    expect(screen.getByTestId('skeleton')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Loading')).not.toBeOnTheScreen();
   });
 });
