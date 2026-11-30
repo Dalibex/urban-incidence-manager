@@ -293,10 +293,14 @@ every incident, and the menu and the sign-in then open it that way.
 
 ### Incident detail
 
-- **Report:** the description, category, priority and why it was given, when it was reported, its
-  last change and, once closed, when it was closed.
+- **Heading:** the title and, under it, the status, the priority (*Priority not set* when there is
+  none), when it was reported and its last change.
+- **Report:** the description, category, why the priority was given and, once closed, when it was
+  closed.
 - **Photos:** the photos attached to the incident, each with its file name, or *No photos were
-  attached.* They are only shown inside the signed-in app; there is no public link to them.
+  attached.* They are only shown inside the signed-in app; there is no public link to them. Press a
+  photo to see it larger: *Previous* and *Next* (or the arrow keys) move between the photos, and
+  *Close* (or *Escape*) goes back to the photo you opened it from.
 - **Location:** address, neighbourhood, district, coordinates and the accuracy the phone reported
   (for example *within 12.5 m*). A value that is not known says *Not available*: it is never left
   empty or guessed. The address, such as *Calle Larios, 5, 29005 Málaga*, is looked up from the
@@ -312,11 +316,13 @@ every incident, and the menu and the sign-in then open it that way.
   on its own for two minutes, then offers *Check again*, which looks once more. When there is no weather, it says *Weather
   not available* and why; it never shows a guessed value.
 - **History:** a timeline of every change of status, oldest first, with its date and time, who made
-  it, their role and the reason. Entries the citizen does not see are marked *Internal*. The changes
-  of category and priority appear among them as *Classification changed*, with who made them and
-  each new value next to the one it replaced. The comments appear as *Comment*, with who wrote them,
-  their role and the text. Both are always internal. If they cannot be loaded, the status changes
-  stay on screen with *Try again* for the rest.
+  it, their role and the reason. Entries the citizen does not see are marked *Internal*, as the
+  note under the heading says; of the others, the citizen sees only the reason of a rejection or of
+  a request for information. The changes of category and priority appear among them as
+  *Classification changed*, with who made them and each new value next to the one it replaced. The
+  comments appear as *Comment*, with who wrote them, their role and the text. Both are always
+  internal. If they cannot be loaded, the status changes stay on screen with *Try again* for the
+  rest.
 - **Actions:** the actions allowed for the status of the incident. When there are none, as on a
   rejected or closed incident, it says *Only comments are available for this incident.*
 - **Classification:** choose the category and the priority, write why the incident has that
@@ -342,15 +348,19 @@ every incident, and the menu and the sign-in then open it that way.
   - When it is not an incident the city council handles, write why in *Reason for the citizen* and
     press *Reject the incident*. The citizen sees your reason, so do not write internal data in
     it.
-  - A message or a reason has at most 2,000 characters, an emoji counting as one. A longer one,
-    typed or pasted, is never cut: nothing is sent, and the form says so and keeps your text.
+  - Rejecting asks first: *Reject the incident* opens a question that says it is final, and only
+    *Reject the incident* in it sends the rejection; *Cancel* or *Escape* sends nothing.
+  - A message or a reason has at most 2,000 characters, an emoji counting as one, and the field
+    shows how many you have typed. A longer one, typed or pasted, is never cut: nothing is sent,
+    and the form says so and keeps your text.
   - If someone else changed the incident since you opened it, nothing is saved: press *Reload the
     incident* and check it. If the server answers with an error, nothing is saved either. In both
     cases what you typed is kept. If it cannot be reached, what you typed is kept too, but the
     action may have been saved anyway ([below](#when-something-fails)).
 - **Assign or reassign:** on a validated or reopened incident, choose the *Department* that takes
   care of it and, if you want, a *Technician* and a *Team*, and press *Assign the incident*. Without
-  a technician, it stays with the department and is in nobody's work queue. On an assigned
+  a technician, it stays with the department and is in nobody's work queue. A reopened incident
+  starts from its last assignment, and you can assign it to the same people again. On an assigned
   incident the form is *Reassign*: it starts from the active assignment, the button stays disabled
   until you change something, and the previous assignment is kept in the history. The page says
   *Incident assigned.* or *Incident reassigned.* only once the server has kept it, and the
@@ -366,7 +376,8 @@ every incident, and the menu and the sign-in then open it that way.
   *Close the incident* when it is well done: closing is final, the incident shows when it was
   closed and the citizen sees it as closed. When it is not well done, write why in *Reason for
   reopening* and press *Reopen the incident*: it goes back to *Reopened*, so it can be assigned
-  again, and the citizen sees the status but not your reason. The page says *Incident closed.* or
+  again, and the citizen sees the status but not your reason. Both ask first, in a question that
+  says what the action does; *Cancel* or *Escape* sends nothing. The page says *Incident closed.* or
   *Incident reopened: it can be assigned again.* only once the server has kept it.
   - If someone else changed the incident since you opened it, or already closed or reopened it,
     nothing is saved: press *Reload the incident* and check its status. Your reason is kept.

@@ -147,11 +147,17 @@ name, which is written in `text`.
   `border` for inputs and buttons. In-flow panels use borders, never shadows.
 - **Elevation** (`elevations.floating`): only for layers that float over the page, such as a
   dialog or a menu. **Width** (`widths`): `dialog` 440, the widest a dialog gets; `sidePanel` 208
-  and `sidePanelFolded` 68, the side panel open and folded to its icons.
+  and `sidePanelFolded` 68, the side panel open and folded to its icons; `page` 1100, the widest
+  the content of a page gets, such as the incident detail; `photoTile` 180, the narrowest photo of
+  a gallery. The photo viewer of the incident detail is the one layer wider than `dialog`: it takes
+  90% of the window, and the photo up to 60% of the window's height, leaving room for its caption and
+  buttons, because a photo needs the room.
 - **Icon size** (`iconSizes.small`): 20, the icon beside a name in the side panel
   (`--icon-size-small`). The web draws its icons with Lucide.
-- **Breakpoints** (`breakpoints.narrow`): 640. They are not CSS variables, because a media query
-  cannot read one: the stylesheet writes `640px` and a test checks it equals the token.
+- **Breakpoints** (`breakpoints`): `narrow` 640, below which the side panel becomes a bar; `wide`
+  900, from which the incident detail shows its actions in a second column. They are not CSS
+  variables, because a media query cannot read one: the stylesheet writes the number and a test
+  checks it equals the token.
 - **Focus ring**: `focusRing` 3 px in `primary`, `focusOffset` 2 px apart from the control. It is
   global on the web (`global.css`); a component does not restyle or remove it. Two exceptions,
   both in the shell: on the ink panel, and on the skip link when it shows over the bar, the ring

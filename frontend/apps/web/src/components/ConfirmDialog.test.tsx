@@ -125,6 +125,17 @@ describe('ConfirmDialog', () => {
     expect(props.onCancel).not.toHaveBeenCalled();
   });
 
+  it('does not cancel on the second press of a double click that opened it', () => {
+    const props = dialogProps();
+    render(<ConfirmDialog {...props} />);
+
+    // In a browser the second press lands on the backdrop of the dialog the first one opened.
+    fireEvent.mouseDown(screen.getByRole('dialog'), { detail: 2 });
+    fireEvent.click(screen.getByRole('dialog'), { detail: 2 });
+
+    expect(props.onCancel).not.toHaveBeenCalled();
+  });
+
   it('calls onCancel from the Cancel button, not onConfirm', async () => {
     const props = dialogProps();
     render(<ConfirmDialog {...props} />);

@@ -1,6 +1,7 @@
-/* The shared confirm dialog (#380). Every value is a token (theme.ts). A native `<dialog>` is
-   `display: none` until it is open, so `display` is only set under `[open]`. The dialog has no
-   padding of its own: the panel fills it, so a click on the dialog itself is on its backdrop. */
+/* The shared confirm dialog (#380). It enters in `overlay` and leaves faster, in `exit` (#383).
+   Every value is a token (theme.ts). A native `<dialog>` is `display: none` until it is open, so
+   `display` is only set under `[open]`. The dialog has no padding of its own: the panel fills it,
+   so a click on the dialog itself is on its backdrop. */
 
 .dialog {
   inline-size: 90%;
@@ -11,12 +12,25 @@
   background: var(--color-background);
   color: var(--color-text);
   box-shadow: var(--elevation-floating);
+  /* Leaving: the closed state, reached with the faster exit. `display` and `overlay` keep the
+     dialog in the top layer until it has faded. */
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: var(--duration-exit);
+  transition-timing-function: var(--ease-out);
+  /* Apart from the list, so the browsers that do not know it keep the rest. */
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    scale: var(--scale-enter);
+    transition-property: opacity, scale, display, overlay;
+  }
 }
 
 .dialog[open] {
   display: block;
   opacity: 1;
-  transition: opacity var(--duration-overlay) var(--ease-out);
+  transition-duration: var(--duration-overlay);
 
   @starting-style {
     opacity: 0;
@@ -24,9 +38,6 @@
 
   @media (prefers-reduced-motion: no-preference) {
     scale: 1;
-    transition:
-      opacity var(--duration-overlay) var(--ease-out),
-      scale var(--duration-overlay) var(--ease-out);
 
     @starting-style {
       scale: var(--scale-enter);

@@ -79,6 +79,11 @@ describe('size and motion tokens', () => {
     expect(widths.sidePanelFolded).toBeLessThan(widths.sidePanel);
   });
 
+  it('keeps a dialog and a photo tile narrower than a page', () => {
+    expect(widths.dialog).toBeLessThan(widths.page);
+    expect(widths.photoTile).toBeLessThan(widths.page);
+  });
+
   it('keeps a touch target at 44 points or more (WCAG 2.5.5)', () => {
     expect(controlSizes.touch).toBeGreaterThanOrEqual(44);
   });
