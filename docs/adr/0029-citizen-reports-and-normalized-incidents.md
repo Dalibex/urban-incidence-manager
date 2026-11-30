@@ -44,6 +44,18 @@ that already has an incident is attached to it instead of creating a duplicate, 
 incident lists every citizen who reported it (#333). Whether two reports are the same problem is
 uncertain until someone checks it, and `AGENTS.md` does not let the system confirm it alone.
 
+**How this ADR reads the requirement.** Read literally, no duplicate incident is ever created, and
+staff see who reported the problem. This ADR reads it differently, and the difference is the
+client's to accept:
+
+- *Instead of creating a duplicate*: a report of a known problem still opens its own incident,
+  until an operator merges it; once merged, it is worked on only in the incident that remains.
+- *Lists every citizen who reported it*: the incident lists every report, each linked to its
+  citizen in the database, and staff keep not seeing who the citizens are, as today.
+
+**Agreement of the product owner:** pending. It is recorded here, with its date, before this ADR
+is accepted.
+
 **Constraints** (`AGENTS.md`, section 3): a duplicate suggestion never blocks a new report; a
 duplicate is only joined by someone with permission, with a reason and history; an uncertain match
 is never confirmed silently; nothing removes history; the citizen never sees internal notes or
