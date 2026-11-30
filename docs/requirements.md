@@ -54,7 +54,7 @@ in which milestone, is in GitHub, not here.
 | ID | Requirement | In the MVP | Issues | After the MVP |
 | --- | --- | --- | --- | --- |
 | RF01 | **Identity and access.** Users sign up or sign in; staff authenticate. | Yes, with the second factor for staff (ADR-0021). | #35, #39, #126, #165; #57 (second factor, ADR-0021) | — |
-| RF02 | **Roles and permissions.** Different permissions for citizens, operators, technicians, administrators and analysts. | Yes | #35, #39, #100, #40; [permission matrix](security.md#-permission-matrix) | A new **auditor** role that reads the audit with the administrators ([final delivery](#-final-delivery)). Planned: #355. |
+| RF02 | **Roles and permissions.** Different permissions for citizens, operators, technicians, administrators and analysts. | Yes | #35, #39, #100, #40; [permission matrix](security.md#-permission-matrix) | A new **auditor** role that reads the audit with the administrators ([final delivery](#-final-delivery)). Built: the role, the API and the web screens (the audit log and the *No access* page). The mobile app has no screen for it. |
 | RF03 | **Report an incident** with a title, description, position and optional category. | Yes | #43 | — |
 | RF04 | **Location.** The incident keeps coordinates, normalized address and accuracy. | Yes. Coordinates, and the accuracy while the position is the phone's GPS fix; the citizen corrects the position with a pin on the mobile map, and reports without GPS once they move it: the map's starting point on Málaga is never sent. Above the map the citizen can search an address of Málaga and the map jumps there; the search is answered by Nominatim through the backend, and if it is down the pin still works (#179). The normalized address is resolved from the position by Nominatim after the report, never delaying it, and shown with its source in the web and mobile details and the staff lists, or said to be pending, outside Málaga or not available ([ADR-0002](adr/0002-open-street-map.md), #375). Incidents reported before it have none. | #43; #60 (#197, #198); #375; #179 | — |
 | RF06 | **Consultation and tracking.** A user sees the detail, status, dates and visible history of their incidents. | Yes | #45 (citizen), #46 (staff), #100, #169 (timeline) | — |
@@ -188,16 +188,21 @@ authenticator app (#57, ADR-0021); the first time, the screen shows a QR code to
 - **Users** (#40): list filtered by name, email and role; create a staff account with a role; edit
   the name and role; **deactivate** (not delete) an account; **reset the second factor** of a
   staff account with a reason (#57).
-- **Audit log** (#41): read-only list filtered by date, actor and action; columns actor, action,
-  record, changes and date.
+- **Audit log** (#41, #355): read-only list filtered by date, actor, action and incident; columns
+  actor, action, record, changes and date. It opens on the last 30 days.
 - **Not in the MVP:** the *Sources* screen for external data sources (it goes with RF23).
 
 ### Web: auditor
 
-A new role of the [final delivery](#-final-delivery), not built yet.
+A new role of the [final delivery](#-final-delivery).
 
+- **Menu:** *Audit log*, the only screen of the role. Any other address shows *No access*, as it
+  does for every role (#355).
+- **Audit log** (#355): the administrator's list, read-only, with the status changes, assignments
+  and comments of the incidents. It opens on the last 30 days, filters by incident, actor, action
+  and days, and shows an incident as text, not as a link: the auditor cannot open the detail.
 - **Audit dashboard:** every change of every incident and who made it, analysed by period, actor
-  and type, read-only; administrators see it too. Planned: #355 (the role), #358 (the dashboard).
+  and type, read-only; administrators see it too. Planned: #358.
 
 ### Web: analyst
 
@@ -241,7 +246,7 @@ changed.
 | Operator inbox | Prioritizes `REPORTED`, with filters by date, category, status, priority, district and department. | Opens filtered by `REPORTED`, and clearing the filters shows every incident; the district filter needs #59, planned before the refactor. | #46, #58, #183 |
 | Notification channels | Push, email and SMS switches in the citizen's profile (RF14, Medium). | Not in the MVP: the delivery providers are only proposed. RF14 stays Medium. | ADR-0019 (proposed) |
 | Operator detail | Urban context (traffic, weather), urban assets and duplicate warnings. | Only the weather enters the MVP, in the *Context* section of the detail (#308). Traffic, urban assets and duplicate warnings do not (RF16, RF22–RF24, Low). | ADR-0018, ADR-0024 (proposed), #304 |
-| Menus | Administrator: *Users*, *Logs*, *Sources*. Operator: *Incident list*, *Incident map*. Technician: *My work queue*. Citizen: *New*, *My reports*, *Profile*. The analyst had none. | Administrator: *Users*, *Audit log*, plus the operator's screens. Operator: *Inbox*, *Map*. Technician: *Work queue*, *Map*. Analyst: *Reports*. Citizen: unchanged. | `frontend/apps/web/src/routing/sections.tsx`, #41, #42, #53, #127, #196 |
+| Menus | Administrator: *Users*, *Logs*, *Sources*. Operator: *Incident list*, *Incident map*. Technician: *My work queue*. Citizen: *New*, *My reports*, *Profile*. The analyst had none. | Administrator: *Users*, *Audit log*, plus the operator's screens. Auditor: *Audit log*. Operator: *Inbox*, *Map*. Technician: *Work queue*, *Map*. Analyst: *Reports*. Citizen: unchanged. | `frontend/apps/web/src/routing/sections.tsx`, #41, #42, #53, #127, #196, #355 |
 | Priority of RF18 (audit) | Low | High. `AGENTS.md` makes auditing status changes and administrative actions a domain rule, and Sprint 1 built the audit trail for it. | #36 |
 | Priority of RF19 (reports) | Low | Medium. It is the analyst's only screen in the MVP. | #42 |
 
