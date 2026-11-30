@@ -193,12 +193,22 @@ in the same pull request. #340 takes them from this ADR.
   operations under `/incidents` keep working for one release, `POST /incidents` creating a report
   too, so the installed mobile app does not break; they are removed once the app reads `/reports`
   (#339). The exact schemas enter `docs/api/openapi.yml` first, in #336.
-- **Migration** (expand, then contract): one Flyway migration creates `report` and inserts one report
-  per incident from its reporter, title, description, position, category, time and idempotency
-  key, with `incident_id = origin_incident_id`; sets `attachment.report_id` for the photos its
-  reporter uploaded; and adds `incident.merged_into_id`, `MERGED` to the `CHECK` constraints and the
-  indexes of the new reads. It only inserts rows and adds columns, so the triggers of `V8` and `V17`
-  stay. A later migration drops `incident.reporter_id` and the idempotency columns of `incident`
+- **Migration** (expand, then contract). One Flyway migration:
+  - creates `report` and inserts one report per incident from its reporter, title, description,
+    position, category, time and idempotency key, with `incident_id = origin_incident_id`;
+  - adds `attachment.report_id` and updates it on the photos each incident's reporter uploaded;
+  - adds `incident.merged_into_id`;
+  - replaces the `CHECK` constraints of `incident.status`, `status_change.previous_status` and
+    `status_change.new_status` (`V3`) with ones that include `MERGED`;
+  - adds the indexes of the new reads.
+
+  It updates rows of `attachment` and replaces constraints, but neither updates nor deletes a row
+  of `status_change` or `audit_log`, so the triggers of `V8` and `V17` stay on and do not change.
+- **Until the contract migration**, new code writes `incident.reporter_id` (`NOT NULL`, `V3`) with
+  the citizen of the report that opens the incident, and a merge never changes it; nothing reads
+  it for access any more, which goes through `report`. The idempotency key and hash are written
+  and looked up only in `report`, unique per citizen; the columns of `incident` stay empty on new
+  incidents, which `V18` allows. A later migration drops `incident.reporter_id` and those columns
   once no code reads them.
 
 ## Considered Options
