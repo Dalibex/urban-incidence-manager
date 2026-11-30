@@ -74,6 +74,9 @@ export function AssignPanel({ incident, onSending, onDone }: PanelProps) {
     outcome?.kind === 'invalid'
       ? outcome.fieldErrors.find((error) => error.field === field)?.message
       : undefined;
+  /** A field changed: the errors of the last check no longer describe the form. */
+  const forgetInvalid = () =>
+    setOutcome((current) => (current?.kind === 'invalid' ? null : current));
 
   /** Starts the form again from the incident the API answered with after a save. */
   function startFrom(source: Incident) {
@@ -167,7 +170,10 @@ export function AssignPanel({ incident, onSending, onDone }: PanelProps) {
       <SelectField
         label="Department"
         value={departmentId}
-        onChange={setDepartmentId}
+        onChange={(value) => {
+          setDepartmentId(value);
+          forgetInvalid();
+        }}
         error={fieldError('departmentId')}
         note={
           departments.isError
@@ -186,7 +192,10 @@ export function AssignPanel({ incident, onSending, onDone }: PanelProps) {
       <SelectField
         label="Technician"
         value={technicianId}
-        onChange={setTechnicianId}
+        onChange={(value) => {
+          setTechnicianId(value);
+          forgetInvalid();
+        }}
         error={fieldError('technicianId')}
         note={
           technicians.isError
@@ -205,7 +214,10 @@ export function AssignPanel({ incident, onSending, onDone }: PanelProps) {
         label="Team"
         hint="Optional."
         value={team}
-        onChange={(event) => setTeam(event.target.value)}
+        onChange={(event) => {
+          setTeam(event.target.value);
+          forgetInvalid();
+        }}
         error={fieldError('team')}
       />
       <OutcomeMessage
@@ -256,7 +268,7 @@ function checkFields(departmentId: string, team: string) {
   if (Array.from(team.trim()).length > TEAM_MAX_LENGTH) {
     errors.push({
       field: 'team',
-      message: `The team can have up to ${TEAM_MAX_LENGTH} characters.`,
+      message: `The team can have at most ${TEAM_MAX_LENGTH} characters.`,
     });
   }
   return errors;

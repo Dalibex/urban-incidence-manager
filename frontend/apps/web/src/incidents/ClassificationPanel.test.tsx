@@ -422,6 +422,32 @@ describe('classification panel', () => {
     expect(form.getByLabelText('Why this priority').getAttribute('aria-invalid')).toBe('true');
   });
 
+  it.each([
+    ['Category', 'categoryId', ROADS.id],
+    ['Priority', 'priority', 'LOW'],
+  ])('clears the error of the %s once it is changed', async (label, field, value) => {
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(newServer(), () =>
+        json(422, {
+          status: 422,
+          code: 'VALIDATION_FAILED',
+          errors: [{ field, message: 'This value is not accepted.' }],
+        }),
+      ),
+    });
+    const form = await fillIn();
+    await userEvent.click(form.getByRole('button', { name: 'Save classification' }));
+    expect(await form.findByText('This value is not accepted.')).toBeDefined();
+    expect(form.getByLabelText(label).getAttribute('aria-invalid')).toBe('true');
+
+    await userEvent.selectOptions(form.getByLabelText(label), value);
+
+    expect(form.queryByText('This value is not accepted.')).toBeNull();
+    expect(form.queryByText('Check the fields marked above.')).toBeNull();
+    expect(form.getByLabelText(label).getAttribute('aria-invalid')).not.toBe('true');
+  });
+
   // The API counts characters (code points): an emoji is one, although it is two UTF-16 units.
   it('accepts a justification of 2000 emojis and refuses one character more without sending it', async () => {
     const server = newServer();
@@ -436,7 +462,7 @@ describe('classification panel', () => {
     await userEvent.paste('💡'.repeat(2000) + '!');
     await userEvent.click(form.getByRole('button', { name: 'Save classification' }));
     expect(
-      await form.findByText('The justification can have up to 2000 characters.'),
+      await form.findByText('The justification can have at most 2000 characters.'),
     ).toBeDefined();
     expect(reason.getAttribute('aria-invalid')).toBe('true');
     expect(server.sent).toEqual([]);

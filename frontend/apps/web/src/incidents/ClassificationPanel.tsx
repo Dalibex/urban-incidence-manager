@@ -21,7 +21,7 @@ const PRIORITIES: Priority[] = ['LOW', 'MEDIUM', 'HIGH'];
  * points, like the API (see `ReasonField`).
  */
 const REASON_MAX_LENGTH = 2000;
-const REASON_TOO_LONG = `The justification can have up to ${REASON_MAX_LENGTH} characters.`;
+const REASON_TOO_LONG = `The justification can have at most ${REASON_MAX_LENGTH} characters.`;
 
 type Outcome =
   | { kind: 'saved' }
@@ -67,6 +67,9 @@ export function ClassificationPanel({ incident }: { incident: Incident }) {
     outcome?.kind === 'invalid'
       ? outcome.fieldErrors.find((error) => error.field === field)?.message
       : undefined;
+  /** A field changed: the errors of the last check no longer describe the form. */
+  const forgetInvalid = () =>
+    setOutcome((current) => (current?.kind === 'invalid' ? null : current));
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -137,7 +140,10 @@ export function ClassificationPanel({ incident }: { incident: Incident }) {
       <SelectField
         label="Category"
         value={categoryId}
-        onChange={setCategoryId}
+        onChange={(value) => {
+          setCategoryId(value);
+          forgetInvalid();
+        }}
         error={fieldError('categoryId')}
         note={categories.isError ? 'The categories could not be loaded.' : undefined}
       >
@@ -151,7 +157,10 @@ export function ClassificationPanel({ incident }: { incident: Incident }) {
       <SelectField
         label="Priority"
         value={priority}
-        onChange={(value) => setPriority(value as Priority | '')}
+        onChange={(value) => {
+          setPriority(value as Priority | '');
+          forgetInvalid();
+        }}
         error={fieldError('priority')}
       >
         {loaded.priority === null && <option value="">Not set</option>}
@@ -166,7 +175,7 @@ export function ClassificationPanel({ incident }: { incident: Incident }) {
         value={reason}
         onChange={(value) => {
           setReason(value);
-          setOutcome((current) => (current?.kind === 'invalid' ? null : current));
+          forgetInvalid();
         }}
         maxLength={REASON_MAX_LENGTH}
         tooLong={REASON_TOO_LONG}

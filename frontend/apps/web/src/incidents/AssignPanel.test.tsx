@@ -211,6 +211,29 @@ describe('assign an incident from its detail (#185)', () => {
     expect(server.sent).toEqual([]);
   });
 
+  it('clears the error of the department and of the team once they are changed', async () => {
+    renderApp(incidentPath(VALIDATED.id), { role: 'MUNICIPAL_OPERATOR', fetch: api(newServer()) });
+    const form = await assignForm();
+
+    await userEvent.click(form.getByRole('button', { name: 'Assign the incident' }));
+    expect(await form.findByText('Choose a department.')).toBeDefined();
+    await choose(form, 'Department', 'Street lighting service');
+
+    expect(form.queryByText('Choose a department.')).toBeNull();
+    expect(form.queryByText('Check the fields marked above.')).toBeNull();
+    expect(form.getByLabelText(/^Department/).getAttribute('aria-invalid')).not.toBe('true');
+
+    const team = form.getByLabelText(/^Team/);
+    await userEvent.click(team);
+    await userEvent.paste('t'.repeat(101));
+    await userEvent.click(form.getByRole('button', { name: 'Assign the incident' }));
+    expect(await form.findByText('The team can have at most 100 characters.')).toBeDefined();
+    await userEvent.type(team, '{Backspace}');
+
+    expect(form.queryByText('The team can have at most 100 characters.')).toBeNull();
+    expect(team.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
   it('assigns with the version it read, the technician and the team, and then offers to reassign', async () => {
     const server = newServer();
     renderApp(incidentPath(VALIDATED.id), { role: 'MUNICIPAL_OPERATOR', fetch: api(server) });
@@ -322,6 +345,11 @@ describe('assign an incident from its detail (#185)', () => {
     expect(await form.findByText('The technician is not active.')).toBeDefined();
     expect(form.getByLabelText('Technician')).toHaveProperty('ariaInvalid', 'true');
     expect(screen.queryByText('Incident assigned.')).toBeNull();
+
+    // Another choice clears it: the message no longer describes the form.
+    await choose(form, 'Technician', 'No technician, the department only');
+    expect(form.queryByText('The technician is not active.')).toBeNull();
+    expect(form.getByLabelText('Technician').getAttribute('aria-invalid')).not.toBe('true');
   });
 
   it('still assigns the department when the technicians cannot be loaded', async () => {
