@@ -147,7 +147,7 @@ describe("technician's incident detail (#187)", () => {
     expect(server.accepted).toEqual([{ version: ASSIGNED.version }]);
     // The Accept button is gone: the focus goes on to the next form instead of the page.
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByLabelText('Resolution notes')),
+      expect(document.activeElement).toBe(screen.getByLabelText(/^Resolution notes/)),
     );
   });
 
@@ -163,7 +163,7 @@ describe("technician's incident detail (#187)", () => {
     await userEvent.click((await actions()).getByRole('button', { name: 'Accept' }));
     expect(await screen.findByText('Incident accepted: it is now in progress.')).toBeDefined();
 
-    await userEvent.type(await screen.findByLabelText('Resolution notes'), NOTES);
+    await userEvent.type(await screen.findByLabelText(/^Resolution notes/), NOTES);
     await userEvent.click(screen.getByRole('button', { name: 'Mark as resolved' }));
 
     expect(await screen.findByText(/The incident changed since you opened it/)).toBeDefined();
@@ -179,14 +179,16 @@ describe("technician's incident detail (#187)", () => {
     expect(await panel.findByText('Write what was done.')).toBeDefined();
     expect(server.resolved).toEqual([]);
 
-    await userEvent.type(panel.getByLabelText('Resolution notes'), NOTES);
+    await userEvent.type(panel.getByLabelText(/^Resolution notes/), NOTES);
     await userEvent.click(panel.getByRole('button', { name: 'Mark as resolved' }));
 
     expect(await screen.findByText('Incident resolved.')).toBeDefined();
     expect(await screen.findByText('Only comments are available for this incident.')).toBeDefined();
     expect(server.resolved).toEqual([{ version: IN_PROGRESS.version, reason: NOTES }]);
     // No form follows: the focus goes to the message instead of the page.
-    await waitFor(() => expect(document.activeElement?.textContent).toBe('Incident resolved.'));
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe('Done: Incident resolved.'),
+    );
   });
 
   // T15: a double click, no success before the answer, and a 409.
@@ -199,9 +201,13 @@ describe("technician's incident detail (#187)", () => {
     });
     const panel = await actions();
 
-    await userEvent.type(panel.getByLabelText('Resolution notes'), NOTES);
+    await userEvent.type(panel.getByLabelText(/^Resolution notes/), NOTES);
     await userEvent.dblClick(panel.getByRole('button', { name: 'Mark as resolved' }));
-    expect(await panel.findByRole('button', { name: 'Saving…' })).toHaveProperty('disabled', true);
+    await waitFor(() =>
+      expect(
+        panel.getByRole('button', { name: 'Mark as resolved' }).getAttribute('aria-busy'),
+      ).toBe('true'),
+    );
     expect(screen.queryByText('Incident resolved.')).toBeNull();
     expect(server.resolved).toHaveLength(1);
 
@@ -212,7 +218,7 @@ describe("technician's incident detail (#187)", () => {
       ),
     ).toBeDefined();
     expect(panel.getByRole('button', { name: 'Reload the incident' })).toBeDefined();
-    expect(panel.getByLabelText<HTMLTextAreaElement>('Resolution notes').value).toBe(NOTES);
+    expect(panel.getByLabelText<HTMLTextAreaElement>(/^Resolution notes/).value).toBe(NOTES);
     expect(server.resolved).toHaveLength(1);
   });
 
@@ -236,14 +242,18 @@ describe("technician's incident detail (#187)", () => {
     const panel = await actions();
     const resolve = panel.getByRole('button', { name: 'Mark as resolved' });
 
-    await userEvent.type(panel.getByLabelText('Resolution notes'), NOTES);
+    await userEvent.type(panel.getByLabelText(/^Resolution notes/), NOTES);
     await userEvent.click(resolve);
-    expect((await panel.findByRole('alert')).textContent).toContain('The server cannot be reached');
-    expect(panel.getByLabelText('Resolution notes')).toHaveProperty('value', NOTES);
+    expect(
+      (await within(panel.getByRole('form', { name: 'Resolve' })).findByRole('status')).textContent,
+    ).toContain('The server cannot be reached');
+    expect(panel.getByLabelText(/^Resolution notes/)).toHaveProperty('value', NOTES);
 
     await userEvent.click(resolve);
-    expect((await panel.findByRole('alert')).textContent).toContain('could not be saved');
-    expect(panel.getByLabelText('Resolution notes')).toHaveProperty('value', NOTES);
+    expect(
+      (await within(panel.getByRole('form', { name: 'Resolve' })).findByRole('status')).textContent,
+    ).toContain('could not be saved');
+    expect(panel.getByLabelText(/^Resolution notes/)).toHaveProperty('value', NOTES);
 
     await userEvent.click(resolve);
     expect(await screen.findByText('Incident resolved.')).toBeDefined();

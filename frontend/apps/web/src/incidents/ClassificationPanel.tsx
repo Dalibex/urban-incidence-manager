@@ -1,10 +1,14 @@
 import type { components, FieldError, FormResult } from '@urbanpulse/api-client';
 import { useId, useRef, useState, type FormEvent } from 'react';
 
-import { keepChanged } from './ActionForm';
+import { Button } from '../components/Button';
+import { FormMessage } from '../components/FormMessage';
+import { FORBIDDEN_MESSAGE, keepChanged, TOO_MANY_MESSAGE } from './ActionForm';
 import { useCategories, useReloadIncident, useUpdateIncident } from './incident-queries';
-import styles from './Incidents.module.css';
+import styles from './IncidentDetail.module.css';
 import { PRIORITY_LABELS } from './labels';
+import { characterCount, ReasonField } from './ReasonField';
+import { SelectField } from './SelectField';
 
 type Incident = components['schemas']['IncidentResponse'];
 type Priority = components['schemas']['Priority'];
@@ -14,8 +18,7 @@ const PRIORITIES: Priority[] = ['LOW', 'MEDIUM', 'HIGH'];
 
 /**
  * Longest justification the API accepts, in characters (`UpdateIncidentRequest`). Counted in code
- * points, like the API, so an emoji is one character; the textarea's `maxLength` would count UTF-16
- * units and cut a text with emojis before the real limit.
+ * points, like the API (see `ReasonField`).
  */
 const REASON_MAX_LENGTH = 2000;
 const REASON_TOO_LONG = `The justification can have up to ${REASON_MAX_LENGTH} characters.`;
@@ -24,6 +27,8 @@ type Outcome =
   | { kind: 'saved' }
   | { kind: 'changed' }
   | { kind: 'notAllowed' }
+  | { kind: 'forbidden' }
+  | { kind: 'tooMany' }
   | { kind: 'invalid'; fieldErrors: FieldError[] }
   | { kind: 'unreachable' }
   | { kind: 'failed' };
@@ -68,7 +73,7 @@ export function ClassificationPanel({ incident }: { incident: Incident }) {
     if (body === null || saving.current) {
       return;
     }
-    if (body.priorityReason != null && Array.from(body.priorityReason).length > REASON_MAX_LENGTH) {
+    if (body.priorityReason != null && characterCount(body.priorityReason) > REASON_MAX_LENGTH) {
       setOutcome({
         kind: 'invalid',
         fieldErrors: [{ field: 'priorityReason', message: REASON_TOO_LONG }],
@@ -129,67 +134,55 @@ export function ClassificationPanel({ incident }: { incident: Incident }) {
       <h3 id={titleId} className={styles.formTitle}>
         Classification
       </h3>
-      <div className={styles.field}>
-        <label htmlFor={`${titleId}-category-field`}>Category</label>
-        <select
-          id={`${titleId}-category-field`}
-          value={categoryId}
-          onChange={(event) => setCategoryId(event.target.value)}
-          aria-invalid={fieldError('categoryId') ? true : undefined}
-          aria-describedby={fieldError('categoryId') ? `${titleId}-category` : undefined}
-        >
-          {loaded.category === null && <option value="">Not classified</option>}
-          {options.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-        {categories.isError && (
-          <span className={styles.fieldNote}>The categories could not be loaded.</span>
-        )}
-        <FieldMessage id={`${titleId}-category`} message={fieldError('categoryId')} />
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={`${titleId}-priority-field`}>Priority</label>
-        <select
-          id={`${titleId}-priority-field`}
-          value={priority}
-          onChange={(event) => setPriority(event.target.value as Priority | '')}
-          aria-invalid={fieldError('priority') ? true : undefined}
-          aria-describedby={fieldError('priority') ? `${titleId}-priority` : undefined}
-        >
-          {loaded.priority === null && <option value="">Not set</option>}
-          {PRIORITIES.map((value) => (
-            <option key={value} value={value}>
-              {PRIORITY_LABELS[value]}
-            </option>
-          ))}
-        </select>
-        <FieldMessage id={`${titleId}-priority`} message={fieldError('priority')} />
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={`${titleId}-reason-field`}>Why this priority</label>
-        <textarea
-          id={`${titleId}-reason-field`}
-          value={reason}
-          rows={3}
-          onChange={(event) => setReason(event.target.value)}
-          aria-invalid={fieldError('priorityReason') ? true : undefined}
-          aria-describedby={fieldError('priorityReason') ? `${titleId}-reason` : undefined}
-        />
-        <FieldMessage id={`${titleId}-reason`} message={fieldError('priorityReason')} />
-      </div>
+      <SelectField
+        label="Category"
+        value={categoryId}
+        onChange={setCategoryId}
+        error={fieldError('categoryId')}
+        note={categories.isError ? 'The categories could not be loaded.' : undefined}
+      >
+        {loaded.category === null && <option value="">Not classified</option>}
+        {options.map((category) => (
+          <option key={category.id} value={category.id}>
+            {category.name}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        label="Priority"
+        value={priority}
+        onChange={(value) => setPriority(value as Priority | '')}
+        error={fieldError('priority')}
+      >
+        {loaded.priority === null && <option value="">Not set</option>}
+        {PRIORITIES.map((value) => (
+          <option key={value} value={value}>
+            {PRIORITY_LABELS[value]}
+          </option>
+        ))}
+      </SelectField>
+      <ReasonField
+        label="Why this priority"
+        value={reason}
+        onChange={(value) => {
+          setReason(value);
+          setOutcome((current) => (current?.kind === 'invalid' ? null : current));
+        }}
+        maxLength={REASON_MAX_LENGTH}
+        tooLong={REASON_TOO_LONG}
+        error={fieldError('priorityReason')}
+        rows={3}
+      />
       <OutcomeMessage outcome={outcome} onReload={() => void reloadIncident()} />
-      <p>
-        <button
-          type="submit"
-          className={styles.primaryButton}
-          disabled={body === null || update.isPending}
-        >
-          {update.isPending ? 'Saving…' : 'Save classification'}
-        </button>
-      </p>
+      <Button
+        type="submit"
+        variant="secondary"
+        label="Save classification"
+        loading={update.isPending}
+        loadingLabel="Saving…"
+        disabled={body === null}
+        disabledReason="Change the category or the priority to save."
+      />
     </form>
   );
 }
@@ -245,65 +238,50 @@ function outcomeOf(result: FormResult<Incident>): Outcome {
   if (failure.code === 'CLASSIFICATION_NOT_ALLOWED') {
     return { kind: 'notAllowed' };
   }
+  if (failure.status === 403) {
+    return { kind: 'forbidden' };
+  }
+  if (failure.status === 429) {
+    return { kind: 'tooMany' };
+  }
   if (failure.status === 422 && result.fieldErrors.length > 0) {
     return { kind: 'invalid', fieldErrors: result.fieldErrors };
   }
   return { kind: 'failed' };
 }
 
-function OutcomeMessage({ outcome, onReload }: { outcome: Outcome | null; onReload: () => void }) {
-  if (outcome === null) {
-    // Kept in the page while empty, so screen readers announce the message when it appears.
-    return <p role="status" className={styles.formMessage} />;
-  }
+/** What an outcome says; the invalid fields show their own messages above. */
+function messageOf(outcome: Outcome): string {
   switch (outcome.kind) {
     case 'saved':
-      return (
-        <p role="status" className={styles.formMessage}>
-          Classification saved.
-        </p>
-      );
+      return 'Classification saved.';
     case 'changed':
+      return 'The incident changed since you opened it. Reload it, check the new values and save again.';
     case 'notAllowed':
-      return (
-        <div role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          <p>
-            {outcome.kind === 'changed'
-              ? 'The incident changed since you opened it. Reload it, check the new values and save again.'
-              : 'This incident can no longer be classified. Reload it to see its status.'}
-          </p>
-          <p>
-            <button type="button" className={styles.button} onClick={onReload}>
-              Reload the incident
-            </button>
-          </p>
-        </div>
-      );
+      return 'This incident can no longer be classified. Reload it to see its status.';
+    case 'forbidden':
+      return FORBIDDEN_MESSAGE;
+    case 'tooMany':
+      return TOO_MANY_MESSAGE;
     case 'invalid':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          Check the fields marked above.
-        </p>
-      );
+      return 'Check the fields marked above.';
     case 'unreachable':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          The server cannot be reached. Check your connection and save again.
-        </p>
-      );
+      return 'The server cannot be reached. Check your connection and save again.';
     case 'failed':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          The classification could not be saved. Save again in a moment.
-        </p>
-      );
+      return 'The classification could not be saved. Save again in a moment.';
   }
 }
 
-function FieldMessage({ id, message }: { id: string; message: string | undefined }) {
-  return message ? (
-    <span id={id} className={styles.fieldError}>
-      {message}
-    </span>
-  ) : null;
+/** Kept in the page while empty, so screen readers announce the message when it appears. */
+function OutcomeMessage({ outcome, onReload }: { outcome: Outcome | null; onReload: () => void }) {
+  const needsReload = outcome?.kind === 'changed' || outcome?.kind === 'notAllowed';
+  return (
+    <div className={styles.formMessage}>
+      <FormMessage
+        message={outcome === null ? null : messageOf(outcome)}
+        tone={outcome?.kind === 'saved' ? 'success' : 'error'}
+      />
+      {needsReload && <Button variant="secondary" label="Reload the incident" onPress={onReload} />}
+    </div>
+  );
 }

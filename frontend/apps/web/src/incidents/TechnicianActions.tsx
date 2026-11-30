@@ -13,6 +13,8 @@ export function AcceptPanel({ incident, ...callbacks }: PanelProps) {
       title="Accept the work"
       lead="Accept it when you start working on it. The citizen sees it as in progress."
       submitLabel="Accept"
+      sendingLabel="Accepting…"
+      variant="primary"
       done="Incident accepted: it is now in progress."
       notFound={NOT_ASSIGNED}
       sending={accept.isPending}
@@ -31,6 +33,8 @@ export function ResolvePanel({ incident, ...callbacks }: PanelProps) {
       title="Resolve"
       lead="Resolve it when the work is done. The citizen sees it as resolved, not your notes."
       submitLabel="Mark as resolved"
+      sendingLabel="Resolving…"
+      variant="primary"
       done="Incident resolved."
       notFound={NOT_ASSIGNED}
       notes={{ label: 'Resolution notes', missing: 'Write what was done.' }}

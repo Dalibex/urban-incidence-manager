@@ -3,12 +3,13 @@ import { addressText, formatInstant, NOT_AVAILABLE } from '@urbanpulse/ui';
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 
+import { Button } from '../components/Button';
 import { detailBack, type DetailOrigin } from '../routing/access';
 import { useSession } from '../session/SessionContext';
 import { useIncidentDetail } from './incident-queries';
 import { ACTIONS_TITLE, IncidentActions } from './IncidentActions';
 import { IncidentTimeline } from './IncidentTimeline';
-import styles from './Incidents.module.css';
+import styles from './IncidentDetail.module.css';
 import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
 import { isNotFound } from './not-found';
 import { PRIORITY_LABELS } from './labels';
@@ -31,9 +32,9 @@ const PANEL_TITLES = { report: 'Report', location: 'Location' } as const;
 
 /**
  * The facts every incident has in each panel, drawn while it loads: never a count the user reads.
- * Report: category, priority, reported and last change. Location: the five of {@link LocationPanel}.
+ * Report: the category. Location: the five of {@link LocationPanel}.
  */
-const SKELETON_FACTS = { report: 4, location: 5 } as const;
+const SKELETON_FACTS = { report: 1, location: 5 } as const;
 
 /**
  * Everything about one incident, and the place where the lifecycle actions are added (#46). An
@@ -45,37 +46,39 @@ export function IncidentDetailPage() {
   const { incident, addressWaitEnded } = useIncidentDetail(incidentId);
   const { state } = useLocation();
   const back = detailBack(state, useSession().user);
+  const notFound = incident.isError && isNotFound(incident.error);
+  // Not found, also on a reload: the incident may have been reassigned, so the user can no longer
+  // see it.
+  const loaded =
+    incident.isPending || notFound || incident.isLoadingError ? undefined : incident.data;
 
   return (
     <article className={styles.page} aria-labelledby="page-title">
       <Link className={styles.backLink} to={back.path}>
         {BACK_LABELS[back.to]}
       </Link>
+      {/* One heading in one place for every state, so a focus on it survives the data arriving. */}
+      <header className={loaded || notFound ? styles.detailHeader : undefined}>
+        <h1 id="page-title" className={loaded || notFound ? styles.title : styles.visuallyHidden}>
+          {loaded ? loaded.title : notFound ? 'Incident not found' : 'Incident'}
+        </h1>
+        {loaded && <IncidentMeta incident={loaded} />}
+      </header>
       {incident.isPending ? (
-        <>
-          <PendingTitle />
-          <LoadingSkeleton what="the incident">
-            <IncidentDetailSkeleton />
-          </LoadingSkeleton>
-        </>
-      ) : incident.isError && isNotFound(incident.error) ? (
-        // On a reload too: the incident may have been reassigned, so the user can no longer see it.
+        <LoadingSkeleton what="the incident">
+          <IncidentDetailSkeleton />
+        </LoadingSkeleton>
+      ) : notFound ? (
         <div className={styles.state}>
-          <h1 id="page-title" className={styles.title}>
-            Incident not found
-          </h1>
           <p>It does not exist, or you cannot see it.</p>
         </div>
       ) : incident.isLoadingError ? (
-        <>
-          <PendingTitle />
-          <LoadFailure
-            what="The incident"
-            error={incident.error}
-            retrying={incident.isFetching}
-            onRetry={() => void incident.refetch()}
-          />
-        </>
+        <LoadFailure
+          what="The incident"
+          error={incident.error}
+          retrying={incident.isFetching}
+          onRetry={() => void incident.refetch()}
+        />
       ) : (
         <>
           {/* A failed reload keeps the incident and the forms open on it, with what was typed
@@ -115,6 +118,24 @@ interface AddressCheck {
   onCheck?: () => void;
 }
 
+/** What staff look for first, under the title. */
+function IncidentMeta({ incident }: { incident: Incident }) {
+  return (
+    <p className={styles.meta}>
+      <StatusBadge status={incident.status} />
+      <span className={styles.muted}>
+        {incident.priority ? `Priority: ${PRIORITY_LABELS[incident.priority]}` : 'Priority not set'}
+      </span>
+      <span className={styles.muted}>
+        Reported <Instant value={incident.reportedAt} />
+      </span>
+      <span className={styles.muted}>
+        Last change <Instant value={incident.updatedAt} />
+      </span>
+    </p>
+  );
+}
+
 function IncidentDetail({
   incident,
   addressCheck,
@@ -124,12 +145,6 @@ function IncidentDetail({
 }) {
   return (
     <>
-      <header className={styles.detailHeader}>
-        <h1 id="page-title" className={styles.title}>
-          {incident.title}
-        </h1>
-        <StatusBadge status={incident.status} />
-      </header>
       <div className={styles.detail}>
         <IncidentActions incident={incident} />
         <div>
@@ -149,25 +164,12 @@ function IncidentDetail({
  * and status, the actions, the report and the location. The photos and the history load on their
  * own once the incident is there, each with its own loading state.
  */
-/**
- * The heading of the page while the incident has no title to show, loading or after it failed to
- * load: the article is labelled by `page-title`, so it always needs one, and screen readers still
- * find the page by its headings.
- */
-function PendingTitle() {
-  return (
-    <h1 id="page-title" className={styles.visuallyHidden}>
-      Incident
-    </h1>
-  );
-}
-
 function IncidentDetailSkeleton() {
   return (
     <>
       <div className={styles.detailHeader}>
-        <SkeletonLine width="60%" height="var(--font-size-title)" />
-        <SkeletonLine width="6em" />
+        <SkeletonLine width="60%" height="var(--font-size-page-title)" />
+        <SkeletonLine width="24em" />
       </div>
       <div className={styles.detail}>
         <div className={`${styles.panel} ${styles.actions}`}>
@@ -220,22 +222,9 @@ function ReportPanel({ incident }: { incident: Incident }) {
         <Fact label="Category">
           {incident.category?.name ?? <span className={styles.muted}>Not classified</span>}
         </Fact>
-        <Fact label="Priority">
-          {incident.priority ? (
-            PRIORITY_LABELS[incident.priority]
-          ) : (
-            <span className={styles.muted}>Not set</span>
-          )}
-        </Fact>
         {incident.priorityReason && (
           <Fact label="Why this priority">{incident.priorityReason}</Fact>
         )}
-        <Fact label="Reported">
-          <Instant value={incident.reportedAt} />
-        </Fact>
-        <Fact label="Last change">
-          <Instant value={incident.updatedAt} />
-        </Fact>
         {incident.closedAt && (
           <Fact label="Closed">
             <Instant value={incident.closedAt} />
@@ -367,15 +356,13 @@ function AddressNotArrived({ checking, onCheck }: { checking: boolean; onCheck?:
       {onCheck && (
         <>
           {' '}
-          {/* Not `disabled`: a browser moves the focus of a disabled button to the page. */}
-          <button
-            type="button"
-            className={styles.button}
-            aria-disabled={checking || undefined}
-            onClick={checking ? undefined : onCheck}
-          >
-            {checking ? 'Checking…' : 'Check again'}
-          </button>
+          <Button
+            variant="secondary"
+            label="Check again"
+            loading={checking}
+            loadingLabel="Checking…"
+            onPress={onCheck}
+          />
         </>
       )}
     </>

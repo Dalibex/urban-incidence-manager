@@ -153,7 +153,7 @@ async function assignForm(name = 'Assign') {
 /** Waits until the options have loaded, so a choice is not made on an empty list. */
 async function choose(form: Awaited<ReturnType<typeof assignForm>>, label: string, name: string) {
   await form.findByRole('option', { name });
-  await userEvent.selectOptions(form.getByLabelText(label), name);
+  await userEvent.selectOptions(form.getByLabelText(new RegExp(`^${label}`)), name);
 }
 
 const CONFLICT = () =>
@@ -207,7 +207,7 @@ describe('assign an incident from its detail (#185)', () => {
     await userEvent.click(form.getByRole('button', { name: 'Assign the incident' }));
 
     expect(await form.findByText('Choose a department.')).toBeDefined();
-    expect(form.getByLabelText('Department')).toHaveProperty('ariaInvalid', 'true');
+    expect(form.getByLabelText(/^Department/)).toHaveProperty('ariaInvalid', 'true');
     expect(server.sent).toEqual([]);
   });
 
@@ -218,7 +218,7 @@ describe('assign an incident from its detail (#185)', () => {
 
     await choose(form, 'Department', 'Street lighting service');
     await choose(form, 'Technician', 'Sergio Molina');
-    await userEvent.type(form.getByLabelText('Team (optional)'), '  Night shift ');
+    await userEvent.type(form.getByLabelText('Team'), '  Night shift ');
     await userEvent.click(form.getByRole('button', { name: 'Assign the incident' }));
 
     expect(await screen.findByText('Incident assigned.')).toBeDefined();
@@ -231,9 +231,8 @@ describe('assign an incident from its detail (#185)', () => {
       },
     ]);
     const reassign = await assignForm('Reassign');
-    expect(reassign.getByRole('button', { name: 'Reassign the incident' })).toHaveProperty(
-      'disabled',
-      true,
+    expect(reassign.getByRole('button', { name: 'Reassign the incident' })).toSatisfy(
+      (button: HTMLElement) => button.getAttribute('aria-disabled') === 'true',
     );
   });
 
@@ -256,18 +255,37 @@ describe('assign an incident from its detail (#185)', () => {
     const send = form.getByRole('button', { name: 'Reassign the incident' });
 
     await form.findByRole('option', { name: 'Lucía Martín' });
-    expect(form.getByLabelText<HTMLSelectElement>('Department').value).toBe(LIGHTING.id);
+    expect(form.getByLabelText<HTMLSelectElement>(/^Department/).value).toBe(LIGHTING.id);
     expect(form.getByLabelText<HTMLSelectElement>('Technician').value).toBe(SERGIO.id);
-    expect(form.getByLabelText<HTMLInputElement>('Team (optional)').value).toBe('Night shift');
-    expect(send).toHaveProperty('disabled', true);
+    expect(form.getByLabelText<HTMLInputElement>('Team').value).toBe('Night shift');
+    expect(send).toSatisfy(
+      (button: HTMLElement) => button.getAttribute('aria-disabled') === 'true',
+    );
 
     await choose(form, 'Technician', 'Lucía Martín');
-    expect(send).toHaveProperty('disabled', false);
+    expect(send.getAttribute('aria-disabled')).toBeNull();
     await userEvent.click(send);
 
     expect(await screen.findByText('Incident reassigned.')).toBeDefined();
     expect(server.sent).toEqual([
       { version: 3, departmentId: LIGHTING.id, technicianId: LUCIA.id, team: 'Night shift' },
+    ]);
+  });
+
+  it('assigns a reopened incident to the same people again, with nothing changed', async () => {
+    const server = newServer({ ...assigned({ team: 'Night shift' }, 6), status: 'REOPENED' });
+    renderApp(incidentPath(VALIDATED.id), { role: 'MUNICIPAL_OPERATOR', fetch: api(server) });
+    const form = await assignForm();
+    const send = form.getByRole('button', { name: 'Assign the incident' });
+
+    await form.findByRole('option', { name: 'Sergio Molina' });
+    expect(form.getByLabelText<HTMLSelectElement>('Technician').value).toBe(SERGIO.id);
+    expect(send.getAttribute('aria-disabled')).toBeNull();
+    await userEvent.click(send);
+
+    expect(await screen.findByText('Incident assigned.')).toBeDefined();
+    expect(server.sent).toEqual([
+      { version: 6, departmentId: LIGHTING.id, technicianId: SERGIO.id, team: 'Night shift' },
     ]);
   });
 
@@ -341,7 +359,11 @@ describe('assign an incident from its detail (#185)', () => {
 
     await choose(form, 'Department', 'Street lighting service');
     await userEvent.dblClick(form.getByRole('button', { name: 'Assign the incident' }));
-    expect(await form.findByRole('button', { name: 'Saving…' })).toHaveProperty('disabled', true);
+    await waitFor(() =>
+      expect(
+        form.getByRole('button', { name: 'Assign the incident' }).getAttribute('aria-busy'),
+      ).toBe('true'),
+    );
     expect(screen.queryByText('Incident assigned.')).toBeNull();
     expect(server.sent).toHaveLength(1);
 
@@ -351,7 +373,7 @@ describe('assign an incident from its detail (#185)', () => {
         'The incident changed since you opened it. Reload it and check it before trying again.',
       ),
     ).toBeDefined();
-    expect(form.getByLabelText<HTMLSelectElement>('Department').value).toBe(LIGHTING.id);
+    expect(form.getByLabelText<HTMLSelectElement>(/^Department/).value).toBe(LIGHTING.id);
     const reads = server.detailReads;
     await userEvent.click(form.getByRole('button', { name: 'Reload the incident' }));
     await waitFor(() => expect(server.detailReads).toBeGreaterThan(reads));
@@ -396,9 +418,9 @@ describe('assign an incident from its detail (#185)', () => {
     const reads = server.detailReads;
     await queryClient.invalidateQueries();
     await waitFor(() => expect(server.detailReads).toBeGreaterThan(reads));
-    expect(form.getByLabelText<HTMLSelectElement>('Department').value).toBe(LIGHTING.id);
+    expect(form.getByLabelText<HTMLSelectElement>(/^Department/).value).toBe(LIGHTING.id);
 
-    await userEvent.type(form.getByLabelText('Team (optional)'), 'Night shift');
+    await userEvent.type(form.getByLabelText('Team'), 'Night shift');
     await userEvent.click(form.getByRole('button', { name: 'Reassign the incident' }));
 
     expect(
@@ -414,10 +436,10 @@ describe('assign an incident from its detail (#185)', () => {
     // What the operator did not change shows the other reassignment; their team stays.
     await userEvent.click(form.getByRole('button', { name: 'Reload the incident' }));
     await waitFor(() =>
-      expect(form.getByLabelText<HTMLSelectElement>('Department').value).toBe(PARKS.id),
+      expect(form.getByLabelText<HTMLSelectElement>(/^Department/).value).toBe(PARKS.id),
     );
     expect(form.getByLabelText<HTMLSelectElement>('Technician').value).toBe(LUCIA.id);
-    expect(form.getByLabelText<HTMLInputElement>('Team (optional)').value).toBe('Night shift');
+    expect(form.getByLabelText<HTMLInputElement>('Team').value).toBe('Night shift');
 
     await userEvent.click(form.getByRole('button', { name: 'Reassign the incident' }));
 
@@ -451,11 +473,11 @@ describe('assign an incident from its detail (#185)', () => {
     await choose(form, 'Department', 'Street lighting service');
     await choose(form, 'Technician', 'Sergio Molina');
     await userEvent.click(send);
-    expect((await form.findByRole('alert')).textContent).toContain('The server cannot be reached');
+    expect((await form.findByRole('status')).textContent).toContain('The server cannot be reached');
     expect(form.getByLabelText<HTMLSelectElement>('Technician').value).toBe(SERGIO.id);
 
     await userEvent.click(send);
-    expect((await form.findByRole('alert')).textContent).toContain('could not be saved');
+    expect((await form.findByRole('status')).textContent).toContain('could not be saved');
     expect(form.getByLabelText<HTMLSelectElement>('Technician').value).toBe(SERGIO.id);
 
     expect(server.sent).toEqual([

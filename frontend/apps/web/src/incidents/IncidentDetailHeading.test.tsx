@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { createQueryClient } from '../query-client';
@@ -45,5 +45,47 @@ describe('the heading of the incident detail', () => {
       'The incident could not be loaded.',
     );
     expect(screen.getByRole('article', { name: 'Incident' })).toBeDefined();
+  });
+  it('keeps the focus on the heading when the incident arrives', async () => {
+    let answer: (response: Response) => void = () => {};
+    // Opened from another screen, as from a row of the inbox: the layout focuses the heading of the
+    // new page (#381), which is the loading one until the incident arrives.
+    const router = renderApp('/no-such-screen', {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(() => new Promise<Response>((resolve) => (answer = resolve))),
+    });
+    await screen.findByRole('heading', { level: 1 });
+    await act(() => router.navigate(incidentPath(INCIDENT_ID)));
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Incident' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+
+    answer(
+      json(200, {
+        id: INCIDENT_ID,
+        title: 'Street light off',
+        description: 'It has been off for three days.',
+        status: 'REPORTED',
+        priority: null,
+        category: null,
+        location: {
+          latitude: 36.7213,
+          longitude: -4.4214,
+          accuracy: null,
+          address: null,
+          addressStatus: 'UNAVAILABLE',
+          addressSource: null,
+          neighborhood: null,
+          district: null,
+        },
+        reportedAt: '2026-11-02T09:58:31Z',
+        updatedAt: '2026-11-02T09:58:31Z',
+        closedAt: null,
+        version: 1,
+      }),
+    );
+
+    await screen.findByText('Street light off');
+    expect(screen.getByRole('heading', { level: 1 })).toBe(heading);
+    expect(document.activeElement).toBe(heading);
   });
 });

@@ -1,0 +1,104 @@
+/* The enlarged photo (#383). It enters like the shared confirm dialog (components/ConfirmDialog.module.css)
+   and leaves faster. Every value is a token (theme.ts). A native `<dialog>` is `display: none` until
+   it is open, so `display` is only set under `[open]`. The dialog has no padding of its own: the
+   panel fills it, so a click on the dialog itself is on its backdrop. */
+
+.dialog {
+  inline-size: 90vw;
+  max-inline-size: 90vw;
+  max-block-size: 90vh;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-panel);
+  background: var(--color-background);
+  color: var(--color-text);
+  box-shadow: var(--elevation-floating);
+  /* Scrolling in the dialog never moves the page behind it. */
+  overscroll-behavior: contain;
+  /* Leaving: the closed state, reached with the faster exit. */
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: var(--duration-exit);
+  transition-timing-function: var(--ease-out);
+  /* Apart from the list, so the browsers that do not know it keep the rest. */
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    scale: var(--scale-enter);
+    transition-property: opacity, scale, display, overlay;
+  }
+}
+
+.dialog[open] {
+  display: block;
+  opacity: 1;
+  transition-duration: var(--duration-overlay);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    scale: 1;
+
+    @starting-style {
+      scale: var(--scale-enter);
+    }
+  }
+}
+
+.dialog::backdrop {
+  /* A scroll container that does not scroll, so the page behind does not scroll either. */
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, var(--color-text) 40%, transparent);
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-tight);
+}
+
+.fileName {
+  margin: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The photo fits what is left of the window, whatever its size. */
+.image {
+  display: block;
+  margin-inline: auto;
+  max-inline-size: 100%;
+  max-block-size: 60vh;
+  object-fit: contain;
+}
+
+.state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl) var(--space-md);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.state p {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
