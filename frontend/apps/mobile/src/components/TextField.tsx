@@ -1,6 +1,6 @@
 import type { TextFieldProps } from '@urbanpulse/ui';
 import { borderWidths, colors, fontSizes, fontWeights, radii, spacing } from '@urbanpulse/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -8,6 +8,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputInstance,
   type TextInputProps,
 } from 'react-native';
 
@@ -27,8 +28,9 @@ export function TextField({
   onBlur,
   onEndEditing,
   onChangeText,
+  ref,
   ...input
-}: TextFieldProps & Omit<TextInputProps, 'style'>) {
+}: TextFieldProps & Omit<TextInputProps, 'style'> & { ref?: Ref<TextInputInstance> }) {
   const [validationError, setValidationError] = useState<string | undefined>();
   const typed = useRef(input.value ?? input.defaultValue ?? '');
   const shownError = error ?? validationError;
@@ -61,6 +63,7 @@ export function TextField({
         {required ? <Text>{' *'}</Text> : null}
       </Text>
       <TextInput
+        ref={ref}
         accessibilityLabel={required ? `${label}, required` : label}
         accessibilityHint={[shownError, hint].filter(Boolean).join('. ') || undefined}
         placeholderTextColor={colors.textMuted}
