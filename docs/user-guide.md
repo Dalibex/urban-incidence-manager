@@ -137,7 +137,8 @@ Three tabs: *New*, *My reports* and *Profile*.
 
 1. On the sign-in screen, tap *Create an account*.
 2. Enter your full name, your email and a password, and tap *Create account*. The form says what
-   a valid password needs.
+   a valid password needs, and a field that is empty or not valid says so under it when you leave
+   it; the account is not sent until every field is right.
 3. The app signs you in and opens *New*. If that sign-in fails, it says *Your account is ready.
    Sign in to continue.* and takes you back to sign in.
 
@@ -247,7 +248,8 @@ each change are not shown to citizens.
 
 ### Profile
 
-Your name and email, and *Sign out*.
+Your name and email, and *Sign out*. The app asks before signing you out, because a report you
+are writing in *New* and have not sent is lost.
 
 ## 📥 Municipal Operator (Web)
 

@@ -4,6 +4,7 @@ import { Navigate, useLocation } from 'react-router';
 
 import { Button } from '../components/Button';
 import { FormMessage } from '../components/FormMessage';
+import { messageWhileTyping } from '../components/field-message';
 import { TextField } from '../components/TextField';
 import { signInReturnPath } from '../routing/access';
 import { type Credentials, useSession } from '../session/SessionContext';
@@ -187,13 +188,13 @@ export function SignInPage() {
           value={email}
           error={fieldErrors.email}
           validate={emailProblem}
-          // A message given on sending stays until the value is right, as the field's own does.
+          // A message given on sending stays while it applies, as the field's own does.
           onChange={(event) => {
             const { value } = event.target;
             setEmail(value);
             setFieldErrors((current) => ({
               ...current,
-              email: current.email && emailProblem(value),
+              email: messageWhileTyping(current.email, emailProblem(value)),
             }));
           }}
           {...emailProps}
@@ -213,7 +214,7 @@ export function SignInPage() {
             setPassword(value);
             setFieldErrors((current) => ({
               ...current,
-              password: current.password && passwordProblem(value),
+              password: messageWhileTyping(current.password, passwordProblem(value)),
             }));
           }}
           {...passwordProps}

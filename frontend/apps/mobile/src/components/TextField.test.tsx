@@ -101,6 +101,23 @@ describe('TextField', () => {
       expect(screen.getByText('Missing @.')).toBeOnTheScreen();
     });
 
+    it('clears its message once typing makes it wrong in another way, and shows the new one on blur', async () => {
+      const emailProblem = (value: string) =>
+        value === '' ? 'Enter your email.' : missingAt(value);
+      await render(<TextField label="Email" validate={emailProblem} />);
+      const input = screen.getByLabelText('Email');
+
+      await fireEvent(input, 'blur');
+      expect(screen.getByText('Enter your email.')).toBeOnTheScreen();
+
+      await fireEvent.changeText(input, 'ana');
+      expect(screen.queryByText('Enter your email.')).not.toBeOnTheScreen();
+      expect(screen.queryByText('Missing @.')).not.toBeOnTheScreen();
+
+      await fireEvent(input, 'blur');
+      expect(screen.getByText('Missing @.')).toBeOnTheScreen();
+    });
+
     it('runs when the field loses focus, not on every key', async () => {
       const validate = jest.fn(missingAt);
       await render(<TextField label="Email" validate={validate} />);
