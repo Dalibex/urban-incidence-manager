@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { csvFileName, defaultRequest, periodError, toReportQuery } from './report-period';
+import {
+  csvFileName,
+  defaultRequest,
+  formatDay,
+  periodError,
+  toReportQuery,
+} from './report-period';
 
 describe('report period', () => {
   it('opens on the last 30 days of Málaga, even when it is already tomorrow there', () => {
@@ -63,6 +69,14 @@ describe('report period', () => {
     expect(periodError({ fromDay: '2026-02-30', toDay: '2026-03-08', groupBy: 'status' })).toBe(
       'Choose the first and the last day of the period.',
     );
+  });
+
+  it('shows a day with its own calendar date, whatever the zone of the browser', () => {
+    expect(formatDay('2026-11-08')).toBe('8 Nov 2026');
+    expect(formatDay('2026-12-31')).toBe('31 Dec 2026');
+    expect(formatDay('2026-01-01')).toBe('1 Jan 2026');
+    // The en-GB short name of September has four letters.
+    expect(formatDay('2026-09-08')).toBe('8 Sept 2026');
   });
 
   it('names the file after the grouping and the days', () => {

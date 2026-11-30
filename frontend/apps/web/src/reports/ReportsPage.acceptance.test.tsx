@@ -1,5 +1,6 @@
 import { onlineManager } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { SKELETON_DELAY_MS } from '@urbanpulse/ui';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +12,10 @@ import { fakeApi, json, renderApp } from '../test-utils';
  * the screen), plus the table and the download of T1 that can be automated. Written from the table
  * of #65 and the contract; the API is a fake that answers as `getIncidentReport` does.
  */
+
+// A required field has its mark (*) beside the label, hidden from assistive technology.
+const FROM = /^From/;
+const TO = /^To \(included\)/;
 
 const CSV = '\uFEFFgroup,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95\r\n';
 
@@ -94,10 +99,18 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   onlineManager.setOnline(true);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+/** Checks that a message sits in a polite `role="status"` region, so it is announced. */
+function announced(message: HTMLElement): HTMLElement {
+  const status = message.closest('[role="status"]');
+  expect(status).not.toBeNull();
+  return status as HTMLElement;
+}
 
 function openReports(api: ReturnType<typeof reportsApi>, role: 'ANALYST' | 'ADMINISTRATOR') {
   return renderApp(PATHS.reports, { role, fetch: api.fetch });
@@ -105,6 +118,9 @@ function openReports(api: ReturnType<typeof reportsApi>, role: 'ANALYST' | 'ADMI
 
 describe('reports screen', () => {
   it('shows each group with its figures, labels and a dash for no resolution time', async () => {
+    // Only the date is faked: the default period is the 30 days up to today in Málaga.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-15T12:00:00Z'));
     const api = reportsApi({ report: () => json(200, ROWS) });
     openReports(api, 'ANALYST');
 
@@ -116,6 +132,11 @@ describe('reports screen', () => {
       'Closed30302038.25',
     ]);
     expect(api.reportCalls()[0]!.url).toContain('groupBy=status');
+    expect(
+      screen.getByText(
+        'Status, from 17 Oct 2026 to 15 Nov 2026. Resolution time counts only the closed incidents.',
+      ),
+    ).toBeDefined();
   });
 
   it('opens for an administrator too', async () => {
@@ -214,14 +235,36 @@ describe('reports screen', () => {
     await screen.findByRole('table');
     const asked = api.reportCalls().length;
 
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-08' } });
-    fireEvent.change(screen.getByLabelText('To (included)'), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2026-11-08' } });
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '2026-11-01' } });
     await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
 
     const error = screen.getByText('The last day must be on or after the first day.');
     // The error is the description of the field, so a screen reader reads it with the date.
-    expect(screen.getByLabelText('To (included)').getAttribute('aria-describedby')).toBe(error.id);
+    expect(screen.getByLabelText(TO).getAttribute('aria-describedby')).toBe(error.id);
+    expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBe('true');
+    // The keyboard user lands on the field the message is under.
+    expect(document.activeElement).toBe(screen.getByLabelText(TO));
     expect(api.reportCalls()).toHaveLength(asked);
+  });
+
+  it('clears the message and the invalid mark as soon as the last day is fixed', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+    await screen.findByRole('table');
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2026-11-08' } });
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '2026-11-01' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
+    expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBe('true');
+
+    // Still wrong: the message stays.
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '2026-11-05' } });
+    expect(screen.getByText('The last day must be on or after the first day.')).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '2026-11-30' } });
+
+    expect(screen.queryByText('The last day must be on or after the first day.')).toBeNull();
+    expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBeNull();
   });
 
   it('refuses a period over 366 days in the same way', async () => {
@@ -229,8 +272,8 @@ describe('reports screen', () => {
     openReports(api, 'ANALYST');
     await screen.findByRole('table');
 
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-01-01' } });
-    fireEvent.change(screen.getByLabelText('To (included)'), { target: { value: '2026-01-02' } });
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2025-01-01' } });
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '2026-01-02' } });
     await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
 
     expect(screen.getByText('The period may not be longer than 366 days.')).toBeDefined();
@@ -261,8 +304,8 @@ describe('reports screen', () => {
     const download = await screen.findByRole('button', { name: 'Download CSV' });
 
     // Every field of the form is edited, and none is shown.
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-01-01' } });
-    fireEvent.change(screen.getByLabelText('To (included)'), { target: { value: '2026-01-31' } });
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2026-01-01' } });
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '2026-01-31' } });
     await userEvent.selectOptions(screen.getByLabelText('Group by'), 'district');
     await userEvent.click(download);
 
@@ -289,11 +332,42 @@ describe('reports screen', () => {
     const download = await screen.findByRole('button', { name: 'Download CSV' });
 
     await userEvent.dblClick(download);
-    expect(download.textContent).toBe('Downloading…');
+    expect(download.getAttribute('aria-busy')).toBe('true');
+    expect(download.textContent).toContain('Downloading…');
     answer(csvFile(CSV));
 
     await waitFor(() => expect(savedFiles).toHaveLength(1));
     expect(api.fileCalls()).toHaveLength(1);
+  });
+
+  it('writes the days of the period as people read them in the summary line', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+    await screen.findByRole('table');
+
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2026-10-01' } });
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '2026-10-31' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
+
+    expect(
+      await screen.findByText(/^Status, from 1 Oct 2026 to 31 Oct 2026\. Resolution time/),
+    ).toBeDefined();
+  });
+
+  it('keeps the name of the download button while it is busy', async () => {
+    let answer: (response: Response) => void = () => {};
+    const api = reportsApi({
+      report: () => json(200, ROWS),
+      file: () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    openReports(api, 'ANALYST');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Download CSV' }));
+
+    const busy = screen.getByRole('button', { name: 'Download CSV' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    answer(csvFile(CSV));
+    await waitFor(() => expect(savedFiles).toHaveLength(1));
   });
 
   // T15: a download that fails saves nothing and says why.
@@ -308,9 +382,7 @@ describe('reports screen', () => {
 
     await userEvent.click(download);
 
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'The file could not be downloaded. Try again in a moment.',
-    );
+    announced(await screen.findByText(/The file could not be downloaded\./));
     expect(savedFiles).toHaveLength(0);
 
     fail = false;
@@ -330,9 +402,35 @@ describe('reports screen', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Download CSV' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'The server cannot be reached, so the file was not downloaded.',
+    announced(
+      await screen.findByText(/The server cannot be reached, so the file was not downloaded\./),
     );
     expect(savedFiles).toHaveLength(0);
+  });
+});
+
+describe('reports screen while the report loads', () => {
+  beforeEach(() => {
+    // The clock moves on its own too, so the queries and `findBy` work as with real timers.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('says the report is loading at once, and draws the skeleton only after a moment', async () => {
+    const api = reportsApi({ report: () => new Promise<Response>(() => {}) });
+    openReports(api, 'ANALYST');
+
+    expect((await screen.findByRole('status')).textContent).toBe('Loading the report…');
+    expect(screen.queryByTestId('skeleton')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(SKELETON_DELAY_MS);
+    });
+
+    expect(screen.getByTestId('skeleton').getAttribute('aria-hidden')).toBe('true');
+    expect(screen.queryByRole('table')).toBeNull();
   });
 });

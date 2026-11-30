@@ -83,6 +83,18 @@ export function periodError(request: ReportRequest): string | undefined {
   return undefined;
 }
 
+const SHOWN_DAY = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** A `YYYY-MM-DD` day as people read it, such as `8 Nov 2026`; UTC so the calendar day never shifts. */
+export function formatDay(day: string): string {
+  return SHOWN_DAY.format(new Date(`${day}T00:00:00Z`));
+}
+
 /** The name of the downloaded file, so several reports do not overwrite each other. */
 export function csvFileName(request: ReportRequest): string {
   return `incident-report-${request.groupBy}-${request.fromDay}-to-${request.toDay}.csv`;

@@ -1,16 +1,43 @@
-/* Reports screen. It reuses the inbox table and the filter bar; this file only adds what a table of
-   figures needs (dense-app-ui: numbers right, tabular figures, one line per cell). */
+/* Reports screen. It reuses the page frame of Incidents.module.css; this file has the period form
+   and the table of figures, which looks like the staff lists (lists/Table.module.css) but keeps its
+   own rules: its rows are not links, its figures are never cut and it scrolls sideways when the
+   seven columns do not fit. Every value is a token (theme.ts) except the dimming of a busy table. */
 
-.submit {
-  align-self: end;
-  min-height: 2.5rem;
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+  padding: var(--space-md);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
 }
 
-.fieldError {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--color-danger);
-  font-weight: 600;
+/* The fields align at the top, so an error under *To* grows downwards without moving the other
+   controls. The button has no label: it starts one label line (and its gap) lower, beside them. */
+.submit {
+  padding-block-start: calc(1lh + var(--space-xs));
+}
+
+/* The select looks like the shared TextField (components/TextField.module.css), which only renders
+   an input. */
+.selectField {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.selectLabel {
+  font-weight: var(--font-weight-semibold);
+}
+
+.select {
+  min-height: var(--control-height);
+  padding-inline: var(--space-sm);
+  border: var(--border-width-control) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  color: var(--color-text);
 }
 
 .toolbar {
@@ -26,31 +53,69 @@
   margin: 0;
 }
 
-.downloadError {
-  margin: 0 0 var(--space-sm);
-  color: var(--color-danger);
-  font-weight: 600;
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
 }
 
+/* Positioned, so the visually hidden caption (absolute) stays inside it when it scrolls. */
+.tableBox {
+  position: relative;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+/* The current rows stay while another period loads, dimmed. */
+.table[aria-busy='true'] tbody {
+  opacity: 0.6;
+}
+
+.table th,
+.table td {
+  height: var(--control-height);
+  padding: var(--space-xs) var(--space-md);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  border-bottom: var(--border-width-hairline) solid var(--color-line);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.table tbody tr + tr > * {
+  border-top: var(--border-width-hairline) solid var(--color-line);
+}
+
+/* A figure is never cut or wrapped; its heading may wrap, so the group names keep their room. */
 .table .number {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.table td.number {
   white-space: nowrap;
 }
 
-/* The group names the row: one line, the full name on hover in its title. It stays in view while
-   the figures scroll sideways on a narrow screen. */
+/* The group names the row, so it wraps between words rather than being cut: a long district or
+   category name is read whole, with the keyboard too. It stays in view while the figures scroll
+   sideways on a narrow screen. */
 .table .group,
 .table thead th:first-child {
   position: sticky;
   left: 0;
+  background: var(--color-background);
 }
 
 .table .group {
-  background: var(--color-background);
-  max-width: 28ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
+  overflow-wrap: break-word;
+  font-weight: var(--font-weight-semibold);
 }

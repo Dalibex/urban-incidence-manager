@@ -1,23 +1,28 @@
 import type { components } from '@urbanpulse/api-client';
 import { isIncidentStatus } from '@urbanpulse/domain';
 import { NOT_AVAILABLE, STATUS_LABELS } from '@urbanpulse/ui';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 
-import filterStyles from '../incidents/filters/IncidentFilterBar.module.css';
+import { Button } from '../components/Button';
+import { EmptyState } from '../components/EmptyState';
+import { FormMessage } from '../components/FormMessage';
+import { LoadFailure } from '../components/LoadFailure';
+import { LoadingSkeleton, SkeletonLine } from '../components/LoadingSkeleton';
+import { TextField } from '../components/TextField';
 import { isPriority } from '../incidents/filters/incident-filters';
 import styles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
-import { LoadFailure } from '../components/LoadFailure';
 import { ApiCallError } from '../query-client';
 import {
   defaultRequest,
+  formatDay,
   GROUPING_LABELS,
   periodError,
   REPORT_GROUPINGS,
   type ReportGrouping,
   type ReportRequest,
 } from './report-period';
-import { useIncidentReport, useReportDownload } from './report-queries';
+import { useIncidentReport, useReportDownload, type DownloadState } from './report-queries';
 import reportStyles from './Reports.module.css';
 
 type ReportRow = components['schemas']['IncidentReportRow'];
@@ -32,16 +37,20 @@ const HOURS = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 export function ReportsPage() {
   const [draft, setDraft] = useState<ReportRequest>(() => defaultRequest(new Date()));
   const [shown, setShown] = useState<ReportRequest>(draft);
-  const [draftError, setDraftError] = useState<string>();
+  // Once a submit found the period wrong, the message follows the form: it goes as soon as it is right.
+  const [checkPeriod, setCheckPeriod] = useState(false);
   const report = useIncidentReport(shown);
   const { state: download, download: startDownload, reset: resetDownload } = useReportDownload();
-  const toErrorId = useId();
+  const groupById = useId();
+  const toField = useRef<HTMLInputElement>(null);
 
   const show = (event: FormEvent) => {
     event.preventDefault();
     const error = periodError(draft);
-    setDraftError(error);
+    setCheckPeriod(error !== undefined);
     if (error !== undefined) {
+      // The message is under *To*: the keyboard user lands on it, as in the other forms.
+      toField.current?.focus();
       return;
     }
     resetDownload();
@@ -57,13 +66,14 @@ export function ReportsPage() {
   // next to the field rather than as a failure to load.
   const refusedPeriod =
     report.isError && report.error instanceof ApiCallError && isStatus(report.error, 422);
+  const draftError = checkPeriod ? periodError(draft) : undefined;
   const toError =
     draftError ?? (refusedPeriod ? 'The period is not valid. Check both days.' : undefined);
 
   return (
     <section className={styles.page} aria-labelledby="page-title">
       <header className={styles.header}>
-        <h1 id="page-title" className={styles.title}>
+        <h1 id="page-title" className={styles.pageTitle}>
           Reports
         </h1>
         <p className={styles.lead}>
@@ -72,30 +82,30 @@ export function ReportsPage() {
         </p>
       </header>
 
-      <form className={filterStyles.bar} aria-label="Report period" onSubmit={show} noValidate>
-        <label className={filterStyles.field}>
-          <span className={filterStyles.label}>From</span>
-          <input
-            type="date"
-            value={draft.fromDay}
-            onChange={(event) => setDraft({ ...draft, fromDay: event.target.value })}
-            required
-          />
-        </label>
-        <label className={filterStyles.field}>
-          <span className={filterStyles.label}>To (included)</span>
-          <input
-            type="date"
-            value={draft.toDay}
-            onChange={(event) => setDraft({ ...draft, toDay: event.target.value })}
-            aria-invalid={toError !== undefined}
-            aria-describedby={toError === undefined ? undefined : toErrorId}
-            required
-          />
-        </label>
-        <label className={filterStyles.field}>
-          <span className={filterStyles.label}>Group by</span>
+      <form className={reportStyles.period} aria-label="Report period" onSubmit={show} noValidate>
+        <TextField
+          label="From"
+          type="date"
+          value={draft.fromDay}
+          onChange={(event) => setDraft({ ...draft, fromDay: event.target.value })}
+          required
+        />
+        <TextField
+          ref={toField}
+          label="To (included)"
+          type="date"
+          value={draft.toDay}
+          onChange={(event) => setDraft({ ...draft, toDay: event.target.value })}
+          error={toError}
+          required
+        />
+        <div className={reportStyles.selectField}>
+          <label htmlFor={groupById} className={reportStyles.selectLabel}>
+            Group by
+          </label>
           <select
+            id={groupById}
+            className={reportStyles.select}
             value={draft.groupBy}
             onChange={(event) =>
               setDraft({ ...draft, groupBy: event.target.value as ReportGrouping })
@@ -107,21 +117,16 @@ export function ReportsPage() {
               </option>
             ))}
           </select>
-        </label>
-        <button type="submit" className={`${styles.button} ${reportStyles.submit}`}>
-          Show report
-        </button>
-        {toError !== undefined && (
-          <p id={toErrorId} className={reportStyles.fieldError} role="alert">
-            {toError}
-          </p>
-        )}
+        </div>
+        <div className={reportStyles.submit}>
+          <Button type="submit" label="Show report" />
+        </div>
       </form>
 
       {report.isPending ? (
-        <p className={styles.state} role="status">
-          Loading the report…
-        </p>
+        <LoadingSkeleton what="the report">
+          <ReportSkeleton />
+        </LoadingSkeleton>
       ) : refusedPeriod ? null : report.isError ? (
         <LoadFailure
           what="The report"
@@ -130,33 +135,26 @@ export function ReportsPage() {
           onRetry={() => void report.refetch()}
         />
       ) : report.data.rows.length === 0 ? (
-        <div className={styles.state}>
-          <p>No incidents were reported in this period.</p>
-          <p className={styles.muted}>Choose other days to see their report.</p>
-        </div>
+        <EmptyState
+          title="No incidents were reported in this period."
+          description="Choose other days to see their report."
+        />
       ) : (
         <>
           <div className={reportStyles.toolbar}>
             <p className={styles.muted}>
-              {GROUPING_LABELS[shown.groupBy]}, from {shown.fromDay} to {shown.toDay}. Resolution
-              time counts only the closed incidents.
+              {GROUPING_LABELS[shown.groupBy]}, from {formatDay(shown.fromDay)} to{' '}
+              {formatDay(shown.toDay)}. Resolution time counts only the closed incidents.
             </p>
-            <button
-              type="button"
-              className={styles.button}
-              disabled={download.kind === 'downloading'}
-              onClick={() => void startDownload(shown)}
-            >
-              {download.kind === 'downloading' ? 'Downloading…' : 'Download CSV'}
-            </button>
+            <Button
+              variant="secondary"
+              label="Download CSV"
+              loading={download.kind === 'downloading'}
+              loadingLabel="Downloading…"
+              onPress={() => void startDownload(shown)}
+            />
           </div>
-          {download.kind === 'failed' && (
-            <p className={reportStyles.downloadError} role="alert">
-              {download.error.failure.kind === 'network'
-                ? 'The server cannot be reached, so the file was not downloaded. Check your connection and try again.'
-                : 'The file could not be downloaded. Try again in a moment.'}
-            </p>
-          )}
+          <FormMessage tone="error" message={downloadError(download) ?? null} />
           <ReportTable
             groupBy={shown.groupBy}
             rows={report.data.rows}
@@ -165,6 +163,21 @@ export function ReportsPage() {
         </>
       )}
     </section>
+  );
+}
+
+const SKELETON_ROWS = 5;
+
+/** The shape of the table: a header line and a few rows of the height of a table row. */
+function ReportSkeleton() {
+  return (
+    <div className={reportStyles.tableBox}>
+      {Array.from({ length: SKELETON_ROWS + 1 }, (_, row) => (
+        <div key={row} className={reportStyles.skeletonRow}>
+          <SkeletonLine />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -178,8 +191,8 @@ function ReportTable({
   loading: boolean;
 }) {
   return (
-    <div className={styles.tableWrapper}>
-      <table className={`${styles.table} ${reportStyles.table}`} aria-busy={loading}>
+    <div className={reportStyles.tableBox}>
+      <table className={reportStyles.table} aria-busy={loading}>
         <caption className={styles.visuallyHidden}>
           Incidents by {GROUPING_LABELS[groupBy].toLowerCase()}
         </caption>
@@ -211,7 +224,7 @@ function ReportTable({
             const label = groupLabel(groupBy, row.group);
             return (
               <tr key={row.group ?? NOT_AVAILABLE}>
-                <th scope="row" className={reportStyles.group} title={label}>
+                <th scope="row" className={reportStyles.group}>
                   {row.group === null ? <span className={styles.muted}>{label}</span> : label}
                 </th>
                 <td className={reportStyles.number}>{row.total}</td>
@@ -246,6 +259,15 @@ function groupLabel(groupBy: ReportGrouping, group: string | null): string {
 // A group with no closed incident has no resolution time: a dash, never 0.
 function hours(value: number | null): string {
   return value === null ? '—' : HOURS.format(value);
+}
+
+function downloadError(download: DownloadState): string | undefined {
+  if (download.kind !== 'failed') {
+    return undefined;
+  }
+  return download.error.failure.kind === 'network'
+    ? 'The server cannot be reached, so the file was not downloaded. Check your connection and try again.'
+    : 'The file could not be downloaded. Try again in a moment.';
 }
 
 function sameRequest(a: ReportRequest, b: ReportRequest): boolean {
