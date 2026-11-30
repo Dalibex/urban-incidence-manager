@@ -1,4 +1,5 @@
-/* Inbox and incident detail. Colors and spacing come from the shared tokens (theme.ts). */
+/* The page frame of the staff screens: the lists, the users, the reports and the map. Colors and
+   spacing come from the shared tokens (theme.ts). */
 
 .page {
   max-width: 1100px;
@@ -9,14 +10,7 @@
   margin-bottom: var(--space-lg);
 }
 
-.title {
-  margin: 0 0 var(--space-xs);
-  font-size: var(--font-size-title);
-  line-height: 1.25;
-  text-wrap: balance;
-}
-
-/* The h1 of the staff lists (#382): the page-title step of the type scale. */
+/* The h1 of a staff screen (#382): the page-title step of the type scale. */
 .pageTitle {
   margin: 0 0 var(--space-xs);
   font-size: var(--font-size-page-title);
@@ -42,182 +36,9 @@
   white-space: nowrap;
 }
 
-/* Inbox table */
-
-.tableWrapper {
-  /* Holds the hidden "Actions" header (absolute) inside the scroll, or the page scrolls too. */
-  position: relative;
-  overflow-x: auto;
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 30%, transparent);
-  border-radius: 8px;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.table[aria-busy='true'] {
-  opacity: 0.6;
-}
-
-.table th,
-.table td {
-  padding: var(--space-sm) var(--space-md);
-  text-align: left;
-  vertical-align: top;
-}
-
-.table thead th {
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.table tbody tr + tr {
-  border-top: 1px solid color-mix(in srgb, var(--color-text-muted) 20%, transparent);
-}
-
-.table tbody tr:hover {
-  background: color-mix(in srgb, var(--color-primary) 4%, transparent);
-}
-
 .manage {
   color: var(--color-primary);
   font-weight: 600;
   text-underline-offset: 3px;
   white-space: nowrap;
-}
-
-.button {
-  padding: var(--space-xs) var(--space-md);
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 50%, transparent);
-  border-radius: 6px;
-  background: var(--color-background);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.button:hover:not(:disabled, [aria-disabled='true']) {
-  border-color: var(--color-text);
-}
-
-.button:disabled,
-.button[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Loading, empty and error states */
-
-.state {
-  padding: var(--space-xl) var(--space-md);
-  border: 1px dashed color-mix(in srgb, var(--color-text-muted) 50%, transparent);
-  border-radius: 8px;
-  text-align: center;
-}
-
-.state p {
-  margin: 0 0 var(--space-sm);
-}
-
-.state p:last-child {
-  margin-bottom: 0;
-}
-
-/* Forms of the actions area (#47): one per action, inside the Actions panel. */
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.form + .form {
-  margin-top: var(--space-lg);
-  padding-top: var(--space-md);
-  border-top: 1px solid color-mix(in srgb, var(--color-text-muted) 30%, transparent);
-}
-
-.form p {
-  margin: 0;
-}
-
-.formTitle {
-  margin: 0;
-  font-size: 16px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  font-weight: 600;
-}
-
-.field input,
-.field select,
-.field textarea {
-  padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--color-text-muted);
-  border-radius: 6px;
-  background: var(--color-background);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 400;
-}
-
-.field textarea {
-  resize: vertical;
-}
-
-.field [aria-invalid='true'] {
-  border-color: var(--color-danger);
-}
-
-.fieldNote {
-  color: var(--color-text-muted);
-  font-weight: 400;
-}
-
-.fieldError {
-  color: var(--color-danger);
-  font-weight: 400;
-}
-
-/* Kept in the page while empty, so screen readers announce the message when it appears. */
-.formMessage:empty {
-  display: block;
-  height: 0;
-}
-
-.formError {
-  color: var(--color-danger);
-}
-
-.formError .button {
-  color: var(--color-text);
-}
-
-.primaryButton {
-  padding: var(--space-xs) var(--space-md);
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: var(--color-primary);
-  color: var(--color-background);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.primaryButton:hover:not(:disabled, [aria-disabled='true']) {
-  background: color-mix(in srgb, var(--color-primary) 85%, var(--color-text));
-}
-
-/* `aria-disabled` keeps an unavailable button focusable, so it can say why (ActionForm). */
-.primaryButton:disabled,
-.primaryButton[aria-disabled='true'] {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
