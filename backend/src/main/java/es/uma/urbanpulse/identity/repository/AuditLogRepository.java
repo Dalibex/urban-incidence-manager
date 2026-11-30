@@ -12,12 +12,11 @@ import org.springframework.data.repository.Repository;
 
 /**
  * Append-only on purpose: it extends {@link Repository} instead of {@code JpaRepository}, so no
- * {@code delete} method exists. Add only inserts and reads here (the audit screen, #41, and the
- * classification changes, #47). The filtered listing lives in the read-only {@link AuditLogQueries}
- * fragment, not in {@code JpaSpecificationExecutor}, which would bring {@code
- * delete(Specification)} with it.
+ * {@code delete} method exists. Add only inserts and reads here (the classification changes, #47).
+ * The audit screen (#41) reads the {@code audit_entry} view through {@link AuditEntryRepository}
+ * instead, which also holds the changes of the incidents.
  */
-public interface AuditLogRepository extends Repository<AuditLog, Long>, AuditLogQueries {
+public interface AuditLogRepository extends Repository<AuditLog, Long> {
 
     AuditLog save(AuditLog entry);
 

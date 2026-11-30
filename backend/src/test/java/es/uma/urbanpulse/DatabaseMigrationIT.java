@@ -8,9 +8,12 @@ import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -89,7 +92,12 @@ class DatabaseMigrationIT {
                     "ix_incident_updated_at",
                     "ix_assignment_incident_id",
                     "ix_audit_log_target_id",
-                    "ix_location_address_pending");
+                    "ix_location_address_pending",
+                    // The audit read over the incident changes (#355).
+                    "ix_audit_log_instant",
+                    "ix_status_change_instant",
+                    "ix_comment_created_at",
+                    "ix_comment_incident_id");
 
     @Autowired private Flyway flyway;
 
@@ -132,6 +140,18 @@ class DatabaseMigrationIT {
                         String.class);
 
         assertThat(indexes).containsAll(MAIN_QUERY_INDEXES);
+    }
+
+    // #355: GET /audit-entries reads this view, which is not a table.
+    @Test
+    void createsTheAuditEntryView() {
+        var views =
+                jdbc.queryForList(
+                        "SELECT table_name FROM information_schema.views"
+                                + " WHERE table_schema = 'public' AND table_name = 'audit_entry'",
+                        String.class);
+
+        assertThat(views).containsExactly("audit_entry");
     }
 
     @Test
@@ -314,9 +334,13 @@ class DatabaseMigrationIT {
     void onlyThePublishedTablesHaveAUniquePublicId() {
         var withPublicId =
                 jdbc.queryForList(
-                        "SELECT table_name FROM information_schema.columns"
-                                + " WHERE table_schema = 'public' AND column_name = 'public_id'"
-                                + " AND data_type = 'uuid' AND is_nullable = 'NO'",
+                        "SELECT c.table_name FROM information_schema.columns c"
+                                + " JOIN information_schema.tables t ON t.table_schema = c.table_schema"
+                                + " AND t.table_name = c.table_name"
+                                + " WHERE c.table_schema = 'public' AND c.column_name = 'public_id'"
+                                + " AND c.data_type = 'uuid' AND c.is_nullable = 'NO'"
+                                // The audit_entry view (#355) has a public_id; it is not a table.
+                                + " AND t.table_type = 'BASE TABLE'",
                         String.class);
         var unique =
                 jdbc.queryForList(
@@ -349,13 +373,83 @@ class DatabaseMigrationIT {
                 jdbc.queryForList(
                         "SELECT tgname FROM pg_trigger WHERE tgenabled = 'O' AND tgname IN"
                                 + " ('audit_log_append_only', 'audit_log_no_truncate',"
-                                + " 'status_change_unchangeable')",
+                                + " 'status_change_unchangeable', 'comment_unchangeable')",
                         String.class);
 
         assertThat(triggers)
                 .containsExactlyInAnyOrder(
                         "audit_log_append_only",
                         "audit_log_no_truncate",
-                        "status_change_unchangeable");
+                        "status_change_unchangeable",
+                        "comment_unchangeable");
+    }
+
+    // #355: a comment is read by the audit view, so an edit or a delete would rewrite the audit.
+    @Test
+    void rejectsAnUpdateOfAComment() {
+        commentOfAnIncident();
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE comment SET text = 'Rewritten'"))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("comment is append-only: UPDATE");
+    }
+
+    @Test
+    void rejectsADeleteOfAComment() {
+        commentOfAnIncident();
+
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM comment"))
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("comment is append-only: DELETE");
+    }
+
+    // The datasets empty it with TRUNCATE, together with attachment, which references it (V17).
+    @Test
+    void allowsToTruncateTheComments() {
+        commentOfAnIncident();
+
+        jdbc.execute("TRUNCATE comment, attachment");
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM comment", Integer.class)).isZero();
+    }
+
+    // #355: the three actions of the audit view are derived on read; a stored row would show twice.
+    @ParameterizedTest
+    @ValueSource(strings = {"CHANGE_INCIDENT_STATUS", "ASSIGN_INCIDENT", "COMMENT_INCIDENT"})
+    void rejectsADerivedActionInTheAuditLog(String action) {
+        Long actor = persistedUser();
+
+        assertThatThrownBy(
+                        () ->
+                                jdbc.update(
+                                        "INSERT INTO audit_log (actor_id, instant, action)"
+                                                + " VALUES (?, now(), ?)",
+                                        actor,
+                                        action))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_audit_log_not_derived");
+    }
+
+    private Long persistedUser() {
+        return jdbc.queryForObject(
+                "INSERT INTO users (name, email, password_hash, role)"
+                        + " VALUES ('Ana', 'ana@example.com', 'hash', 'CITIZEN') RETURNING id",
+                Long.class);
+    }
+
+    private void commentOfAnIncident() {
+        Long author = persistedUser();
+        Long incident =
+                jdbc.queryForObject(
+                        "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
+                                + " updated_at) VALUES (?, 'Pothole', 'Deep pothole', 'REPORTED',"
+                                + " now(), now()) RETURNING id",
+                        Long.class,
+                        author);
+        jdbc.update(
+                "INSERT INTO comment (incident_id, author_id, text, created_at,"
+                        + " visible_to_citizen) VALUES (?, ?, 'Called the owner', now(), false)",
+                incident,
+                author);
     }
 }

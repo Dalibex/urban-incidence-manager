@@ -151,6 +151,12 @@ class RepeatedQueryParameterIT {
                         "actorId",
                         UUID.randomUUID().toString(),
                         UUID.randomUUID().toString()),
+                query(
+                        Role.ADMINISTRATOR,
+                        "/api/v1/audit-entries",
+                        "incidentId",
+                        UUID.randomUUID().toString(),
+                        UUID.randomUUID().toString()),
                 // listUsers, which refused them before #408
                 query(Role.ADMINISTRATOR, "/api/v1/users", "page", "0", "5"),
                 query(Role.ADMINISTRATOR, "/api/v1/users", "size", "1", "50"),

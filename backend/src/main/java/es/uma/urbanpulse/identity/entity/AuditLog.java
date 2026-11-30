@@ -73,6 +73,10 @@ public class AuditLog {
             AuditTargetType targetType,
             UUID targetId,
             String details) {
+        if (action.derived()) {
+            throw new IllegalArgumentException(
+                    action + " is derived on read and is never recorded");
+        }
         this.actor = actor;
         this.instant = instant;
         this.action = action;

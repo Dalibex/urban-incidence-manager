@@ -1,8 +1,9 @@
 package es.uma.urbanpulse.identity.entity;
 
 /**
- * What an audit entry records (RF18). The column has no {@code CHECK}, so a new action needs no
- * migration: add it here with the feature that records it.
+ * What an audit entry records (RF18). The column only refuses the {@link #derived() derived}
+ * actions ({@code CHECK} of migration V28), so a new recorded action needs no migration: add it
+ * here with the feature that records it.
  *
  * <p>Never rename or remove a constant: old entries keep the name, and loading an entry with an
  * unknown name fails. The V8 trigger also stops a migration from rewriting them unless it disables
@@ -27,5 +28,19 @@ public enum AuditAction {
     RESET_MFA,
 
     // The code step locked after too many consecutive wrong codes (#435).
-    LOCK_MFA
+    LOCK_MFA,
+
+    // Derived on read from the status changes and comments of the incidents (#355, view
+    // audit_entry, migration V28); AuditService never writes them.
+    CHANGE_INCIDENT_STATUS,
+    ASSIGN_INCIDENT,
+    COMMENT_INCIDENT;
+
+    /** Whether the audit read derives this action from another table instead of audit_log. */
+    public boolean derived() {
+        return switch (this) {
+            case CHANGE_INCIDENT_STATUS, ASSIGN_INCIDENT, COMMENT_INCIDENT -> true;
+            default -> false;
+        };
+    }
 }

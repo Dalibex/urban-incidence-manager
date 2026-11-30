@@ -1,10 +1,10 @@
 package es.uma.urbanpulse.identity.service;
 
 import es.uma.urbanpulse.identity.dto.AuditEntryResponse;
-import es.uma.urbanpulse.identity.entity.AuditLog;
+import es.uma.urbanpulse.identity.entity.AuditEntry;
 import es.uma.urbanpulse.identity.entity.AuditTargetType;
 import es.uma.urbanpulse.identity.entity.User;
-import es.uma.urbanpulse.identity.repository.AuditLogRepository;
+import es.uma.urbanpulse.identity.repository.AuditEntryRepository;
 import es.uma.urbanpulse.identity.repository.UserRepository;
 import es.uma.urbanpulse.incidents.repository.IncidentRepository;
 import es.uma.urbanpulse.shared.web.PageResponse;
@@ -21,24 +21,26 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Reads the audit trail for the audit log screen (#41, RF18). It only reads: entries are written by
- * {@link AuditService}. The controller checks that the caller is an administrator.
+ * Reads the audit trail for the audit log screen (#41, RF18): the entries written by {@link
+ * AuditService} and the changes of the incidents, which the {@code audit_entry} view derives
+ * (#355). It only reads. {@code ApiAuthorizationRules} lets only administrators and auditors reach
+ * it.
  */
 @Service
 @Transactional(readOnly = true)
 public class AuditEntryQueryService {
 
-    private final AuditLogRepository auditLogs;
+    private final AuditEntryRepository auditEntries;
     private final UserRepository users;
     private final IncidentRepository incidents;
     private final JsonMapper jsonMapper;
 
     AuditEntryQueryService(
-            AuditLogRepository auditLogs,
+            AuditEntryRepository auditEntries,
             UserRepository users,
             IncidentRepository incidents,
             JsonMapper jsonMapper) {
-        this.auditLogs = auditLogs;
+        this.auditEntries = auditEntries;
         this.users = users;
         this.incidents = incidents;
         this.jsonMapper = jsonMapper;
@@ -51,17 +53,22 @@ public class AuditEntryQueryService {
      */
     public PageResponse<AuditEntryResponse> list(AuditEntryFilter filter, Pageable page) {
         var entries =
-                auditLogs.findMatching(
-                        filter.from(), filter.to(), filter.actorId(), filter.actions(), page);
+                auditEntries.findMatching(
+                        filter.from(),
+                        filter.to(),
+                        filter.actorId(),
+                        filter.actions(),
+                        filter.incidentId(),
+                        page);
         var labels = labelsOf(entries.getContent());
         return PageResponse.of(entries, entry -> toResponse(entry, labels));
     }
 
     private AuditEntryResponse toResponse(
-            AuditLog entry, Map<AuditTargetType, Map<UUID, String>> labels) {
+            AuditEntry entry, Map<AuditTargetType, Map<UUID, String>> labels) {
         var actor = entry.getActor();
         return new AuditEntryResponse(
-                entry.getPublicId(),
+                entry.getId(),
                 entry.getInstant().toInstant(),
                 new AuditEntryResponse.Actor(actor.getPublicId(), actor.getName()),
                 entry.getAction(),
@@ -70,7 +77,7 @@ public class AuditEntryQueryService {
     }
 
     private static AuditEntryResponse.Target targetOf(
-            AuditLog entry, Map<AuditTargetType, Map<UUID, String>> labels) {
+            AuditEntry entry, Map<AuditTargetType, Map<UUID, String>> labels) {
         if (entry.getTargetType() == null || entry.getTargetId() == null) {
             return null;
         }
@@ -79,7 +86,7 @@ public class AuditEntryQueryService {
     }
 
     /** The labels of the targets of {@code entries}, by kind and id; a missing record has none. */
-    private Map<AuditTargetType, Map<UUID, String>> labelsOf(List<AuditLog> entries) {
+    private Map<AuditTargetType, Map<UUID, String>> labelsOf(List<AuditEntry> entries) {
         var ids = new EnumMap<AuditTargetType, Set<UUID>>(AuditTargetType.class);
         for (var entry : entries) {
             if (entry.getTargetType() != null && entry.getTargetId() != null) {
@@ -107,10 +114,11 @@ public class AuditEntryQueryService {
     }
 
     /**
-     * The stored {@code {"before": {...}, "after": {...}}}. {@code AuditService} always writes both
-     * sides; a missing one reads as empty, the same as a side that does not exist.
+     * The stored {@code {"before": {...}, "after": {...}}}. {@code AuditService} and the view
+     * always write both sides; a missing one reads as empty, the same as a side that does not
+     * exist.
      */
-    private AuditEntryResponse.Details detailsOf(AuditLog entry) {
+    private AuditEntryResponse.Details detailsOf(AuditEntry entry) {
         if (entry.getDetails() == null) {
             return null;
         }
