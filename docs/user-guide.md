@@ -449,18 +449,23 @@ below about 280 pixels of map the page scrolls instead.
   - **When something fails:** if it cannot be loaded, it says so with *Try again*. If a refresh
     fails, the counts you saw stay with a warning, never as zeros, and *Latest reported* keeps the
     incidents you saw and says from when. A chart that cannot be shown gives its figures as a table.
-- **Markers:** each incident is a dot. Its colour is its status, the same as in the lists, and
-  each of the eight statuses has its own colour. Its size is its priority: the higher, the bigger,
-  and a *High* one also has a dark border. The icon inside it is its category, such as a bulb for
+  - **With a screen reader:** each chart is read as a table of its figures.
+- **Markers:** each incident is a dot. Its status is its colour and the small icon at its top
+  right, the same icon and colour as the status in the lists, such as a thumb up for *Validated*;
+  each of the eight statuses has its own. Its size is its priority: the higher, the bigger, and a
+  *High* one also has a dark border. The icon inside it is its category, such as a bulb for
   *Street lighting*; an incident without category, of a category without an icon of its own such
   as *Other*, or of a retired category, shows three dots. *Map key*, in the bottom-left corner of
-  the map, explains the three, with each category and its icon; it opens and folds, and stays as
-  you left it.
-- **Full screen:** the button under the zoom buttons shows the whole screen of the map, with its
-  filters and summary, on the whole screen; *Escape* or the same button brings the page back.
+  the map, explains the three, with each status, each category and their icons; it opens and
+  folds, and stays as you left it.
+- **Zoom and full screen:** the buttons in the top-right corner of the map zoom in, zoom out and
+  show the whole screen of the map, with its filters and summary; *Escape* or the same button
+  brings the page back. Each says its name when you point at it or reach it with *Tab*, and
+  *Escape* hides the name. The map also zooms with *+* and *-* once it has the focus.
 - **Groups:** when you zoom out, nearby incidents join into a dark circle with their number, and the
-  highest priority among them is written under it (*High*, *Medium* or *Low*; nothing when none has
-  a priority). A group shows no category icon; zoom in to see them. Click it to zoom in until it
+  highest priority among them is written beside it (*High*, *Medium* or *Low*; nothing when none has
+  a priority). Where groups are close together and there is no room, the priority is left out: zoom
+  in to read it. A group shows no category icon; zoom in to see them. Click it to zoom in until it
   splits.
 - **An incident:** click a marker to open its summary at the side, in the place of the counts:
   title, status, priority, category, when it was reported and the description. *Manage* opens its
@@ -468,8 +473,12 @@ below about 280 pixels of map the page scrolls instead.
   last refresh (a technician's incident was assigned to someone else), the summary says *Incident
   not found*, and the next refresh removes its marker. Closing an incident does not make its
   summary say *Incident not found*.
-- **Live:** the map reads the incidents again every 15 seconds, so a new report appears without
-  reloading the page. An open summary is read again at the same time, so it shows the same status
+- **Live:** the map reads the incidents again every 15 seconds, and the line above it says when,
+  for example *18 incidents on the map · Updated 10:42*. The incidents already on the map change
+  in place: a new status shows at once, and an incident that leaves the filters goes away. A new
+  report does not appear on its own, so nothing moves while you work: the line says *1 new
+  incident not on the map yet* with *Show on the map*, which adds it. The summary beside the map
+  already counts it. An open summary is read again at the same time, so it shows the same status
   as its marker. If a refresh of the summary fails, it keeps what it showed, with a warning that the
   incident could not be refreshed and *Try again*.
 - **List:** *List of the incidents on the map*, under the summary, has every incident on the map,
@@ -479,7 +488,11 @@ below about 280 pixels of map the page scrolls instead.
   the filters to see the rest.
 - When no incident matches, the page says so and offers *Clear filters*; the map stays.
 - If a refresh fails, the markers you saw stay with a warning, and the map tries again on its own.
-  If the base map cannot be loaded, the page says so; the filters and the list keep working.
+  If the server cannot be reached, one warning above the map covers the map, the summary and
+  *Latest reported*, with one *Try again* that reads the three again; the focus then goes to the
+  line that counts the incidents. If the map was read but another part cannot reach the server, or
+  fails for another reason, that part keeps its own warning. If the base map cannot be loaded, the
+  page says so; the filters and the list keep working.
 
 ### When something fails
 

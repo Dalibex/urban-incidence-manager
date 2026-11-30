@@ -24,6 +24,7 @@ describe('applyDesignTokens', () => {
     expect(style.getPropertyValue('--radius-control')).toBe('6px');
     expect(style.getPropertyValue('--border-width-focus-ring')).toBe('3px');
     expect(style.getPropertyValue('--width-dialog')).toBe('440px');
+    expect(style.getPropertyValue('--icon-size-inline')).toBe('16px');
   });
 
   it('publishes the height of a web control, not the touch one', () => {

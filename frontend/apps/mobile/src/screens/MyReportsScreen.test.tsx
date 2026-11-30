@@ -26,7 +26,7 @@ jest.mock('../session/SessionContext', () => ({ useSession: () => ({ api: {} }) 
 // Rendered without a navigator: coming back into focus is not part of these tests.
 jest.mock('@react-navigation/native', () => ({ useFocusEffect: jest.fn() }));
 // The iOS chevron would load its font, which Jest cannot.
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons', () => ({ Feather: () => null, Ionicons: () => null }));
 
 type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
 type Navigation = ComponentProps<typeof MyReportsScreen>['navigation'];

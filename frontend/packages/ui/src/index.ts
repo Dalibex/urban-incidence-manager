@@ -40,6 +40,7 @@ export {
 } from './incident-labels';
 export { SKELETON_DELAY_MS, SLOW_LOADING_MS, type LoadingStage } from './loading';
 export { statusColor } from './status-color';
+export { statusIcon, type StatusIcon } from './status-icon';
 export {
   buildTimeline,
   CITY_COUNCIL,

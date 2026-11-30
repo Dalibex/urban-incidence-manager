@@ -2,6 +2,7 @@ import { formatInstant } from '@urbanpulse/ui';
 import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 
+import { Button } from '../components/Button';
 import { MAP_REFRESH_INTERVAL_MS, useIncident } from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
@@ -48,9 +49,7 @@ export function IncidentPanel({ incidentId, onClose }: IncidentPanelProps) {
         <h2 id="incident-panel-title" ref={heading} tabIndex={-1} className={styles.panelTitle}>
           {notFound ? 'Incident not found' : (incident.data?.title ?? 'Selected incident')}
         </h2>
-        <button type="button" className={incidentStyles.button} onClick={onClose}>
-          Close
-        </button>
+        <Button variant="secondary" label="Close" onPress={onClose} />
       </header>
 
       {incident.isPending ? (

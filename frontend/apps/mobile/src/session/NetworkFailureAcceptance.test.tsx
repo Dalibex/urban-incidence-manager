@@ -28,7 +28,7 @@ jest.mock('expo-secure-store', () => {
   };
 });
 
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons', () => ({ Feather: () => null, Ionicons: () => null }));
 
 // The other tabs are not what these cases check: a signed-in citizen sees only *My reports*.
 jest.mock('../navigation/MainTabs', () => {
