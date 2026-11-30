@@ -1,3 +1,4 @@
+import { type NavigationAction, usePreventRemove } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { ApiFailure, LocalFile, SessionMark } from '@urbanpulse/api-client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -28,6 +29,7 @@ import {
 import { pickPhoto, type PhotoSource } from '../attachments/photo-picker';
 import { canRetryByHand, RETRY_DELAYS_MS, withRetries } from '../attachments/upload-retry';
 import { Button } from '../components/Button';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { parseCubicBezier } from '../components/cubic-bezier';
 import { FormMessage } from '../components/FormMessage';
 import { useReducedMotion } from '../components/useReducedMotion';
@@ -54,6 +56,10 @@ export const PHOTO_UPLOADED = 'Uploaded';
 export const PHOTO_UPLOADED_ANNOUNCEMENT = 'Photo uploaded.';
 export const PHOTO_ALREADY_ADDED = 'Already added';
 export const PHOTO_ALREADY_ADDED_ANNOUNCEMENT = 'This photo was already added.';
+export const LEAVE_TITLE = 'Leave before the photos are uploaded?';
+export const LEAVE_MESSAGE = 'The photos not uploaded yet may not be added to the report.';
+export const LEAVE_CONFIRM = 'Leave';
+export const LEAVE_CANCEL = 'Stay';
 
 /** How many photos the report has, as the API lists them. */
 export function photoCountMessage(count: number): string {
@@ -116,9 +122,10 @@ function closedReasonOf(failure: ApiFailure): ClosedReason | null {
  * Optional photos of a report the citizen already sent (RF05). The incident exists before the
  * first upload starts, so nothing here can lose the report: each photo uploads on its own as soon
  * as it is chosen, one at a time in the order chosen, and a failed one says so on its tile.
- * Leaving the screen does not stop the uploads already chosen.
+ * Leaving the screen while photos wait or upload asks first: the one being sent finishes, and
+ * those still waiting are dropped, so no upload runs unseen.
  */
-export function AddPhotosScreen({ route }: Props) {
+export function AddPhotosScreen({ navigation, route }: Props) {
   const { incidentId } = route.params;
   const { uploadAttachment, markSession } = useSession();
   const queryClient = useQueryClient();
@@ -129,6 +136,8 @@ export function AddPhotosScreen({ route }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [cameraDenied, setCameraDenied] = useState(false);
   const [closed, setClosed] = useState<ClosedReason | null>(null);
+  // The navigation the citizen asked for, held back until they answer the question.
+  const [leaveAction, setLeaveAction] = useState<NavigationAction | null>(null);
   // State updates are not immediate: a second tap in the same frame must not open a second picker.
   const pickingRef = useRef(false);
   const queueRef = useRef<QueuedPhoto[]>([]);
@@ -310,6 +319,17 @@ export function AddPhotosScreen({ route }: Props) {
   }
 
   const photoCount = attachments.data?.length;
+  const hasPending = tiles.some(
+    (tile) => tile.status.kind === 'waiting' || tile.status.kind === 'uploading',
+  );
+  usePreventRemove(hasPending, ({ data }) => setLeaveAction(data.action));
+
+  function leave(action: NavigationAction) {
+    setLeaveAction(null);
+    // Dropped, never sent: only the photo already in flight finishes, with nobody to tell.
+    queueRef.current.splice(0);
+    navigation.dispatch(action);
+  }
 
   return (
     <View style={screenStyles.flex}>
@@ -365,6 +385,17 @@ export function AddPhotosScreen({ route }: Props) {
           <FormMessage tone="info" message={CLOSED_MESSAGES[closed]} />
         )}
       </View>
+
+      <ConfirmDialog
+        open={leaveAction !== null}
+        title={LEAVE_TITLE}
+        message={LEAVE_MESSAGE}
+        confirmLabel={LEAVE_CONFIRM}
+        cancelLabel={LEAVE_CANCEL}
+        destructive
+        onConfirm={() => leaveAction !== null && leave(leaveAction)}
+        onCancel={() => setLeaveAction(null)}
+      />
     </View>
   );
 }

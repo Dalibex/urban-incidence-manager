@@ -212,8 +212,9 @@ screen.
 2. The photo uploads as soon as you choose it, in a row of its own with its thumbnail: *Waiting…*
    while another photo uploads, then *Uploading…* with the percentage and a bar, and *Uploaded*.
    The app makes the photo smaller before sending it, so it uploads faster. You can choose more
-   photos while one uploads: they go one after the other. Leaving the screen does not stop the
-   photos already chosen.
+   photos while one uploads: they go one after the other. If you leave the screen before they are
+   all uploaded, the app asks first: *Leave* drops the photos still waiting and lets the one being
+   uploaded go on without showing whether it worked, and *Stay* keeps the screen.
 3. When the report has as many photos as it can take, the buttons give way to
    *This report already has the most photos it can have.*
 

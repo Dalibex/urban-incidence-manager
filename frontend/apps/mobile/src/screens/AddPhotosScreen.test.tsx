@@ -1,3 +1,5 @@
+import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import {
   getAttachmentContent,
   getIncident,
@@ -10,14 +12,18 @@ import {
 } from '@urbanpulse/api-client';
 import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { durations } from '@urbanpulse/ui';
-import type { ComponentProps } from 'react';
-import { AccessibilityInfo, Animated, Linking } from 'react-native';
+import type { ComponentProps, ReactNode } from 'react';
+import { AccessibilityInfo, Alert, Animated, Linking } from 'react-native';
 
 import { pickPhoto, type PickOutcome } from '../attachments/photo-picker';
 import { PHOTO_LIMIT_REACHED, PHOTOS_NOT_ALLOWED } from '../session/messages';
 import { failed, ok, onePage, renderWithQueries } from '../test-utils';
 import {
   AddPhotosScreen,
+  LEAVE_CANCEL,
+  LEAVE_CONFIRM,
+  LEAVE_MESSAGE,
+  LEAVE_TITLE,
   PHOTO_ALREADY_ADDED,
   PHOTO_ALREADY_ADDED_ANNOUNCEMENT,
   PHOTO_UPLOADED,
@@ -25,9 +31,9 @@ import {
   PHOTO_WAITING,
 } from './AddPhotosScreen';
 import { IncidentDetailScreen } from './IncidentDetailScreen';
+import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
 
 type Attachment = components['schemas']['AttachmentResponse'];
-type Props = ComponentProps<typeof AddPhotosScreen>;
 
 const mockUploadAttachment = jest.fn<
   Promise<ApiResult<Attachment>>,
@@ -123,12 +129,36 @@ function reduceMotion(enabled: boolean) {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(enabled);
 }
 
-function screenElement() {
+const Stack = createNativeStackNavigator<MyReportsStackParamList>();
+const navigationRef = createNavigationContainerRef<MyReportsStackParamList>();
+
+/**
+ * The screen on a real stack, above the list, as the app shows it: leaving it is a navigation the
+ * screen can hold back. `beside` renders next to it, on the same screen of the stack.
+ */
+function screenElement(beside?: ReactNode) {
   return (
-    <AddPhotosScreen
-      navigation={{} as Props['navigation']}
-      route={{ key: 'AddPhotos', name: 'AddPhotos', params: { incidentId: INCIDENT_ID } }}
-    />
+    <NavigationContainer
+      ref={navigationRef}
+      initialState={{
+        routes: [
+          { name: 'ReportList' },
+          { name: 'AddPhotos', params: { incidentId: INCIDENT_ID } },
+        ],
+      }}
+    >
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="ReportList" component={() => null} />
+        <Stack.Screen name="AddPhotos">
+          {(props) => (
+            <>
+              {beside}
+              <AddPhotosScreen {...props} />
+            </>
+          )}
+        </Stack.Screen>
+      </Stack.Navigator>
+    </NavigationContainer>
   );
 }
 
@@ -205,7 +235,7 @@ describe('AddPhotosScreen', () => {
   describe('with the detail of the report on the same cache (#279 T5)', () => {
     async function renderWithDetail() {
       await renderWithQueries(
-        <>
+        screenElement(
           <IncidentDetailScreen
             navigation={{} as ComponentProps<typeof IncidentDetailScreen>['navigation']}
             route={{
@@ -213,9 +243,8 @@ describe('AddPhotosScreen', () => {
               name: 'ReportDetail',
               params: { incidentId: INCIDENT_ID },
             }}
-          />
-          {screenElement()}
-        </>,
+          />,
+        ),
       );
       await screen.findByText('History');
       // The detail and the count of this screen share the one query of the photos.
@@ -633,6 +662,87 @@ describe('AddPhotosScreen', () => {
     await waitFor(() => expect(mockUploadAttachment).toHaveBeenCalledTimes(5));
     expect(mockUploadAttachment.mock.calls[4]?.[1]).toBe(PHOTO);
     expect(await screen.findAllByText(PHOTO_UPLOADED)).toHaveLength(2);
+  });
+
+  describe('when the citizen leaves the screen', () => {
+    async function goBack() {
+      await act(async () => navigationRef.goBack());
+    }
+
+    function isShowing() {
+      return navigationRef.getCurrentRoute()?.name === 'AddPhotos';
+    }
+
+    it('asks first while a photo uploads, and stays when the citizen says so', async () => {
+      const alert = jest.spyOn(Alert, 'alert');
+      mockUploadAttachment.mockReturnValue(deferred<ApiResult<Attachment>>().promise);
+      await renderScreen();
+      await pickFrom('Choose from gallery');
+
+      await goBack();
+
+      expect(alert).toHaveBeenCalledWith(
+        LEAVE_TITLE,
+        LEAVE_MESSAGE,
+        [
+          expect.objectContaining({ text: LEAVE_CANCEL, style: 'cancel' }),
+          expect.objectContaining({ text: LEAVE_CONFIRM, style: 'destructive' }),
+        ],
+        expect.anything(),
+      );
+      await act(async () => alert.mock.calls[0]?.[2]?.[0]?.onPress?.());
+      expect(isShowing()).toBe(true);
+      expect(screen.getByLabelText('Chosen photo 1')).toBeOnTheScreen();
+    });
+
+    it('drops the photos still waiting and lets the one in flight finish', async () => {
+      const alert = jest.spyOn(Alert, 'alert');
+      const first = deferred<ApiResult<Attachment>>();
+      mockUploadAttachment.mockReturnValueOnce(first.promise);
+      await renderScreen();
+      await pickFrom('Choose from gallery');
+      await pickFrom('Choose from gallery', OTHER_PHOTO);
+
+      await goBack();
+      await act(async () => alert.mock.calls[0]?.[2]?.[1]?.onPress?.());
+      expect(isShowing()).toBe(false);
+      await act(async () => first.answer(ok(ATTACHMENT)));
+
+      expect(mockUploadAttachment).toHaveBeenCalledTimes(1);
+      expect(mockUploadAttachment).toHaveBeenCalledWith(
+        INCIDENT_ID,
+        PHOTO,
+        expect.any(Function),
+        SESSION,
+      );
+    });
+
+    it.each<[string, ApiResult<Attachment>]>([
+      ['uploaded', ok(ATTACHMENT)],
+      ['failed', failed({ kind: 'problem', status: 403, code: undefined })],
+    ])('does not ask when every photo is %s', async (_state, result) => {
+      const alert = jest.spyOn(Alert, 'alert');
+      mockUploadAttachment.mockResolvedValue(result);
+      await renderScreen();
+      await pickFrom('Choose from gallery');
+      await waitFor(() => expect(screen.queryByText(PHOTO_WAITING)).not.toBeOnTheScreen());
+      await waitFor(() => expect(screen.queryByText(/^Uploading/)).not.toBeOnTheScreen());
+
+      await goBack();
+
+      expect(alert).not.toHaveBeenCalled();
+      expect(isShowing()).toBe(false);
+    });
+
+    it('does not ask when no photo was chosen', async () => {
+      const alert = jest.spyOn(Alert, 'alert');
+      await renderScreen();
+
+      await goBack();
+
+      expect(alert).not.toHaveBeenCalled();
+      expect(isShowing()).toBe(false);
+    });
   });
 
   it('points to the settings when the camera permission is refused', async () => {
