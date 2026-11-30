@@ -307,12 +307,13 @@ an operational log: the application logs on stdout never replace it.
 | `RESET_MFA` | An administrator resets a user's second factor (#57), which also unlocks a code step locked by wrong codes (#435); `after` holds the `reason` |
 | `LOCK_MFA` | The wrong code that reaches the limit of consecutive wrong codes locks the code step (#435), with the account as its own actor; `after` holds `consecutiveWrongCodes`, never a code |
 | `CREATE_USER` (`"origin": "BOOTSTRAP"`) | The one-off process that creates the first administrator (#126) |
+| `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `COMMENT_INCIDENT` | Nobody: the read derives them from the status changes, assignments and comments of the incidents (#355), see below. `AuditService.record` refuses them |
 
 Staff read one part of the trail: the classification changes of an incident
 (`GET /incidents/{id}/classification-changes`, #47) are its `CLASSIFY_INCIDENT` entries, read with
 no second copy, for operators, administrators and the technician assigned to it. They show only the
 category, the priority and its justification, and the actor's id and name. The rest of the trail is
-for administrators (`listAuditEntries`, #41).
+for administrators and auditors (`listAuditEntries`, #41, #355).
 
 Rules for code that records an entry:
 
@@ -332,6 +333,24 @@ screen (#41, #355). The auditor reads nothing else: every other operation answer
 those open to every signed-in user (see *Permission Matrix*).
 The listing shows each actor's and record's current name, read with the page, so the entries
 themselves never need to store a name.
+
+The listing reads the view `audit_entry` (migration V28), which joins `audit_log` with the changes
+of the incidents, so the incidents module keeps no second copy of them (#355):
+
+- **Status change** (`CHANGE_INCIDENT_STATUS`): one entry per row of `status_change`, with the
+  incident as target. `before` holds the previous status, empty for the creation of the incident;
+  `after` holds the new status and `reasonGiven`. An information request, where the status does
+  not change, has the same status on both sides.
+- **Assignment** (`ASSIGN_INCIDENT`): the `status_change` row whose new status is `ASSIGNED`.
+  `before` holds the previous status and `after` holds `status` (`ASSIGNED`), `departmentId`,
+  `technicianId` when there is one, and `teamGiven`.
+- **Comment** (`COMMENT_INCIDENT`): one entry per comment, with its author as actor. `after` holds
+  only `internal`.
+- **No free text.** The derived entries never carry the reason, the team or the text of a comment,
+  only whether the reason or the team was given. The free text that does appear is the title of
+  the incident, as the label of an incident target, and the `priorityReason` of a classification
+  (`CLASSIFY_INCIDENT`, written to `audit_log`). The merge of incidents has no entry yet: Planned: #336.
+- Administrators and auditors read the same entries and details.
 
 Known limits:
 
