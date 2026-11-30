@@ -2,6 +2,7 @@ import type { ApiFailure, ApiResult } from '@urbanpulse/api-client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
+import { TextInput } from 'react-native';
 
 import { createQueryClient } from './query-client';
 
@@ -35,4 +36,16 @@ export function onePage<T>(content: T[]) {
 
 export function failed<T>(failure: ApiFailure): ApiResult<T> {
   return { ok: false, failure };
+}
+
+/**
+ * Records which text inputs get focus through their ref. Jest has no focus: the mocked TextInput
+ * only counts the calls of `focus()`. Returns the labels of the inputs focused so far, in order.
+ */
+export function trackFocus() {
+  const focus = jest.spyOn(TextInput.prototype, 'focus').mockClear();
+  return () =>
+    focus.mock.contexts.map(
+      (input: { props: { accessibilityLabel?: string } }) => input.props.accessibilityLabel,
+    );
 }

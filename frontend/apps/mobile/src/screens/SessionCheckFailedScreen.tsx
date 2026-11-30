@@ -27,10 +27,11 @@ export function SessionCheckFailedScreen({
       <View style={screenStyles.actions}>
         <FormMessage message={sessionCheckMessage(failure)} />
         <Button
-          label={retrying ? 'Trying again…' : 'Try again'}
+          label="Try again"
+          loading={retrying}
+          loadingLabel="Trying again…"
           onPress={onRetry}
-          variant="secondary"
-          disabled={retrying}
+          variant="primary"
         />
       </View>
     </SafeAreaView>

@@ -1,5 +1,7 @@
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LoadingSkeleton, SkeletonBlock } from '../components/Skeleton';
 import { SessionCheckFailedScreen } from '../screens/SessionCheckFailedScreen';
 import { screenStyles } from '../screens/styles';
 import { UseWebScreen } from '../screens/UseWebScreen';
@@ -14,11 +16,7 @@ import { MainTabs } from './MainTabs';
 export function RootNavigator() {
   const { restore, retryRestore, user } = useSession();
   if (restore.status === 'checking') {
-    return (
-      <View style={[screenStyles.screen, screenStyles.centered]}>
-        <ActivityIndicator accessibilityLabel="Loading" size="large" />
-      </View>
-    );
+    return <SessionCheckSkeleton />;
   }
   if (restore.status === 'failed') {
     return (
@@ -34,4 +32,22 @@ export function RootNavigator() {
   }
   // The mobile app is for citizens (ADR-0005); staff accounts work from the website.
   return user.role === 'CITIZEN' ? <MainTabs /> : <UseWebScreen />;
+}
+
+/**
+ * The session check usually answers before the skeleton shows. Which screen comes next is not known
+ * yet, so the shape is a neutral heading and lines of text.
+ */
+function SessionCheckSkeleton() {
+  return (
+    <SafeAreaView style={screenStyles.flex}>
+      <LoadingSkeleton what="your session">
+        <View style={screenStyles.form}>
+          <SkeletonBlock width="50%" />
+          <SkeletonBlock />
+          <SkeletonBlock width="80%" />
+        </View>
+      </LoadingSkeleton>
+    </SafeAreaView>
+  );
 }
