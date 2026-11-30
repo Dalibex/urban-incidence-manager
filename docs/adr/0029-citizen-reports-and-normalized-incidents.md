@@ -93,10 +93,11 @@ every action of ADR-0020 (`IncidentActionRequest`), and `targetVersion` for A.
 1. **Who:** `MUNICIPAL_OPERATOR` or `ADMINISTRATOR`, with a required **reason**.
 2. **Lock** A and B in the order of their keys, so two merges in opposite directions cannot
    deadlock, and check both versions the operator saw.
-3. **Rules:** A and B differ; B is `REPORTED` or `VALIDATED`, so no assignment or work is lost; A is
+3. **Status rules:** B is `REPORTED` or `VALIDATED`, so no assignment or work is lost; A is
    `REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` or `REOPENED`. An incident already `RESOLVED`
    is not a target: a new report of it may mean the problem is back, and the operator reopens A or
-   keeps the report apart.
+   keeps the report apart. The target must be another incident: that is required data, checked
+   with the reason, not a status rule.
 4. **Reports:** every report of B, including those B got from earlier merges, moves to A. B keeps
    its own history, comments, staff photos, context and location.
 5. **History of B:** transition `MERGE` to `MERGED`, with the reason, `merged_into_id = A`, and A
@@ -107,11 +108,19 @@ every action of ADR-0020 (`IncidentActionRequest`), and `targetVersion` for A.
 7. **Audit:** one `audit_log` entry `MERGE_INCIDENT` on B, with A and the reason in its details,
    which the audit service (#353) receives like any other change.
 
-The errors follow the order of ADR-0020: `403` for a role that never merges; `404` if either
-incident does not exist; `409 CONCURRENT_MODIFICATION` for a stale version;
-`409 INVALID_TRANSITION` if a rule above forbids it, also when B is already `MERGED`; `422` for a
-missing reason or B equal to A. A repeated merge with the same `Idempotency-Key` returns the first
-result, as #289 does for reports; without a key it gets `409`, because B is `MERGED`.
+The errors follow the order and the codes of ADR-0020, and none of them changes anything:
+
+- `403` for a role that never merges;
+- `404` if B or A does not exist or the caller cannot see it;
+- `409 CONCURRENT_MODIFICATION` if `version` or `targetVersion` is stale;
+- `409 INVALID_TRANSITION` if a status rule of step 3 forbids it: B is not `REPORTED` or
+  `VALIDATED` (also when B is already `MERGED`), or A is not one of the statuses of a target;
+- `422` for missing or invalid data: no reason, no `targetIncidentId`, `version` or
+  `targetVersion`, or a target equal to B.
+
+#340 T9 follows these codes: a broken status rule gets `409`, invalid data `422`.
+
+A repeated merge with the same `Idempotency-Key` returns the first result, as #289 does for reports; without a key it gets `409`, because B is `MERGED`.
 
 **A merge is not undone** in this version. A wrong merge is fixed by staff handling the problem in
 A. If A is later merged into C, every report of A, those that came from B included, moves to C,
