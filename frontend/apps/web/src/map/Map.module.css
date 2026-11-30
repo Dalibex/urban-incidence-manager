@@ -1,5 +1,5 @@
-/* Incident map. Every value is a token (theme.ts); the layout dimensions of the screen are the named
-   properties at the top of `.page`. The rules of the dashboard are the next step of #384. */
+/* Incident map and its summary. Every value is a token (theme.ts); the layout dimensions of the
+   screen are the named properties at the top of `.page`. */
 
 /*
  * The map uses the whole width, and the height left under the navbar (AppLayout fills it): the
@@ -8,8 +8,9 @@
  * open instead of pushing itself out of view.
  */
 .page {
-  /* Layout dimensions of this screen: a size of the page, not of the design system. The
-     breakpoints (800 and 1100 px) are written in the media queries below, which cannot read them. */
+  /* Layout dimensions of this screen: a size of the page, not of the design system. Its breakpoints
+     are written in the media queries below, which cannot read a variable: `min-width: 800px`, and
+     `max-width: 1099px` for "narrower than 1100 px". */
   --side-width: 380px;
   --side-width-narrow: 320px;
   --map-height: 60vh;

@@ -1,5 +1,7 @@
-/* The shared tooltip (#384). Every value is a token (theme.ts). It sits beside its trigger with
-   plain positioning: no library, and it works in every browser. */
+/* The shared tooltip (#384). Every colour, space, type size and radius is a token (theme.ts); its
+   stacking order and widest size are its own, named at the top of `.tooltip`, because the design
+   system has no token for either. It sits beside its trigger with plain positioning: no library,
+   and it works in every browser. */
 
 .wrapper {
   position: relative;
@@ -7,10 +9,15 @@
 }
 
 .tooltip {
+  /* Above what floats over a screen at level 1, such as the key and the notices of the map. */
+  --tooltip-layer: 2;
+  /* About 40 characters of `small` text a line: a short hint, never a paragraph. */
+  --tooltip-max-width: 20rem;
+
   position: absolute;
-  z-index: 2;
+  z-index: var(--tooltip-layer);
   width: max-content;
-  max-width: 20rem;
+  max-width: var(--tooltip-max-width);
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-control);
   /* The colours of the page, swapped: 16.7:1, above the 7:1 the design system asks for. */
