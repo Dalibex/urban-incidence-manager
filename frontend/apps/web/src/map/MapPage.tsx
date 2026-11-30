@@ -1,9 +1,12 @@
 import type { components } from '@urbanpulse/api-client';
-import { formatInstant, STATUS_LABELS, statusColor } from '@urbanpulse/ui';
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { MapRef } from 'react-map-gl/maplibre';
 import { useSearchParams } from 'react-router';
 
+import { Button } from '../components/Button';
+import buttonStyles from '../components/Button.module.css';
+import { EmptyState } from '../components/EmptyState';
 import { IncidentFilterBar } from '../incidents/filters/IncidentFilterBar';
 import {
   filtersFrom,
@@ -17,8 +20,12 @@ import { useRememberFilters } from '../incidents/filters/remembered-filters';
 import { useCategories, useDepartments, useIncidentLocations } from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
-import { LoadFailure } from '../components/LoadFailure';
+import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
+import { LoadingSkeleton, SkeletonLine } from '../components/LoadingSkeleton';
+import { StatusBadge } from '../components/StatusBadge';
+import { cameraMotion } from './camera-motion';
 import { filterSummary } from './filter-summary';
+import { useHeldPositions } from './held-positions';
 import { IncidentPanel } from './IncidentPanel';
 import { MapDashboard } from './MapDashboard';
 import { MapKey } from './MapKey';
@@ -26,6 +33,7 @@ import { MapSearch } from './MapSearch';
 import styles from './Map.module.css';
 import { INCIDENT_ZOOM, MAP_SCREEN_ID } from './map-config';
 import { useMapPreferences } from './map-preferences';
+import { formatTimeOfDay } from './updated-time';
 
 type IncidentPosition = components['schemas']['IncidentPosition'];
 
@@ -36,6 +44,10 @@ const IncidentMap = lazy(() =>
 
 const FILTERS_ID = 'map-filters';
 
+const NO_POSITIONS: readonly IncidentPosition[] = [];
+
+const incidents = (count: number) => (count === 1 ? 'incident' : 'incidents');
+
 /**
  * The live map of incidents (#53, #196): the incidents the user may see that match the filters, the
  * same filters as the lists, kept in the address. The API decides which ones the user may see: an
@@ -43,6 +55,9 @@ const FILTERS_ID = 'map-filters';
  * on an interval, so new incidents appear without reloading. Beside the map, the summary of the
  * same incidents (#177), or the incident selected on it. Every incident is also in a list under
  * the summary, which opens the same panel from the keyboard.
+ *
+ * New incidents do not appear on their own under the pointer: they wait behind a notice until the
+ * user shows them (#384), while the ones already shown change status and disappear in place.
  *
  * The filters fold behind a button, so the map keeps the room; while folded, a line says which
  * ones apply, so nobody forgets that the map is filtered. The text search (#266) stays in the
@@ -67,10 +82,22 @@ export function MapPage() {
   const mapRef = useRef<MapRef>(null);
   const firstFilter = useRef<HTMLInputElement>(null);
   const filtersButton = useRef<HTMLButtonElement>(null);
+  const countLine = useRef<HTMLParagraphElement>(null);
+  const [countFocused, setCountFocused] = useState(false);
   // Where the focus goes back when the panel closes: the button that opened it. The dashboard stays
   // mounted while the panel is open, only hidden, so a button inside it is still there.
   const opener = useRef<HTMLElement | null>(null);
-  const positions = locations.data?.content ?? [];
+  // What the API sent for the filters on screen, and what of it the user has been shown (#384).
+  const {
+    shown: positions,
+    newCount,
+    showNew,
+    showOne,
+  } = useHeldPositions(
+    locations.data?.content ?? NO_POSITIONS,
+    JSON.stringify(filters),
+    locations.data !== undefined && !locations.isPlaceholderData,
+  );
   const activeFilters = filterSummary(filters, categories.data, departments.data);
 
   // Drawn at once (`flushSync`), not as a transition: the filter bar builds each change on the
@@ -83,15 +110,20 @@ export function MapPage() {
     setSelectedId(incidentId);
   };
 
-  /** Selects an incident and centres the map on it, when it is on the map. */
+  /**
+   * Selects an incident and centres the map on it. One that was held behind the notice joins the
+   * map alone, so the others keep waiting.
+   */
   const selectAndShow = (incidentId: string) => {
     select(incidentId);
-    const position = positions.find((each) => each.id === incidentId);
+    showOne(incidentId);
+    const position = locations.data?.content.find((each) => each.id === incidentId);
     const map = mapRef.current;
     if (position && map) {
       map.flyTo({
         center: [position.longitude, position.latitude],
         zoom: Math.max(map.getZoom(), INCIDENT_ZOOM),
+        ...cameraMotion(),
       });
     }
   };
@@ -110,6 +142,16 @@ export function MapPage() {
       opener.current = null;
     }
   }, [selectedId]);
+
+  // The notice, with its button, goes away when the incidents are shown, and the focus would fall
+  // to the page. It goes to the line that counts them, which is what changed: a screen reader
+  // reads the new count, and nothing else moves (no scroll, no marker is selected). The count is
+  // drawn first (`flushSync`), so the line holds it when it gets the focus; while it keeps the
+  // focus, a later change of the count is not announced.
+  const showNewIncidents = () => {
+    flushSync(() => showNew());
+    countLine.current?.focus({ preventScroll: true });
+  };
 
   // The clear buttons go away when pressed, so the focus stays in the filters: on the first one
   // when the bar is open, on the button that opens it when it is folded.
@@ -145,10 +187,12 @@ export function MapPage() {
           value={filters.q}
           onSearch={(q) => changeFilters({ ...filters, q })}
         />
+        {/* A native button, because the shared Button takes no `ref`, `aria-expanded` or
+            `aria-controls`; it wears the same classes, so it looks and moves like it. */}
         <button
           ref={filtersButton}
           type="button"
-          className={incidentStyles.button}
+          className={`${buttonStyles.button} ${buttonStyles.secondary}`}
           aria-expanded={filtersOpen}
           aria-controls={FILTERS_ID}
           onClick={() => setFiltersOpen((open) => !open)}
@@ -158,13 +202,8 @@ export function MapPage() {
         {!filtersOpen &&
           (activeFilters.length > 0 ? (
             <>
-              {/* Cut to one line; the title shows the whole list on hover. */}
-              <p className={styles.filterSummary} title={activeFilters.join(' · ')}>
-                {activeFilters.join(' · ')}
-              </p>
-              <button type="button" className={incidentStyles.button} onClick={clearFilters}>
-                Clear filters
-              </button>
+              <p className={styles.filterSummary}>{activeFilters.join(' · ')}</p>
+              <Button variant="secondary" label="Clear filters" onPress={clearFilters} />
             </>
           ) : (
             <p className={styles.filterSummary}>No filters: every incident you can see.</p>
@@ -183,7 +222,11 @@ export function MapPage() {
 
       <div className={styles.messages}>
         {locations.isPending ? (
-          <p role="status">Loading the incidents…</p>
+          <div className={styles.countLine}>
+            <LoadingSkeleton what="the incidents">
+              <SkeletonLine width="14rem" />
+            </LoadingSkeleton>
+          </div>
         ) : locations.isError && !locations.data ? (
           <LoadFailure
             what="The incidents"
@@ -194,11 +237,13 @@ export function MapPage() {
         ) : (
           <>
             {locations.isError && (
-              <p className={styles.warning} role="alert">
-                The map could not be refreshed. It shows the incidents as of{' '}
-                {formatInstant(new Date(locations.dataUpdatedAt).toISOString())} and will try again
-                on its own.
-              </p>
+              <RefreshFailure
+                what="The map"
+                error={locations.error}
+                shownSince={locations.dataUpdatedAt}
+                retrying={locations.isFetching}
+                onRetry={() => void locations.refetch()}
+              />
             )}
             {locations.data?.truncated && (
               <p className={styles.warning}>
@@ -206,24 +251,59 @@ export function MapPage() {
                 see the rest.
               </p>
             )}
-            {positions.length === 0 ? (
-              <div className={styles.empty}>
-                {hasFilters(filters) ? (
+            {positions.length === 0 &&
+              (hasFilters(filters) ? (
+                <EmptyState
+                  title="No incidents match these filters."
+                  description="Change the filters, or clear them to see every incident you can see."
+                  action={{ label: 'Clear filters', onPress: clearFilters }}
+                />
+              ) : (
+                <EmptyState
+                  title="There are no incidents to show."
+                  description="New reports are announced here as they arrive."
+                />
+              ))}
+            <div className={styles.countLine}>
+              {/* Always in the page, empty when nothing is shown (the empty state says so), so the
+                  focus has somewhere to go after Show on the map. Only the count is live: the time
+                  changes every 15 seconds and must not be announced. While the line has the focus
+                  the screen reader reads it whole, so the count is not announced a second time. */}
+              <p
+                ref={countLine}
+                tabIndex={-1}
+                className={styles.count}
+                onFocus={() => setCountFocused(true)}
+                onBlur={() => setCountFocused(false)}
+              >
+                <span aria-live={countFocused ? 'off' : 'polite'}>
+                  {positions.length > 0 &&
+                    `${positions.length} ${incidents(positions.length)} on the map`}
+                </span>
+                {positions.length > 0 && (
                   <>
-                    <p>No incidents match these filters.</p>
-                    <button type="button" className={incidentStyles.button} onClick={clearFilters}>
-                      Clear filters
-                    </button>
+                    <span aria-hidden="true" className={incidentStyles.muted}>
+                      {' · '}
+                    </span>
+                    <span className={`${incidentStyles.muted} ${styles.updated}`}>
+                      Updated{' '}
+                      <time dateTime={new Date(locations.dataUpdatedAt).toISOString()}>
+                        {formatTimeOfDay(locations.dataUpdatedAt)}
+                      </time>
+                    </span>
                   </>
-                ) : (
-                  <p>There are no incidents to show.</p>
+                )}
+              </p>
+              {/* Always in the page, so a screen reader hears the text arrive. */}
+              <div className={styles.newNotice}>
+                <p role="status">
+                  {newCount > 0 && `${newCount} new ${incidents(newCount)} not on the map yet.`}
+                </p>
+                {newCount > 0 && (
+                  <Button variant="secondary" label="Show on the map" onPress={showNewIncidents} />
                 )}
               </div>
-            ) : (
-              <p className={incidentStyles.muted} aria-live="polite">
-                {positions.length} {positions.length === 1 ? 'incident' : 'incidents'} on the map
-              </p>
-            )}
+            </div>
           </>
         )}
       </div>
@@ -233,10 +313,11 @@ export function MapPage() {
         <div className={styles.mapArea}>
           <Suspense
             fallback={
-              <div className={styles.mapFrame}>
-                <p className={styles.mapNotice} role="status">
-                  Loading the map…
-                </p>
+              // Keeps the size of the map, so nothing jumps when it arrives.
+              <div className={`${styles.mapFrame} ${styles.mapLoading}`}>
+                <LoadingSkeleton what="the map">
+                  <SkeletonLine width="12rem" />
+                </LoadingSkeleton>
               </div>
             }
           >
@@ -279,14 +360,7 @@ export function MapPage() {
                         className={styles.listItem}
                         onClick={() => selectFromList(position)}
                       >
-                        <span
-                          className={incidentStyles.status}
-                          style={
-                            { '--status-color': statusColor(position.status) } as CSSProperties
-                          }
-                        >
-                          {STATUS_LABELS[position.status]}
-                        </span>
+                        <StatusBadge status={position.status} />
                         <span>
                           {position.priority
                             ? `${PRIORITY_LABELS[position.priority]} priority`

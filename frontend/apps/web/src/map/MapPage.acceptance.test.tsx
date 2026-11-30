@@ -1,5 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { onlineManager } from '@tanstack/react-query';
 import type { components } from '@urbanpulse/api-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -81,7 +82,12 @@ const POTHOLE_DETAIL: Incident = {
 type Answer = () => Response;
 
 /** A fake API whose positions come from `answers`, one per call, the last one repeated. */
-function mapApi(answers: Answer[], requests: URLSearchParams[] = [], categories: unknown[] = []) {
+function mapApi(
+  answers: Answer[],
+  requests: URLSearchParams[] = [],
+  categories: unknown[] = [],
+  latestAnswer: Answer = latest,
+) {
   let call = 0;
   return fakeApi({
     'GET /incident-locations': (request) => {
@@ -94,7 +100,7 @@ function mapApi(answers: Answer[], requests: URLSearchParams[] = [], categories:
     'GET /categories': () => json(200, categories),
     'GET /departments': () => json(200, []),
     'GET /incident-statistics': statistics,
-    'GET /incidents': latest,
+    'GET /incidents': latestAnswer,
   });
 }
 
@@ -112,6 +118,7 @@ function markers(): string[] {
 describe('incident map on the web (#196, test #76)', () => {
   afterEach(() => {
     vi.useRealTimers();
+    onlineManager.setOnline(true);
   });
 
   it('shows the positions the API returns, and how many', async () => {
@@ -163,6 +170,53 @@ describe('incident map on the web (#196, test #76)', () => {
     await waitFor(() => expect(requests.at(-1)?.getAll('priority')).toEqual(['HIGH']));
   });
 
+  it('says the incidents are loading until the API answers', async () => {
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: mapApi([() => new Promise<Response>(() => {}) as unknown as Response]),
+    });
+
+    expect(await screen.findByText('Loading the incidents…')).toBeDefined();
+    expect(screen.queryByText(/on the map ·/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says the incidents could not be loaded, and loads them on Try again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const failure: Answer = () => json(503, { status: 503 });
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      // The call and the two retries of a 5xx fail; Try again succeeds.
+      fetch: mapApi([failure, failure, failure, positions([POTHOLE])]),
+    });
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('The incidents could not be loaded.');
+
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('1 incident on the map')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says the server cannot be reached while the browser is offline', async () => {
+    onlineManager.setOnline(false);
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: mapApi([
+        () => {
+          throw new TypeError('Failed to fetch');
+        },
+      ]),
+    });
+
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.map((alert) => alert.textContent).join(' ')).toContain(
+      'The server cannot be reached. Check your connection and try again.',
+    );
+  });
+
   // T10
   it('shows an empty map with a message and a way to clear the filters, not an error', async () => {
     renderApp(`${PATHS.map}?status=CLOSED`, {
@@ -196,14 +250,20 @@ describe('incident map on the web (#196, test #76)', () => {
     const warning = await screen.findByRole('alert');
     expect(warning.textContent).toContain('The map could not be refreshed.');
     expect(markers()).toEqual([`Marker ${POTHOLE.id}`]);
+    // #384: only the shared warning, with its own way to try again, and no line of the page's own.
+    expect(screen.getAllByRole('alert')).toEqual([warning]);
+    expect(within(warning).getByRole('button', { name: 'Try again' })).toBeDefined();
+    expect(screen.queryByText(/It will try again on its own/)).toBeNull();
 
     await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
-    expect(await screen.findByText('2 incidents on the map')).toBeDefined();
+    // The refresh that recovers brings an incident that was not on the map: it waits for the user.
+    expect(await screen.findByText('1 new incident not on the map yet.')).toBeDefined();
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(markers()).toEqual([`Marker ${POTHOLE.id}`]);
   });
 
-  // T14: a new incident appears without reloading the page.
-  it('reads the positions again on its own', async () => {
+  // T14, #384: a new incident is announced, not dropped onto the map; the user asks for it.
+  it('reads the positions again on its own, and holds a new incident behind a notice', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     renderApp(PATHS.map, {
       role: 'MUNICIPAL_OPERATOR',
@@ -213,7 +273,123 @@ describe('incident map on the web (#196, test #76)', () => {
 
     await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
 
+    const notice = await screen.findByText('1 new incident not on the map yet.');
+    expect(notice.getAttribute('role')).toBe('status');
+    // Nothing moved: the marker is not there yet, and the count still says what is shown.
+    expect(markers()).toEqual([`Marker ${POTHOLE.id}`]);
+    expect(screen.getByText('1 incident on the map')).toBeDefined();
+  });
+
+  it('shows the held incidents on request, and keeps the focus on the count', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: mapApi([positions([POTHOLE]), positions([POTHOLE, LAMP])]),
+    });
+    await screen.findByText('1 incident on the map');
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    const show = await screen.findByRole('button', { name: 'Show on the map' });
+    // The notice does not take the focus when it appears.
+    expect(document.activeElement).not.toBe(show);
+
+    show.focus();
+    await userEvent.keyboard('{Enter}');
+
     expect(await screen.findByText('2 incidents on the map')).toBeDefined();
+    expect(markers()).toEqual([`Marker ${POTHOLE.id}`, `Marker ${LAMP.id}`]);
+    expect(screen.queryByText(/not on the map yet/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByText('2 incidents on the map').parentElement);
+  });
+
+  it('keeps the focus on the count line when the map was empty before the held incident was shown', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: mapApi([positions([]), positions([POTHOLE])]),
+    });
+    await screen.findByText('There are no incidents to show.');
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    const show = await screen.findByRole('button', { name: 'Show on the map' });
+
+    show.focus();
+    await userEvent.keyboard('{Enter}');
+
+    const count = (await screen.findByText('1 incident on the map')).parentElement;
+    expect(document.activeElement).toBe(count);
+    // The focused line is read whole, so its count is not announced a second time.
+    expect(count?.querySelector('[aria-live]')?.getAttribute('aria-live')).toBe('off');
+  });
+
+  // #384: an incident picked in Latest reported joins the map alone; the others keep waiting.
+  it('shows on the map, selected, a held incident picked in the latest list, and only that one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const THIRD: IncidentPosition = { ...LAMP, id: '3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f' };
+    const latestWithPothole: Answer = () =>
+      json(200, {
+        content: [
+          {
+            id: POTHOLE.id,
+            title: POTHOLE_DETAIL.title,
+            status: 'REPORTED',
+            priority: 'HIGH',
+            category: null,
+            reportedAt: '2026-11-02T09:58:31Z',
+            updatedAt: '2026-11-02T09:58:31Z',
+          },
+        ],
+        page: { number: 0, size: 5, totalElements: 1, totalPages: 1 },
+      });
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: mapApi(
+        [positions([LAMP]), positions([LAMP, POTHOLE, THIRD])],
+        [],
+        [],
+        latestWithPothole,
+      ),
+    });
+    await screen.findByText('1 incident on the map');
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    await screen.findByText('2 new incidents not on the map yet.');
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: new RegExp(POTHOLE_DETAIL.title) }),
+    );
+
+    expect(await screen.findByRole('complementary', { name: POTHOLE_DETAIL.title })).toBeDefined();
+    expect(markers()).toEqual([`Marker ${LAMP.id}`, `Marker ${POTHOLE.id}`]);
+    expect(screen.getByText('1 new incident not on the map yet.')).toBeDefined();
+  });
+
+  it('applies the removal of a shown incident in place, without a notice', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: mapApi([positions([POTHOLE, LAMP]), positions([POTHOLE])]),
+    });
+    await screen.findByText('2 incidents on the map');
+
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+
+    expect(await screen.findByText('1 incident on the map')).toBeDefined();
+    expect(markers()).toEqual([`Marker ${POTHOLE.id}`]);
+    expect(screen.queryByText(/not on the map yet/)).toBeNull();
+  });
+
+  it('says when the map was last read, in the time of Málaga, announcing only the count', async () => {
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: mapApi([positions([POTHOLE])]),
+    });
+
+    const line = (await screen.findByText('1 incident on the map')).parentElement!;
+
+    expect(line.textContent).toMatch(/^1 incident on the map · Updated \d{2}:\d{2}$/);
+    const live = line.querySelectorAll('[aria-live]');
+    expect(live).toHaveLength(1);
+    // The time changes on every refresh; announcing it would interrupt the user each minute.
+    expect(live[0]!.textContent).toBe('1 incident on the map');
+    expect(line.querySelector('time')?.closest('[aria-live]')).toBeNull();
   });
 
   it('says when the API left incidents out, so the user narrows the filters', async () => {

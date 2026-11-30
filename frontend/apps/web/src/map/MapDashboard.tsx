@@ -1,6 +1,7 @@
 import { formatInstant } from '@urbanpulse/ui';
 import { useMemo, type ReactNode } from 'react';
 
+import { EmptyState } from '../components/EmptyState';
 import { hasFilters, type IncidentFilters } from '../incidents/filters/incident-filters';
 import { MultiChoiceField } from '../incidents/filters/MultiChoiceField';
 import {
@@ -9,7 +10,8 @@ import {
   useLatestIncidents,
 } from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
-import { LoadFailure } from '../components/LoadFailure';
+import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
+import { LoadingSkeleton, SkeletonLine, SkeletonText } from '../components/LoadingSkeleton';
 import { StatusBadge } from '../components/StatusBadge';
 import {
   dashboardCharts,
@@ -21,6 +23,7 @@ import {
 import { LazyStatisticsChart } from './LazyStatisticsChart';
 import styles from './Map.module.css';
 import type { HideablePanel, MapPanel } from './map-preferences';
+import { useChangeFlash } from './use-change-flash';
 
 const HIDEABLE_PANELS = Object.keys(PANEL_TITLES) as HideablePanel[];
 
@@ -42,6 +45,7 @@ interface MapDashboardProps {
  * the same filters and scope as the map, with no cap, and they are read again with the markers. A
  * failed refresh keeps the last counts with a warning; they are never shown as zeros. Each panel
  * folds, can be hidden from Customize, and stays as the user left it. The total is always there.
+ * A count that changes with a refresh is highlighted for a moment (#384).
  */
 export function MapDashboard({
   filters,
@@ -58,6 +62,10 @@ export function MapDashboard({
     () => (statistics.data ? dashboardCharts(statistics.data, categories.data) : []),
     [statistics.data, categories.data],
   );
+
+  // What the counts on screen belong to: the previous counts stay under new filters until the new
+  // ones replace them, and then a different count is a different list, not a change.
+  const countsKey = `${JSON.stringify(filters)}|${statistics.isPlaceholderData}`;
 
   const shownCount = HIDEABLE_PANELS.filter(isShown).length;
   const customizeSummary =
@@ -100,7 +108,9 @@ export function MapDashboard({
       </div>
 
       {statistics.isPending ? (
-        <p role="status">Loading the summary…</p>
+        <LoadingSkeleton what="the summary">
+          <SummarySkeleton />
+        </LoadingSkeleton>
       ) : statistics.isError && !statistics.data ? (
         <LoadFailure
           what="The summary"
@@ -111,40 +121,48 @@ export function MapDashboard({
       ) : (
         <>
           {statistics.isError && (
-            <p className={styles.warning} role="alert">
-              The summary could not be refreshed. It shows the counts as of{' '}
-              {formatInstant(new Date(statistics.dataUpdatedAt).toISOString())} and will try again
-              on its own.
-            </p>
+            <RefreshFailure
+              what="The summary"
+              error={statistics.error}
+              shownSince={statistics.dataUpdatedAt}
+              retrying={statistics.isFetching}
+              onRetry={() => void statistics.refetch()}
+            />
           )}
 
           <dl className={styles.figures}>
-            <div className={styles.totalFigure}>
-              <dt>Incidents</dt>
-              <dd>
-                <Count count={statistics.data.total} />
-              </dd>
-            </div>
+            <Figure
+              className={styles.totalFigure}
+              label="Incidents"
+              count={statistics.data.total}
+              resetKey={countsKey}
+            />
           </dl>
 
           {statistics.data.total === 0 ? (
-            <p className={incidentStyles.muted}>
-              {hasFilters(filters)
-                ? 'Nothing to count with these filters.'
-                : 'There are no incidents to count.'}
-            </p>
+            hasFilters(filters) ? (
+              <EmptyState
+                title="Nothing to count with these filters."
+                description="Change or clear the filters to count other incidents."
+              />
+            ) : (
+              <EmptyState
+                title="There are no incidents to count."
+                description="The counts appear when the first incident is reported."
+              />
+            )
           ) : (
             <>
               {panel(
                 'priority',
                 <dl className={styles.figures}>
                   {priorityFigures(statistics.data).map((figure) => (
-                    <div key={figure.label}>
-                      <dt>{figure.label}</dt>
-                      <dd>
-                        <Count count={figure.count} />
-                      </dd>
-                    </div>
+                    <Figure
+                      key={figure.label}
+                      label={figure.label}
+                      count={figure.count}
+                      resetKey={countsKey}
+                    />
                   ))}
                 </dl>,
               )}
@@ -154,6 +172,7 @@ export function MapDashboard({
         </>
       )}
 
+      {/* A line and not an empty state with a button: each part is shown again from Customize. */}
       {shownCount === 0 && (
         <p className={incidentStyles.muted}>
           Every part of the summary is hidden. Show them again from Customize.
@@ -162,6 +181,48 @@ export function MapDashboard({
 
       {panel('latest', <LatestIncidents filters={filters} onSelect={onSelectIncident} />)}
     </section>
+  );
+}
+
+interface FigureProps {
+  label: string;
+  count: number;
+  /** Changes when the counts belong to other filters, so that the change is not highlighted. */
+  resetKey: string;
+  className?: string;
+}
+
+/**
+ * A label and its count. A count that changes with a refresh gets a brief highlight (CSS, only
+ * without reduced motion); the new count is in the page at once either way.
+ */
+function Figure({ label, count, resetKey, className }: FigureProps) {
+  const changes = useChangeFlash(count, resetKey);
+  return (
+    <div className={className}>
+      <dt>{label}</dt>
+      <dd key={changes} className={changes > 0 ? styles.changed : undefined}>
+        <Count count={count} />
+      </dd>
+    </div>
+  );
+}
+
+/** The total and the row of priorities, with the size of the figures that replace them. */
+function SummarySkeleton() {
+  return (
+    <div className={styles.figures}>
+      <div className={styles.totalFigure}>
+        <SkeletonLine width="4rem" height="var(--font-size-title)" />
+        <SkeletonLine width="5rem" />
+      </div>
+      {[0, 1, 2, 3].map((figure) => (
+        <div key={figure}>
+          <SkeletonLine width="2.5rem" height="var(--font-size-heading)" />
+          <SkeletonLine width="4rem" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -218,7 +279,15 @@ function LatestIncidents({ filters, onSelect }: LatestIncidentsProps) {
   const latest = useLatestIncidents(filters);
 
   if (latest.isPending) {
-    return <p role="status">Loading the latest incidents…</p>;
+    return (
+      <LoadingSkeleton what="the latest incidents">
+        <div className={styles.latest}>
+          {[0, 1, 2].map((item) => (
+            <SkeletonText key={item} widths={['85%', '45%']} />
+          ))}
+        </div>
+      </LoadingSkeleton>
+    );
   }
   if (latest.isError && !latest.data) {
     return (
@@ -237,14 +306,16 @@ function LatestIncidents({ filters, onSelect }: LatestIncidentsProps) {
   return (
     <>
       {latest.isError && (
-        <p className={styles.warning} role="status">
-          Not refreshed: as of {formatInstant(readAt.toISOString())}.
-        </p>
+        <RefreshFailure
+          what="The latest incidents"
+          error={latest.error}
+          shownSince={latest.dataUpdatedAt}
+          retrying={latest.isFetching}
+          onRetry={() => void latest.refetch()}
+        />
       )}
       {latest.data.content.length === 0 ? (
-        <p className={incidentStyles.muted}>
-          {hasFilters(filters) ? 'None with these filters.' : 'None yet.'}
-        </p>
+        <EmptyState title={hasFilters(filters) ? 'None with these filters.' : 'None yet.'} />
       ) : (
         <ol className={styles.latest}>
           {latest.data.content.map((incident) => (

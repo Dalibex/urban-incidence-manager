@@ -1,0 +1,87 @@
+/* The shared tooltip (#384). Every value is a token (theme.ts). It sits beside its trigger with
+   plain positioning: no library, and it works in every browser. */
+
+.wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  max-width: 20rem;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-control);
+  /* The colours of the page, swapped: 16.7:1, above the 7:1 the design system asks for. */
+  background: var(--color-text);
+  color: var(--color-background);
+  box-shadow: var(--elevation-floating);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-tight);
+  pointer-events: auto;
+}
+
+.tooltip[hidden] {
+  display: none;
+}
+
+/* The gap between the trigger and the tooltip belongs to the tooltip, so the pointer can cross it
+   and rest on the text without the tooltip closing (WCAG 1.4.13, hoverable). */
+.tooltip::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--space-xs));
+}
+
+/* Centred on the trigger by auto margins, not by a transform: the only movement is the entrance. */
+.top,
+.bottom {
+  right: 0;
+  left: 0;
+  margin-inline: auto;
+}
+
+.top {
+  bottom: calc(100% + var(--space-xs));
+  transform-origin: bottom center;
+}
+
+.bottom {
+  top: calc(100% + var(--space-xs));
+  transform-origin: top center;
+}
+
+.left,
+.right {
+  top: 0;
+  bottom: 0;
+  height: fit-content;
+  margin-block: auto;
+}
+
+.left {
+  right: calc(100% + var(--space-xs));
+  transform-origin: center right;
+}
+
+.right {
+  left: calc(100% + var(--space-xs));
+  transform-origin: center left;
+}
+
+/* It grows from the trigger, and only for people who accept motion. One that opens right after
+   another does not animate at all. */
+@media (prefers-reduced-motion: no-preference) {
+  .tooltip:not([data-instant]) {
+    animation: tooltip-in var(--duration-tooltip) var(--ease-out);
+  }
+
+  @keyframes tooltip-in {
+    from {
+      scale: var(--scale-enter);
+      opacity: 0;
+    }
+  }
+}

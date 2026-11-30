@@ -10,6 +10,8 @@ import {
   markerIconId,
   markerIconImages,
   priorityRank,
+  statusBadgeId,
+  statusBadgeImages,
   toFeatureCollection,
 } from './incident-features';
 
@@ -47,6 +49,7 @@ describe('toFeatureCollection', () => {
       priorityRank: 0,
       color: statusColor('REOPENED'),
       icon: markerIconId('GENERIC', statusColor('REOPENED')),
+      statusIcon: statusBadgeId('REOPENED'),
     });
   });
 
@@ -99,6 +102,31 @@ describe('markerIconId', () => {
       }
     }
     expect(added.size).toBe(ICON_KEYS.length * 2);
+  });
+});
+
+// #384: each marker names the badge of its status, so the map must add one image per status.
+describe('statusBadgeImages', () => {
+  it('adds an image for every status, in the colour of that status', () => {
+    expect(statusBadgeImages()).toEqual(
+      INCIDENT_STATUSES.map((status) => ({
+        id: statusBadgeId(status),
+        status,
+        color: statusColor(status),
+      })),
+    );
+  });
+
+  it('names the badge of the status each marker carries', () => {
+    const at = { categoryId: null, priority: null, latitude: 36.7, longitude: -4.4 };
+    const { features } = toFeatureCollection(
+      INCIDENT_STATUSES.map((status) => ({ id: status, status, ...at })),
+    );
+    const added = new Set(statusBadgeImages().map(({ id }) => id));
+
+    for (const { properties } of features) {
+      expect(added).toContain(properties.statusIcon);
+    }
   });
 });
 

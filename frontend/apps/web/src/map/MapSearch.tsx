@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 
+import { Button } from '../components/Button';
 import { searchTextProblem } from '../incidents/filters/incident-filters';
 import incidentStyles from '../incidents/Incidents.module.css';
 import styles from './Map.module.css';
@@ -68,9 +69,7 @@ export function MapSearch({ value, onSearch }: MapSearchProps) {
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? problemId : undefined}
       />
-      <button type="submit" className={incidentStyles.button}>
-        Search
-      </button>
+      <Button type="submit" variant="secondary" label="Search" />
       {problem && (
         // An alert: after pressing Search the focus is on the button, where a description of the
         // box is not read.
