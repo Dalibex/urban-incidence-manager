@@ -82,6 +82,6 @@ Do not mark a document *Accepted*, nor build what it proposes, without the clien
 | DD-003 | Evidence in an external image service | Planned | #342 |
 | DD-004 | Context service: the open data, the weather and how they are kept up to date | Planned | #347 |
 | DD-005 | Audit service, auditor role and audit dashboard | Planned | #354 |
-| DD-006 | Observability and SLIs | Planned | #363 |
+| DD-004 | [Observability and SLIs](DD-004-observability-and-slis.md) | Draft | #363 |
 
 The pull request that adds a document links its title to the file and sets its status.
