@@ -80,6 +80,11 @@ services:
       WEATHER_MAX_DELAY: ${WEATHER_MAX_DELAY:-PT1H}
       # Address of each incident from Nominatim (#375, docs/deployment.md).
       ADDRESS_ENRICHMENT_ENABLED: ${ADDRESS_ENRICHMENT_ENABLED:-true}
+      # District and neighbourhood polygons of the Málaga open data portal (ADR-0028,
+      # docs/deployment.md).
+      OPEN_DATA_BASE_URL: ${OPEN_DATA_BASE_URL:-https://datosabiertos.malaga.eu}
+      OPEN_DATA_REFRESH_INTERVAL: ${OPEN_DATA_REFRESH_INTERVAL:-P7D}
+      OPEN_DATA_TIMEOUT: ${OPEN_DATA_TIMEOUT:-PT30S}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:
