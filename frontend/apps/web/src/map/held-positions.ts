@@ -28,8 +28,9 @@ export interface HeldPositions {
  *
  * Everything is shown the first time data arrives and again whenever `resetKey` (the filters)
  * changes: another question is a new map, not a refresh of the old one. While `ready` is false (no
- * data yet, or the data is still the answer to the previous filters) nothing is held, so the
- * positions pass through as they are.
+ * data yet, or the data is still the answer to the previous filters) nothing is counted as new.
+ * Before the first data the positions pass through; after it, the old answer keeps hiding what was
+ * held, so it does not flash on the map until the new answer replaces it.
  */
 export function useHeldPositions(
   positions: readonly IncidentPosition[],
@@ -49,7 +50,10 @@ export function useHeldPositions(
     [positions, ready, current],
   );
   const shown = useMemo(
-    () => (ready ? positions.filter(({ id }) => current.ids.has(id)) : positions),
+    // Not ready after something was shown means the answer to the previous filters is still on
+    // screen: it keeps hiding what was held, so nothing flashes in and out.
+    () =>
+      ready || current.key !== null ? positions.filter(({ id }) => current.ids.has(id)) : positions,
     [positions, ready, current],
   );
 

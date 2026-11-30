@@ -114,6 +114,22 @@ describe('useHeldPositions', () => {
     expect(result.current.newCount).toBe(0);
   });
 
+  it('keeps hiding the held positions while the previous answer is on screen for new filters', () => {
+    const { result, rerender } = render({ positions: [A] });
+    rerender({ positions: [A, B] });
+    expect(ids(result.current.shown)).toEqual(['a']);
+
+    // New filters, still the old answer: B must not flash on the map.
+    rerender({ positions: [A, B], resetKey: 'other filters', ready: false });
+    expect(ids(result.current.shown)).toEqual(['a']);
+    expect(result.current.newCount).toBe(0);
+
+    // The new answer arrives: all of it is shown.
+    rerender({ positions: [B, C], resetKey: 'other filters', ready: true });
+    expect(ids(result.current.shown)).toEqual(['b', 'c']);
+    expect(result.current.newCount).toBe(0);
+  });
+
   it('holds nothing while there is no data, so a first answer after an error is all shown', () => {
     const { result, rerender } = render({ positions: [], ready: false });
     expect(result.current.shown).toEqual([]);
