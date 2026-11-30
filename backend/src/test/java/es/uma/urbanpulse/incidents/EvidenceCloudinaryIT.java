@@ -14,19 +14,26 @@ import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
+import es.uma.urbanpulse.incidents.entity.ImageHeaders;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import es.uma.urbanpulse.shared.storage.FakeCloudinary;
 import es.uma.urbanpulse.shared.storage.FakeCloudinary.Failure;
 import es.uma.urbanpulse.shared.storage.StorageService;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -220,10 +227,127 @@ class EvidenceCloudinaryIT {
         assertThat(cloudinary.appearsIn(output.getAll())).isFalse();
     }
 
+    // T5 of #345: the other ways the provider can be down. A slow answer is past the upload
+    // timeout of this class (PT2S); it ends with 503, so the fake never stores it later.
+    static Stream<Failure> theProviderDown() {
+        return Stream.of(
+                Failure.status(429), Failure.status(500), new Failure(503, Duration.ofSeconds(3)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("theProviderDown")
+    @DisplayName("T5 with the provider down the upload answers 503 and leaves no row")
+    void withTheProviderDownTheUploadAnswers503AndLeavesNoRow(Failure failure) throws Exception {
+        UUID incident = incident(citizen);
+        cloudinary.failNext(failure);
+
+        mvc.perform(upload(citizen, incident, TestImages.jpeg(64, 64)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"))
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+
+        assertThat(attachmentRowsOf(incident)).isZero();
+        assertThat(cloudinary.paths())
+                .filteredOn(path -> path.contains("/image/upload"))
+                .hasSize(1);
+    }
+
+    @Test
+    @DisplayName(
+            "T6 a technician not assigned, another citizen or no token never reach the provider")
+    void whoMayNotSeeTheIncidentNeverReachesTheProvider() throws Exception {
+        UUID technician = user(Role.TECHNICIAN);
+        UUID incident = incident(citizen);
+        MvcResult created =
+                mvc.perform(upload(citizen, incident, TestImages.jpeg(64, 64)))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String attachment = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+        cloudinary.clearRequests();
+
+        for (UUID caller : new UUID[] {technician, otherCitizen}) {
+            for (String path :
+                    new String[] {
+                        "/incidents/" + incident + "/attachments",
+                        "/attachments/" + attachment + "/content",
+                        "/attachments/" + attachment + "/thumbnail"
+                    }) {
+                mvc.perform(as(caller, get(API + path))).andExpect(status().isNotFound());
+            }
+            mvc.perform(upload(caller, incident, TestImages.jpeg(32, 32)))
+                    .andExpect(status().isNotFound());
+        }
+        mvc.perform(get(API + "/attachments/" + attachment + "/thumbnail"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(
+                        multipart(API + "/incidents/" + incident + "/attachments")
+                                .file(photo(TestImages.jpeg(32, 32))))
+                .andExpect(status().isUnauthorized());
+
+        assertThat(cloudinary.requests()).isEmpty();
+        assertThat(attachmentRowsOf(incident)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("T7 a file that is not an image, or too big, is refused before the provider")
+    void aFileThatIsNotAnImageOrTooBigIsRefusedBeforeTheProvider() throws Exception {
+        UUID incident = incident(citizen);
+        byte[] pdf =
+                "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\n".getBytes(StandardCharsets.US_ASCII);
+        // A JPEG header followed by zeros, one byte over the 10,000,000 B of ADR-0027.
+        byte[] tooBig = new byte[10_000_001];
+        System.arraycopy(
+                new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0}, 0, tooBig, 0, 4);
+
+        mvc.perform(upload(citizen, incident, pdf))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        mvc.perform(upload(citizen, incident, tooBig))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.code").value("FILE_TOO_LARGE"));
+
+        assertThat(cloudinary.requests()).isEmpty();
+        assertThat(attachmentRowsOf(incident)).isZero();
+    }
+
+    static Stream<byte[]> overTheMegapixelLimit() {
+        return Stream.of(
+                ImageHeaders.jpeg(6000, 5000),
+                ImageHeaders.png(5001, 5000),
+                ImageHeaders.webpExtended(6000, 5000));
+    }
+
+    @ParameterizedTest
+    @MethodSource("overTheMegapixelLimit")
+    @DisplayName("T9 an image over 25 megapixels is refused and the provider is never called")
+    void anImageOverTheMegapixelLimitNeverReachesTheProvider(byte[] image) throws Exception {
+        UUID incident = incident(citizen);
+
+        mvc.perform(upload(citizen, incident, image))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        assertThat(cloudinary.requests()).isEmpty();
+        assertThat(attachmentRowsOf(incident)).isZero();
+    }
+
+    private Integer attachmentRowsOf(UUID incident) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM attachment WHERE incident_id ="
+                        + " (SELECT id FROM incident WHERE public_id = ?)",
+                Integer.class,
+                incident);
+    }
+
+    private static MockMultipartFile photo(byte[] bytes) {
+        return new MockMultipartFile("file", "street-light.jpg", "image/jpeg", bytes);
+    }
+
     private MockMultipartHttpServletRequestBuilder upload(
             UUID caller, UUID incident, byte[] bytes) {
-        var file = new MockMultipartFile("file", "street-light.jpg", "image/jpeg", bytes);
-        return as(caller, multipart(API + "/incidents/" + incident + "/attachments").file(file));
+        return as(
+                caller,
+                multipart(API + "/incidents/" + incident + "/attachments").file(photo(bytes)));
     }
 
     private <B extends AbstractMockHttpServletRequestBuilder<B>> B as(UUID caller, B request) {
