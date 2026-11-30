@@ -262,6 +262,191 @@ describe('incident map on the web (#196, test #76)', () => {
     expect(markers()).toEqual([`Marker ${POTHOLE.id}`]);
   });
 
+  /**
+   * A server whose three map requests can be taken down (the connection fails) one by one, with a
+   * count of what it was asked. `hold.statistics` makes the counts answer late, when it is released.
+   */
+  function flakyServer() {
+    const down = { locations: false, statistics: false, latest: false };
+    const calls = { locations: 0, statistics: 0, latest: 0 };
+    const hold: { statistics: Promise<void> | null } = { statistics: null };
+    const answer =
+      (part: keyof typeof calls, ok: Answer): ((request: Request) => Promise<Response>) =>
+      async () => {
+        calls[part] += 1;
+        if (down[part]) {
+          throw new TypeError('Failed to fetch');
+        }
+        if (part === 'statistics') {
+          await hold.statistics;
+        }
+        return ok();
+      };
+    const fetch = fakeApi({
+      'GET /incident-locations': answer('locations', positions([POTHOLE])),
+      'GET /incident-statistics': answer('statistics', statistics),
+      'GET /incidents': answer('latest', latest),
+      'GET /categories': () => json(200, []),
+      'GET /departments': () => json(200, []),
+    });
+    return { fetch, down, calls, hold };
+  }
+
+  const downAll = (down: ReturnType<typeof flakyServer>['down'], value: boolean) => {
+    down.locations = down.statistics = down.latest = value;
+  };
+
+  async function openWithServerDown(server: ReturnType<typeof flakyServer>) {
+    renderApp(PATHS.map, { role: 'MUNICIPAL_OPERATOR', fetch: server.fetch });
+    await screen.findByText('1 incident on the map');
+    await screen.findByText('There are no incidents to count.');
+    downAll(server.down, true);
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    const notice = await screen.findByRole('alert');
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    return notice;
+  }
+
+  // #384: one cause, one notice, with one way to try again for the three parts.
+  it('says once that the server cannot be reached, and reads the three parts on Try again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = flakyServer();
+    const notice = await openWithServerDown(server);
+
+    expect(notice.textContent).toContain(
+      'The map and its summary could not be refreshed: the server cannot be reached.',
+    );
+    expect(screen.getAllByRole('alert')).toEqual([notice]);
+
+    downAll(server.down, false);
+    const before = { ...server.calls };
+    await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(server.calls.locations).toBeGreaterThan(before.locations);
+    expect(server.calls.statistics).toBeGreaterThan(before.statistics);
+    expect(server.calls.latest).toBeGreaterThan(before.latest);
+    // The notice held the focus: it goes to the line that counts the incidents, not to the page.
+    expect(document.activeElement).toBe(screen.getByText('1 incident on the map').closest('p'));
+  });
+
+  it('leaves the focus in the search box when a later refresh fails and recovers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const failure: Answer = () => json(503, { status: 503 });
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      // The first load fails (the call and two retries) and Try again works; a refresh then fails
+      // three times and the next one works.
+      fetch: mapApi([
+        failure,
+        failure,
+        failure,
+        positions([POTHOLE]),
+        failure,
+        failure,
+        failure,
+        positions([POTHOLE]),
+      ]),
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const loadFailure = await screen.findByRole('alert');
+    await userEvent.click(within(loadFailure).getByRole('button', { name: 'Try again' }));
+    await screen.findByText('1 incident on the map');
+    const search = screen.getByRole('searchbox');
+    search.focus();
+
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    await screen.findByRole('alert');
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(document.activeElement).toBe(search);
+  });
+
+  it('does not read a part the user hid when it tries again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = flakyServer();
+    renderApp(PATHS.map, { role: 'MUNICIPAL_OPERATOR', fetch: server.fetch });
+    await screen.findByText('1 incident on the map');
+    await screen.findByText('There are no incidents to count.');
+    await userEvent.click(screen.getByRole('button', { name: /^Customize/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Latest reported' }));
+    const latestCalls = server.calls.latest;
+    downAll(server.down, true);
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    const notice = await screen.findByRole('alert');
+
+    downAll(server.down, false);
+    await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(server.calls.latest).toBe(latestCalls);
+  });
+
+  it('never says twice that the server cannot be reached as it comes back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = flakyServer();
+    await openWithServerDown(server);
+
+    // The map answers at once, the counts late: they still hold the old failure meanwhile.
+    let release = () => {};
+    server.hold.statistics = new Promise<void>((resolve) => (release = resolve));
+    downAll(server.down, false);
+    for (let tick = 0; tick < 3; tick += 1) {
+      await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS / 3);
+      expect(screen.queryAllByRole('alert').length).toBeLessThanOrEqual(1);
+    }
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    release();
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the notice of the summary when only the summary cannot reach the server', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = flakyServer();
+    renderApp(PATHS.map, { role: 'MUNICIPAL_OPERATOR', fetch: server.fetch });
+    await screen.findByText('There are no incidents to count.');
+
+    server.down.statistics = true;
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    const alert = await screen.findByRole('alert');
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+
+    expect(alert.textContent).toContain(
+      'The summary could not be refreshed: the server cannot be reached.',
+    );
+    expect(screen.getAllByRole('alert')).toEqual([alert]);
+    expect(within(screen.getByRole('region', { name: 'Summary' })).getByRole('alert')).toBe(alert);
+  });
+
+  it('keeps the notice of a part that fails for another reason than the map', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let statisticsDown = false;
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: fakeApi({
+        'GET /incident-locations': positions([POTHOLE]),
+        'GET /incident-statistics': () =>
+          statisticsDown ? json(500, { status: 500 }) : statistics(),
+        'GET /incidents': latest,
+        'GET /categories': () => json(200, []),
+        'GET /departments': () => json(200, []),
+      }),
+    });
+    await screen.findByText('There are no incidents to count.');
+
+    statisticsDown = true;
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    const alert = await screen.findByRole('alert');
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+
+    expect(alert.textContent).toContain('The summary could not be refreshed.');
+    expect(screen.getAllByRole('alert')).toEqual([alert]);
+    expect(within(screen.getByRole('region', { name: 'Summary' })).getByRole('alert')).toBe(alert);
+  });
+
   // T14, #384: a new incident is announced, not dropped onto the map; the user asks for it.
   it('reads the positions again on its own, and holds a new incident behind a notice', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

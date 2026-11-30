@@ -1,5 +1,5 @@
 import type { components } from '@urbanpulse/api-client';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { MapRef } from 'react-map-gl/maplibre';
 import { useSearchParams } from 'react-router';
@@ -17,10 +17,15 @@ import {
   type IncidentFilters,
 } from '../incidents/filters/incident-filters';
 import { useRememberFilters } from '../incidents/filters/remembered-filters';
-import { useCategories, useDepartments, useIncidentLocations } from '../incidents/incident-queries';
+import {
+  useCategories,
+  useDepartments,
+  useIncidentLocations,
+  useMapQueries,
+} from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
-import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
+import { isUnreachable, LoadFailure, RefreshFailure } from '../components/LoadFailure';
 import { LoadingSkeleton, SkeletonLine } from '../components/LoadingSkeleton';
 import { StatusBadge } from '../components/StatusBadge';
 import { cameraMotion } from './camera-motion';
@@ -84,6 +89,7 @@ export function MapPage() {
   const filtersButton = useRef<HTMLButtonElement>(null);
   const countLine = useRef<HTMLParagraphElement>(null);
   const [countFocused, setCountFocused] = useState(false);
+  const focusInNotice = useRef(false);
   // Where the focus goes back when the panel closes: the button that opened it. The dashboard stays
   // mounted while the panel is open, only hidden, so a button inside it is still there.
   const opener = useRef<HTMLElement | null>(null);
@@ -98,6 +104,35 @@ export function MapPage() {
     JSON.stringify(filters),
     locations.data !== undefined && !locations.isPlaceholderData,
   );
+  // One cause, one notice: when the refresh of the map fails because the server cannot be reached,
+  // the summary and the latest list say nothing of their own and this one reads the three again.
+  const serverUnreachable =
+    locations.isError && locations.data !== undefined && isUnreachable(locations.error);
+  const mapQueries = useMapQueries(filters);
+  // When the map is read again, the summary and the latest list may still hold the same failure
+  // from their own timers. Until they are read too, their notice stays hidden, so the page never
+  // says "cannot be reached" a second time as the server comes back.
+  // Each recovery has a number, and the window closes when the latest one has been read: an older
+  // read that ends late does not close the window of a newer one.
+  const [recoveries, setRecoveries] = useState(0);
+  const [settled, setSettled] = useState(0);
+  const recovering = recoveries !== settled;
+  const [wasUnreachable, setWasUnreachable] = useState(false);
+  if (serverUnreachable !== wasUnreachable) {
+    // Adjusting state while rendering, as React documents: no frame is drawn with the old notices.
+    setWasUnreachable(serverUnreachable);
+    if (wasUnreachable) {
+      setRecoveries(recoveries + 1);
+    }
+  }
+  const { refetchSummary } = mapQueries;
+  useLayoutEffect(() => {
+    if (recoveries > 0) {
+      void refetchSummary().finally(() => setSettled((last) => Math.max(last, recoveries)));
+    }
+    // Only when the map recovers: the function changes with every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recoveries]);
   const activeFilters = filterSummary(filters, categories.data, departments.data);
 
   // Drawn at once (`flushSync`), not as a transition: the filter bar builds each change on the
@@ -152,6 +187,18 @@ export function MapPage() {
     flushSync(() => showNew());
     countLine.current?.focus({ preventScroll: true });
   };
+
+  // The refresh notice goes away when the retry works, and its button had the focus, which would
+  // fall to the page. It goes to the line that counts the incidents, as after Show on the map.
+  const noticeShown = locations.isError && locations.data !== undefined;
+  useLayoutEffect(() => {
+    // Only when the focus really fell to the page: if the user moved on, it stays where it is.
+    const fell = !document.activeElement || document.activeElement === document.body;
+    if (!noticeShown && focusInNotice.current && fell) {
+      countLine.current?.focus({ preventScroll: true });
+    }
+    focusInNotice.current = false;
+  }, [noticeShown]);
 
   // The clear buttons go away when pressed, so the focus stays in the filters: on the first one
   // when the bar is open, on the button that opens it when it is folded.
@@ -236,14 +283,38 @@ export function MapPage() {
           />
         ) : (
           <>
+            {/* One element for both causes, so the button keeps the focus when the cause changes
+                while it retries. */}
             {locations.isError && (
-              <RefreshFailure
-                what="The map"
-                error={locations.error}
-                shownSince={locations.dataUpdatedAt}
-                retrying={locations.isFetching}
-                onRetry={() => void locations.refetch()}
-              />
+              // Follows the focus in the refresh notice, which takes it away when it goes (see
+              // below). The failure of the first load is not tracked: its retry is not a refresh.
+              <div
+                onFocus={() => {
+                  focusInNotice.current = true;
+                }}
+                onBlur={(event) => {
+                  // A notice removed with the focus in it may blur as it goes, already detached.
+                  if (event.target.isConnected) {
+                    focusInNotice.current = false;
+                  }
+                }}
+              >
+                <RefreshFailure
+                  what={serverUnreachable ? 'The map and its summary' : 'The map'}
+                  error={locations.error}
+                  shownSince={
+                    serverUnreachable
+                      ? Math.min(locations.dataUpdatedAt, mapQueries.oldestReadAt())
+                      : locations.dataUpdatedAt
+                  }
+                  retrying={serverUnreachable ? mapQueries.isFetching : locations.isFetching}
+                  onRetry={
+                    serverUnreachable
+                      ? () => void mapQueries.refetchAll()
+                      : () => void locations.refetch()
+                  }
+                />
+              </div>
             )}
             {locations.data?.truncated && (
               <p className={styles.warning}>
@@ -347,6 +418,7 @@ export function MapPage() {
               isShown={preferences.isShown}
               onShow={preferences.setShown}
               onSelectIncident={selectAndShow}
+              unreachableNoticeShown={serverUnreachable || recovering}
             />
             {/* In the column, not under the map, so opening it never takes height from the map. */}
             {positions.length > 0 && (

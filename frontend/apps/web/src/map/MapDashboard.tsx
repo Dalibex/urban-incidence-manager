@@ -10,7 +10,7 @@ import {
   useLatestIncidents,
 } from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
-import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
+import { isUnreachable, LoadFailure, RefreshFailure } from '../components/LoadFailure';
 import { LoadingSkeleton, SkeletonLine, SkeletonText } from '../components/LoadingSkeleton';
 import { StatusBadge } from '../components/StatusBadge';
 import {
@@ -37,6 +37,11 @@ interface MapDashboardProps {
   onShow: (panel: HideablePanel, shown: boolean) => void;
   /** Opens the summary of an incident of the latest list, as a marker does. */
   onSelectIncident: (incidentId: string) => void;
+  /**
+   * Whether the page already says, with one notice, that the server cannot be reached. A part that
+   * fails to refresh for that reason then says nothing of its own; any other failure still does.
+   */
+  unreachableNoticeShown?: boolean;
 }
 
 /**
@@ -54,6 +59,7 @@ export function MapDashboard({
   isShown,
   onShow,
   onSelectIncident,
+  unreachableNoticeShown = false,
 }: MapDashboardProps) {
   const statistics = useIncidentStatistics(filters);
   // The same cached list as the filters and the map: only the icons of the category bars need it.
@@ -120,7 +126,7 @@ export function MapDashboard({
         />
       ) : (
         <>
-          {statistics.isError && (
+          {statistics.isError && !(unreachableNoticeShown && isUnreachable(statistics.error)) && (
             <RefreshFailure
               what="The summary"
               error={statistics.error}
@@ -179,7 +185,14 @@ export function MapDashboard({
         </p>
       )}
 
-      {panel('latest', <LatestIncidents filters={filters} onSelect={onSelectIncident} />)}
+      {panel(
+        'latest',
+        <LatestIncidents
+          filters={filters}
+          onSelect={onSelectIncident}
+          unreachableNoticeShown={unreachableNoticeShown}
+        />,
+      )}
     </section>
   );
 }
@@ -269,13 +282,14 @@ function Count({ count }: { count: number }) {
 interface LatestIncidentsProps {
   filters: IncidentFilters;
   onSelect: (incidentId: string) => void;
+  unreachableNoticeShown: boolean;
 }
 
 /**
  * The latest incidents reported that match the filters of the map, newest first, each opening its
  * summary like a marker. Its own request, so a failure here leaves the counts in place.
  */
-function LatestIncidents({ filters, onSelect }: LatestIncidentsProps) {
+function LatestIncidents({ filters, onSelect, unreachableNoticeShown }: LatestIncidentsProps) {
   const latest = useLatestIncidents(filters);
 
   if (latest.isPending) {
@@ -305,7 +319,7 @@ function LatestIncidents({ filters, onSelect }: LatestIncidentsProps) {
   const readAt = new Date(latest.dataUpdatedAt);
   return (
     <>
-      {latest.isError && (
+      {latest.isError && !(unreachableNoticeShown && isUnreachable(latest.error)) && (
         <RefreshFailure
           what="The latest incidents"
           error={latest.error}

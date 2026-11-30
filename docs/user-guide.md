@@ -488,7 +488,11 @@ below about 280 pixels of map the page scrolls instead.
   the filters to see the rest.
 - When no incident matches, the page says so and offers *Clear filters*; the map stays.
 - If a refresh fails, the markers you saw stay with a warning, and the map tries again on its own.
-  If the base map cannot be loaded, the page says so; the filters and the list keep working.
+  If the server cannot be reached, one warning above the map covers the map, the summary and
+  *Latest reported*, with one *Try again* that reads the three again; the focus then goes to the
+  line that counts the incidents. If the map was read but another part cannot reach the server, or
+  fails for another reason, that part keeps its own warning. If the base map cannot be loaded, the
+  page says so; the filters and the list keep working.
 
 ### When something fails
 
