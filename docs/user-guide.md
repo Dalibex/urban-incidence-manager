@@ -604,10 +604,11 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   - **Second factor:** in an opened staff account, *Reset second factor* is for a person who lost
     their phone, or whose code step is locked after 100 wrong codes in a row (the audit log shows
     *Second factor locked*; if they did not type those codes, ask them to change their password
-    too). Write the reason (it is kept in the audit log, so write no personal data) and
-    confirm. Their sessions end within about 15 minutes and they set up the second factor again at
-    their next sign-in. If you are the last administrator and lose your own phone, the maintainer
-    follows the emergency procedure of the [deployment guide](deployment.md).
+    too). Write the reason under *Reason* (it is kept in the audit log, so write no personal data),
+    press *Reset second factor* and confirm in the dialog. Their sessions end within about 15
+    minutes and they set up the second factor again at their next sign-in. If you are the last
+    administrator and lose your own phone, the maintainer follows the emergency procedure of the
+    [deployment guide](deployment.md).
   - You cannot change your own role or deactivate yourself, and a citizen account keeps its role.
   - A technician with incidents *In progress* keeps the account and the role until they resolve
     them, because nobody else can: the panel says so and names up to five of them. Incidents only
@@ -654,9 +655,11 @@ with the status they have now, and never shows who reported them or where exactl
    line in the first column: open it with *Data > From Text/CSV* instead, with a comma as the
    delimiter and a dot as the decimal separator.
 
-If the days are not valid, the message says why under *To (included)* and nothing is asked. If the
-report or the file cannot be loaded, the page says so: *Try again* reloads the report, and
-*Download CSV* can be chosen again; no file is saved when the download fails.
+If the days are not valid, nothing is asked and a message says why under the day at fault: under
+*From* when the first day is missing, and under *To (included)* when the last day is missing, comes
+before the first one or makes the period longer than 366 days. If the report or the file cannot be
+loaded, the page says so: *Try again* reloads the report, and *Download CSV* can be chosen again; no
+file is saved when the download fails.
 
 ## 📝 Keeping This Guide Up to Date
 
