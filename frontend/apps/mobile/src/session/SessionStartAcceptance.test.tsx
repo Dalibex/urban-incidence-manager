@@ -301,7 +301,7 @@ describe('session check at start-up, acceptance of #164', () => {
     await startApp();
 
     await act(() => jest.advanceTimersByTimeAsync(SESSION_CHECK_TIMEOUT_MS - 1));
-    expect(screen.getByLabelText('Loading')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Loading your session')).toBeOnTheScreen();
 
     await act(() => jest.advanceTimersByTimeAsync(1));
     await expectTheCheckFailed(NETWORK_MESSAGE);
