@@ -117,8 +117,17 @@ on the UrbanPulse website. The mobile app is for citizens.*
 > **On the website, reloading the page signs you out.** Move between screens with the menu and
 > the links of the app instead.
 
-*Sign out* (in the top bar of the website, in *Profile* on the phone) ends the session on that
-device only; your other devices stay signed in.
+*Sign out* (at the bottom of the side panel of the website, in *Profile* on the phone) ends the
+session on that device only; your other devices stay signed in.
+
+**The menu of the website** is the dark panel on the left: the sections of your role, each with its
+icon, the section you are in shown in white (on an incident, the section you opened it from), and
+below them your name, your role and *Sign out*. *Collapse* folds it to its icons to give the screen
+more room, and the website remembers the choice in this browser; folded, each name shows beside its
+icon when you point at it or reach it with the keyboard, and *Escape* hides it. In a window 640 px
+wide or narrower the menu becomes a bar above the page. With the keyboard, the first *Tab* offers
+*Skip to content*, and after you open a section the focus starts on its heading. The website is
+made for screens of 1024 px and wider.
 
 ## 📱 Citizen (Mobile App)
 
@@ -242,7 +251,7 @@ Your name and email, and *Sign out*.
 
 ## 📥 Municipal Operator (Web)
 
-The menu at the top shows *Inbox* and *Map*.
+The menu shows *Inbox* and *Map*.
 
 ### Inbox
 
@@ -560,7 +569,7 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     Only what you changed is sent, so a change another administrator made to a different field at
     the same time is kept; if you both change the same field, the last save wins. A role change
     reaches the person at the latest about 15 minutes later, when their session refreshes. Your
-    own new name shows in the top bar as soon as it is saved.
+    own new name shows in the menu as soon as it is saved.
   - *Deactivate account* asks you to confirm. The person cannot sign in any more, and their open
     sessions end within about 15 minutes. Accounts are never deleted: incidents and the audit log
     keep referring to them. *Reactivate account* lets them sign in again.

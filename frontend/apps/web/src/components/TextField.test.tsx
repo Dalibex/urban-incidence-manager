@@ -27,6 +27,9 @@ describe('TextField', () => {
     const input = screen.getByLabelText(/Email/);
     expect(input).toHaveProperty('required', true);
     expect(screen.getByText('*')).toBeTruthy();
+    // The mark is not part of the label, so the field is still found, and named, by its label.
+    expect(screen.getByLabelText('Email')).toBe(input);
+    expect(screen.getByRole('textbox', { name: 'Email' })).toBe(input);
   });
 
   it('lists the hint and the error in aria-describedby and flags the field invalid', () => {
@@ -47,6 +50,12 @@ describe('TextField', () => {
     render(<TextField label="Email" />);
 
     expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('keeps an aria-invalid given by the form for a message shown elsewhere', () => {
+    render(<TextField label="Email" aria-invalid />);
+
+    expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBe('true');
   });
 
   it('keeps the error in a polite live region that is always in the page', () => {

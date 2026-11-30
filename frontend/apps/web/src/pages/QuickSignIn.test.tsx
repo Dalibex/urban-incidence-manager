@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, findFormMessage, json, renderApp } from '../test-utils';
 
 // Acceptance tests of #168 for the quick sign-in of the sign-in page (#167). vite.config.ts turns
 // the flag off for every test; these turn it on with `vi.stubEnv`.
@@ -50,6 +50,13 @@ function quickButton(name: string) {
   return screen.getByRole('button', { name });
 }
 
+/** The shared button never uses the native `disabled`, which would lose the focus. */
+function isInactive(button: HTMLElement) {
+  return button.getAttribute('aria-disabled') === 'true';
+}
+
+const WRONG_PASSWORD = 'The email or the password is not correct. Check them and try again.';
+
 describe('QuickSignIn', () => {
   // T3
   it('shows nothing with the flag off', async () => {
@@ -71,7 +78,7 @@ describe('QuickSignIn', () => {
 
     expect(await screen.findByRole('heading', { name: 'Quick sign-in (demo)' })).toBeDefined();
     for (const name of BUTTONS) {
-      expect(quickButton(name)).toHaveProperty('disabled', false);
+      expect(isInactive(quickButton(name))).toBe(false);
     }
   });
 
@@ -120,6 +127,56 @@ describe('QuickSignIn', () => {
     expect(screen.queryByRole('button', { name: 'Operator' })).toBeNull();
   });
 
+  // The form is empty after a quick sign-in, so the field that comes next is the email.
+  it('puts the focus on the empty email when the user goes back from the code step', async () => {
+    quickSignIn(DEMO_PASSWORD);
+    const fetch = fakeApi({
+      'POST /sessions': () =>
+        json(202, {
+          challengeToken: 'challenge-1',
+          challengeExpiresAt: '2026-11-21T10:05:00Z',
+          enrollmentRequired: false,
+        }),
+    });
+    renderApp(PATHS.signIn, { fetch });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Operator' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to sign in' }));
+
+    const email = await screen.findByLabelText('Email');
+    await vi.waitFor(() => expect(document.activeElement).toBe(email));
+  });
+
+  // The field that gets the focus is the one that reads why the sign-in starts again.
+  it('describes the empty email with the message when the code step ends the sign-in', async () => {
+    quickSignIn(DEMO_PASSWORD);
+    const fetch = fakeApi({
+      'POST /sessions': () =>
+        json(202, {
+          challengeToken: 'challenge-1',
+          challengeExpiresAt: '2026-11-21T10:05:00Z',
+          enrollmentRequired: false,
+        }),
+      'POST /mfa-verifications': problem(401, 'INVALID_MFA_CHALLENGE'),
+    });
+    renderApp(PATHS.signIn, { fetch });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Operator' }));
+    await userEvent.type(await screen.findByLabelText('Code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Verify' }));
+
+    const message = await findFormMessage('Your sign-in has expired. Enter your password again.');
+    const email = screen.getByLabelText('Email');
+    await vi.waitFor(() => expect(document.activeElement).toBe(email));
+    const describes = (field: HTMLElement) =>
+      (field.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .some((id) => document.getElementById(id)?.contains(message));
+    expect(describes(email)).toBe(true);
+    expect(describes(screen.getByLabelText('Password'))).toBe(false);
+    expect(email.getAttribute('aria-invalid')).toBeNull();
+  });
+
   // T4
   it('shows the normal error with a wrong password, without marking the form', async () => {
     quickSignIn('not-the-demo-password');
@@ -128,14 +185,12 @@ describe('QuickSignIn', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Operator' }));
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'The email or the password is not correct.',
-    );
+    expect(await findFormMessage(WRONG_PASSWORD)).toBeDefined();
     expect(router.state.location.pathname).toBe(PATHS.signIn);
     expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBeNull();
     expect(screen.getByLabelText('Password').getAttribute('aria-invalid')).toBeNull();
     for (const name of BUTTONS) {
-      expect(quickButton(name)).toHaveProperty('disabled', false);
+      expect(isInactive(quickButton(name))).toBe(false);
     }
   });
 
@@ -176,8 +231,8 @@ describe('QuickSignIn', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Administrator' }));
 
-    expect((await screen.findByRole('alert')).textContent).toBe(message);
-    expect(quickButton('Administrator')).toHaveProperty('disabled', false);
+    expect(await findFormMessage(message)).toBeDefined();
+    expect(isInactive(quickButton('Administrator'))).toBe(false);
 
     await userEvent.click(quickButton('Administrator'));
 
@@ -199,12 +254,15 @@ describe('QuickSignIn', () => {
     const technician = await screen.findByRole('button', { name: 'Technician' });
     await userEvent.dblClick(technician);
 
-    expect(technician).toHaveProperty('disabled', true);
-    expect(quickButton('Operator')).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: 'Signing in…' })).toHaveProperty('disabled', true);
+    expect(isInactive(technician)).toBe(true);
+    expect(isInactive(quickButton('Operator'))).toBe(true);
+    const signIn = screen.getByRole('button', { name: 'Sign in' });
+    expect(signIn.getAttribute('aria-busy')).toBe('true');
+    expect(isInactive(signIn)).toBe(true);
+    expect(signIn.textContent).toContain('Signing in…');
     release();
 
-    expect(await screen.findByText('The email or the password is not correct.')).toBeDefined();
+    expect(await findFormMessage(WRONG_PASSWORD)).toBeDefined();
     expect(signInRequests(fetch)).toHaveLength(1);
   });
 
@@ -225,7 +283,7 @@ describe('QuickSignIn', () => {
     await userEvent.click(quickButton('Analyst'));
     release();
 
-    expect(await screen.findByText('The email or the password is not correct.')).toBeDefined();
+    expect(await findFormMessage(WRONG_PASSWORD)).toBeDefined();
     expect(signInRequests(fetch)).toHaveLength(1);
   });
 });
