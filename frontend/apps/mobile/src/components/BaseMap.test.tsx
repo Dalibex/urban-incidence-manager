@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { durations } from '@urbanpulse/ui';
 import { AccessibilityInfo } from 'react-native';
 
-import type { GpsFix } from '../location/report-location';
+import { MALAGA_CENTER, toLngLat, type GpsFix } from '../location/report-location';
 import { ADDRESS_LABEL, SEARCH } from './AddressSearch';
 import {
   BaseMap,
@@ -121,6 +121,33 @@ describe('BaseMap', () => {
     await regionChanged([-4.4102, 36.7301], true);
     expect(announce).toHaveBeenCalledTimes(1);
     expect(announce).toHaveBeenCalledWith(PIN_PLACED);
+  });
+
+  it('does not announce a zoom that leaves the pin where it was', async () => {
+    await renderMap(FIX);
+    await act(() => map().props.onDidFinishLoadingMap());
+    await regionChanged([-4.4201, 36.7202], false);
+    announce.mockClear();
+
+    // A pinch about the centre: the camera changes, the centre does not.
+    await regionChanged([-4.4201, 36.7202], true);
+
+    expect(announce).not.toHaveBeenCalledWith(PIN_PLACED);
+    expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'gpsFix' }));
+  });
+
+  it.each([
+    ['the GPS position', FIX, 'gpsFix'],
+    ['the start point', null, 'startPoint'],
+  ] as const)('does not take a first zoom about %s for a move', async (_where, fix, source) => {
+    await renderMap(fix);
+    await act(() => map().props.onDidFinishLoadingMap());
+    announce.mockClear();
+
+    await regionChanged(toLngLat(fix ?? MALAGA_CENTER), true);
+
+    expect(announce).not.toHaveBeenCalledWith(PIN_PLACED);
+    expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source }));
   });
 
   it('centres a new fix briefly, within the overlay duration', async () => {

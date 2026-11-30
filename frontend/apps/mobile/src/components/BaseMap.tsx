@@ -99,6 +99,8 @@ export function BaseMap({
   // The `locationRequest` the citizen had made when they last placed the pin: a fix answering that
   // tap or an earlier one was asked for before their choice, which wins.
   const placedAtRequestRef = useRef(0);
+  // Where the map was centred after its last move: a zoom about the centre leaves the pin in place.
+  const centerRef = useRef<readonly [number, number] | null>(null);
 
   useEffect(() => {
     // A failed read leaves no fix: a map loaded again must not jump back to the old one.
@@ -132,6 +134,9 @@ export function BaseMap({
     loadedRef.current = true;
     setLoaded(true);
     const fix = latestFixRef.current;
+    // Where the pin is now, so the first zoom about it is not taken for a move (also after *Try
+    // again*, which loads a new map).
+    centerRef.current = toLngLat(fix ?? MALAGA_CENTER);
     if (fix === null) {
       pinSourceRef.current = 'startPoint';
       onPinChange({ ...MALAGA_CENTER, source: 'startPoint' });
@@ -144,6 +149,9 @@ export function BaseMap({
   }
 
   function handleRegionChanged({ nativeEvent }: NativeSyntheticEvent<ViewStateChangeEvent>) {
+    // A zoom that leaves the centre where it was did not place the pin.
+    const moved = !sameCenter(centerRef.current, nativeEvent.center);
+    centerRef.current = nativeEvent.center;
     if (!loadedRef.current) {
       return;
     }
@@ -151,7 +159,7 @@ export function BaseMap({
     // that keeps the source. Only a move by the citizen makes the position theirs.
     // The event comes once, when the gesture ends, so the announcement is not repeated while the
     // citizen drags.
-    if (nativeEvent.userInteraction) {
+    if (nativeEvent.userInteraction && moved) {
       placedByCitizen();
       AccessibilityInfo.announceForAccessibility(PIN_PLACED);
     }
@@ -259,6 +267,20 @@ function recenter(camera: CameraRef | null, place: GpsFix | Place, reduceMotion:
     return;
   }
   camera?.easeTo({ ...target, duration: durations.overlay });
+}
+
+/** About a tenth of a metre: a zoom about the centre may move it by less than that. */
+const SAME_CENTER_DEGREES = 1e-6;
+
+function sameCenter(
+  previous: readonly [number, number] | null,
+  current: readonly [number, number],
+): boolean {
+  return (
+    previous !== null &&
+    Math.abs(previous[0] - current[0]) < SAME_CENTER_DEGREES &&
+    Math.abs(previous[1] - current[1]) < SAME_CENTER_DEGREES
+  );
 }
 
 function Notice({ message, children }: { message: string; children?: ReactNode }) {
