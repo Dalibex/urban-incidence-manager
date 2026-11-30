@@ -108,7 +108,9 @@ deployed ([demo script](demo.md)).
 its credentials (locally, Spring Boot infers them from Compose). The evidence folder is
 `STORAGE_BASE_PATH`. Open-Meteo, the source of the weather, is the other backing service, attached
 the same way: `OPEN_METEO_BASE_URL` says where it answers, so the tests point it to a fake server
-with no change to the code ([ADR-0018](adr/0018-weather-and-traffic-providers.md)). Redis enters
+with no change to the code ([ADR-0018](adr/0018-weather-and-traffic-providers.md)). The Málaga open
+data portal, the source of the district and neighbourhood polygons, is attached the same way through
+`OPEN_DATA_BASE_URL` ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)). Redis enters
 only when a measurement or a second replica asks for it
 ([ADR-0022](adr/0022-redis-from-measurements.md)).
 

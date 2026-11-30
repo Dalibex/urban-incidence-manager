@@ -39,7 +39,8 @@ points to it:
   token, [ADR-0004](adr/0004-authentication-strategy.md)), `audit_log`, `category`,
   `department`, `incident`, `status_change`, `assignment`, `comment` and `attachment`. The others
   (`location`, `urban_context`, `external_observation`, `urban_asset`, `incident_asset`,
-  `data_source_config`, `notification`, `mfa_challenges`) have only the numeric key.
+  `data_source_config`, `notification`, `mfa_challenges`, and since V27 `boundary_file` and
+  `boundary`) have only the numeric key.
 - New public ids are UUIDv7, which grow with the time of creation; the rows that existed before
   V25 kept the UUID they had.
 - `audit_log.target_id` holds the public id of the record, the id the audit screen shows, and is
@@ -136,6 +137,12 @@ migration that added each one.
 The initial categories and departments are inserted by a migration,
 `V7__incidents_insert_reference_data.sql`, so every environment starts with the same rows. Never
 insert them by hand or with a script run from a database client (Twelve-Factor XII).
+
+The district and neighbourhood polygons (`boundary_file` and `boundary`, V27) are not reference
+data of a migration: the backend downloads them from the Málaga open data portal at startup when
+they are missing, and keeps them up to date, so a reset database gets them back by itself
+([datasets](datasets.md#-district-and-neighbourhood-polygons)). Never edit them by hand: the next
+change of the file on the portal replaces them.
 
 - To add or change initial reference data, write a new migration with `INSERT` or `UPDATE`
   statements, for example `V<n>__incidents_add_graffiti_category.sql`. Do not edit V7.
