@@ -86,7 +86,7 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
     }
 
     @Test
-    void thePagesAreInTheOrderOfInsertionWhateverThePriorityOrTheDate() {
+    void thePagesAreNewestReportedFirstWhateverThePriorityOrTheDate() {
         var first = persistedIncident(TOWN_HALL, MONDAY.plusSeconds(300), Priority.LOW);
         var second = persistedIncident(TOWN_HALL, MONDAY, Priority.HIGH);
         var third = persistedIncident(TOWN_HALL, MONDAY.plusSeconds(400), null);
@@ -96,7 +96,7 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
 
         assertThat(result.content())
                 .extracting(IncidentPositionResponse::id)
-                .containsExactly(first.getPublicId(), second.getPublicId(), third.getPublicId());
+                .containsExactly(third.getPublicId(), second.getPublicId(), first.getPublicId());
         assertThat(result.page().totalElements()).isEqualTo(3);
         assertThat(result.page().totalPages()).isEqualTo(1);
     }
@@ -202,7 +202,7 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
     }
 
     @Test
-    void anIncidentReportedBetweenTwoPagesNeitherRepeatsNorSkipsOne() {
+    void anIncidentReportedBetweenTwoPagesRepeatsOneAndSkipsNone() {
         var first = persistedIncident(TOWN_HALL, MONDAY, null);
         var second = persistedIncident(TOWN_HALL, MONDAY, Priority.HIGH);
         var third = persistedIncident(TOWN_HALL, MONDAY, null);
@@ -211,7 +211,8 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
         var firstPage =
                 operatorLocations(
                         onlyThisTest, Optional.empty(), PageRequests.of(0, 2, Sort.unsorted()));
-        // Newer and with a higher priority than every other: it still goes last.
+        // The newest goes first and moves the rest one place: the last of the first page comes
+        // again first on the second, which the client drops by id.
         var reportedMeanwhile =
                 persistedIncident(TOWN_HALL, MONDAY.plusSeconds(600), Priority.HIGH);
         flushAndClear();
@@ -221,10 +222,11 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
 
         assertThat(firstPage.content())
                 .extracting(IncidentPositionResponse::id)
-                .containsExactly(first.getPublicId(), second.getPublicId());
+                .containsExactly(third.getPublicId(), second.getPublicId());
         assertThat(secondPage.content())
                 .extracting(IncidentPositionResponse::id)
-                .containsExactly(third.getPublicId(), reportedMeanwhile.getPublicId());
+                .containsExactly(second.getPublicId(), first.getPublicId())
+                .doesNotContain(reportedMeanwhile.getPublicId());
         assertThat(secondPage.page().totalElements()).isEqualTo(4);
     }
 

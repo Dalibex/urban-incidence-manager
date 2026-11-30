@@ -141,7 +141,7 @@ export function MapPage() {
     JSON.stringify({ filters, area }),
     locations.data !== undefined && !locations.isPlaceholderData,
   );
-  // More incidents in the view than the map reads (MAP_MAX_PAGES): it shows the first ones.
+  // More incidents in the view than the map reads (MAP_MAX_PAGES): it shows the newest.
   const readCount = read?.items.length ?? 0;
   const leftOut = (read?.totalElements ?? 0) - readCount;
   // One cause, one notice: when the refresh of the map fails because the server cannot be reached,
@@ -365,21 +365,13 @@ export function MapPage() {
               newCount === 0 &&
               (hasFilters(filters) ? (
                 <EmptyState
-                  title={
-                    area
-                      ? 'No incidents in this part of the map match these filters.'
-                      : 'No incidents match these filters.'
-                  }
+                  title="No incidents in this part of the map match these filters."
                   description="Change the filters, or clear them to see every incident you can see."
                   action={{ label: 'Clear filters', onPress: clearFilters }}
                 />
               ) : (
                 <EmptyState
-                  title={
-                    area
-                      ? 'There are no incidents in this part of the map.'
-                      : 'There are no incidents to show.'
-                  }
+                  title="There are no incidents in this part of the map."
                   description="New reports are announced here as they arrive."
                 />
               ))}
@@ -472,7 +464,7 @@ export function MapPage() {
             {/* In the column, not under the map, so opening it never takes height from the map. */}
             {positions.length > 0 && (
               <details className={styles.list}>
-                <summary>List of the incidents on the map, in the order they were reported</summary>
+                <summary>List of the incidents on the map, newest first</summary>
                 <ol>
                   {positions.map((position) => (
                     <li key={position.id}>

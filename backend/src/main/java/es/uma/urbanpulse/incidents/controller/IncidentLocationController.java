@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 class IncidentLocationController {
 
     // The page and the limits of the bounding box, each taken once. There is no sort: the pages
-    // are ordered by id only (IncidentQueryService.locations).
+    // are ordered by id descending only (IncidentQueryService.locations).
     private static final Set<String> PAGE_AND_BOX_PARAMETERS =
             Set.of("page", "size", "minLatitude", "minLongitude", "maxLatitude", "maxLongitude");
 

@@ -483,12 +483,13 @@ below about 280 pixels of map the page scrolls instead.
   as its marker. If a refresh of the summary fails, it keeps what it showed, with a warning that the
   incident could not be refreshed and *Try again*.
 - **List:** *List of the incidents on the map*, under the summary, has every incident on the map,
-  in the order they were reported. With the keyboard, *Tab* to it, *Enter* to open it and *Enter*
+  the newest reported first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter*
   on an incident to open its summary and centre the map on it.
 - **What it draws:** the incidents in the part of the map on screen. Each time you stop moving or
   zooming, the map reads the incidents of the new part and draws them all, without the notice of
-  new reports: they are new to the screen, not to the city. It draws at most 1,000; if more match
-  there, it says how many it left out: zoom in or narrow the filters to see the rest.
+  new reports: they are new to the screen, not to the city. It draws at most 1,000, the newest
+  reported, whatever their priority or status; if more match there, it says how many older ones it
+  left out: zoom in or narrow the filters to see the rest.
 - When no incident matches, the page says so and offers *Clear filters*; the map stays.
 - If a refresh fails, also halfway through reading the incidents of a new part of the map, the
   markers you saw stay with a warning, and the map tries again on its own.

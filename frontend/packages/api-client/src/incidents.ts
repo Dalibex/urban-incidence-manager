@@ -329,9 +329,9 @@ export type IncidentLocationQuery = NonNullable<
 >;
 
 /**
- * A page of the positions of the incidents the caller may see, for the map, in the order the
- * incidents were reported, so reading the pages in turn neither repeats nor skips one. Not cached
- * by the API.
+ * A page of the positions of the incidents the caller may see, for the map, the newest reported
+ * first. The pages are not a snapshot: an incident reported, or one that changes status or priority,
+ * between two pages can make a position repeat or be skipped. Not cached by the API.
  */
 export function listIncidentLocations(
   client: ApiClient,

@@ -44,7 +44,8 @@ class IncidentPositionRepositoryImpl implements IncidentPositionRepository {
                         incident.get("priority").alias("priority"),
                         coordinates.alias("coordinates"))
                 .where(spec.toPredicate(incident, query, cb))
-                .orderBy(cb.asc(incident.get("id")));
+                // Newest first, so a client that stops before the last page keeps the newest.
+                .orderBy(cb.desc(incident.get("id")));
         var content =
                 entityManager
                         .createQuery(query)

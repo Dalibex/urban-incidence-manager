@@ -974,11 +974,13 @@ export interface paths {
          *     and an optional bounding box (#195), one page at a time (#360). An empty result is `200`. An
          *     unknown parameter, or one without a value, returns `400`, like `listIncidents`.
          *
-         *     The pages are ordered by the incident's internal key only, the order in which incidents were
-         *     reported, whatever their priority or status; there is no `sort`, which returns `400`. An
-         *     incident reported while a client reads the pages goes after them, so reading them in turn
-         *     neither repeats nor skips an incident. An incident whose status or priority changes between
-         *     two pages can still leave or join the filters meanwhile.
+         *     The pages are ordered by the incident's internal key only, descending: the newest reported
+         *     first, whatever their priority or status; there is no `sort`, which returns `400`. A client
+         *     that stops before the last page keeps the newest incidents. The pages are not a snapshot: an
+         *     incident reported while a client reads them moves the rest one place, so the last position of
+         *     a page comes again first on the next, and an incident whose status or priority changes
+         *     between two pages can leave or join the filters, so one position is skipped or repeated. A
+         *     client that reads several pages drops the repeats by `id`.
          *
          *     The bounding box takes all four parameters or none, and its edges are included. It uses named
          *     limits instead of a list of four numbers, so its order cannot be mistaken. A minimum over its
@@ -3894,7 +3896,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One page of the positions, in the order of insertion. */
+            /** @description One page of the positions, the newest reported first. */
             200: {
                 headers: {
                     [name: string]: unknown;

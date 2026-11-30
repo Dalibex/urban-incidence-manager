@@ -52,9 +52,9 @@ export const INBOX_PAGE_SIZE = 20;
 export const MAP_REFRESH_INTERVAL_MS = 15_000;
 
 /**
- * The most pages of positions the map reads for one view: 1,000 incidents, which the map clusters
- * well. With more in the view, the map says so and asks to zoom in instead of sending a request
- * per hundred incidents of the whole city (#360).
+ * The most pages of positions the map reads for one view: the 1,000 newest incidents, which the
+ * map clusters well. With more in the view, the map says so and asks to zoom in instead of sending
+ * a request per hundred incidents of the whole city (#360).
  */
 export const MAP_MAX_PAGES = 10;
 
@@ -107,28 +107,41 @@ export function useIncidentPage(page: number, filters: IncidentFilters) {
 
 /**
  * The positions of the incidents the user may see that match `filters` inside `area`, for the map
- * (#196, #360): every page of the area, up to {@link MAP_MAX_PAGES}, with `totalElements` telling
- * how many match in all. Without an area yet (the map has not drawn) it reads the whole city.
+ * (#196, #360): every page of the area, newest first, up to {@link MAP_MAX_PAGES}, with
+ * `totalElements` telling how many match in all. Nothing is read until the map reports its area, so
+ * opening the map does not read the whole city first and then the part on screen.
+ *
+ * The pages are not a snapshot: an incident reported or changed between two pages can repeat a
+ * position, which is dropped by its id, so the map draws one marker per incident and counts it once.
  *
  * They are read again every {@link MAP_REFRESH_INTERVAL_MS}. A page that fails, the first or one in
  * the middle, fails the whole read: the last complete positions (`data`) stay next to the error, so
  * the map never draws half of an area as if it were all of it.
  */
-export function useIncidentLocations(filters: IncidentFilters, area?: MapArea) {
+export function useIncidentLocations(filters: IncidentFilters, area: MapArea | undefined) {
   const { api } = useSession();
   return useQuery({
     queryKey: incidentKeys.locations(filters, area),
-    queryFn: () =>
-      dataOf(
+    queryFn: async () => {
+      const read = await dataOf(
         readPages(
           (page) => listIncidentLocations(api, { ...toListQuery(filters), ...area, ...page }),
           MAP_MAX_PAGES,
         ),
-      ),
+      );
+      return { ...read, items: withoutRepeats(read.items) };
+    },
+    enabled: area !== undefined,
     refetchInterval: MAP_REFRESH_INTERVAL_MS,
     // The markers stay on the map while other filters or another area load, instead of emptying.
     placeholderData: keepPreviousData,
   });
+}
+
+/** The items in their order, each id only the first time it comes. */
+function withoutRepeats<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => !seen.has(item.id) && seen.add(item.id));
 }
 
 /**

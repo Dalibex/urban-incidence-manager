@@ -277,16 +277,18 @@ class IncidentLocationApiIT {
                 .andExpect(jsonPath("$.page.totalPages").value(2));
     }
 
-    // #360: the pages go in the order of insertion, whatever the priority, so together they hold
-    // every incident once; one reported between two pages goes after them.
+    // #360: the pages go newest reported first, whatever the priority, so a client that stops at
+    // its limit keeps the newest. One reported between two pages moves the rest one place: the
+    // last of the first page comes again first on the second, and none is skipped.
     @Test
-    void thePagesHoldEveryIncidentOnceInTheOrderOfInsertion() throws Exception {
+    void thePagesGoNewestFirstAndOneReportedMeanwhileRepeatsOneWithoutSkipping() throws Exception {
         manyIncidents(30, JAN_1);
         UUID high = incident("VALIDATED", "HIGH", TOWN_HALL_LATITUDE, TOWN_HALL_LONGITUDE);
         var inTheDatabase =
                 jdbc.queryForList(
                         "SELECT i.public_id::text FROM incident i JOIN category c"
-                                + " ON c.id = i.category_id WHERE c.public_id = ? ORDER BY i.id",
+                                + " ON c.id = i.category_id WHERE c.public_id = ?"
+                                + " ORDER BY i.id DESC",
                         String.class,
                         category);
 
@@ -296,13 +298,12 @@ class IncidentLocationApiIT {
         var secondPage =
                 locationIds(operator, "categoryId", category.toString(), "page", "1", "size", "20");
 
-        assertThat(firstPage).containsExactlyElementsOf(inTheDatabase.subList(0, 20));
+        assertThat(firstPage)
+                .containsExactlyElementsOf(inTheDatabase.subList(0, 20))
+                .startsWith(high.toString());
         assertThat(secondPage)
-                .containsExactly(
-                        concat(
-                                inTheDatabase.subList(20, 31).toArray(String[]::new),
-                                reportedMeanwhile.toString()))
-                .endsWith(high.toString(), reportedMeanwhile.toString());
+                .containsExactlyElementsOf(inTheDatabase.subList(19, 31))
+                .doesNotContain(reportedMeanwhile.toString());
     }
 
     // #360: a page or a size out of range, and a sort, which the map does not take.

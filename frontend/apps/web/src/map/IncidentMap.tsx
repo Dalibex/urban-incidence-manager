@@ -476,7 +476,12 @@ export function IncidentMap({
         onMouseEnter={() => setCursor('pointer')}
         onMouseLeave={() => setCursor('')}
         onClick={handleClick}
-        onError={() => setBaseMapFailed(true)}
+        onError={(event) => {
+          setBaseMapFailed(true);
+          // A style that cannot be loaded never fires the load, and the incidents are only read
+          // once the map reports its area: without the base map they are still read and listed.
+          onAreaChange?.(areaOf(event.target.getBounds()));
+        }}
         // Once a move ends, not while it lasts, so a drag asks the API once.
         onMoveEnd={(event) => onAreaChange?.(areaOf(event.target.getBounds()))}
         // The load does not clear a failure: tiles that cannot be reached fail before the map

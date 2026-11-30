@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MAP_REFRESH_INTERVAL_MS } from '../incidents/incident-queries';
 import { PATHS } from '../routing/access';
-import { fakeApi, json, onePage, renderApp } from '../test-utils';
+import { fakeApi, FIRST_MAP_AREA, json, onePage, renderApp } from '../test-utils';
 import { readStylesheet, movementOutsideNoPreference } from '../components/css-motion';
 import { formatCount } from './dashboard-data';
 import type { IncidentMapProps } from './IncidentMap';
@@ -16,17 +16,23 @@ type Incident = components['schemas']['IncidentResponse'];
 type Statistics = components['schemas']['IncidentStatisticsResponse'];
 
 // MapLibre draws with WebGL, which jsdom does not have: a stand-in shows the markers as buttons.
-vi.mock('./IncidentMap', () => ({
-  IncidentMap: ({ positions, onSelect }: IncidentMapProps) => (
-    <div role="region" aria-label="Map stand-in">
-      {positions.map((position) => (
-        <button key={position.id} type="button" onClick={() => onSelect(position.id)}>
-          Marker {position.id}
-        </button>
-      ))}
-    </div>
-  ),
-}));
+vi.mock('./IncidentMap', async () => {
+  const { useReportFirstMapArea } = await import('../test-utils');
+  return {
+    IncidentMap: ({ positions, onSelect, onAreaChange }: IncidentMapProps) => {
+      useReportFirstMapArea(onAreaChange);
+      return (
+        <div role="region" aria-label="Map stand-in">
+          {positions.map((position) => (
+            <button key={position.id} type="button" onClick={() => onSelect(position.id)}>
+              Marker {position.id}
+            </button>
+          ))}
+        </div>
+      );
+    },
+  };
+});
 
 // Plotly draws SVG that means nothing here. The stand-in shows the figures of each chart in words,
 // so a test reads them. The real chart is checked by hand (#258 T5), its table for a screen reader
@@ -219,10 +225,11 @@ describe('staff dashboard on the map (#177, test #258)', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Priority' }), 'HIGH');
 
     await waitFor(() => expect(requests.statistics.at(-1)?.getAll('priority')).toEqual(['HIGH']));
-    // The map adds only its page to the same filters.
+    // The map adds only its page and its area to the same filters.
     const mapFilters = new URLSearchParams(requests.locations.at(-1));
-    mapFilters.delete('page');
-    mapFilters.delete('size');
+    for (const name of ['page', 'size', ...Object.keys(FIRST_MAP_AREA)]) {
+      mapFilters.delete(name);
+    }
     expect(requests.statistics.at(-1)?.toString()).toBe(mapFilters.toString());
     // The latest list uses the same filters, on the first page of the newest.
     await waitFor(() => expect(requests.latest.at(-1)?.getAll('priority')).toEqual(['HIGH']));

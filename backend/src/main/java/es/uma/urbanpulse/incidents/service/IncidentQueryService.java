@@ -89,12 +89,14 @@ public class IncidentQueryService {
 
     /**
      * One page of the positions for the map, with the same scope and filters as {@link #list}. They
-     * are ordered by {@code id} only, the order of insertion: an incident reported while the map
-     * reads its pages goes after them, so no position repeats or is skipped. The controller only
-     * lets staff in; a citizen has no map.
+     * are ordered by {@code id} descending only, the newest reported first, so a map that stops at
+     * its limit keeps the newest. An incident reported while the map reads its pages moves the rest
+     * one place, and one that leaves or joins the filters between two pages moves them too, so a
+     * position can repeat or be skipped across pages. The controller only lets staff in; a citizen
+     * has no map.
      *
      * @param box empty for every position, whatever its place
-     * @param page ordered by {@code id}; any other order is ignored
+     * @param page ordered by {@code id} descending; any other order is ignored
      */
     public PageResponse<IncidentPositionResponse> locations(
             UUID userId,

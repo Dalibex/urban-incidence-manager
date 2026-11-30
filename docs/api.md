@@ -247,7 +247,7 @@ Only the lists that do not grow with the use of the system return a plain array 
 - **`listPlaces`**: bounded by the search, at most five places.
 - **`getIncidentStatistics` and `getIncidentReport`**: aggregates, a few groups per dimension whatever the number of incidents.
 
-The map locations (`listIncidentLocations`) are paginated like any other listing, in the order of insertion, so a client that reads the pages in turn neither repeats nor skips an incident. The web map reads the pages of the part of the map on screen, up to ten (1,000 incidents), and says how many it left out (#360).
+The map locations (`listIncidentLocations`) are paginated like any other listing, the newest reported first, so a client that stops at a limit keeps the newest. The pages are not a snapshot: an incident reported, or one whose status or priority changes, between two pages can make a position repeat or be skipped, and a client that reads several pages drops the repeats by `id`. The web map reads the pages of the part of the map on screen, up to ten (the 1,000 newest incidents), and says how many it left out (#360).
 
 ### What Spring does not do by default
 

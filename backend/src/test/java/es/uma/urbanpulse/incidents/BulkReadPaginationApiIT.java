@@ -170,7 +170,7 @@ class BulkReadPaginationApiIT {
                         jdbc.queryForList(
                                 "SELECT i.public_id::text FROM incident i JOIN category c"
                                         + " ON c.id = i.category_id WHERE c.public_id = ?"
-                                        + " ORDER BY i.id",
+                                        + " ORDER BY i.id DESC",
                                 String.class,
                                 category));
     }

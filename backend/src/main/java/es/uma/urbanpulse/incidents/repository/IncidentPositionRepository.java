@@ -10,9 +10,8 @@ import org.springframework.data.jpa.domain.Specification;
 public interface IncidentPositionRepository {
 
     /**
-     * One page of the positions of the incidents that match, ordered by id only, whatever the order
-     * of {@code page}: the id grows with each incident, so one reported while the pages are read
-     * goes after them.
+     * One page of the positions of the incidents that match, by id descending only, whatever the
+     * order of {@code page}: the id grows with each incident, so the newest come first.
      */
     Page<IncidentPositionResponse> findPositions(Specification<Incident> spec, Pageable page);
 }

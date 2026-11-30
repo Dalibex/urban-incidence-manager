@@ -1,13 +1,35 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import type { Role } from '@urbanpulse/domain';
+import { useEffect } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { vi } from 'vitest';
 
+import type { MapArea } from './incidents/incident-queries';
 import { createQueryClient } from './query-client';
 import { routes } from './routing/routes';
 import { SessionProvider, type SessionUser } from './session/SessionContext';
+
+/** The part of the city a map stand-in reports once drawn, as the real map does on load. */
+export const FIRST_MAP_AREA: MapArea = {
+  minLatitude: 36.65,
+  minLongitude: -4.55,
+  maxLatitude: 36.78,
+  maxLongitude: -4.3,
+};
+
+/**
+ * For a stand-in of `IncidentMap`: reports {@link FIRST_MAP_AREA} once mounted, as the real map does
+ * on load. The map page reads no position until the map reports its area (#360).
+ */
+export function useReportFirstMapArea(onAreaChange: ((area: MapArea) => void) | undefined) {
+  useEffect(() => {
+    onAreaChange?.(FIRST_MAP_AREA);
+    // Once, as the load of the real map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
 
 export function userWith(role: Role): SessionUser {
   return { id: 'user-1', name: 'Lucía Martín', email: 'lucia.martin@example.com', role };

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MAP_MAX_PAGES, MAP_REFRESH_INTERVAL_MS } from '../incidents/incident-queries';
 import { incidentPath, PATHS } from '../routing/access';
-import { fakeApi, json, onePage, renderApp } from '../test-utils';
+import { fakeApi, FIRST_MAP_AREA, json, onePage, renderApp } from '../test-utils';
 import type { IncidentMapProps } from './IncidentMap';
 
 type IncidentPosition = components['schemas']['IncidentPosition'];
@@ -17,49 +17,53 @@ type Incident = components['schemas']['IncidentResponse'];
 // each with the icon it would draw (#267).
 vi.mock('./IncidentMap', async () => {
   const { iconKeyOf } = await import('./category-icons');
+  const { useReportFirstMapArea } = await import('../test-utils');
   return {
-    IncidentMap: ({ positions, categories, onSelect, onAreaChange }: IncidentMapProps) => (
-      <div role="region" aria-label="Map stand-in">
-        {/* What MapLibre reports once a move ends: the part of the map on screen. */}
-        <button
-          type="button"
-          onClick={() =>
-            onAreaChange?.({
-              minLatitude: 36.7,
-              minLongitude: -4.44,
-              maxLatitude: 36.74,
-              maxLongitude: -4.4,
-            })
-          }
-        >
-          Move to the centre
-        </button>
-        {/* What it reports when a warning above it makes it shorter on a wide screen. */}
-        <button
-          type="button"
-          onClick={() =>
-            onAreaChange?.({
-              minLatitude: 36.705,
-              minLongitude: -4.44,
-              maxLatitude: 36.735,
-              maxLongitude: -4.4,
-            })
-          }
-        >
-          Shrink the map
-        </button>
-        {positions.map((position) => (
+    IncidentMap: ({ positions, categories, onSelect, onAreaChange }: IncidentMapProps) => {
+      useReportFirstMapArea(onAreaChange);
+      return (
+        <div role="region" aria-label="Map stand-in">
+          {/* What MapLibre reports once a move ends: the part of the map on screen. */}
           <button
-            key={position.id}
             type="button"
-            data-icon={iconKeyOf(position.categoryId, categories)}
-            onClick={() => onSelect(position.id)}
+            onClick={() =>
+              onAreaChange?.({
+                minLatitude: 36.7,
+                minLongitude: -4.44,
+                maxLatitude: 36.74,
+                maxLongitude: -4.4,
+              })
+            }
           >
-            Marker {position.id}
+            Move to the centre
           </button>
-        ))}
-      </div>
-    ),
+          {/* What it reports when a warning above it makes it shorter on a wide screen. */}
+          <button
+            type="button"
+            onClick={() =>
+              onAreaChange?.({
+                minLatitude: 36.705,
+                minLongitude: -4.44,
+                maxLatitude: 36.735,
+                maxLongitude: -4.4,
+              })
+            }
+          >
+            Shrink the map
+          </button>
+          {positions.map((position) => (
+            <button
+              key={position.id}
+              type="button"
+              data-icon={iconKeyOf(position.categoryId, categories)}
+              onClick={() => onSelect(position.id)}
+            >
+              Marker {position.id}
+            </button>
+          ))}
+        </div>
+      );
+    },
   };
 });
 
@@ -282,7 +286,9 @@ describe('incident map on the web (#196, test #76)', () => {
       fetch: mapApi([positions([])]),
     });
 
-    const message = await screen.findByText('No incidents match these filters.');
+    const message = await screen.findByText(
+      'No incidents in this part of the map match these filters.',
+    );
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('region', { name: 'Map stand-in' })).toBeDefined();
 
@@ -290,7 +296,9 @@ describe('incident map on the web (#196, test #76)', () => {
     await userEvent.click(
       within(message.parentElement!).getByRole('button', { name: 'Clear filters' }),
     );
-    expect(await screen.findByText('There are no incidents to show.')).toBeDefined();
+    expect(
+      await screen.findByText('There are no incidents in this part of the map.'),
+    ).toBeDefined();
   });
 
   // T11
@@ -508,8 +516,12 @@ describe('incident map on the web (#196, test #76)', () => {
 
   // #384: the notice of a held incident is the only message, not beside "no incidents".
   it.each([
-    ['with filters', `${PATHS.map}?status=CLOSED`, 'No incidents match these filters.'],
-    ['without filters', PATHS.map, 'There are no incidents to show.'],
+    [
+      'with filters',
+      `${PATHS.map}?status=CLOSED`,
+      'No incidents in this part of the map match these filters.',
+    ],
+    ['without filters', PATHS.map, 'There are no incidents in this part of the map.'],
   ])('leaves the empty state out when an incident arrives held, %s', async (_, path, empty) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     renderApp(path, {
@@ -570,7 +582,7 @@ describe('incident map on the web (#196, test #76)', () => {
       role: 'MUNICIPAL_OPERATOR',
       fetch: mapApi([positions([]), positions([POTHOLE])]),
     });
-    await screen.findByText('There are no incidents to show.');
+    await screen.findByText('There are no incidents in this part of the map.');
     await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
     const show = await screen.findByRole('button', { name: 'Show on the map' });
 
@@ -674,6 +686,39 @@ describe('incident map on the web (#196, test #76)', () => {
     ]);
   });
 
+  // #360: the pages are not a snapshot. An incident reported between two pages moves the rest one
+  // place, so the last of a page comes again on the next: it is drawn and counted once.
+  it('draws once a position that comes again on the next page', async () => {
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: pagedMapApi((query) =>
+        query.get('page') === '0'
+          ? positionPage(query, [POTHOLE, LAMP], 3, 2)
+          : positionPage(query, [LAMP], 3, 2),
+      ),
+    });
+
+    expect(await screen.findByText('2 incidents on the map')).toBeDefined();
+    expect(markers()).toEqual([`Marker ${POTHOLE.id}`, `Marker ${LAMP.id}`]);
+  });
+
+  // #360: opening the map reads the part on screen only, not the whole city first.
+  it('reads nothing until the map reports its area, and then only that area', async () => {
+    const requests: URLSearchParams[] = [];
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: mapApi([positions([POTHOLE])], requests),
+    });
+
+    expect(await screen.findByText('1 incident on the map')).toBeDefined();
+    expect(requests).toHaveLength(1);
+    expect(
+      Object.fromEntries(
+        Object.keys(FIRST_MAP_AREA).map((name) => [name, Number(requests[0]!.get(name))]),
+      ),
+    ).toEqual(FIRST_MAP_AREA);
+  });
+
   // #360: with more incidents in the view than the map reads, it says so instead of sending a
   // request per hundred incidents of the whole city.
   it('stops at its limit of pages and says how many incidents it left out', async () => {
@@ -722,7 +767,14 @@ describe('incident map on the web (#196, test #76)', () => {
     renderApp(PATHS.map, {
       role: 'MUNICIPAL_OPERATOR',
       fetch: pagedMapApi((query) =>
-        json(200, onePage(query.get('minLatitude') === null ? [POTHOLE] : [POTHOLE, LAMP])),
+        json(
+          200,
+          onePage(
+            query.get('minLatitude') === String(FIRST_MAP_AREA.minLatitude)
+              ? [POTHOLE]
+              : [POTHOLE, LAMP],
+          ),
+        ),
       ),
     });
     await screen.findByText('1 incident on the map');
@@ -1069,12 +1121,16 @@ describe('incident map on the web (#196, test #76)', () => {
         fetch: mapApi([positions([])]),
       });
 
-      const message = await screen.findByText('No incidents match these filters.');
+      const message = await screen.findByText(
+        'No incidents in this part of the map match these filters.',
+      );
       await userEvent.click(
         within(message.parentElement!).getByRole('button', { name: 'Clear filters' }),
       );
 
-      expect(await screen.findByText('There are no incidents to show.')).toBeDefined();
+      expect(
+        await screen.findByText('There are no incidents in this part of the map.'),
+      ).toBeDefined();
       expect((screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement).value).toBe(
         '',
       );
@@ -1119,12 +1175,12 @@ describe('incident map on the web (#196, test #76)', () => {
         role: 'MUNICIPAL_OPERATOR',
         fetch: mapApi([positions([])]),
       });
-      await screen.findByText('No incidents match these filters.');
+      await screen.findByText('No incidents in this part of the map match these filters.');
 
       await act(() => router.navigate('/elsewhere'));
       await userEvent.click(screen.getByRole('link', { name: 'Map' }));
 
-      await screen.findByText('No incidents match these filters.');
+      await screen.findByText('No incidents in this part of the map match these filters.');
       expect(router.state.location.search).toBe('?priority=HIGH');
     });
   });
@@ -1135,11 +1191,11 @@ describe('incident map on the web (#196, test #76)', () => {
       role: 'MUNICIPAL_OPERATOR',
       fetch: mapApi([positions([])]),
     });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents in this part of the map match these filters.');
 
     await act(() => router.navigate('/elsewhere'));
     await userEvent.click(screen.getByRole('link', { name: 'Map' }));
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents in this part of the map match these filters.');
     expect(router.state.location.search).toBe('?status=CLOSED&priority=HIGH');
 
     await userEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]!);
@@ -1155,7 +1211,7 @@ describe('incident map on the web (#196, test #76)', () => {
       role: 'MUNICIPAL_OPERATOR',
       fetch: mapApi([positions([])]),
     });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents in this part of the map match these filters.');
     await act(() => first.navigate('/elsewhere'));
     cleanup();
 
