@@ -1,7 +1,7 @@
 import type { ApiResult } from '@urbanpulse/api-client';
 
 import { failed, ok } from '../test-utils';
-import { isTransient, withRetries } from './upload-retry';
+import { canRetryByHand, isTransient, withRetries } from './upload-retry';
 
 const NO_WAIT = [0, 0];
 
@@ -74,5 +74,26 @@ describe('isTransient', () => {
     [{ kind: 'problem', status: 422, code: 'VALIDATION_FAILED' } as const, false],
   ])('%o is transient: %s', (failure, expected) => {
     expect(isTransient(failure)).toBe(expected);
+  });
+});
+
+describe('canRetryByHand', () => {
+  it.each([
+    [{ kind: 'network' } as const, true],
+    [{ kind: 'problem', status: 503, code: undefined } as const, true],
+    [{ kind: 'problem', status: 429, code: undefined } as const, true],
+    [{ kind: 'problem', status: 401, code: undefined } as const, false],
+    [{ kind: 'problem', status: 413, code: 'FILE_TOO_LARGE' } as const, false],
+    [{ kind: 'problem', status: 422, code: 'VALIDATION_FAILED' } as const, false],
+  ])('%o can be tried again by hand: %s', (failure, expected) => {
+    expect(canRetryByHand(failure)).toBe(expected);
+  });
+
+  it('is not retried automatically on a 429', async () => {
+    const attempt = attempts(failed({ kind: 'problem', status: 429, code: undefined }));
+
+    await withRetries(attempt, NO_WAIT);
+
+    expect(attempt).toHaveBeenCalledTimes(1);
   });
 });
