@@ -123,7 +123,7 @@ describe('photos of the staff detail, acceptance of #67', () => {
       'This photo could not be loaded.',
     );
     expect(within(slats).queryByRole('img')).toBeNull();
-    expect(await screen.findByRole('img', { name: BENCH.fileName })).toBeTruthy();
+    expect(await screen.findByRole('img', { name: 'Photo 1 of 2 from the report' })).toBeTruthy();
     expect(requestsTo(fetch, `/attachments/${SLATS.id}/content`)).toHaveLength(1);
   });
 
@@ -154,7 +154,7 @@ describe('photos of the staff detail, acceptance of #67', () => {
 
     await userEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByRole('img', { name: BENCH.fileName })).toBeTruthy();
+    expect(await screen.findByRole('img', { name: 'Photo 1 of 1 from the report' })).toBeTruthy();
   });
 
   // T18 without network on one photo: a transient failure is retried before the tile fails, and
@@ -175,7 +175,9 @@ describe('photos of the staff detail, acceptance of #67', () => {
     online = true;
     await userEvent.click(within(bench).getByRole('button', { name: 'Try again' }));
 
-    expect(await within(bench).findByRole('img', { name: BENCH.fileName })).toBeTruthy();
+    expect(
+      await within(bench).findByRole('img', { name: 'Photo 1 of 1 from the report' }),
+    ).toBeTruthy();
   });
 
   // T7: no photo is shown before its download ends, and none from an address of the API.
@@ -195,7 +197,9 @@ describe('photos of the staff detail, acceptance of #67', () => {
 
     release();
 
-    const image = await within(bench).findByRole<HTMLImageElement>('img', { name: BENCH.fileName });
+    const image = await within(bench).findByRole<HTMLImageElement>('img', {
+      name: 'Photo 1 of 1 from the report',
+    });
     expect(image.src).toBe('blob:photo-1');
   });
 
@@ -207,8 +211,8 @@ describe('photos of the staff detail, acceptance of #67', () => {
     });
     renderApp(incidentPath(INCIDENT.id), { role: 'MUNICIPAL_OPERATOR', fetch });
 
-    await screen.findByRole('img', { name: BENCH.fileName });
-    await screen.findByRole('img', { name: SLATS.fileName });
+    await screen.findByRole('img', { name: 'Photo 1 of 2 from the report' });
+    await screen.findByRole('img', { name: 'Photo 2 of 2 from the report' });
     expect(revoked).toEqual([]);
 
     cleanup();

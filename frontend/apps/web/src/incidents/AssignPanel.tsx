@@ -1,6 +1,8 @@
 import type { components } from '@urbanpulse/api-client';
 import { useId, useRef, useState, type FormEvent } from 'react';
 
+import { Button } from '../components/Button';
+import { TextField } from '../components/TextField';
 import {
   keepChanged,
   outcomeOf,
@@ -14,7 +16,8 @@ import {
   useReloadIncident,
   useTechnicians,
 } from './incident-queries';
-import styles from './Incidents.module.css';
+import styles from './IncidentDetail.module.css';
+import { SelectField } from './SelectField';
 
 type Incident = components['schemas']['IncidentResponse'];
 type Assignment = components['schemas']['AssignmentResponse'];
@@ -61,12 +64,19 @@ export function AssignPanel({ incident, onSending, onDone }: PanelProps) {
   const [team, setTeam] = useState(start.team);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
+  // Only a reassignment can change nothing: a reopened incident keeps its last assignment, and
+  // assigning it to the same people again is a new assignment (ADR-0020).
   const unchanged =
-    current !== null && sameChoices({ departmentId, technicianId, team: team.trim() }, start);
+    reassigning &&
+    current !== null &&
+    sameChoices({ departmentId, technicianId, team: team.trim() }, start);
   const fieldError = (field: string) =>
     outcome?.kind === 'invalid'
       ? outcome.fieldErrors.find((error) => error.field === field)?.message
       : undefined;
+  /** A field changed: the errors of the last check no longer describe the form. */
+  const forgetInvalid = () =>
+    setOutcome((current) => (current?.kind === 'invalid' ? null : current));
 
   /** Starts the form again from the incident the API answered with after a save. */
   function startFrom(source: Incident) {
@@ -157,83 +167,73 @@ export function AssignPanel({ incident, onSending, onDone }: PanelProps) {
           ? 'Change who takes care of it. The previous assignment is kept in the history.'
           : 'Choose who takes care of it. Without a technician, it stays with the department and is in nobody’s queue.'}
       </p>
-      <div className={styles.field}>
-        <label htmlFor={`${titleId}-department-field`}>Department</label>
-        <select
-          id={`${titleId}-department-field`}
-          value={departmentId}
-          onChange={(event) => setDepartmentId(event.target.value)}
-          aria-required
-          aria-invalid={fieldError('departmentId') ? true : undefined}
-          aria-describedby={fieldError('departmentId') ? `${titleId}-department` : undefined}
-        >
-          {current === null && <option value="">Choose a department</option>}
-          {departmentOptions.map((department) => (
-            <option key={department.id} value={department.id}>
-              {department.name}
-            </option>
-          ))}
-        </select>
-        {departments.isError && (
-          <span className={styles.fieldNote}>
-            The departments could not be loaded. Reload the page to try again.
-          </span>
-        )}
-        <FieldMessage id={`${titleId}-department`} message={fieldError('departmentId')} />
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={`${titleId}-technician-field`}>Technician</label>
-        <select
-          id={`${titleId}-technician-field`}
-          value={technicianId}
-          onChange={(event) => setTechnicianId(event.target.value)}
-          aria-invalid={fieldError('technicianId') ? true : undefined}
-          aria-describedby={fieldError('technicianId') ? `${titleId}-technician` : undefined}
-        >
-          <option value="">No technician, the department only</option>
-          {technicianOptions.map((technician) => (
-            <option key={technician.id} value={technician.id}>
-              {technician.name}
-            </option>
-          ))}
-        </select>
-        {technicians.isError && (
-          <span className={styles.fieldNote}>
-            The technicians could not be loaded. You can still assign the department only.
-          </span>
-        )}
-        <FieldMessage id={`${titleId}-technician`} message={fieldError('technicianId')} />
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={`${titleId}-team-field`}>Team (optional)</label>
-        <input
-          id={`${titleId}-team-field`}
-          type="text"
-          value={team}
-          onChange={(event) => setTeam(event.target.value)}
-          aria-invalid={fieldError('team') ? true : undefined}
-          aria-describedby={fieldError('team') ? `${titleId}-team` : undefined}
-        />
-        <FieldMessage id={`${titleId}-team`} message={fieldError('team')} />
-      </div>
+      <SelectField
+        label="Department"
+        value={departmentId}
+        onChange={(value) => {
+          setDepartmentId(value);
+          forgetInvalid();
+        }}
+        error={fieldError('departmentId')}
+        note={
+          departments.isError
+            ? 'The departments could not be loaded. Reload the page to try again.'
+            : undefined
+        }
+        required
+      >
+        {current === null && <option value="">Choose a department</option>}
+        {departmentOptions.map((department) => (
+          <option key={department.id} value={department.id}>
+            {department.name}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        label="Technician"
+        value={technicianId}
+        onChange={(value) => {
+          setTechnicianId(value);
+          forgetInvalid();
+        }}
+        error={fieldError('technicianId')}
+        note={
+          technicians.isError
+            ? 'The technicians could not be loaded. You can still assign the department only.'
+            : undefined
+        }
+      >
+        <option value="">No technician, the department only</option>
+        {technicianOptions.map((technician) => (
+          <option key={technician.id} value={technician.id}>
+            {technician.name}
+          </option>
+        ))}
+      </SelectField>
+      <TextField
+        label="Team"
+        hint="Optional."
+        value={team}
+        onChange={(event) => {
+          setTeam(event.target.value);
+          forgetInvalid();
+        }}
+        error={fieldError('team')}
+      />
       <OutcomeMessage
         outcome={outcome}
         notFound={NOT_FOUND}
         onReload={() => void reloadIncident()}
       />
-      <p>
-        <button
-          type="submit"
-          className={styles.primaryButton}
-          disabled={assign.isPending || unchanged}
-        >
-          {assign.isPending
-            ? 'Saving…'
-            : reassigning
-              ? 'Reassign the incident'
-              : 'Assign the incident'}
-        </button>
-      </p>
+      <Button
+        type="submit"
+        variant="primary"
+        label={reassigning ? 'Reassign the incident' : 'Assign the incident'}
+        loading={assign.isPending}
+        loadingLabel={reassigning ? 'Reassigning…' : 'Assigning…'}
+        disabled={unchanged}
+        disabledReason="Change the department, the technician or the team to reassign."
+      />
     </form>
   );
 }
@@ -268,16 +268,8 @@ function checkFields(departmentId: string, team: string) {
   if (Array.from(team.trim()).length > TEAM_MAX_LENGTH) {
     errors.push({
       field: 'team',
-      message: `The team can have up to ${TEAM_MAX_LENGTH} characters.`,
+      message: `The team can have at most ${TEAM_MAX_LENGTH} characters.`,
     });
   }
   return errors;
-}
-
-function FieldMessage({ id, message }: { id: string; message: string | undefined }) {
-  return message ? (
-    <span id={id} className={styles.fieldError}>
-      {message}
-    </span>
-  ) : null;
 }

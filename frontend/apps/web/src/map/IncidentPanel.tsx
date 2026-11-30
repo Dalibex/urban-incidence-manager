@@ -5,9 +5,9 @@ import { Link, useLocation } from 'react-router';
 import { MAP_REFRESH_INTERVAL_MS, useIncident } from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
-import { LoadFailure, RefreshFailure } from '../incidents/LoadFailure';
+import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
 import { isNotFound } from '../incidents/not-found';
-import { StatusBadge } from '../incidents/StatusBadge';
+import { StatusBadge } from '../components/StatusBadge';
 import { incidentPath, type DetailReturn } from '../routing/access';
 import styles from './Map.module.css';
 

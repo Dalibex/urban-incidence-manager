@@ -9,11 +9,12 @@ import {
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 
 import { OPERATOR_ROLES } from '../routing/access';
+import { FormMessage } from '../components/FormMessage';
 import { useSession } from '../session/SessionContext';
 import { AssignPanel } from './AssignPanel';
 import { ClassificationPanel } from './ClassificationPanel';
 import { CommentPanel } from './CommentPanel';
-import styles from './Incidents.module.css';
+import styles from './IncidentDetail.module.css';
 import { ClosePanel, ReopenPanel } from './OperatorActions';
 import { RejectPanel, RequestInformationPanel, ValidatePanel } from './ReportActions';
 import type { ActionCallbacks, ActionDone, PanelProps } from './ActionForm';
@@ -58,7 +59,7 @@ export function IncidentActions({ incident }: { incident: Incident }) {
   // The action whose focus was already moved, so a later change of status does not move it again.
   const focusMovedFor = useRef<ActionDone | null>(null);
   const statusPanels = useRef<HTMLDivElement>(null);
-  const message = useRef<HTMLParagraphElement>(null);
+  const message = useRef<HTMLDivElement>(null);
   const callbacks: ActionCallbacks = { onSending: () => setDone(null), onDone: setDone };
   const classifies = role !== undefined && classifiesIn(incident.status, role);
   const transitions = role === undefined ? [] : availableTransitions(incident.status, actor(role));
@@ -87,9 +88,9 @@ export function IncidentActions({ incident }: { incident: Incident }) {
       <h2 id="actions-title" className={styles.panelTitle}>
         {ACTIONS_TITLE}
       </h2>
-      <p ref={message} role="status" tabIndex={-1} className={styles.formMessage}>
-        {done?.message}
-      </p>
+      <div ref={message} tabIndex={-1} className={done ? styles.actionMessageShown : undefined}>
+        <FormMessage tone="success" message={done?.message ?? null} />
+      </div>
       <div ref={statusPanels} className={styles.statusPanels}>
         {hasPanels ? (
           <>

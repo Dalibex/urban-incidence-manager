@@ -1,13 +1,15 @@
-/* Filter bar of the incident lists. Colors and spacing come from the shared tokens (theme.ts). */
+/* The filter bar of the staff lists: incidents, users and audit log, and the fields of the reports
+   page. Every value is a token (theme.ts), but the narrowest column of the grid. */
 
 .bar {
   display: grid;
+  /* The narrowest a field gets before the bar takes one more row; no token sizes a column. */
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
   align-items: end;
   gap: var(--space-sm) var(--space-md);
   margin-bottom: var(--space-lg);
   padding: var(--space-md);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--color-surface);
 }
 
@@ -20,16 +22,16 @@
 
 .label {
   color: var(--color-text-muted);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
 }
 
 .field select,
 .field input {
-  min-height: 2.5rem;
+  min-height: var(--control-height);
   padding: var(--space-xs) var(--space-sm);
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 50%, transparent);
-  border-radius: 6px;
+  border: var(--border-width-control) solid var(--color-border);
+  border-radius: var(--radius-control);
   background: var(--color-background);
   color: var(--color-text);
   font: inherit;
@@ -64,28 +66,24 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  min-height: 2.5rem;
+  min-height: var(--control-height);
   padding: 0 var(--space-sm);
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 50%, transparent);
-  border-radius: 6px;
+  border: var(--border-width-control) solid var(--color-border);
+  border-radius: var(--radius-control);
   background: var(--color-background);
   color: var(--color-text);
   cursor: pointer;
 }
 
+/* Chosen: the edge and the text take the colour of what can be acted on; the tick says it too. */
 .choice:has(:checked) {
   border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-background));
+  color: var(--color-primary);
 }
 
 .choice input {
   margin: 0;
   accent-color: var(--color-primary);
-}
-
-.clear {
-  min-height: 2.5rem;
-  justify-self: start;
 }
 
 /*
@@ -106,10 +104,10 @@
 }
 
 .shortcut {
-  min-height: 2.5rem;
+  min-height: var(--control-height);
   padding: 0 var(--space-sm);
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 50%, transparent);
-  border-radius: 6px;
+  border: var(--border-width-control) solid var(--color-border);
+  border-radius: var(--radius-control);
   background: var(--color-background);
   color: var(--color-text);
   font: inherit;
@@ -118,5 +116,13 @@
 
 .shortcut[aria-pressed='true'] {
   border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-background));
+  color: var(--color-primary);
+}
+
+/* The bar is `surface`, so a hover darkens the edge instead of the fill. */
+@media (hover: hover) and (pointer: fine) {
+  .choice:hover,
+  .shortcut:hover {
+    border-color: var(--color-text);
+  }
 }

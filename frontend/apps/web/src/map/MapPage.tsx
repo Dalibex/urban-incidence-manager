@@ -22,7 +22,7 @@ import {
 } from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
-import { LoadFailure, RefreshFailure } from '../incidents/LoadFailure';
+import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
 import { filterSummary } from './filter-summary';
 import { IncidentPanel } from './IncidentPanel';
 import { MapDashboard } from './MapDashboard';

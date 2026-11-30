@@ -75,7 +75,9 @@ export function ConfirmDialog({
       // a click whose target is the dialog itself is outside. The press has to start there too: a
       // text selection that ends outside is not a dismissal.
       onMouseDown={(event) => {
-        pressedOnBackdrop.current = event.target === event.currentTarget;
+        // The second press of a double click on the button that opened it lands on the backdrop
+        // of the new dialog: it is not a dismissal.
+        pressedOnBackdrop.current = event.target === event.currentTarget && event.detail < 2;
       }}
       onClick={(event) => {
         if (pressedOnBackdrop.current && event.target === event.currentTarget) {

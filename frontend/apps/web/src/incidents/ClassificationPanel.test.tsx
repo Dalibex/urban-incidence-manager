@@ -171,13 +171,12 @@ describe('classification panel', () => {
     ]);
     // T15: the detail shows the new values from the answer, without reading it again.
     expect(reportFact('Category')).toBe(LIGHTING.name);
-    expect(reportFact('Priority')).toBe('High');
+    expect(screen.getByText('Priority: High')).toBeTruthy();
     expect(reportFact('Why this priority')).toBe(REASON);
     expect(server.detailReads).toBe(1);
     // Nothing left to save.
-    expect(form.getByRole('button', { name: 'Save classification' })).toHaveProperty(
-      'disabled',
-      true,
+    expect(form.getByRole('button', { name: 'Save classification' })).toSatisfy(
+      (button: HTMLElement) => button.getAttribute('aria-disabled') === 'true',
     );
   });
 
@@ -207,7 +206,7 @@ describe('classification panel', () => {
     renderApp(PATHS.inbox, { role: 'MUNICIPAL_OPERATOR', fetch: api(server) });
 
     const row = (await screen.findByText(INCIDENT.title)).closest('tr')!;
-    await userEvent.click(within(row).getByRole('link', { name: /manage/i }));
+    await userEvent.click(within(row).getByRole('link', { name: INCIDENT.title }));
     const form = await fillIn();
     await userEvent.click(form.getByRole('button', { name: 'Save classification' }));
     await form.findByText('Classification saved.');
@@ -233,7 +232,7 @@ describe('classification panel', () => {
     const form = await fillIn();
     await userEvent.click(form.getByRole('button', { name: 'Save classification' }));
 
-    expect((await form.findByRole('alert')).textContent).toContain('The incident changed');
+    expect((await form.findByRole('status')).textContent).toContain('The incident changed');
     expect(form.queryByText('Classification saved.')).toBeNull();
     expect(form.getByLabelText('Why this priority')).toHaveProperty('value', REASON);
     expect(form.getByLabelText('Category')).toHaveProperty('value', LIGHTING.id);
@@ -272,7 +271,7 @@ describe('classification panel', () => {
     await userEvent.type(reason, 'Only one light is off.');
     await userEvent.click(form.getByRole('button', { name: 'Save classification' }));
 
-    expect((await form.findByRole('alert')).textContent).toContain('The incident changed');
+    expect((await form.findByRole('status')).textContent).toContain('The incident changed');
     expect(server.sent).toEqual([
       { version: 3, priority: 'LOW', priorityReason: 'Only one light is off.' },
     ]);
@@ -344,16 +343,35 @@ describe('classification panel', () => {
     const form = await fillIn();
     const save = form.getByRole('button', { name: 'Save classification' });
     await userEvent.click(save);
-    expect((await form.findByRole('alert')).textContent).toContain('The server cannot be reached');
+    expect((await form.findByRole('status')).textContent).toContain('The server cannot be reached');
     expect(form.getByLabelText('Why this priority')).toHaveProperty('value', REASON);
 
     await userEvent.click(save);
-    expect((await form.findByRole('alert')).textContent).toContain('could not be saved');
+    expect((await form.findByRole('status')).textContent).toContain('could not be saved');
     expect(form.getByLabelText('Priority')).toHaveProperty('value', 'HIGH');
 
     await userEvent.click(save);
     expect((await form.findByRole('status')).textContent).toContain('Classification saved.');
     expect(server.sent).toHaveLength(3);
+  });
+
+  it.each([
+    [403, 'You cannot make this change on this incident.'],
+    [429, 'Too many changes in a short time. Wait a minute and try again.'],
+  ])('says so on a %i and keeps what the operator typed', async (status, message) => {
+    const server = newServer();
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(server, () => json(status, { status })),
+    });
+
+    const form = await fillIn();
+    await userEvent.click(form.getByRole('button', { name: 'Save classification' }));
+
+    expect((await form.findByRole('status')).textContent).toContain(message);
+    expect(form.getByLabelText('Why this priority')).toHaveProperty('value', REASON);
+    expect(form.getByLabelText('Priority')).toHaveProperty('value', 'HIGH');
+    expect(form.queryByText('Classification saved.')).toBeNull();
   });
 
   // T13: no success before the answer. T14: a double click sends one request.
@@ -368,7 +386,11 @@ describe('classification panel', () => {
     const form = await fillIn();
     await userEvent.dblClick(form.getByRole('button', { name: 'Save classification' }));
 
-    expect(await form.findByRole('button', { name: 'Saving…' })).toHaveProperty('disabled', true);
+    await waitFor(() =>
+      expect(
+        form.getByRole('button', { name: 'Save classification' }).getAttribute('aria-busy'),
+      ).toBe('true'),
+    );
     expect(form.queryByText('Classification saved.')).toBeNull();
     expect(server.sent).toHaveLength(1);
 
@@ -400,6 +422,32 @@ describe('classification panel', () => {
     expect(form.getByLabelText('Why this priority').getAttribute('aria-invalid')).toBe('true');
   });
 
+  it.each([
+    ['Category', 'categoryId', ROADS.id],
+    ['Priority', 'priority', 'LOW'],
+  ])('clears the error of the %s once it is changed', async (label, field, value) => {
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(newServer(), () =>
+        json(422, {
+          status: 422,
+          code: 'VALIDATION_FAILED',
+          errors: [{ field, message: 'This value is not accepted.' }],
+        }),
+      ),
+    });
+    const form = await fillIn();
+    await userEvent.click(form.getByRole('button', { name: 'Save classification' }));
+    expect(await form.findByText('This value is not accepted.')).toBeDefined();
+    expect(form.getByLabelText(label).getAttribute('aria-invalid')).toBe('true');
+
+    await userEvent.selectOptions(form.getByLabelText(label), value);
+
+    expect(form.queryByText('This value is not accepted.')).toBeNull();
+    expect(form.queryByText('Check the fields marked above.')).toBeNull();
+    expect(form.getByLabelText(label).getAttribute('aria-invalid')).not.toBe('true');
+  });
+
   // The API counts characters (code points): an emoji is one, although it is two UTF-16 units.
   it('accepts a justification of 2000 emojis and refuses one character more without sending it', async () => {
     const server = newServer();
@@ -414,7 +462,7 @@ describe('classification panel', () => {
     await userEvent.paste('💡'.repeat(2000) + '!');
     await userEvent.click(form.getByRole('button', { name: 'Save classification' }));
     expect(
-      await form.findByText('The justification can have up to 2000 characters.'),
+      await form.findByText('The justification can have at most 2000 characters.'),
     ).toBeDefined();
     expect(reason.getAttribute('aria-invalid')).toBe('true');
     expect(server.sent).toEqual([]);

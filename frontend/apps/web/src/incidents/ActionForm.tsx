@@ -1,18 +1,26 @@
 import type { components, FieldError, FormResult } from '@urbanpulse/api-client';
+import type { ButtonVariant } from '@urbanpulse/ui';
 import { useId, useRef, useState, type FormEvent } from 'react';
 
+import { Button } from '../components/Button';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { FormMessage } from '../components/FormMessage';
 import { useReloadIncident } from './incident-queries';
-import styles from './Incidents.module.css';
+import styles from './IncidentDetail.module.css';
+import { characterCount, ReasonField } from './ReasonField';
 
 type Incident = components['schemas']['IncidentResponse'];
 
 /**
  * Longest reason the API accepts, in characters (`IncidentReasonRequest`). Counted in code points
- * before sending, like the API, so an emoji is one character. The textarea has no `maxLength`: it
- * would count UTF-16 units, and cut a pasted reason without saying so.
+ * before sending, like the API (see `ReasonField`).
  */
 const NOTES_MAX_LENGTH = 2000;
 const NOTES_TOO_LONG = `The reason can have at most ${NOTES_MAX_LENGTH} characters.`;
+
+/** What a `403` and a `429` say in every panel of the detail that sends a change. */
+export const FORBIDDEN_MESSAGE = 'You cannot make this change on this incident.';
+export const TOO_MANY_MESSAGE = 'Too many changes in a short time. Wait a minute and try again.';
 
 /** An action the API accepted: the message to announce, and the status the incident left. */
 export interface ActionDone {
@@ -47,20 +55,40 @@ export type Outcome =
   | { kind: 'changed' }
   | { kind: 'notAllowed' }
   | { kind: 'notFound' }
+  | { kind: 'forbidden' }
+  | { kind: 'tooMany' }
   | { kind: 'invalid'; fieldErrors: FieldError[] }
   | { kind: 'unreachable' }
   | { kind: 'failed' };
+
+/** The question an action that cannot be undone, or is hard to, asks before it is sent. */
+export interface ActionConfirmation {
+  title: string;
+  message: string;
+  /** The same verb as the submit button. */
+  confirmLabel: string;
+  destructive: boolean;
+}
 
 interface ActionFormProps extends ActionCallbacks {
   incident: Incident;
   title: string;
   lead: string;
   submitLabel: string;
+  /** What the submit button says while the action is sent, as in *Rejecting…*. */
+  sendingLabel: string;
+  /** `primary` is the action that moves the status forward, `destructive` the one that rejects, `secondary` the rest. */
+  variant: Extract<ButtonVariant, 'primary' | 'secondary' | 'destructive'>;
   done: string;
   /** What a `404` means for this role, followed by the reload button. */
   notFound: string;
   /** Required notes, sent as `reason`; without it the action sends only the `version`. */
   notes?: { label: string; missing: string };
+  /**
+   * Asks first, in a dialog: submitting checks the fields and opens it, *Confirm* sends the
+   * action, and cancelling sends nothing and leaves the form, and the notice it shows, as it was.
+   */
+  confirm?: ActionConfirmation;
   /**
    * Why the action cannot be sent yet; while set, it is shown, describes the button and marks it
    * unavailable.
@@ -82,9 +110,12 @@ export function ActionForm({
   title,
   lead,
   submitLabel,
+  sendingLabel,
+  variant,
   done,
   notFound,
   notes,
+  confirm,
   blocked,
   sending,
   send,
@@ -96,12 +127,13 @@ export function ActionForm({
   const inFlight = useRef(false);
   const [text, setText] = useState('');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [asking, setAsking] = useState(false);
   const notesError =
     outcome?.kind === 'invalid'
       ? outcome.fieldErrors.find((error) => error.field === 'reason')?.message
       : undefined;
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current || blocked !== undefined) {
       return;
@@ -110,8 +142,20 @@ export function ActionForm({
       setOutcome({ kind: 'invalid', fieldErrors: [{ field: 'reason', message: notes.missing }] });
       return;
     }
-    if (notes && Array.from(text).length > NOTES_MAX_LENGTH) {
+    if (notes && characterCount(text) > NOTES_MAX_LENGTH) {
       setOutcome({ kind: 'invalid', fieldErrors: [{ field: 'reason', message: NOTES_TOO_LONG }] });
+      return;
+    }
+    if (confirm) {
+      // The notice of an earlier answer stays until the action is really sent.
+      setAsking(true);
+      return;
+    }
+    void run();
+  }
+
+  async function run() {
+    if (inFlight.current) {
       return;
     }
     inFlight.current = true;
@@ -135,54 +179,51 @@ export function ActionForm({
   }
 
   return (
-    <form
-      className={styles.form}
-      aria-labelledby={titleId}
-      onSubmit={(event) => void handleSubmit(event)}
-      noValidate
-    >
+    <form className={styles.form} aria-labelledby={titleId} onSubmit={handleSubmit} noValidate>
       <h3 id={titleId} className={styles.formTitle}>
         {title}
       </h3>
       <p className={styles.fieldNote}>{lead}</p>
-      {blocked && (
-        <p id={`${titleId}-blocked`} className={styles.fieldNote}>
-          {blocked}
-        </p>
-      )}
       {notes && (
-        <div className={styles.field}>
-          <label htmlFor={`${titleId}-notes-field`}>{notes.label}</label>
-          <textarea
-            id={`${titleId}-notes-field`}
-            value={text}
-            rows={4}
-            onChange={(event) => setText(event.target.value)}
-            aria-required
-            aria-invalid={notesError ? true : undefined}
-            aria-describedby={notesError ? `${titleId}-notes` : undefined}
-          />
-          {notesError && (
-            <span id={`${titleId}-notes`} className={styles.fieldError}>
-              {notesError}
-            </span>
-          )}
-        </div>
+        <ReasonField
+          label={notes.label}
+          value={text}
+          onChange={(value) => {
+            setText(value);
+            // What the form said was wrong goes away as soon as the text changes.
+            setOutcome((current) => (current?.kind === 'invalid' ? null : current));
+          }}
+          maxLength={NOTES_MAX_LENGTH}
+          tooLong={NOTES_TOO_LONG}
+          error={notesError}
+          required
+        />
       )}
       <OutcomeMessage outcome={outcome} notFound={notFound} onReload={() => void reload()} />
-      <p>
-        {/* A blocked action stays reachable with Tab and reads out why, which `disabled` would
-            hide: the button is only marked unavailable, and the submit sends nothing. */}
-        <button
-          type="submit"
-          className={styles.primaryButton}
-          disabled={sending}
-          aria-disabled={blocked !== undefined ? true : undefined}
-          aria-describedby={blocked !== undefined ? `${titleId}-blocked` : undefined}
-        >
-          {sending ? 'Saving…' : submitLabel}
-        </button>
-      </p>
+      {/* A blocked action stays reachable with Tab and says why, which `disabled` would hide. */}
+      <Button
+        type="submit"
+        variant={variant}
+        label={submitLabel}
+        loading={sending}
+        loadingLabel={sendingLabel}
+        disabled={blocked !== undefined}
+        disabledReason={blocked}
+      />
+      {confirm && (
+        <ConfirmDialog
+          open={asking}
+          title={confirm.title}
+          message={confirm.message}
+          confirmLabel={confirm.confirmLabel}
+          destructive={confirm.destructive}
+          onConfirm={() => {
+            setAsking(false);
+            void run();
+          }}
+          onCancel={() => setAsking(false)}
+        />
+      )}
     </form>
   );
 }
@@ -203,6 +244,12 @@ export function outcomeOf(result: Extract<FormResult<Incident>, { ok: false }>):
   if (failure.status === 404) {
     return { kind: 'notFound' };
   }
+  if (failure.status === 403) {
+    return { kind: 'forbidden' };
+  }
+  if (failure.status === 429) {
+    return { kind: 'tooMany' };
+  }
   if (failure.status === 422 && result.fieldErrors.length > 0) {
     return { kind: 'invalid', fieldErrors: result.fieldErrors };
   }
@@ -220,46 +267,39 @@ export interface OutcomeMessageProps {
   onReload: () => void;
 }
 
-/**
- * The answer of an action next to its button: a reload after a `409` or a `404`, and an error with
- * the form kept for a retry otherwise. The assignment form shows it too.
- */
-export function OutcomeMessage({ outcome, notFound, onReload }: OutcomeMessageProps) {
-  if (outcome === null) {
-    // Kept in the page while empty, so screen readers announce the message when it appears.
-    return <p role="status" className={styles.formMessage} />;
-  }
+/** What an outcome says. The form shows the invalid fields itself, so it only points to them. */
+function messageOf(outcome: Outcome, notFound: string): string {
   switch (outcome.kind) {
     case 'changed':
     case 'notAllowed':
+      return RELOAD_MESSAGES[outcome.kind];
     case 'notFound':
-      return (
-        <div role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          <p>{outcome.kind === 'notFound' ? notFound : RELOAD_MESSAGES[outcome.kind]}</p>
-          <p>
-            <button type="button" className={styles.button} onClick={onReload}>
-              Reload the incident
-            </button>
-          </p>
-        </div>
-      );
+      return notFound;
+    case 'forbidden':
+      return FORBIDDEN_MESSAGE;
+    case 'tooMany':
+      return TOO_MANY_MESSAGE;
     case 'invalid':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          Check the fields marked above.
-        </p>
-      );
+      return 'Check the fields marked above.';
     case 'unreachable':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          The server cannot be reached. Check your connection and try again.
-        </p>
-      );
+      return 'The server cannot be reached. Check your connection and try again.';
     case 'failed':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          The change could not be saved. Try again in a moment.
-        </p>
-      );
+      return 'The change could not be saved. Try again in a moment.';
   }
+}
+
+/**
+ * The answer of an action next to its button: a reload after a `409` or a `404`, and an error with
+ * the form kept for a retry otherwise. It stays in the page while empty, so the message is
+ * announced when it appears. The assignment form shows it too.
+ */
+export function OutcomeMessage({ outcome, notFound, onReload }: OutcomeMessageProps) {
+  const needsReload =
+    outcome?.kind === 'changed' || outcome?.kind === 'notAllowed' || outcome?.kind === 'notFound';
+  return (
+    <div className={styles.formMessage}>
+      <FormMessage message={outcome === null ? null : messageOf(outcome, notFound)} />
+      {needsReload && <Button variant="secondary" label="Reload the incident" onPress={onReload} />}
+    </div>
+  );
 }

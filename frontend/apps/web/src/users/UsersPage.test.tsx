@@ -65,6 +65,36 @@ describe('users screen', () => {
     expect(rows[2]!.textContent).toContain('Deactivated');
   });
 
+  it('counts the accounts of the list', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+
+    expect((await screen.findByText('3 users')).getAttribute('role')).toBe('status');
+  });
+
+  // #382: a click on the row opens the editor; only the name and Close close it.
+  it('opens the editor from a click on the row, which does not close it', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+    const name = await screen.findByRole('button', { name: 'Edit Pedro Gómez' });
+    const email = screen.getByText('pedro.gomez@example.com');
+
+    const user = userEvent.setup();
+    await user.keyboard('{Control>}');
+    await user.click(email);
+    await user.keyboard('{/Control}');
+    expect(name.getAttribute('aria-expanded')).toBe('false');
+
+    await userEvent.click(email);
+    expect(name.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByLabelText('Name')).toBeDefined();
+
+    await userEvent.click(email);
+    expect(name.getAttribute('aria-expanded')).toBe('true');
+
+    await userEvent.click(name);
+    expect(name.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+
   it('filters by a role from the bar and keeps it in the address', async () => {
     const requests: URLSearchParams[] = [];
     const router = renderApp(`${PATHS.users}?page=2`, {
@@ -284,7 +314,7 @@ describe('users screen', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-      expect(await screen.findByText('No users match these filters.')).toBeDefined();
+      expect(await screen.findByText('No users match these filters')).toBeDefined();
       expect(document.activeElement).not.toBe(document.body);
     });
 

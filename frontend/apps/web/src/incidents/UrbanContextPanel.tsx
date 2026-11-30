@@ -1,12 +1,14 @@
 import type { components } from '@urbanpulse/api-client';
 import { formatInstant, NOT_AVAILABLE } from '@urbanpulse/ui';
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 
+import { Button } from '../components/Button';
 import { ApiCallError } from '../query-client';
 import { useIncidentUrbanContext } from './incident-queries';
-import styles from './Incidents.module.css';
+import styles from './IncidentDetail.module.css';
 import { WEATHER_LABELS } from './labels';
-import { LoadFailure } from './LoadFailure';
+import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
+import { LoadingSkeleton, SkeletonLine } from '../components/LoadingSkeleton';
 
 type UrbanContext = components['schemas']['UrbanContextResponse'];
 type WeatherContext = components['schemas']['WeatherContext'];
@@ -19,13 +21,22 @@ type WeatherContext = components['schemas']['WeatherContext'];
  * weather arrives or the wait ends; a region inserted with its text already in it is often not read.
  * The region holds one sentence: Narrator read a list in it without its values (#309, T21), so the
  * visible list of the weather sits after the region.
+ *
+ * The weather that was read stays on screen when a later read fails (#437), with the notice of the
+ * failed refresh above it and the date it was recorded. A context that only said it was pending,
+ * or that never loaded, has no weather to keep, so it shows the full failure.
  */
 export function UrbanContextPanel({ incidentId }: { incidentId: string }) {
   const { context, stoppedWaiting } = useIncidentUrbanContext(incidentId);
   const heading = useRef<HTMLHeadingElement>(null);
   const checkedByUser = useRef(false);
+  const retriedByUser = useRef(false);
   const failed = context.isError && !isRefused(context.error);
-  const weather = context.isSuccess ? context.data.weather : null;
+  // After a failed read only the weather that was read stays: a pending state is not worth keeping,
+  // and a 403 or 404 means the user can no longer see the incident, so nothing stays.
+  const keeps = !context.isError || (!isRefused(context.error) && context.data?.weather != null);
+  const data = keeps ? context.data : undefined;
+  const weather = data?.weather ?? null;
 
   // *Check again* disappears when the weather arrives: keep the keyboard on the section.
   useEffect(() => {
@@ -38,20 +49,31 @@ export function UrbanContextPanel({ incidentId }: { incidentId: string }) {
     }
   }, [stoppedWaiting, context.isFetching]);
 
+  // *Try again* disappears when the read works: keep the keyboard on the section.
+  useEffect(() => {
+    if (!retriedByUser.current || context.isFetching) {
+      return;
+    }
+    retriedByUser.current = false;
+    if (!failed) {
+      heading.current?.focus();
+    }
+  }, [failed, context.isFetching]);
+
+  function retry() {
+    retriedByUser.current = true;
+    void context.refetch();
+  }
+
   return (
     <section className={styles.panel} aria-labelledby="context-title">
       <h2 id="context-title" ref={heading} tabIndex={-1} className={styles.panelTitle}>
         Context
       </h2>
       <div role="status">
-        {context.isPending ? (
-          <p className={styles.muted}>Loading the weather…</p>
-        ) : context.isError ? (
-          // A 403 or 404: asking again gives the same answer, so there is nothing to retry.
-          !failed && <p className={styles.muted}>The weather is not available for this incident.</p>
-        ) : (
+        {data ? (
           <ContextState
-            context={context.data}
+            context={data}
             stoppedWaiting={stoppedWaiting}
             checking={context.isFetching}
             onCheck={() => {
@@ -59,15 +81,33 @@ export function UrbanContextPanel({ incidentId }: { incidentId: string }) {
               void context.refetch();
             }}
           />
+        ) : (
+          // A 403 or 404: asking again gives the same answer, so there is nothing to retry.
+          context.isError &&
+          !failed && <p className={styles.muted}>The weather is not available for this incident.</p>
         )}
       </div>
-      {weather && <Weather weather={weather} capturedAt={context.data?.capturedAt ?? null} />}
-      {failed && (
+      {context.isPending && (
+        <LoadingSkeleton what="the weather">
+          <WeatherSkeleton />
+        </LoadingSkeleton>
+      )}
+      {failed && data && (
+        <RefreshFailure
+          what="The weather"
+          error={context.error}
+          shownSince={context.dataUpdatedAt}
+          retrying={context.isFetching}
+          onRetry={retry}
+        />
+      )}
+      {weather && <Weather weather={weather} capturedAt={data?.capturedAt ?? null} />}
+      {failed && !data && (
         <LoadFailure
           what="The weather"
           error={context.error}
           retrying={context.isFetching}
-          onRetry={() => void context.refetch()}
+          onRetry={retry}
         />
       )}
     </section>
@@ -95,17 +135,13 @@ function ContextState({ context, stoppedWaiting, checking, onCheck }: ContextSta
       return stoppedWaiting ? (
         <div className={styles.state}>
           <p>The weather has not arrived yet.</p>
-          <p>
-            {/* Not `disabled`: a browser moves the focus of a disabled button to the page. */}
-            <button
-              type="button"
-              className={styles.button}
-              aria-disabled={checking || undefined}
-              onClick={checking ? undefined : onCheck}
-            >
-              {checking ? 'Checking…' : 'Check again'}
-            </button>
-          </p>
+          <Button
+            variant="secondary"
+            label="Check again"
+            loading={checking}
+            loadingLabel="Checking…"
+            onPress={onCheck}
+          />
         </div>
       ) : (
         <p className={styles.muted}>Getting the weather…</p>
@@ -129,6 +165,24 @@ function ContextState({ context, stoppedWaiting, checking, onCheck }: ContextSta
 /** A condition added to the API before this app knows it is not left blank. */
 function weatherLabel(weather: WeatherContext): string {
   return WEATHER_LABELS[weather.condition] ?? NOT_AVAILABLE;
+}
+
+/** The shape of the weather: its value and the date it was recorded. */
+function WeatherSkeleton() {
+  return (
+    <dl className={styles.facts}>
+      {['Weather', 'Recorded'].map((fact) => (
+        <Fragment key={fact}>
+          <dt>
+            <SkeletonLine width="6em" />
+          </dt>
+          <dd>
+            <SkeletonLine width="50%" />
+          </dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
 }
 
 function weatherAnnouncement(weather: WeatherContext, capturedAt: string | null): string {

@@ -214,7 +214,7 @@ describe('address of the incident detail while it is looked up (#436)', () => {
     const actions = within(await screen.findByRole('region', { name: 'Actions' }));
     const request = within(actions.getByRole('form', { name: 'Request information' }));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    await user.type(request.getByLabelText('Message to the citizen'), 'Which lamp post?');
+    await user.type(request.getByLabelText(/^Message to the citizen/), 'Which lamp post?');
     await user.click(request.getByRole('button', { name: 'Send the request' }));
     await screen.findByText('Request sent: the citizen sees it in the history.');
 
@@ -233,12 +233,12 @@ describe('address of the incident detail while it is looked up (#436)', () => {
     const actions = within(await screen.findByRole('region', { name: 'Actions' }));
     const reject = within(actions.getByRole('form', { name: 'Reject' }));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    await user.type(reject.getByLabelText('Reason for the citizen'), REASON);
+    await user.type(reject.getByLabelText(/^Reason for the citizen/), REASON);
 
     answer = RESOLVED;
     await advance(PENDING_POLL_INTERVAL_MS);
 
     expect(await screen.findByText('Calle Larios 12')).toBeTruthy();
-    expect(reject.getByLabelText('Reason for the citizen')).toHaveProperty('value', REASON);
+    expect(reject.getByLabelText(/^Reason for the citizen/)).toHaveProperty('value', REASON);
   });
 });

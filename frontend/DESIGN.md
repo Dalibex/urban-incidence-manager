@@ -147,11 +147,17 @@ name, which is written in `text`.
   `border` for inputs and buttons. In-flow panels use borders, never shadows.
 - **Elevation** (`elevations.floating`): only for layers that float over the page, such as a
   dialog or a menu. **Width** (`widths`): `dialog` 440, the widest a dialog gets; `sidePanel` 208
-  and `sidePanelFolded` 68, the side panel open and folded to its icons.
+  and `sidePanelFolded` 68, the side panel open and folded to its icons; `page` 1100, the widest
+  the content of a page gets, such as the incident detail; `photoTile` 180, the narrowest photo of
+  a gallery. The photo viewer of the incident detail is the one layer wider than `dialog`: it takes
+  90% of the window, and the photo up to 60% of the window's height, leaving room for its caption and
+  buttons, because a photo needs the room.
 - **Icon size** (`iconSizes.small`): 20, the icon beside a name in the side panel
   (`--icon-size-small`). The web draws its icons with Lucide.
-- **Breakpoints** (`breakpoints.narrow`): 640. They are not CSS variables, because a media query
-  cannot read one: the stylesheet writes `640px` and a test checks it equals the token.
+- **Breakpoints** (`breakpoints`): `narrow` 640, below which the side panel becomes a bar; `wide`
+  900, from which the incident detail shows its actions in a second column. They are not CSS
+  variables, because a media query cannot read one: the stylesheet writes the number and a test
+  checks it equals the token.
 - **Focus ring**: `focusRing` 3 px in `primary`, `focusOffset` 2 px apart from the control. It is
   global on the web (`global.css`); a component does not restyle or remove it. Two exceptions,
   both in the shell: on the ink panel, and on the skip link when it shows over the bar, the ring
@@ -203,8 +209,8 @@ apps is checked in review. An app may add what only its platform has, never rena
   it was, Escape, the back button or a click outside cancels, and the first focus is on *Cancel*
   when the action is destructive. The screen keeps it mounted and opens it with `open`.
 
-On the web, `StatusBadge`, `LoadingSkeleton` and `LoadFailure` still live in `src/incidents`; they
-move to `src/components` with the screens that use them (Planned: #382, #383).
+On the web, `StatusBadge`, `LoadingSkeleton` and `LoadFailure` live in `src/components` with the
+other shared components; the staff lists share their table, count and pagination in `src/lists`.
 
 ## 🚦 States of a screen
 

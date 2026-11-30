@@ -1,4 +1,5 @@
-/* Users screen. The page, table, states and forms reuse Incidents.module.css; these are its own pieces. */
+/* Users screen. The page and forms reuse Incidents.module.css, the list lists/Table.module.css;
+   these are its own pieces. */
 
 .header {
   display: flex;
@@ -8,24 +9,11 @@
   gap: var(--space-sm) var(--space-md);
 }
 
-/* A dense table: one line per account, so a page of twenty fits on the screen. */
-table.dense th,
-table.dense td {
-  padding: var(--space-xs) var(--space-md);
-  vertical-align: middle;
-}
-
-.name {
-  font-weight: 600;
-}
+/* The list is the shared table (lists/Table.module.css); these are the pieces of its cells. */
 
 .you {
   color: var(--color-text-muted);
-  font-weight: 400;
-}
-
-.email {
-  overflow-wrap: anywhere;
+  font-weight: var(--font-weight-regular);
 }
 
 /* Status: a filled mark for active, a hollow one for deactivated, and always the word. */
@@ -37,11 +25,12 @@ table.dense td {
 }
 
 .status::before {
+  flex: none;
+  width: var(--space-sm);
+  height: var(--space-sm);
+  border: var(--border-width-control) solid currentcolor;
+  border-radius: var(--radius-pill);
   content: '';
-  width: 10px;
-  height: 10px;
-  border: 2px solid currentcolor;
-  border-radius: 50%;
 }
 
 .active::before {
@@ -52,7 +41,7 @@ table.dense td {
   color: var(--color-text-muted);
 }
 
-.deactivated .name,
+/* The name stays green: it still opens the account, which is where it is reactivated. */
 .deactivated .email {
   color: var(--color-text-muted);
 }
@@ -92,10 +81,6 @@ table.dense td {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
-}
-
-.dense tbody tr.editorRow:hover {
-  background: none;
 }
 
 .editor {

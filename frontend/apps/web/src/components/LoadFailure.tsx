@@ -1,7 +1,8 @@
 import { formatInstant, type LoadFailureProps } from '@urbanpulse/ui';
 
 import { ApiCallError } from '../query-client';
-import styles from './Incidents.module.css';
+import { Button } from './Button';
+import styles from './LoadFailure.module.css';
 
 function isUnreachable(error: unknown): boolean {
   return error instanceof ApiCallError && error.failure.kind === 'network';
@@ -10,15 +11,13 @@ function isUnreachable(error: unknown): boolean {
 /** A query that failed, with the reason the user can act on and a way to try again. */
 export function LoadFailure({ what, error, retrying, onRetry }: LoadFailureProps) {
   return (
-    <div className={`${styles.state} ${styles.failure}`} role="alert">
+    <div className={styles.failure} role="alert">
       <p>
         {isUnreachable(error)
           ? 'The server cannot be reached. Check your connection and try again.'
           : `${what} could not be loaded. Try again in a moment.`}
       </p>
-      <p>
-        <RetryButton retrying={retrying} onRetry={onRetry} />
-      </p>
+      <RetryButton retrying={retrying} onRetry={onRetry} />
     </div>
   );
 }
@@ -51,16 +50,15 @@ export function RefreshFailure({
   );
 }
 
-/** Not `disabled` while it retries: a browser moves the focus of a disabled button to the page. */
+/** The shared button keeps the focus while it retries, and ignores another press. */
 function RetryButton({ retrying, onRetry }: Pick<LoadFailureProps, 'retrying' | 'onRetry'>) {
   return (
-    <button
-      type="button"
-      className={styles.button}
-      aria-disabled={retrying || undefined}
-      onClick={retrying ? undefined : onRetry}
-    >
-      {retrying ? 'Trying again…' : 'Try again'}
-    </button>
+    <Button
+      variant="secondary"
+      label="Try again"
+      loading={retrying}
+      loadingLabel="Trying again…"
+      onPress={onRetry}
+    />
   );
 }

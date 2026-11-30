@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@urbanpulse/api-client';
 import { formatInstant } from '@urbanpulse/ui';
@@ -6,6 +6,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { incidentPath } from '../routing/access';
+import { createQueryClient } from '../query-client';
 import { fakeApi, json, onePage, renderApp } from '../test-utils';
 import { PENDING_POLL_CHECKS, PENDING_POLL_INTERVAL_MS } from './incident-queries';
 
@@ -372,7 +373,8 @@ describe('context section in the incident detail (#308)', () => {
 
       holdNextRead = true;
       await userEvent.click(panel.getByRole('button', { name: 'Check again' }));
-      const checking = await panel.findByRole('button', { name: 'Checking…' });
+      const checking = panel.getByRole('button', { name: 'Check again' });
+      await waitFor(() => expect(checking.getAttribute('aria-busy')).toBe('true'));
 
       expect(checking.hasAttribute('disabled')).toBe(false);
       expect(checking.getAttribute('aria-disabled')).toBe('true');
@@ -461,4 +463,85 @@ describe('context section in the incident detail (#308)', () => {
       expect(contextReads(fetch)).toBe(1);
     },
   );
+});
+
+describe('the weather when a later read fails (#383, #437)', () => {
+  /** Opens the detail on `first`, then makes the next read answer `later` and reads again. */
+  async function openAndReadAgain(
+    first: Answer,
+    later: Answer,
+    firstShows: string | RegExp = 'Rainy',
+  ) {
+    let answer = first;
+    const queryClient = createQueryClient({ retryDelay: 0 });
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: detailApi(() => answer()),
+      queryClient,
+    });
+    const panel = within(await findContextPanel());
+    // The first read has to be on screen before the next one fails.
+    await panel.findByText(firstShows);
+    answer = later;
+    await act(async () => {
+      await queryClient.invalidateQueries();
+    });
+    return { panel, setAnswer: (next: Answer) => (answer = next) };
+  }
+
+  it('keeps the weather on screen with the notice of the refresh that failed', async () => {
+    const { panel } = await openAndReadAgain(() => json(200, RAINY), SERVER_ERROR);
+
+    const notice = await panel.findByRole('alert');
+    expect(notice.textContent).toContain('The weather could not be refreshed.');
+    expect(notice.textContent).toContain('The page shows what was read at');
+    expect(panel.getByText('Rainy')).toBeTruthy();
+    expect(panel.getByText(formatInstant(CAPTURED_AT))).toBeTruthy();
+    expect(panel.getByRole('link', { name: /Weather data by Open-Meteo.com/ })).toBeTruthy();
+  });
+
+  it('says the server cannot be reached when the refresh fails without network', async () => {
+    const { panel } = await openAndReadAgain(() => json(200, RAINY), NO_NETWORK);
+
+    expect((await panel.findByRole('alert')).textContent).toContain(
+      'The weather could not be refreshed: the server cannot be reached.',
+    );
+    expect(panel.getByText('Rainy')).toBeTruthy();
+  });
+
+  it('takes the notice away when trying again works', async () => {
+    const { panel, setAnswer } = await openAndReadAgain(() => json(200, RAINY), SERVER_ERROR);
+    await panel.findByRole('alert');
+
+    setAnswer(() => json(200, RAINY));
+    await userEvent.click(panel.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(panel.queryByRole('alert')).toBeNull());
+    expect(panel.getByText('Rainy')).toBeTruthy();
+  });
+
+  it('shows the full failure, not a refresh notice, when no weather was ever read', async () => {
+    const { panel } = await openAndReadAgain(
+      () => json(200, UNAVAILABLE),
+      SERVER_ERROR,
+      /Weather not available/,
+    );
+
+    const alert = await panel.findByRole('alert');
+    expect(alert.textContent).toContain('The weather could not be loaded.');
+    expect(alert.textContent).not.toContain('refreshed');
+    expect(panel.queryByText(/Weather not available/)).toBeNull();
+  });
+
+  it.each([403, 404])('keeps nothing when the refresh is refused with a %i', async (status) => {
+    const { panel } = await openAndReadAgain(
+      () => json(200, RAINY),
+      () => json(status, { status }),
+    );
+
+    expect(await panel.findByText(NOT_AVAILABLE_TEXT)).toBeTruthy();
+    expect(panel.queryByText('Rainy')).toBeNull();
+    expect(panel.queryByRole('alert')).toBeNull();
+    expect(panel.queryByRole('button')).toBeNull();
+  });
 });
