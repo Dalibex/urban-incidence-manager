@@ -249,6 +249,20 @@ describe('SignInPage', () => {
     expect(screen.queryByText(wrongShape)).toBeNull();
   });
 
+  it('clears a message given on sending once it no longer applies, and gives the new one on leaving', async () => {
+    renderApp(PATHS.signIn);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+    const wrongShape = 'Enter an email such as name@example.com.';
+    expect(screen.getByText('Enter your email.')).toBeDefined();
+
+    await userEvent.type(screen.getByLabelText('Email'), 'abc');
+    expect(screen.queryByText('Enter your email.')).toBeNull();
+    expect(screen.queryByText(wrongShape)).toBeNull();
+
+    await userEvent.tab();
+    expect(screen.getByText(wrongShape)).toBeDefined();
+  });
+
   it('announces that the session has expired, above the form', async () => {
     const fetch = fakeApi({
       'POST /sessions': () => json(201, TOKENS),
