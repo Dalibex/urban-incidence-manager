@@ -33,7 +33,8 @@ class AuditLogTest {
     void keepsTheDataOfAnyOtherAction(AuditAction action) {
         var targetId = UUID.randomUUID();
 
-        var log = new AuditLog(new User(), NOW, action, AuditTargetType.INCIDENT, targetId, "{}");
+        var log =
+                AuditLog.record(new User(), NOW, action, AuditTargetType.INCIDENT, targetId, "{}");
 
         assertThat(log.getAction()).isEqualTo(action);
         assertThat(log.getInstant()).isEqualTo(NOW);
@@ -41,7 +42,7 @@ class AuditLogTest {
     }
 
     private static AuditLog auditLogOf(AuditAction action) {
-        return new AuditLog(
+        return AuditLog.record(
                 new User(), NOW, action, AuditTargetType.INCIDENT, UUID.randomUUID(), "{}");
     }
 }

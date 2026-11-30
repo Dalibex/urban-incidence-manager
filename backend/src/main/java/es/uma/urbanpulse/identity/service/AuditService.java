@@ -80,7 +80,7 @@ public class AuditService {
         details.put("after", scalarsOnly(Objects.requireNonNull(after, "after")));
 
         auditLogs.save(
-                new AuditLog(
+                AuditLog.record(
                         users.findByPublicId(actorId)
                                 .orElseThrow(
                                         () ->

@@ -66,7 +66,11 @@ public class AuditLog {
     @Column(columnDefinition = "jsonb")
     private String details;
 
-    public AuditLog(
+    /**
+     * Creates an entry for an action that is recorded. The check runs before the constructor, so a
+     * rejected action never leaves a half-built object (SpotBugs CT_CONSTRUCTOR_THROW).
+     */
+    public static AuditLog record(
             User actor,
             OffsetDateTime instant,
             AuditAction action,
@@ -77,6 +81,16 @@ public class AuditLog {
             throw new IllegalArgumentException(
                     action + " is derived on read and is never recorded");
         }
+        return new AuditLog(actor, instant, action, targetType, targetId, details);
+    }
+
+    private AuditLog(
+            User actor,
+            OffsetDateTime instant,
+            AuditAction action,
+            AuditTargetType targetType,
+            UUID targetId,
+            String details) {
         this.actor = actor;
         this.instant = instant;
         this.action = action;

@@ -88,7 +88,7 @@ class EntityMappingIT extends PersistenceTestSupport {
     void storesAndReadsBackJsonbDetails() {
         User actor = citizen();
         AuditLog entry =
-                new AuditLog(
+                AuditLog.record(
                         actor,
                         REPORTED_AT,
                         AuditAction.DISABLE_USER,
