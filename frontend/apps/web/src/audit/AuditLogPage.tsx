@@ -20,7 +20,7 @@ import {
 } from '../lists/Table';
 import tableStyles from '../lists/Table.module.css';
 import { cityDay, DEFAULT_PERIOD_DAYS } from '../reports/report-period';
-import { incidentPath } from '../routing/access';
+import { INCIDENT_DETAIL_ROLES, incidentPath } from '../routing/access';
 import { useSession } from '../session/SessionContext';
 import {
   filtersFrom,
@@ -60,7 +60,7 @@ const COLUMNS: readonly Column[] = [
 const NOUN = ['entry', 'entries'] as const;
 
 /**
- * The administrator's audit log (#41, RF18): who did what and when, newest first, one page at a
+ * The audit log of the administrator and the auditor (#41, #355, RF18): who did what and when, newest first, one page at a
  * time. It only reads: the trail cannot be changed. The filters and the page are in the address,
  * so reloading or going back keeps them.
  */
@@ -191,7 +191,7 @@ export function AuditLogPage() {
               <AuditTable
                 rows={entries.data.content}
                 loading={entries.isPlaceholderData}
-                canOpenIncident={user?.role !== 'AUDITOR'}
+                canOpenIncident={user !== null && INCIDENT_DETAIL_ROLES.includes(user.role)}
                 onActor={(actorId) => changeFilters({ ...addressFilters, actorId })}
                 onIncident={(incidentId) => changeFilters({ ...addressFilters, incidentId })}
               />

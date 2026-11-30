@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +17,8 @@ import es.uma.urbanpulse.identity.entity.AuditTargetType;
 import es.uma.urbanpulse.identity.entity.User;
 import es.uma.urbanpulse.identity.repository.AuditEntryRepository;
 import es.uma.urbanpulse.identity.repository.UserRepository;
+import es.uma.urbanpulse.incidents.entity.Department;
+import es.uma.urbanpulse.incidents.repository.DepartmentRepository;
 import es.uma.urbanpulse.incidents.repository.IncidentRepository;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -44,9 +47,10 @@ class AuditEntryQueryServiceTest {
     private final AuditEntryRepository auditEntries = mock(AuditEntryRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final IncidentRepository incidents = mock(IncidentRepository.class);
+    private final DepartmentRepository departments = mock(DepartmentRepository.class);
     private final AuditEntryQueryService service =
             new AuditEntryQueryService(
-                    auditEntries, users, incidents, JsonMapper.builder().build());
+                    auditEntries, users, incidents, departments, JsonMapper.builder().build());
 
     private User admin;
 
@@ -188,6 +192,65 @@ class AuditEntryQueryServiceTest {
                 .containsEntry("teamGiven", true);
     }
 
+    // The auditor cannot read /departments or /users: the entry carries the current names.
+    @Test
+    void addsTheCurrentNamesOfTheDepartmentAndTheTechnicianOfEveryAssignmentWithOneQueryEach() {
+        var department = department("Street lighting");
+        var otherDepartment = department("Roads");
+        var technician = user("Sergio Molina");
+        pageOf(
+                assignment(department.getPublicId(), technician.getPublicId()),
+                assignment(otherDepartment.getPublicId(), technician.getPublicId()));
+        when(departments.findByPublicIdIn(anyCollection()))
+                .thenReturn(List.of(department, otherDepartment));
+        when(users.findByPublicIdIn(anyCollection())).thenReturn(List.of(technician));
+
+        var content = service.list(NO_FILTER, PageRequest.of(0, 20)).content();
+
+        assertThat(content.get(0).details().after())
+                .containsEntry("departmentId", department.getPublicId().toString())
+                .containsEntry("departmentName", "Street lighting")
+                .containsEntry("technicianId", technician.getPublicId().toString())
+                .containsEntry("technicianName", "Sergio Molina");
+        assertThat(content.get(1).details().after()).containsEntry("departmentName", "Roads");
+        verify(departments, times(1)).findByPublicIdIn(anyCollection());
+        verify(users, times(1)).findByPublicIdIn(anyCollection());
+    }
+
+    // Unknown data is not invented: the record is gone, so the id stays and the name is left out.
+    @Test
+    void leavesTheNamesOutWhenTheDepartmentOrTheTechnicianNoLongerExists() {
+        var department = UUID.randomUUID();
+        var technician = UUID.randomUUID();
+        pageOf(assignment(department, technician));
+
+        var after = onlyEntry().details().after();
+
+        assertThat(after)
+                .containsEntry("departmentId", department.toString())
+                .containsEntry("technicianId", technician.toString())
+                .doesNotContainKeys("departmentName", "technicianName");
+    }
+
+    @Test
+    void queriesNoNameWhenTheEntriesAreNotAssignments() {
+        pageOf(entry(AuditAction.CHANGE_INCIDENT_STATUS, null, null, "{\"before\": {}}"));
+
+        onlyEntry();
+
+        verify(departments, never()).findByPublicIdIn(any());
+        verify(users, never()).findByPublicIdIn(any());
+    }
+
+    private AuditEntry assignment(UUID department, UUID technician) {
+        return entry(
+                AuditAction.ASSIGN_INCIDENT,
+                null,
+                null,
+                "{\"before\": {}, \"after\": {\"departmentId\": \"%s\", \"technicianId\": \"%s\"}}"
+                        .formatted(department, technician));
+    }
+
     private AuditEntryResponse onlyEntry() {
         var content = service.list(NO_FILTER, PageRequest.of(0, 20)).content();
         assertThat(content).hasSize(1);
@@ -219,6 +282,13 @@ class AuditEntryQueryServiceTest {
         user.setPublicId(UUID.randomUUID());
         user.setName(name);
         return user;
+    }
+
+    private static Department department(String name) {
+        var department = new Department();
+        department.setPublicId(UUID.randomUUID());
+        department.setName(name);
+        return department;
     }
 
     private static IncidentRepository.Title title(UUID id, String title) {

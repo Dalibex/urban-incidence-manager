@@ -131,6 +131,61 @@ describe('audit log', () => {
     expect(screen.getByText('1 entry').getAttribute('role')).toBe('status');
   });
 
+  // #355: the fields of the incident actions read in words, never as keys.
+  it('names the fields of a status change, an assignment and a comment', async () => {
+    const incident = { type: 'INCIDENT', id: INCIDENT_ID, label: 'Broken streetlight' };
+    const entry = (action: string, before: object, after: object) => ({
+      id: crypto.randomUUID(),
+      instant: '2026-11-02T09:00:00Z',
+      actor: ANA,
+      action,
+      target: incident,
+      details: { before, after },
+    });
+    renderAsAdmin(
+      PATHS.auditLog,
+      [],
+      [
+        entry(
+          'CHANGE_INCIDENT_STATUS',
+          { status: 'REPORTED' },
+          { status: 'IN_PROGRESS', reasonGiven: true },
+        ),
+        entry(
+          'ASSIGN_INCIDENT',
+          {},
+          {
+            departmentId: '5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f',
+            departmentName: 'Street lighting',
+            technicianId: '6e7f8091-a2b3-4c4d-9e5f-5b6c7d8e9fa0',
+            technicianName: 'Sergio Molina',
+            teamGiven: false,
+          },
+        ),
+        entry(
+          'ASSIGN_INCIDENT',
+          {},
+          { departmentId: '7f8091a2-b3c4-4d5e-8f6a-6c7d8e9fa0b1', teamGiven: false },
+        ),
+        entry('COMMENT_INCIDENT', {}, { internal: true }),
+      ],
+    );
+
+    const rows = within(await screen.findByRole('table'))
+      .getAllByRole('row')
+      .slice(1);
+    expect(rows[0]!.textContent).toContain('Incident status: Reported → changed to In progress');
+    expect(rows[0]!.textContent).toContain('Reason given: yes');
+    expect(rows[1]!.textContent).toContain('Department: Street lighting');
+    expect(rows[1]!.textContent).toContain('Technician: Sergio Molina');
+    expect(rows[1]!.textContent).not.toContain('5d6e7f80');
+    expect(rows[1]!.textContent).toContain('Team given: no');
+    // The department no longer exists: the id stays.
+    expect(rows[2]!.textContent).toContain('Department: 7f8091a2-b3c4-4d5e-8f6a-6c7d8e9fa0b1');
+    expect(rows[3]!.textContent).toContain('Internal note: yes');
+    expect(rows[0]!.textContent).not.toContain('reasonGiven');
+  });
+
   it('filters by the actor of a row and shows them in a chip that removes the filter', async () => {
     const requests: URLSearchParams[] = [];
     const router = renderAsAdmin(`${PATHS.auditLog}?page=2`, requests);

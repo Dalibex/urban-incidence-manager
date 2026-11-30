@@ -560,10 +560,18 @@ class AuditLogApiIT {
         }
 
         @Test
-        @DisplayName("an assignment holds the department, the technician and that a team was given")
+        @DisplayName(
+                "an assignment holds the department, the technician, their current names and that"
+                        + " a team was given")
         void assignmentDetails() throws Exception {
-            var department = UUID.randomUUID();
-            var assignee = UUID.randomUUID();
+            var departmentName = "Street lighting " + UUID.randomUUID();
+            var department =
+                    jdbc.queryForObject(
+                            "INSERT INTO department (name, is_active) VALUES (?, true)"
+                                    + " RETURNING public_id",
+                            UUID.class,
+                            departmentName);
+            var assignee = technician;
             statusChange(
                     incidentId,
                     operator,
@@ -582,6 +590,12 @@ class AuditLogApiIT {
                     .andExpect(
                             jsonPath("$.content[0].details.after.technicianId")
                                     .value(assignee.toString()))
+                    .andExpect(
+                            jsonPath("$.content[0].details.after.departmentName")
+                                    .value(departmentName))
+                    .andExpect(
+                            jsonPath("$.content[0].details.after.technicianName")
+                                    .value("Sergio Technician"))
                     .andExpect(jsonPath("$.content[0].details.after.teamGiven").value(true));
         }
 
@@ -621,6 +635,9 @@ class AuditLogApiIT {
                             jsonPath("$.content[0].details.after.departmentId")
                                     .value(department.toString()))
                     .andExpect(jsonPath("$.content[0].details.after.technicianId").doesNotExist())
+                    .andExpect(jsonPath("$.content[0].details.after.technicianName").doesNotExist())
+                    // The department does not exist: its id stays and its name is left out.
+                    .andExpect(jsonPath("$.content[0].details.after.departmentName").doesNotExist())
                     .andExpect(jsonPath("$.content[0].details.after.teamGiven").value(false));
         }
 

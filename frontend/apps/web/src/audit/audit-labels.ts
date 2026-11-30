@@ -1,4 +1,5 @@
 import type { components } from '@urbanpulse/api-client';
+import { STATUS_LABELS } from '@urbanpulse/ui';
 
 import { PRIORITY_LABELS } from '../incidents/labels';
 import { ROLE_LABELS } from '../layout/role-labels';
@@ -48,12 +49,23 @@ export interface FieldChange {
   after?: AuditValue;
 }
 
+/** The id fields of an assignment, each with the field that holds the current name of its record. */
+const NAME_OF_ID_FIELD: Record<string, string> = {
+  departmentId: 'departmentName',
+  technicianId: 'technicianName',
+};
+
 /**
  * The fields of an entry's details, each once: the ones it replaced first, in their order, then
- * the ones only the change set.
+ * the ones only the change set. An id whose name is in the details is not listed: the name says it.
  */
 export function fieldChanges(details: components['schemas']['AuditDetails']): FieldChange[] {
-  const fields = [...new Set([...Object.keys(details.before), ...Object.keys(details.after)])];
+  const fields = [
+    ...new Set([...Object.keys(details.before), ...Object.keys(details.after)]),
+  ].filter((field) => {
+    const name = NAME_OF_ID_FIELD[field];
+    return name === undefined || !(name in details.before || name in details.after);
+  });
   return fields.map((field) => ({
     field,
     ...(field in details.before && { before: details.before[field] }),
@@ -76,6 +88,14 @@ const FIELD_LABELS: Record<string, string> = {
   categoryId: 'Category',
   priority: 'Priority',
   priorityReason: 'Priority reason',
+  status: 'Incident status',
+  reasonGiven: 'Reason given',
+  departmentId: 'Department',
+  departmentName: 'Department',
+  technicianId: 'Technician',
+  technicianName: 'Technician',
+  teamGiven: 'Team given',
+  internal: 'Internal note',
 };
 
 /** The field that records the category of an incident, by its id. */
@@ -126,6 +146,8 @@ export function formatFieldValue(
       return labelOf(ROLE_LABELS, value);
     case 'priority':
       return labelOf(PRIORITY_LABELS, value);
+    case 'status':
+      return labelOf(STATUS_LABELS, value);
     case 'origin':
       return labelOf(ORIGIN_LABELS, value);
     case CATEGORY_FIELD:

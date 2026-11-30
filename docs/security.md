@@ -343,13 +343,19 @@ of the incidents, so the incidents module keeps no second copy of them (#355):
   not change, has the same status on both sides.
 - **Assignment** (`ASSIGN_INCIDENT`): the `status_change` row whose new status is `ASSIGNED`.
   `before` holds the previous status and `after` holds `status` (`ASSIGNED`), `departmentId`,
-  `technicianId` when there is one, and `teamGiven`.
+  `technicianId` when there is one, and `teamGiven`. The read adds `departmentName` and
+  `technicianName`, their current names, so the auditor can name them without reading
+  `/departments` or `/users`; a record that no longer exists has no name. They are the only names
+  in the details and are not stored.
 - **Comment** (`COMMENT_INCIDENT`): one entry per comment, with its author as actor. `after` holds
   only `internal`.
 - **No free text.** The derived entries never carry the reason, the team or the text of a comment,
   only whether the reason or the team was given. The free text that does appear is the title of
   the incident, as the label of an incident target, and the `priorityReason` of a classification
   (`CLASSIFY_INCIDENT`, written to `audit_log`). The merge of incidents has no entry yet: Planned: #336.
+- **The citizen's name.** The entry of the creation of each incident (`CHANGE_INCIDENT_STATUS`
+  with an empty `before`) has the citizen who reported it as actor, so the auditor reads that
+  citizen's name. It is the only place where the auditor sees a citizen's personal data.
 - Administrators and auditors read the same entries and details.
 
 Known limits:
