@@ -31,6 +31,7 @@ What each role can do today:
 | Technician | Web | Accept the incidents assigned to them, find them by their street address, see the weather when each one was reported, and resolve them with their notes |
 | Administrator | Web | Everything an operator does, plus managing the staff accounts, resetting the second factor of a lost phone or of an account locked by too many wrong codes, and reading the audit log |
 | Analyst | Web | Operational reports for a period, on screen or as CSV |
+| Auditor | Web | Read the audit log, with the changes of every incident, filtered by incident, actor, action and days |
 
 Staff confirm each sign-in on the web with a code from an authenticator app ([ADR-0021](docs/adr/0021-multi-factor-authentication.md)).
 
@@ -137,7 +138,7 @@ Every document of the project, grouped by what you want to do.
 
 - **[Quick Start](#-quick-start)**: try the whole system on your machine, with Docker only.
 - **[Demo script](docs/demo.md)**: give the demo on a test system with sample data.
-- **[User guide](docs/user-guide.md)**: use the apps as a citizen, operator, technician, administrator or analyst.
+- **[User guide](docs/user-guide.md)**: use the apps as a citizen, operator, technician, administrator, analyst or auditor.
 
 ### 🛠 Build and run it
 
