@@ -207,7 +207,7 @@ describe('classification panel', () => {
     renderApp(PATHS.inbox, { role: 'MUNICIPAL_OPERATOR', fetch: api(server) });
 
     const row = (await screen.findByText(INCIDENT.title)).closest('tr')!;
-    await userEvent.click(within(row).getByRole('link', { name: /manage/i }));
+    await userEvent.click(within(row).getByRole('link', { name: INCIDENT.title }));
     const form = await fillIn();
     await userEvent.click(form.getByRole('button', { name: 'Save classification' }));
     await form.findByText('Classification saved.');

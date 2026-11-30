@@ -118,7 +118,7 @@ describe("technician's incident detail (#187)", () => {
     const queue = `${PATHS.workQueue}?status=ASSIGNED&page=0`;
     const router = renderApp(queue, { role: 'TECHNICIAN', fetch: api(newServer()) });
 
-    await userEvent.click(await screen.findByRole('link', { name: `Open ${ASSIGNED.title}` }));
+    await userEvent.click(await screen.findByRole('link', { name: ASSIGNED.title }));
     expect(await screen.findByRole('heading', { level: 1, name: ASSIGNED.title })).toBeDefined();
     expect(router.state.location.pathname).toBe(incidentPath(ASSIGNED.id));
 

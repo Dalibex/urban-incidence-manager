@@ -9,8 +9,8 @@ import {
   useLatestIncidents,
 } from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
-import { LoadFailure } from '../incidents/LoadFailure';
-import { StatusBadge } from '../incidents/StatusBadge';
+import { LoadFailure } from '../components/LoadFailure';
+import { StatusBadge } from '../components/StatusBadge';
 import {
   dashboardCharts,
   formatCount,

@@ -7,7 +7,7 @@ import filterStyles from '../incidents/filters/IncidentFilterBar.module.css';
 import { isPriority } from '../incidents/filters/incident-filters';
 import styles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
-import { LoadFailure } from '../incidents/LoadFailure';
+import { LoadFailure } from '../components/LoadFailure';
 import { ApiCallError } from '../query-client';
 import {
   defaultRequest,

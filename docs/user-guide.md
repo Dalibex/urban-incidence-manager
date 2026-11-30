@@ -255,10 +255,13 @@ The menu shows *Inbox* and *Map*.
 
 ### Inbox
 
-The incidents, newest first, a page at a time, with the date it was reported, title, street
-address, category, status and priority. A category or priority that is not set shows *Not
+The incidents, newest first, a page at a time, with the title, street address, category, status,
+priority and the date it was reported. A category or priority that is not set shows *Not
 classified* or *Not set*; an address that is not there yet says *Looking up the address…* until the
-list loads again, and one outside Málaga or not found says so.
+list loads again, and one outside Málaga or not found says so. Each incident takes one line: a text
+too long for its column ends in *…*, and shows whole when you rest the mouse on it or reach its row
+with the keyboard. Above the list, a count says how many incidents match and which page is shown,
+such as *24 incidents, page 2 of 3*.
 
 The menu and the sign-in open it with the filters you last used on it in this browser, and on the
 reports waiting for a review the first time: the status *Reported* is ticked. *Clear filters* lists
@@ -274,16 +277,18 @@ every incident, and the menu and the sign-in then open it that way.
   a name, or *2 categories*); *Escape* or a click outside closes it. Ticking every category is
   not the same as none: the incidents without a category are left out (and without an active
   assignment, for the departments). The district filter is planned (#59).
-- *Previous* and *Next* change the page. The filters and the page are part of the address
+- *Previous page* and *Next page* change the page. The filters and the page are part of the address
   (`/inbox?status=REPORTED&page=2`), so you can bookmark them or send them to a colleague. If the
   link or a reload asks you to sign in first, the inbox opens with those filters afterwards. A value
   in the address that is not valid, such as an unknown status, is left out. A page past the last
   one, however large its number, says that it has no incidents and offers *Go to the first page*.
-- *Manage* opens the detail of that incident, and *Back to the inbox* returns to the same filters
-  and page.
+- The title of an incident, or a click anywhere else on its row, opens its detail, and *Back to
+  the inbox* returns to the same filters and page. Dragging to select text, or a click with *Ctrl*,
+  *Shift* or *Alt*, does not open it (a double click on a word does); *Ctrl* and a click on the
+  title opens it in a new tab.
 - When no incident matches, the page says so and offers *Clear filters*.
-- Everything works with the keyboard: *Tab* moves between the filters, links and buttons, *Enter*
-  opens them and *Space* ticks a status. A day can be typed; it applies once its year has four
+- Everything works with the keyboard: *Tab* moves between the filters, the titles of the rows and
+  the buttons, *Enter* opens them and *Space* ticks a status. A day can be typed; it applies once its year has four
   digits. After *Clear filters*, the focus goes to the first status.
 
 ### Incident detail
@@ -510,8 +515,8 @@ those of the inbox, *Reported in* included.
 - **Filters:** the same as in the [inbox](#inbox), and they work the same way: they combine, they
   are part of the address and the page goes back to the first one. They only search your own
   incidents.
-- *Open* opens the detail of that incident, and *Back to the work queue* returns to the same
-  filters and page.
+- The title of an incident, or a click anywhere else on its row, opens its detail, and *Back to
+  the work queue* returns to the same filters and page.
 - An incident leaves the queue when it is assigned to someone else.
 
 ### Incident detail
@@ -562,7 +567,9 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     is refused under *Email*. If the server could not be reached and *Try again* then finds the
     email taken, the first attempt may have created the account before its answer was lost: the
     form says so, and *Show it in the list* filters the list by that email.
-  - **Edit** opens the account under its row: change the name or the role and select *Save changes*.
+  - The name of an account, or a click anywhere on its row, opens the account under its row; the
+    name or *Close* closes it. While an account is open, a click on a row does nothing, so copying
+    an email does not lose a change; the name of another account opens that one instead. Change the name or the role and select *Save changes*.
     Only what you changed is sent, so a change another administrator made to a different field at
     the same time is kept; if you both change the same field, the last save wins. A role change
     reaches the person at the latest about 15 minutes later, when their session refreshes. Your
@@ -587,9 +594,11 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   - If the list cannot be read again, for example when you come back to the tab, it stays on screen
     with an open account and what you typed in it, under a notice with *Try again*.
 - **Audit log:** who did what and when, newest first, 20 entries per page. Each row shows the
-  actor, the action, the record it was about and the values the change replaced and set
-  (`role: TECHNICIAN → MUNICIPAL_OPERATOR`). Names and incident titles are the current ones; a
-  record that no longer exists says so. An incident links to its detail.
+  actor, the action, the record it was about and, one line per field, the value the change
+  replaced and the one it set, in words (*Role: Technician → Municipal operator*, *Category: none
+  → Street lighting*). Names and incident titles are the current ones; a record that no longer
+  exists says so, and so does a category that was deactivated. An incident links to its detail.
+  - If the list cannot be read again, it stays on screen under a notice with *Try again*.
   - Filter by one or several actions and by days (both included, in Málaga time). Click an
     actor's name to see only their entries; the chip in the filter bar removes that filter.
   - The filters and the page stay in the address, so reloading or going back keeps them.

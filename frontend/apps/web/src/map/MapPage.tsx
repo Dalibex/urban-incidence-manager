@@ -17,7 +17,7 @@ import { useRememberFilters } from '../incidents/filters/remembered-filters';
 import { useCategories, useDepartments, useIncidentLocations } from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
-import { LoadFailure } from '../incidents/LoadFailure';
+import { LoadFailure } from '../components/LoadFailure';
 import { filterSummary } from './filter-summary';
 import { IncidentPanel } from './IncidentPanel';
 import { MapDashboard } from './MapDashboard';

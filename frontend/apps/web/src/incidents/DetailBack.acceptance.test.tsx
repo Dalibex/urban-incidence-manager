@@ -95,13 +95,13 @@ describe('going back from a detail with no origin (#433)', () => {
       userId: OPERATOR.id,
       fetch: api(),
     });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
 
     // A link with no navigation state, as the audit log or a shared address opens the detail.
     await act(() => router.navigate(DETAIL));
     await backTo('Back to the inbox');
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(router.state.location.search).toBe('?priority=HIGH');
     expect(menuLink('Inbox')).toBe('/inbox?priority=HIGH');
     expect(window.localStorage.getItem(`urbanpulse.list-filters.inbox.${OPERATOR.id}`)).toBe(
@@ -117,7 +117,7 @@ describe('going back from a detail with no origin (#433)', () => {
       userId: OPERATOR.id,
       fetch: api(),
     });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     cleanup();
 
     const router = renderApp(DETAIL, { fetch: api() });
@@ -126,7 +126,7 @@ describe('going back from a detail with no origin (#433)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await backTo('Back to the inbox');
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(router.state.location.search).toBe('?priority=HIGH');
     expect(menuLink('Inbox')).toBe('/inbox?priority=HIGH');
   });
@@ -138,12 +138,12 @@ describe('going back from a detail with no origin (#433)', () => {
       userId: technician.id,
       fetch: api(technician),
     });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
 
     await act(() => router.navigate(DETAIL));
     await backTo('Back to the work queue');
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(router.state.location.search).toBe('?status=IN_PROGRESS');
     expect(menuLink('Work queue')).toBe('/work-queue?status=IN_PROGRESS');
   });
@@ -153,7 +153,7 @@ describe('going back from a detail with no origin (#433)', () => {
 
     await backTo('Back to the inbox');
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(router.state.location.search).toBe('?status=REPORTED');
   });
 
@@ -165,7 +165,7 @@ describe('going back from a detail with no origin (#433)', () => {
 
     await backTo('Back to the inbox');
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(router.state.location.search).toBe('?status=REPORTED');
     expect(screen.queryByRole('alert')).toBeNull();
   });

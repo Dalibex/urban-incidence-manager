@@ -1,7 +1,7 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@urbanpulse/api-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { PATHS } from '../routing/access';
 import { fakeApi, json, renderApp } from '../test-utils';
@@ -12,8 +12,8 @@ type StatusChange = components['schemas']['StatusChangeResponse'];
 
 /**
  * Acceptance tests of #69 for the operator inbox (#46). They go through the real route table with
- * a fake API, so they only rely on what the contract and the issue fix: the columns, the Manage
- * action, and "not available" for missing values. The screens decide everything else.
+ * a fake API, so they only rely on what the contract and the issue fix: the columns, the link of
+ * each row to its detail, and "not available" for missing values. The screens decide everything else.
  */
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -168,12 +168,9 @@ async function shownTitles(expectedFirst: string): Promise<string[]> {
   });
 }
 
+/** The title of a row is its link to the detail (#382). */
 async function openDetail(title: string) {
-  const row = (await screen.findByText(title)).closest('tr');
-  expect(row, `no row for ${title}`).not.toBeNull();
-  const manage = control(row!, /manage/i);
-  expect(manage, `no Manage action in the row of ${title}`).not.toBeNull();
-  await userEvent.click(manage!);
+  await userEvent.click(await screen.findByRole('link', { name: title }));
 }
 
 describe('operator inbox', () => {
@@ -230,7 +227,7 @@ describe('operator inbox', () => {
     expect(within(row).getByText(/high/i)).toBeDefined();
   });
 
-  // #69, T5: Manage opens the detail with the report data and the whole history.
+  // #69, T5: the row opens the detail with the report data and the whole history.
   it('opens the detail with the report data and the full history, internal entries included', async () => {
     renderApp(PATHS.inbox, {
       role: 'MUNICIPAL_OPERATOR',
@@ -301,6 +298,116 @@ describe('operator inbox', () => {
     expect(within(location).getAllByText(text).length).toBeGreaterThan(0);
     expect(within(location).queryByRole('link')).toBeNull();
     expect(within(location).queryByText('Calle Larios 12')).toBeNull();
+  });
+
+  // #382: the count says what the list holds, and the focus stays on the button that turned the page.
+  it('counts the incidents and keeps the focus on Next page at the last page', async () => {
+    const fetch = fakeApi({ 'GET /incidents': pagedIncidents(INCIDENTS, []) });
+    renderApp(PATHS.inbox, { role: 'MUNICIPAL_OPERATOR', fetch });
+
+    const count = await screen.findByText('25 incidents, page 1 of 2');
+    expect(count.getAttribute('role')).toBe('status');
+    const next = screen.getByRole('button', { name: 'Next page' });
+    next.focus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(await screen.findByText('25 incidents, page 2 of 2')).toBe(count);
+    expect(next.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(next);
+  });
+
+  it('opens the detail with Enter on the title of a row', async () => {
+    const router = renderApp(PATHS.inbox, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: inboxApi(STREETLIGHT, STREETLIGHT_HISTORY),
+    });
+
+    (await screen.findByRole('link', { name: 'Street light off' })).focus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { name: 'Street light off' })).toBeDefined();
+    expect(router.state.location.pathname).toContain(STREETLIGHT_ID);
+    // The same return state as before (#263): the detail leads back to the inbox.
+    expect(router.state.location.state).toEqual({ from: 'inbox', search: '' });
+  });
+
+  describe('a click on the row (#382)', () => {
+    async function categoryCell(): Promise<HTMLElement> {
+      const row = (await screen.findByRole('link', { name: 'Street light off' })).closest('tr')!;
+      return within(row).getByText('Street lighting');
+    }
+
+    it('opens the detail from any cell, but not while text is selected', async () => {
+      const router = renderApp(PATHS.inbox, {
+        role: 'MUNICIPAL_OPERATOR',
+        fetch: inboxApi(STREETLIGHT, STREETLIGHT_HISTORY),
+      });
+      const cell = await categoryCell();
+      const inboxPath = router.state.location.pathname;
+
+      const selection = vi.spyOn(window, 'getSelection').mockReturnValue({
+        toString: () => 'Street',
+      } as Selection);
+      await userEvent.click(cell);
+      expect(router.state.location.pathname).toBe(inboxPath);
+      selection.mockRestore();
+
+      await userEvent.click(cell);
+      expect(await screen.findByRole('heading', { name: 'Street light off' })).toBeDefined();
+      expect(router.state.location.state).toEqual({ from: 'inbox', search: '' });
+    });
+
+    it.each([
+      ['Ctrl', 'Control'],
+      ['Meta', 'Meta'],
+      ['Shift', 'Shift'],
+      ['Alt', 'Alt'],
+    ])('does not open the detail on a %s-click', async (_name, key) => {
+      const router = renderApp(PATHS.inbox, {
+        role: 'MUNICIPAL_OPERATOR',
+        fetch: inboxApi(STREETLIGHT, STREETLIGHT_HISTORY),
+      });
+      const cell = await categoryCell();
+      const inboxPath = router.state.location.pathname;
+
+      // One user-event instance, so the held key is still down when the click happens.
+      const user = userEvent.setup();
+      await user.keyboard(`{${key}>}`);
+      await user.click(cell);
+      await user.keyboard(`{/${key}}`);
+
+      expect(router.state.location.pathname).toBe(inboxPath);
+    });
+
+    it('does not open the detail on a right-click', async () => {
+      const router = renderApp(PATHS.inbox, {
+        role: 'MUNICIPAL_OPERATOR',
+        fetch: inboxApi(STREETLIGHT, STREETLIGHT_HISTORY),
+      });
+      const cell = await categoryCell();
+      const inboxPath = router.state.location.pathname;
+
+      await userEvent.pointer({ keys: '[MouseRight]', target: cell });
+
+      expect(router.state.location.pathname).toBe(inboxPath);
+    });
+
+    it('navigates once when the title link itself is clicked', async () => {
+      const router = renderApp(PATHS.inbox, {
+        role: 'MUNICIPAL_OPERATOR',
+        fetch: inboxApi(STREETLIGHT, STREETLIGHT_HISTORY),
+      });
+      await screen.findByRole('link', { name: 'Street light off' });
+      const inboxPath = router.state.location.pathname;
+
+      await openDetail('Street light off');
+
+      expect(await screen.findAllByRole('heading', { name: 'Street light off' })).toHaveLength(1);
+      expect(router.state.location.pathname).toContain(STREETLIGHT_ID);
+      // One entry was added: going back leads to the inbox, not to a second copy of the detail.
+      await act(() => router.navigate(-1));
+      expect(router.state.location.pathname).toBe(inboxPath);
+    });
   });
 
   // #69, T6: an unknown place is "not available", never empty, "null" or a made-up value.

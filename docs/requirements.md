@@ -174,7 +174,7 @@ authenticator app (#57, ADR-0021); the first time, the screen shows a QR code to
 - **Map** (#196): the operator's map with the incidents assigned to them, and its dashboard
   (#177) with their counts; the menu opens it on `ASSIGNED` and `IN_PROGRESS`, like the queue.
 - **Work queue** (#51): the incidents assigned to them, with the filters and columns of the inbox
-  (date reported, title, address, category, status and priority). It opens on `ASSIGNED` and `IN_PROGRESS`
+  (title, address, category, status, priority and date reported). It opens on `ASSIGNED` and `IN_PROGRESS`
   (#187).
 - **Incident detail** (#51): report data, photos (#194), the weather in the *Context* section
   (#308) and the history, read-only. *Accept* (`ASSIGNED` → `IN_PROGRESS`), *Comment* (#50) and
@@ -188,8 +188,8 @@ authenticator app (#57, ADR-0021); the first time, the screen shows a QR code to
 - **Users** (#40): list filtered by name, email and role; create a staff account with a role; edit
   the name and role; **deactivate** (not delete) an account; **reset the second factor** of a
   staff account with a reason (#57).
-- **Audit log** (#41): read-only list filtered by date, actor and action; columns date, actor,
-  action, target and details.
+- **Audit log** (#41): read-only list filtered by date, actor and action; columns actor, action,
+  record, changes and date.
 - **Not in the MVP:** the *Sources* screen for external data sources (it goes with RF23).
 
 ### Web: auditor

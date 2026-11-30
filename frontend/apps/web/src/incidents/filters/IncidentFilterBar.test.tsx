@@ -439,8 +439,9 @@ describe('IncidentFilterBar', () => {
     await userEvent.click(clear);
 
     expect(changes).toHaveBeenLastCalledWith({});
-    expect(clear).toHaveProperty('disabled', true);
-    // The disabled button cannot keep the focus, so it moves to the first filter (#78, T1).
+    // Unavailable but focusable (aria-disabled): with nothing left to clear, the focus goes to the
+    // first filter (#78, T1).
+    expect(clear.getAttribute('aria-disabled')).toBe('true');
     expect(document.activeElement).toBe(statusChoice('Reported'));
     expect(statusChoice('Reopened').checked).toBe(false);
     expect(screen.getByRole('button', { name: 'Category: All categories' })).toBeDefined();

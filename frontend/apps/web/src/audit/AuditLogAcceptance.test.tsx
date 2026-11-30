@@ -59,7 +59,7 @@ describe('audit log, acceptance of #64', () => {
       fetch,
     });
 
-    expect(await screen.findByText('No entries match these filters.')).toBeDefined();
+    expect(await screen.findByText('No entries match these filters')).toBeDefined();
     expect(screen.queryByRole('table')).toBeNull();
     expect(queries[0]!.getAll('action')).toEqual(['ENABLE_USER']);
 
@@ -79,8 +79,8 @@ describe('audit log, acceptance of #64', () => {
   it('says the audit log is empty when nothing was recorded yet', async () => {
     renderApp(PATHS.auditLog, { role: 'ADMINISTRATOR', fetch: auditApi(page([])).fetch });
 
-    expect(await screen.findByText('The audit log is empty.')).toBeDefined();
-    expect(screen.queryByText('No entries match these filters.')).toBeNull();
+    expect(await screen.findByText('The audit log is empty')).toBeDefined();
+    expect(screen.queryByText('No entries match these filters')).toBeNull();
   });
 
   // T9: a page past the last one, from an old link, leads back to the first page.
@@ -88,7 +88,7 @@ describe('audit log, acceptance of #64', () => {
     const { fetch, queries } = auditApi(page([], 1, 2), page([ENTRY]));
     renderApp(`${PATHS.auditLog}?page=3`, { role: 'ADMINISTRATOR', fetch });
 
-    expect(await screen.findByText('Page 3 has no entries.')).toBeDefined();
+    expect(await screen.findByText('Page 3 has no entries')).toBeDefined();
 
     await userEvent.click(screen.getByRole('button', { name: 'Go to the first page' }));
 

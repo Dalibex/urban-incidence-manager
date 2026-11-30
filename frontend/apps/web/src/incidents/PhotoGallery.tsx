@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 
 import { useAttachmentContent, useIncidentAttachments } from './incident-queries';
 import styles from './Incidents.module.css';
-import { LoadFailure } from './LoadFailure';
+import { LoadFailure } from '../components/LoadFailure';
 
 type Attachment = components['schemas']['AttachmentResponse'];
 

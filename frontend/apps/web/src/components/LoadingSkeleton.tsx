@@ -6,8 +6,7 @@ import {
 } from '@urbanpulse/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 
-import styles from './Incidents.module.css';
-import skeleton from './Skeleton.module.css';
+import skeleton from './LoadingSkeleton.module.css';
 
 /**
  * Stands in for one part of a screen while its query is pending (#174). Screen readers hear what is
@@ -18,7 +17,7 @@ export function LoadingSkeleton({ what, children }: LoadingSkeletonProps<ReactNo
   const stage = useLoadingStage();
   return (
     <div>
-      <p role="status" className={stage === 'slow' ? skeleton.slow : styles.visuallyHidden}>
+      <p role="status" className={stage === 'slow' ? skeleton.slow : skeleton.visuallyHidden}>
         {stage === 'slow'
           ? `Still loading ${what}. The server is taking longer than usual.`
           : `Loading ${what}…`}

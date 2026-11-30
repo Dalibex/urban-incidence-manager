@@ -1,52 +1,45 @@
-import styles from './Incidents.module.css';
+import { Button } from '../components/Button';
+import styles from './Table.module.css';
 
 interface PaginationProps {
   /** Accessible name of the navigation, as in "Pages of the inbox". */
   label: string;
-  /** What the list counts, singular and plural, as in `['incident', 'incidents']`. */
-  noun: readonly [string, string];
   page: number;
   totalPages: number;
-  totalElements: number;
-  loading: boolean;
   onGoTo: (page: number) => void;
 }
 
-/** Previous and next page of a paginated list; `page` starts at 1, as people count. */
-export function Pagination({
-  label,
-  noun,
-  page,
-  totalPages,
-  totalElements,
-  loading,
-  onGoTo,
-}: PaginationProps) {
+/**
+ * Previous and next page of a paginated list; `page` starts at 1, as people count. The buttons stay
+ * usable while the next page loads: each press moves one page from the address. At the first or
+ * the last page the shared button keeps the focus, so a keyboard user is not sent to the top. A
+ * list of one page has no other page to go to, so it shows no buttons.
+ */
+export function Pagination({ label, page, totalPages, onGoTo }: PaginationProps) {
+  if (totalPages <= 1) {
+    return null;
+  }
   return (
     <nav className={styles.pagination} aria-label={label}>
-      <p className={styles.muted} aria-live="polite">
-        Page {page} of {totalPages} ({totalElements} {totalElements === 1 ? noun[0] : noun[1]})
-      </p>
-      <div className={styles.pageButtons}>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={() => onGoTo(page - 1)}
-          disabled={loading || page <= 1}
-        >
-          Previous page
-        </button>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={() => onGoTo(page + 1)}
-          disabled={loading || page >= totalPages}
-        >
-          Next page
-        </button>
-      </div>
+      <Button
+        variant="secondary"
+        label="Previous page"
+        disabled={page <= 1}
+        onPress={() => onGoTo(page - 1)}
+      />
+      <Button
+        variant="secondary"
+        label="Next page"
+        disabled={page >= totalPages}
+        onPress={() => onGoTo(page + 1)}
+      />
     </nav>
   );
+}
+
+/** What the empty state of a page past the last one says: *The list has 3 pages.* */
+export function pageCountText(totalPages: number): string {
+  return `The list has ${totalPages} ${totalPages === 1 ? 'page' : 'pages'}.`;
 }
 
 /** The page of the address, starting at 1; anything else shows the first page. */

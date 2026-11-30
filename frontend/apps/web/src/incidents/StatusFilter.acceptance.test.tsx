@@ -97,7 +97,7 @@ describe('several statuses in the status filter (#218)', () => {
       role: 'MUNICIPAL_OPERATOR',
       fetch: inboxApi(requests),
     });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
 
     statusChoice('Reported').focus();
     await userEvent.tab();
@@ -122,7 +122,7 @@ describe('several statuses in the status filter (#218)', () => {
 
     await signIn();
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Assigned', 'In progress']);
     expect(new URLSearchParams(router.state.location.search).getAll('status')).toEqual([
       'ASSIGNED',
@@ -138,7 +138,7 @@ describe('several statuses in the status filter (#218)', () => {
 
     await signIn();
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Reported']);
   });
 
@@ -146,23 +146,23 @@ describe('several statuses in the status filter (#218)', () => {
   it('reopens the inbox from the menu with the filters last used on it', async () => {
     const router = renderApp(PATHS.signIn, { fetch: inboxApi([]) });
     await signIn();
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     const menu = screen.getByRole('navigation', { name: 'Main' });
 
     await userEvent.click(statusChoice('Reopened'));
     await act(() => router.navigate('/elsewhere'));
     await userEvent.click(within(menu).getByRole('link', { name: 'Inbox' }));
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Reported', 'Reopened']);
 
     // The first button is the one of the filter bar; the empty state has the other.
     await userEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]!);
-    await screen.findByText('There are no incidents yet.');
+    await screen.findByText('There are no incidents yet');
     await act(() => router.navigate('/elsewhere'));
     await userEvent.click(within(menu).getByRole('link', { name: 'Inbox' }));
 
-    await screen.findByText('There are no incidents yet.');
+    await screen.findByText('There are no incidents yet');
     expect(tickedStatuses()).toEqual([]);
     expect(router.state.location.search).toBe('');
   });
@@ -173,7 +173,7 @@ describe('several statuses in the status filter (#218)', () => {
       role: 'MUNICIPAL_OPERATOR',
       fetch: inboxApi([]),
     });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     await act(() => first.navigate('/elsewhere'));
     cleanup();
 
@@ -186,7 +186,7 @@ describe('several statuses in the status filter (#218)', () => {
       within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Inbox' }),
     );
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Reported']);
     expect(second.state.location.search).toBe('?status=REPORTED');
   });
@@ -198,7 +198,7 @@ describe('several statuses in the status filter (#218)', () => {
       role: 'MUNICIPAL_OPERATOR',
       fetch: inboxApi(requests),
     });
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
 
     await userEvent.click(statusChoice('Assigned'));
 
@@ -220,7 +220,7 @@ describe('several statuses in the status filter (#218)', () => {
       fetch: inboxApi(requests),
     });
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Closed']);
     expect(requests.at(-1)!.getAll('status')).toEqual(['CLOSED']);
   });
@@ -233,11 +233,11 @@ describe('several statuses in the status filter (#218)', () => {
       fetch: inboxApi(requests),
     });
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     const [, emptyState] = screen.getAllByRole('button', { name: 'Clear filters' });
     await userEvent.click(emptyState!);
 
-    expect(await screen.findByText('There are no incidents yet.')).toBeDefined();
+    expect(await screen.findByText('There are no incidents yet')).toBeDefined();
     expect(router.state.location.search).toBe('');
     expect(tickedStatuses()).toEqual([]);
     expect(requests.at(-1)!.has('status')).toBe(false);
@@ -267,7 +267,7 @@ describe('several statuses in the status filter (#218)', () => {
     available = true;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Reported', 'Reopened']);
     expect(requests.at(-1)!.getAll('status')).toEqual(['REPORTED', 'REOPENED']);
   });
@@ -277,14 +277,14 @@ describe('several statuses in the status filter (#218)', () => {
     const { current, fetch } = sharedBrowserApi();
     renderApp(PATHS.signIn, { fetch });
     await signIn();
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     await userEvent.click(statusChoice('Reopened'));
     await signOut();
 
     current.user = { ...OPERATOR, id: 'second-operator' };
     await signIn();
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Reported']);
     expect(window.localStorage.getItem('urbanpulse.list-filters.inbox.second-operator')).toBe(
       '?status=REPORTED',
@@ -300,7 +300,7 @@ describe('several statuses in the status filter (#218)', () => {
     const { fetch } = sharedBrowserApi();
     const router = renderApp(PATHS.signIn, { fetch });
     await signIn();
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     await userEvent.click(statusChoice('Reopened'));
     await signOut();
     // No address to return to: the landing path decides.
@@ -308,7 +308,7 @@ describe('several statuses in the status filter (#218)', () => {
 
     await signIn();
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Reported', 'Reopened']);
     expect(router.state.location.search).toBe('?status=REPORTED&status=REOPENED');
   });
@@ -322,7 +322,7 @@ describe('several statuses in the status filter (#218)', () => {
     });
     const router = renderApp(PATHS.home, { role: 'MUNICIPAL_OPERATOR', fetch: inboxApi([]) });
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(tickedStatuses()).toEqual(['Reported']);
     await userEvent.click(statusChoice('Reopened'));
     const menu = screen.getByRole('navigation', { name: 'Main' });
