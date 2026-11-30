@@ -1,7 +1,8 @@
 /* The enlarged photo (#383). It enters like the shared confirm dialog (components/ConfirmDialog.module.css)
-   and leaves faster. Every value is a token (theme.ts). A native `<dialog>` is `display: none` until
-   it is open, so `display` is only set under `[open]`. The dialog has no padding of its own: the
-   panel fills it, so a click on the dialog itself is on its backdrop. */
+   and leaves faster. Every value is a token (theme.ts), except the share of the window the viewer
+   and the photo take (`vw`, `vh`), which frontend/DESIGN.md gives. A native `<dialog>` is
+   `display: none` until it is open, so `display` is only set under `[open]`. The dialog has no
+   padding of its own: the panel fills it, so a click on the dialog itself is on its backdrop. */
 
 .dialog {
   inline-size: 90vw;
