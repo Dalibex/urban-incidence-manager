@@ -69,7 +69,7 @@ services:
       # Evidence storage policy (ADR-0013). Fixed to the mount point of evidence_data: the
       # STORAGE_BASE_PATH of .env is the folder of the backend run from the IDE (#275).
       STORAGE_BASE_PATH: /app/storage
-      EVIDENCE_MAX_FILE_SIZE: ${EVIDENCE_MAX_FILE_SIZE:-10MB}
+      EVIDENCE_MAX_FILE_SIZE: ${EVIDENCE_MAX_FILE_SIZE:-10000000B}
       EVIDENCE_MAX_FILES_PER_INCIDENT: ${EVIDENCE_MAX_FILES_PER_INCIDENT:-5}
       # Weather of each incident from Open-Meteo (ADR-0018, docs/deployment.md).
       WEATHER_ENRICHMENT_ENABLED: ${WEATHER_ENRICHMENT_ENABLED:-true}
