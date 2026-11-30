@@ -24,6 +24,8 @@ tokens** issued by our own API.
   bcrypt); login is rate limited.
 - **Authorization:** role checks in the API (`CITIZEN`, `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`, `ANALYST`); the client only hides
   UI that the user cannot use, it never enforces permissions.
+  *Note (2026-11-30, #355):* the role `AUDITOR` joins that list. It reads the audit trail and
+  nothing else.
 - **Social login** (Google, Apple, GitHub) can be added later as a registration path without
   changing the token model.
 

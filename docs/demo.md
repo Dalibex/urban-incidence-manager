@@ -17,7 +17,7 @@ it. The demo runs the same code as any other environment; only the `demo` profil
 
 ## 👥 Demo Data
 
-Five users, one per role, and fifteen incidents in Málaga reported by the citizen over the last two
+Six users, one per role, and fifteen incidents in Málaga reported by the citizen over the last two
 weeks, so that every status of the lifecycle has an example, each with a history allowed by
 [ADR-0020](adr/0020-incident-lifecycle-transitions.md).
 
@@ -28,10 +28,11 @@ weeks, so that every status of the lifecycle has an example, each with a history
 | `demo.technician@example.com` | Sergio Molina | `TECHNICIAN` |
 | `demo.admin@example.com` | Isabel Romero | `ADMINISTRATOR` |
 | `demo.analyst@example.com` | Diego Herrera | `ANALYST` |
+| `demo.auditor@example.com` | Irene Campos | `AUDITOR` |
 
 Every user signs in with the password in `DEMO_PASSWORD`. It is never written in the repository.
 
-The four staff users also need the second factor ([security guide](security.md#-second-factor)).
+The five staff users also need the second factor ([security guide](security.md#-second-factor)).
 Enrol them before the demo: sign in once with each one on the web, scan the QR code with an
 authenticator app on the presenter's phone (Google Authenticator, Microsoft Authenticator, Aegis…)
 and type the code it shows. From then on each sign-in asks for the current code of that account.

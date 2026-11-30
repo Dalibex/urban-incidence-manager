@@ -266,7 +266,7 @@ An operation agreed ahead (see [What the Contract Defines](#-what-the-contract-d
          description: |
            The incident, if the user may see it.
            Roles: `CITIZEN` (own incidents), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-           `ADMINISTRATOR`. `ANALYST` gets `403`.
+           `ADMINISTRATOR`. `ANALYST` and `AUDITOR` get `403`.
          parameters:
            - $ref: "#/components/parameters/IncidentId"
          responses:

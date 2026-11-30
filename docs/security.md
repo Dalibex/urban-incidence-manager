@@ -207,9 +207,9 @@ Staff accounts confirm each sign-in with a code of an authenticator app (TOTP, R
 the role of the account, whatever the client, so a staff account cannot sign in from the mobile
 app, which has no code step.
 
-- **Who:** the roles in `MFA_REQUIRED_ROLES`, every staff role by default. Citizens never get it:
-  the backend refuses to start with `CITIZEN` in the list, since the mobile app has no code step.
-  An empty value turns the second factor off, which only makes sense on a developer's machine; the
+- **Who:** the roles in `MFA_REQUIRED_ROLES`, every staff role by default, the auditor included. Citizens never get
+  it: the backend refuses to start with `CITIZEN` in the list, since the mobile app has no code
+  step. An empty value turns the second factor off, which only makes sense on a developer's machine; the
   backend logs a warning when it starts that way.
 - **Two steps:** a right password returns `202` with a challenge and no tokens. The challenge is an
   opaque, single-use token of 256 random bits that expires after 5 minutes. The database keeps its
@@ -327,7 +327,9 @@ Rules for code that records an entry:
   repository has no `delete`, and a trigger (migration V8) rejects `UPDATE`, `DELETE` and
   `TRUNCATE` on the table. For the same reason an `AuditAction` constant is never renamed or removed.
 
-Administrators read the whole trail through `GET /audit-entries` and the *Audit log* screen (#41).
+Administrators and auditors read the whole trail through `GET /audit-entries` and the *Audit log*
+screen (#41, #355). The auditor reads nothing else: every other operation answers it `403`, except
+those open to every signed-in user (see *Permission Matrix*).
 The listing shows each actor's and record's current name, read with the page, so the entries
 themselves never need to store a name.
 
@@ -435,50 +437,50 @@ matches, such as `/api/v1/nothing`, instead of `404`. A path that a rule matches
 Spring MVC: `GET /incidents/` matches `/incidents/*` with an empty segment, so a role it allows gets
 `404`.
 
-| Operation | Public | CITIZEN | MUNICIPAL_OPERATOR | TECHNICIAN | ADMINISTRATOR | ANALYST |
-| --- | --- | --- | --- | --- | --- | --- |
-| `POST /registrations` | ✓ | | | | | |
-| `POST /sessions` | ✓ | | | | | |
-| `POST /sessions/refresh` | ✓ | | | | | |
-| `POST /password-changes` | ✓ | | | | | |
-| `POST /mfa-enrollments` | ✓, the challenge is the credential | | | | | |
-| `POST /mfa-verifications` | ✓, the challenge and the code are the credentials | | | | | |
-| `DELETE /sessions/current` | | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `GET /users/me` | | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `GET /users` | | | | | ✓ | |
-| `POST /users` | | | | | ✓, staff roles only | |
-| `GET /users/{id}` | | | | | ✓ | |
-| `PATCH /users/{id}` | | | | | ✓, staff roles only, not their own role or account | |
-| `POST /users/{id}/mfa-resets` | | | | | ✓ | |
-| `GET /categories` | | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `GET /departments` | | | ✓ | ✓ | ✓ | |
-| `GET /technicians` | | | ✓ | | ✓ | |
-| `GET /incidents` | | own | ✓ | assigned | ✓ | |
-| `POST /incidents` | | ✓ | | | | |
-| `GET /incidents/{id}` | | own | ✓ | assigned | ✓ | |
-| `PATCH /incidents/{id}` | | | ✓ | | ✓ | |
-| `GET /incidents/{id}/classification-changes` | | | ✓ | assigned | ✓ | |
-| `GET /incidents/{id}/status-changes` | | own, citizen view | ✓ | assigned | ✓ | |
-| `POST /incidents/{id}/validation` | | | ✓ | | ✓ | |
-| `POST /incidents/{id}/rejection` | | | ✓ | | ✓ | |
-| `POST /incidents/{id}/information-requests` | | | ✓ | | ✓ | |
-| `POST /incidents/{id}/assignments` | | | ✓ | | ✓ | |
-| `POST /incidents/{id}/acceptance` | | | | assigned | | |
-| `POST /incidents/{id}/resolution` | | | | assigned | | |
-| `POST /incidents/{id}/closure` | | | ✓ | | ✓ | |
-| `POST /incidents/{id}/reopening` | | | ✓ | | ✓ | |
-| `GET /incidents/{id}/attachments` | | own, only their photos | ✓ | assigned | ✓ | |
-| `POST /incidents/{id}/attachments` | | own, only while `REPORTED` | ✓ | assigned | ✓ | |
-| `GET /attachments/{id}/content` | | own, only their photos | ✓ | assigned | ✓ | |
-| `GET /attachments/{id}/thumbnail` | | own, only their photos | ✓ | assigned | ✓ | |
-| `GET /incidents/{id}/comments` | | | ✓ | assigned | ✓ | |
-| `POST /incidents/{id}/comments` | | | ✓ | assigned | ✓ | |
-| `GET /incidents/{id}/urban-context` | | | ✓ | assigned | ✓ | |
-| `GET /incident-locations` | | | ✓ | assigned | ✓ | |
-| `GET /incident-statistics` | | | ✓ | assigned | ✓ | |
-| `GET /audit-entries` | | | | | ✓ | |
-| `GET /incident-reports` | | | | | ✓ | ✓ |
-| `GET /places` | | ✓ | | | | |
+| Operation | Public | CITIZEN | MUNICIPAL_OPERATOR | TECHNICIAN | ADMINISTRATOR | ANALYST | AUDITOR |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `POST /registrations` | ✓ | | | | | | |
+| `POST /sessions` | ✓ | | | | | | |
+| `POST /sessions/refresh` | ✓ | | | | | | |
+| `POST /password-changes` | ✓ | | | | | | |
+| `POST /mfa-enrollments` | ✓, the challenge is the credential | | | | | | |
+| `POST /mfa-verifications` | ✓, the challenge and the code are the credentials | | | | | | |
+| `DELETE /sessions/current` | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `GET /users/me` | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `GET /users` | | | | | ✓ | | |
+| `POST /users` | | | | | ✓, staff roles only | | |
+| `GET /users/{id}` | | | | | ✓ | | |
+| `PATCH /users/{id}` | | | | | ✓, staff roles only, not their own role or account | | |
+| `POST /users/{id}/mfa-resets` | | | | | ✓ | | |
+| `GET /categories` | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `GET /departments` | | | ✓ | ✓ | ✓ | | |
+| `GET /technicians` | | | ✓ | | ✓ | | |
+| `GET /incidents` | | own | ✓ | assigned | ✓ | | |
+| `POST /incidents` | | ✓ | | | | | |
+| `GET /incidents/{id}` | | own | ✓ | assigned | ✓ | | |
+| `PATCH /incidents/{id}` | | | ✓ | | ✓ | | |
+| `GET /incidents/{id}/classification-changes` | | | ✓ | assigned | ✓ | | |
+| `GET /incidents/{id}/status-changes` | | own, citizen view | ✓ | assigned | ✓ | | |
+| `POST /incidents/{id}/validation` | | | ✓ | | ✓ | | |
+| `POST /incidents/{id}/rejection` | | | ✓ | | ✓ | | |
+| `POST /incidents/{id}/information-requests` | | | ✓ | | ✓ | | |
+| `POST /incidents/{id}/assignments` | | | ✓ | | ✓ | | |
+| `POST /incidents/{id}/acceptance` | | | | assigned | | | |
+| `POST /incidents/{id}/resolution` | | | | assigned | | | |
+| `POST /incidents/{id}/closure` | | | ✓ | | ✓ | | |
+| `POST /incidents/{id}/reopening` | | | ✓ | | ✓ | | |
+| `GET /incidents/{id}/attachments` | | own, only their photos | ✓ | assigned | ✓ | | |
+| `POST /incidents/{id}/attachments` | | own, only while `REPORTED` | ✓ | assigned | ✓ | | |
+| `GET /attachments/{id}/content` | | own, only their photos | ✓ | assigned | ✓ | | |
+| `GET /attachments/{id}/thumbnail` | | own, only their photos | ✓ | assigned | ✓ | | |
+| `GET /incidents/{id}/comments` | | | ✓ | assigned | ✓ | | |
+| `POST /incidents/{id}/comments` | | | ✓ | assigned | ✓ | | |
+| `GET /incidents/{id}/urban-context` | | | ✓ | assigned | ✓ | | |
+| `GET /incident-locations` | | | ✓ | assigned | ✓ | | |
+| `GET /incident-statistics` | | | ✓ | assigned | ✓ | | |
+| `GET /audit-entries` | | | | | ✓ | | ✓ |
+| `GET /incident-reports` | | | | | ✓ | ✓ | |
+| `GET /places` | | ✓ | | | | | |
 
 User management is for administrators only. They cannot change their own role or disable their
 own account, nor give a staff role to a citizen account or the reverse (`422`). Nor can they

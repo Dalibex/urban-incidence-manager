@@ -181,7 +181,7 @@ while you create the first administrator).
 | `BACKEND_PORT` | `8080` | — | | `backend` | Port on your machine, development only; inside the container the API always listens on 8080 |
 | `JWT_SECRET` | empty | empty | ✓ | `backend` | Signs the access tokens, at least 32 bytes ([security guide](security.md)). The backend does not start without it |
 | `MFA_ENCRYPTION_KEY` | empty | empty | ✓ | `backend` | Encrypts the TOTP secrets of the second factor: 32 random bytes in Base64 (`openssl rand -base64 32`). The backend does not start without it. Losing or changing it makes every staff user enrol again ([security guide](security.md#-second-factor)) |
-| `MFA_REQUIRED_ROLES` | the four staff roles | the four staff roles | | `backend` | Roles that need the second factor, separated by commas. Empty turns it off: only on a developer's machine |
+| `MFA_REQUIRED_ROLES` | the five staff roles | the five staff roles | | `backend` | Roles that need the second factor, separated by commas. Empty turns it off: only on a developer's machine |
 | `MFA_ISSUER` | `UrbanPulse` | `UrbanPulse` | | `backend` | Name the authenticator app shows next to the account |
 | `JWT_ACCESS_TOKEN_TTL` | `PT15M` | `PT15M` | | `backend` | Lifetime of an access token |
 | `REFRESH_TOKEN_TTL` | `P14D` | `P14D` | | `backend` | Lifetime of a refresh token |
@@ -531,6 +531,9 @@ To delete only the database and keep the rest, stop the containers with `docker 
 > Going back to an older backend image does not undo its migrations: the database keeps the newer
 > schema, and an older backend may not start on it. Locally, reset the database; anywhere else, roll
 > forward with a new migration, or restore the backup taken before the update.
+
+> [!WARNING]
+> Before you roll back below the version that adds `AUDITOR`, change the role of every auditor: an older backend cannot read the role.
 
 ## 🛟 Restarts and Logs
 

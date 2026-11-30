@@ -438,7 +438,7 @@ export interface paths {
          *     including an `actorId` of a user who never acted, return `200` with an empty page. An
          *     unknown parameter, or one without a value, returns `400`.
          *
-         *     Roles: `ADMINISTRATOR`.
+         *     Roles: `ADMINISTRATOR`, `AUDITOR`.
          */
         get: operations["listAuditEntries"];
         put?: never;
@@ -487,7 +487,7 @@ export interface paths {
          *     - `CITIZEN`: only the incidents they reported.
          *     - `TECHNICIAN`: only the incidents actively assigned to them.
          *     - `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`: all incidents.
-         *     - `ANALYST`: no access (`403`); analysts read the aggregated report instead
+         *     - `ANALYST`, `AUDITOR`: no access (`403`); analysts read the aggregated report instead
          *       (`getIncidentReport`, #42).
          *
          *     Sortable properties: `reportedAt`, `updatedAt`. Default `reportedAt,desc` (newest first);
@@ -543,7 +543,7 @@ export interface paths {
          *     not revealed (#37).
          *
          *     Roles: `CITIZEN` (own incidents), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-         *     `ADMINISTRATOR`. `ANALYST` gets `403`.
+         *     `ADMINISTRATOR`. `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["getIncident"];
         put?: never;
@@ -592,7 +592,7 @@ export interface paths {
          *     returns `400`.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`, `TECHNICIAN` (actively assigned; any other
-         *     technician gets `404`). `CITIZEN` and `ANALYST` get `403`.
+         *     technician gets `404`). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentClassificationChanges"];
         put?: never;
@@ -815,7 +815,7 @@ export interface paths {
          *     parameter, or one without a value, returns `400`.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`, `TECHNICIAN` (actively assigned; any other
-         *     technician gets `404`). `CITIZEN` and `ANALYST` get `403`.
+         *     technician gets `404`). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentComments"];
         put?: never;
@@ -849,7 +849,7 @@ export interface paths {
          *
          *     Roles: `CITIZEN` (own incidents, and only the photos they uploaded themselves: a photo added
          *     by staff is never listed to them), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` gets `403`.
+         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentAttachments"];
         put?: never;
@@ -872,7 +872,7 @@ export interface paths {
          *
          *     Roles: `CITIZEN` (own incidents, only while `REPORTED`; later it returns `409` with the code
          *     `ATTACHMENT_NOT_ALLOWED`), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` gets `403`.
+         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` and `AUDITOR` get `403`.
          */
         post: operations["createIncidentAttachment"];
         delete?: never;
@@ -983,7 +983,7 @@ export interface paths {
          *     These data are live and are not cached.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` (every incident), `TECHNICIAN` (active
-         *     assignments). `CITIZEN` and `ANALYST` get `403`.
+         *     assignments). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentLocations"];
         put?: never;
@@ -1020,7 +1020,7 @@ export interface paths {
          *     These data are live and are not cached.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` (every incident), `TECHNICIAN` (active
-         *     assignments). `CITIZEN` and `ANALYST` get `403`.
+         *     assignments). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["getIncidentStatistics"];
         put?: never;
@@ -1046,8 +1046,8 @@ export interface paths {
          *     eleven districts) that changes only with a new import of the boundaries, so it is not
          *     paginated.
          *
-         *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN` and `ANALYST` get
-         *     `403`.
+         *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN`, `ANALYST` and `AUDITOR`
+         *     get `403`.
          */
         get: operations["listDistricts"];
         put?: never;
@@ -1186,8 +1186,8 @@ export interface paths {
          *     `UNAVAILABLE`, never `404` or `500`.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` and `TECHNICIAN` (actively assigned), with
-         *     the same `404` rule as `getIncident`. `CITIZEN`, also for their own incident, and
-         *     `ANALYST` get `403`.
+         *     the same `404` rule as `getIncident`. `CITIZEN`, also for their own incident, `ANALYST` and
+         *     `AUDITOR` get `403`.
          */
         get: operations["getIncidentUrbanContext"];
         put?: never;
@@ -1291,7 +1291,7 @@ export interface components {
          * @example CITIZEN
          * @enum {string}
          */
-        Role: "CITIZEN" | "MUNICIPAL_OPERATOR" | "TECHNICIAN" | "ADMINISTRATOR" | "ANALYST";
+        Role: "CITIZEN" | "MUNICIPAL_OPERATOR" | "TECHNICIAN" | "ADMINISTRATOR" | "ANALYST" | "AUDITOR";
         /** @description Data to create a citizen account. */
         CreateRegistrationRequest: {
             /**

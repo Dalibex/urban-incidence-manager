@@ -9,6 +9,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A new role, `AUDITOR`, for a person who checks the audit trail without managing anything: it reads `GET /audit-entries` with the administrators and every other operation answers it `403`, except those open to every signed-in user. An administrator can create an auditor and change a role to or from `AUDITOR`. Migration `V27` adds the role to the check of the users table, and the sample data gains a dev and a demo auditor. Upgrade step: add `AUDITOR` to `MFA_REQUIRED_ROLES` in your `.env`, as the auditor reads personal data and the second factor is asked by role (#355).
 - Each JPEG or PNG photo gets a small version of at most 256 px when it is uploaded, and *My reports* in the mobile app downloads it for the thumbnail of each row instead of the whole photo: tens of KB per photo, about half a megabyte for a page of 20 reports instead of several MB. The detail of a report and the web gallery keep the whole photo. `GET /attachments/{attachmentId}/thumbnail` answers it with the same roles, `404` rules and headers as the photo, and answers the photo itself when it has none (a WebP, an image over 25 megapixels or one that cannot be read). Migration `V24` adds `thumbnail_storage_key` to the attachments. To give a thumbnail to the photos uploaded before, run `docker compose --profile admin run --rm generate-thumbnails` once after updating; it is safe to run again (#423).
 
 ### Changed
