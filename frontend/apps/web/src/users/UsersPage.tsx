@@ -254,14 +254,16 @@ function UserTable({ rows, loading, signedInId, viewKey, onReloading }: UserTabl
             {rows.map((user) => {
               const own = user.id === signedInId;
               const editing = editingId === user.id;
+              const rowOpens = editingId === null;
               const role = ROLE_LABELS[user.role];
               return (
                 <Fragment key={user.id}>
-                  {/* The row only opens the editor: a stray click on an open one, say to copy the
-                      email, must not close it and lose what was typed. The name still closes it. */}
+                  {/* A row opens the editor only while none is open: a stray click, say to copy an
+                      email, must not close an open editor and lose what was typed. The names still
+                      close it or switch to another account. */}
                   <tr
-                    className={`${editing ? '' : tableStyles.clickable} ${user.enabled ? '' : userStyles.deactivated}`}
-                    onClick={editing ? undefined : followRowPrimary}
+                    className={`${rowOpens ? tableStyles.clickable : ''} ${user.enabled ? '' : userStyles.deactivated}`}
+                    onClick={rowOpens ? followRowPrimary : undefined}
                   >
                     <td title={own ? `${user.name} (you)` : user.name}>
                       <button

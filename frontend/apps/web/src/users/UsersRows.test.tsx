@@ -96,4 +96,36 @@ describe('users rows (#382)', () => {
     expect(name.getAttribute('aria-expanded')).toBe('true');
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Pedro Gómez Ruiz');
   });
+
+  it('keeps an open editor and what was typed when another row is clicked', async () => {
+    renderUsers();
+    const pedro = await screen.findByRole('button', { name: 'Edit Pedro Gómez' });
+    const rosa = screen.getByRole('button', { name: 'Edit Rosa Díaz' });
+    const user = userEvent.setup();
+    await user.click(pedro);
+    const field = screen.getByLabelText('Name') as HTMLInputElement;
+    await user.clear(field);
+    await user.type(field, 'Pedro Gómez Ruiz');
+
+    // Say, to copy another user's email.
+    await user.click(screen.getByText('rosa.diaz@example.com'));
+
+    expect(pedro.getAttribute('aria-expanded')).toBe('true');
+    expect(rosa.getAttribute('aria-expanded')).toBe('false');
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Pedro Gómez Ruiz');
+  });
+
+  it("switches to another account from that account's name", async () => {
+    renderUsers();
+    const pedro = await screen.findByRole('button', { name: 'Edit Pedro Gómez' });
+    const rosa = screen.getByRole('button', { name: 'Edit Rosa Díaz' });
+    const user = userEvent.setup();
+    await user.click(pedro);
+
+    await user.click(rosa);
+
+    expect(pedro.getAttribute('aria-expanded')).toBe('false');
+    expect(rosa.getAttribute('aria-expanded')).toBe('true');
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Rosa Díaz');
+  });
 });
