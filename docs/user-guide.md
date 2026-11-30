@@ -283,8 +283,9 @@ every incident, and the menu and the sign-in then open it that way.
   in the address that is not valid, such as an unknown status, is left out. A page past the last
   one, however large its number, says that it has no incidents and offers *Go to the first page*.
 - The title of an incident, or a click anywhere else on its row, opens its detail, and *Back to
-  the inbox* returns to the same filters and page. A click that selects text, or with *Ctrl*,
-  *Shift* or *Alt*, does not open it; *Ctrl* and a click on the title opens it in a new tab.
+  the inbox* returns to the same filters and page. Dragging to select text, or a click with *Ctrl*,
+  *Shift* or *Alt*, does not open it (a double click on a word does); *Ctrl* and a click on the
+  title opens it in a new tab.
 - When no incident matches, the page says so and offers *Clear filters*.
 - Everything works with the keyboard: *Tab* moves between the filters, the titles of the rows and
   the buttons, *Enter* opens them and *Space* ticks a status. A day can be typed; it applies once its year has four
@@ -596,7 +597,7 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   actor, the action, the record it was about and, one line per field, the value the change
   replaced and the one it set, in words (*Role: Technician → Municipal operator*, *Category: none
   → Street lighting*). Names and incident titles are the current ones; a record that no longer
-  exists says so, and so does a category that was deleted or deactivated. An incident links to its detail.
+  exists says so, and so does a category that was deactivated. An incident links to its detail.
   - If the list cannot be read again, it stays on screen under a notice with *Try again*.
   - Filter by one or several actions and by days (both included, in Málaga time). Click an
     actor's name to see only their entries; the chip in the filter bar removes that filter.
