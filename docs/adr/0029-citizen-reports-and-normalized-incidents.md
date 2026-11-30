@@ -98,8 +98,10 @@ every action of ADR-0020 (`IncidentActionRequest`), and `targetVersion` for A.
    is not a target: a new report of it may mean the problem is back, and the operator reopens A or
    keeps the report apart. The target must be another incident: that is required data, checked
    with the reason, not a status rule.
-4. **Reports:** every report of B, including those B got from earlier merges, moves to A. B keeps
-   its own history, comments, staff photos, context and location.
+4. **Reports:** every report of B, including those B got from earlier merges, moves to A, with
+   the citizens' photos of those reports: their `attachment.incident_id` becomes A, so every read
+   of the photos of an incident keeps working by incident. B keeps its own history, comments,
+   staff photos, context and location.
 5. **History of B:** transition `MERGE` to `MERGED`, with the reason, `merged_into_id = A`, and A
    and the moved reports in `associated_data`.
 6. **History of A:** one `status_change` that keeps its status, with
@@ -129,6 +131,12 @@ with its incident. It takes no `Idempotency-Key`, like the other actions of ADR-
 submission of the same merge carries the version of B read before the first one, so it gets
 `409 CONCURRENT_MODIFICATION` and changes nothing, and the client reloads B and shows it merged.
 No key or result has to be stored, and a double submission still makes one merge (#340 T11).
+
+**Photos after a merge.** A citizen adds photos to their report only while the incident it
+belongs to now is `REPORTED` (`EvidenceService`): once the report is in A, A's status decides, and
+the old path of B, now `MERGED`, refuses them as it refuses any status other than `REPORTED`
+today. A merge may leave A with more photos than the limit per incident; the limit refuses new
+uploads only.
 
 **A merge is not undone** in this version. A wrong merge is fixed by staff handling the problem in
 A. If A is later merged into C, every report of A, those that came from B included, moves to C,
