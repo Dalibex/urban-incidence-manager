@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Button } from '../components/Button';
 import { FormMessage } from '../components/FormMessage';
+import { messageWhileTyping } from '../components/field-message';
 import { TextField } from '../components/TextField';
 import { useSession } from '../session/SessionContext';
 import styles from './Page.module.css';
@@ -128,14 +129,20 @@ export function PasswordChangeForm({
           value={newPassword}
           error={fieldErrors.newPassword}
           validate={(value) => newPasswordProblem(currentPassword, value)}
-          // A message given on sending stays until the value is right, as the field's own does.
+          // A message given on sending stays while it applies, as the field's own does.
           onChange={(event) => {
             const { value } = event.target;
             setNewPassword(value);
             setFieldErrors((current) => ({
-              newPassword: current.newPassword && newPasswordProblem(currentPassword, value),
+              newPassword: messageWhileTyping(
+                current.newPassword,
+                newPasswordProblem(currentPassword, value),
+              ),
               // Fixing the first password may also fix the mismatch shown under the second.
-              repeated: current.repeated && repeatedPasswordProblem(value, repeated),
+              repeated: messageWhileTyping(
+                current.repeated,
+                repeatedPasswordProblem(value, repeated),
+              ),
             }));
           }}
           {...fieldErrorProps}
@@ -163,13 +170,16 @@ export function PasswordChangeForm({
             const { value } = event.target;
             setRepeated(value);
             // Asked to repeat it, the user is now doing so: the first key answers that message, and a
-            // mismatch waits for leaving the field or sending. One already showing stays until fixed.
+            // mismatch waits for leaving the field or sending. One already showing stays while it applies.
             setFieldErrors((current) => ({
               ...current,
               repeated:
                 current.repeated === REPEAT_THE_PASSWORD
                   ? undefined
-                  : current.repeated && repeatedPasswordProblem(newPassword, value),
+                  : messageWhileTyping(
+                      current.repeated,
+                      repeatedPasswordProblem(newPassword, value),
+                    ),
             }));
           }}
           {...fieldErrorProps}
