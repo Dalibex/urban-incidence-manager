@@ -167,12 +167,24 @@ that table, so a merged incident leaves the inbox and the map by itself.
 
 ### The suggestion
 
-`GET /incidents/{incidentId}/merge-suggestions`, for operators and administrators, lists the open
-incidents within a configured distance of this one's `location`, opened within a configured
-window, closest first, up to a configured number. It runs only when an operator asks, never while
-a citizen reports, so it cannot block, delay or change a report. Proposed defaults, to be measured
-with the demo and `perf` data in #337 and not facts yet: 50 m, 30 days, 5 candidates. If it fails,
-the detail shows the rest and the operator can still merge an incident they find by searching.
+`GET /incidents/{incidentId}/merge-suggestions`, for operators and administrators, lists the
+incidents this one may be merged into, closest first, up to a configured number:
+
+- **Which incident asks:** only one that can be merged, `REPORTED` or `VALIDATED`. Any other gets an
+  empty list, because nothing can be merged from it.
+- **Which incidents it lists:** the valid targets of the merge, other than itself: `REPORTED`,
+  `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` or `REOPENED`; never `RESOLVED` or a final status.
+- **Distance:** between the coordinates of their `location` rows, within a configured distance.
+- **Window:** a candidate's `reported_at` is at most a configured number of days before or after
+  the `reported_at` of the incident that asks.
+
+It runs only when an operator asks, from an incident, never while a citizen reports, so it cannot
+block, delay or change a report. If it fails, the detail shows the rest and the operator can still
+merge into an incident they find by searching.
+
+**The values** are owned by this ADR, as configuration with these defaults: 50 m, 30 days and 5
+candidates. #337 measures them with the demo and `perf` data; if it changes one, it changes it here
+in the same pull request. #340 takes them from this ADR.
 
 ### The contract and the migration
 
