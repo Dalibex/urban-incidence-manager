@@ -4,7 +4,7 @@ import {
   csvFileName,
   defaultRequest,
   formatDay,
-  periodError,
+  periodErrors,
   toReportQuery,
 } from './report-period';
 
@@ -30,23 +30,27 @@ describe('report period', () => {
   });
 
   it('accepts one single day and a whole leap year', () => {
-    expect(periodError({ fromDay: '2026-11-08', toDay: '2026-11-08', groupBy: 'status' })).toBe(
-      undefined,
+    expect(periodErrors({ fromDay: '2026-11-08', toDay: '2026-11-08', groupBy: 'status' })).toEqual(
+      {},
     );
-    expect(periodError({ fromDay: '2028-01-01', toDay: '2028-12-31', groupBy: 'status' })).toBe(
-      undefined,
+    expect(periodErrors({ fromDay: '2028-01-01', toDay: '2028-12-31', groupBy: 'status' })).toEqual(
+      {},
     );
   });
 
   it('refuses a last day before the first one, as the API does', () => {
-    expect(periodError({ fromDay: '2026-11-08', toDay: '2026-11-07', groupBy: 'status' })).toBe(
-      'The last day must be on or after the first day.',
+    expect(periodErrors({ fromDay: '2026-11-08', toDay: '2026-11-07', groupBy: 'status' })).toEqual(
+      {
+        to: 'The last day must be on or after the first day.',
+      },
     );
   });
 
   it('refuses more than 366 days', () => {
-    expect(periodError({ fromDay: '2026-01-01', toDay: '2027-01-02', groupBy: 'status' })).toBe(
-      'The period may not be longer than 366 days.',
+    expect(periodErrors({ fromDay: '2026-01-01', toDay: '2027-01-02', groupBy: 'status' })).toEqual(
+      {
+        to: 'The period may not be longer than 366 days.',
+      },
     );
   });
 
@@ -54,21 +58,33 @@ describe('report period', () => {
   // summer time and end in winter time are one hour too long, and one day less is accepted.
   it('counts the limit in hours across a change to winter time', () => {
     // Summer time on 30 October 2027 (it ends on the 31st); winter time on 30 October 2028.
-    expect(periodError({ fromDay: '2027-10-30', toDay: '2028-10-29', groupBy: 'status' })).toBe(
-      'The period may not be longer than 366 days.',
+    expect(periodErrors({ fromDay: '2027-10-30', toDay: '2028-10-29', groupBy: 'status' })).toEqual(
+      {
+        to: 'The period may not be longer than 366 days.',
+      },
     );
-    expect(periodError({ fromDay: '2027-10-30', toDay: '2028-10-28', groupBy: 'status' })).toBe(
-      undefined,
+    expect(periodErrors({ fromDay: '2027-10-30', toDay: '2028-10-28', groupBy: 'status' })).toEqual(
+      {},
     );
   });
 
-  it('asks for both days when one is missing or not a real day', () => {
-    expect(periodError({ fromDay: '', toDay: '2026-11-08', groupBy: 'status' })).toBe(
-      'Choose the first and the last day of the period.',
+  it('marks From when it is not a real day, and To when it is', () => {
+    expect(periodErrors({ fromDay: '', toDay: '2026-11-08', groupBy: 'status' })).toEqual({
+      from: 'Choose the first day of the period.',
+    });
+    expect(periodErrors({ fromDay: '2026-02-30', toDay: '2026-03-08', groupBy: 'status' })).toEqual(
+      { from: 'Choose the first day of the period.' },
     );
-    expect(periodError({ fromDay: '2026-02-30', toDay: '2026-03-08', groupBy: 'status' })).toBe(
-      'Choose the first and the last day of the period.',
-    );
+    expect(periodErrors({ fromDay: '2026-11-08', toDay: '', groupBy: 'status' })).toEqual({
+      to: 'Choose the last day of the period.',
+    });
+  });
+
+  it('marks both days when neither is a day, without a relationship error', () => {
+    expect(periodErrors({ fromDay: '', toDay: '', groupBy: 'status' })).toEqual({
+      from: 'Choose the first day of the period.',
+      to: 'Choose the last day of the period.',
+    });
   });
 
   it('shows a day with its own calendar date, whatever the zone of the browser', () => {

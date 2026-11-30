@@ -1,8 +1,10 @@
 /* Reports screen. It reuses the page frame of Incidents.module.css; this file has the period form
    and the table of figures, which looks like the staff lists (lists/Table.module.css) but keeps its
    own rules: its rows are not links, its figures are never cut and it scrolls sideways when the
-   seven columns do not fit. Every value is a token (theme.ts) except the dimming of a busy table and
-   the width of the container query, which CSS cannot read from a variable. */
+   seven columns do not fit. The group-by select composes the field styles of the shared TextField
+   (components/TextField.module.css), so there is one rule for the controls. Every value is a token
+   (theme.ts) except the dimming of a busy table and the width of the container query, which CSS
+   cannot read from a variable. */
 
 .period {
   container-type: inline-size;
@@ -38,24 +40,18 @@
   }
 }
 
-/* The select looks like the shared TextField (components/TextField.module.css), which only renders
-   an input. */
+/* The select is the shared TextField (components/TextField.module.css), which only renders an
+   input: it composes its field, label and control rules instead of copying them. */
 .selectField {
-  display: grid;
-  gap: var(--space-xs);
+  composes: field from '../components/TextField.module.css';
 }
 
 .selectLabel {
-  font-weight: var(--font-weight-semibold);
+  composes: label from '../components/TextField.module.css';
 }
 
 .select {
-  min-height: var(--control-height);
-  padding-inline: var(--space-sm);
-  border: var(--border-width-control) solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-background);
-  color: var(--color-text);
+  composes: input from '../components/TextField.module.css';
 }
 
 .toolbar {
@@ -87,6 +83,12 @@
 .tableBox {
   position: relative;
   overflow-x: auto;
+}
+
+/* The box scrolls, so it takes the keyboard focus (WCAG 2.1.1). Its overflow would clip the global
+   ring drawn outside it: the ring is drawn inside the box instead. */
+.tableBox:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-focus-ring));
 }
 
 .table {

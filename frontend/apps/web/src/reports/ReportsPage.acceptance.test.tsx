@@ -288,7 +288,7 @@ describe('reports screen', () => {
     expect(api.reportCalls()).toHaveLength(asked);
   });
 
-  it('keeps the message while the period is edited into another wrong one, until a day is left', async () => {
+  it('says the current reason on a field that is still wrong, and shows nothing new before a day is left', async () => {
     const api = reportsApi({ report: () => json(200, ROWS) });
     openReports(api, 'ANALYST');
     await screen.findByRole('table');
@@ -297,11 +297,36 @@ describe('reports screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
 
     fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2025-01-01' } });
-    expect(screen.getByText('The last day must be on or after the first day.')).toBeDefined();
+    expect(screen.queryByText('The last day must be on or after the first day.')).toBeNull();
+    expect(screen.getByText('The period may not be longer than 366 days.')).toBeDefined();
+  });
+
+  it('shows no message on a day that had none until a day is left', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+    await screen.findByRole('table');
+
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2025-01-01' } });
     expect(screen.queryByText('The period may not be longer than 366 days.')).toBeNull();
 
     fireEvent.blur(screen.getByLabelText(FROM));
     expect(screen.getByText('The period may not be longer than 366 days.')).toBeDefined();
+  });
+
+  it('clears the message of From when it is filled while the message of To stays', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+    await screen.findByRole('table');
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
+
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2026-11-08' } });
+
+    expect(screen.queryByText('Choose the first day of the period.')).toBeNull();
+    expect(screen.getByLabelText(FROM).getAttribute('aria-invalid')).toBeNull();
+    expect(screen.getByText('Choose the last day of the period.')).toBeDefined();
+    expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBe('true');
   });
 
   it('refuses a period over 366 days in the same way', async () => {
@@ -314,6 +339,63 @@ describe('reports screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
 
     expect(screen.getByText('The period may not be longer than 366 days.')).toBeDefined();
+  });
+
+  it('marks From, not To, when the first day is empty, and focuses it without asking', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+    await screen.findByRole('table');
+    const asked = api.reportCalls().length;
+
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
+
+    const error = screen.getByText('Choose the first day of the period.');
+    expect(screen.getByLabelText(FROM).getAttribute('aria-describedby')).toBe(error.id);
+    expect(screen.getByLabelText(FROM).getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText(FROM));
+    expect(api.reportCalls()).toHaveLength(asked);
+  });
+
+  it('marks both days when both are empty, and focuses the first one', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+    await screen.findByRole('table');
+
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
+
+    expect(screen.getByText('Choose the first day of the period.')).toBeDefined();
+    expect(screen.getByText('Choose the last day of the period.')).toBeDefined();
+    expect(screen.getByLabelText(FROM).getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByLabelText(FROM));
+  });
+
+  it('clears a relationship error on To as soon as From is fixed', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+    await screen.findByRole('table');
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2026-11-08' } });
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '2026-11-01' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
+    expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2026-10-01' } });
+
+    expect(screen.queryByText('The last day must be on or after the first day.')).toBeNull();
+    expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('lets the keyboard scroll the table, which is a region named by its caption', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+
+    const region = await screen.findByRole('region', { name: 'Incidents by status' });
+    expect(region.getAttribute('tabindex')).toBe('0');
+    expect(within(region).getByRole('table')).toBeDefined();
   });
 
   // T15: a period the API refuses (422) still shows next to the dates, not as a failure to load.

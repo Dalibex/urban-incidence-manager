@@ -17,7 +17,8 @@ import {
   defaultRequest,
   formatDay,
   GROUPING_LABELS,
-  periodError,
+  periodErrors,
+  type PeriodErrors,
   REPORT_GROUPINGS,
   type ReportGrouping,
   type ReportRequest,
@@ -38,21 +39,23 @@ export function ReportsPage() {
   const [draft, setDraft] = useState<ReportRequest>(() => defaultRequest(new Date()));
   const [shown, setShown] = useState<ReportRequest>(draft);
   // As in TextField: the period is checked when a day is left after an edit, or on submit; a message
-  // that is showing goes away as soon as the period is right, and a new one waits for the next check.
-  const [periodMessage, setPeriodMessage] = useState<string>();
+  // that is showing goes away as soon as its day is right, says the current reason while it is still
+  // wrong, and a new one waits for the next check.
+  const [periodMessages, setPeriodMessages] = useState<PeriodErrors>({});
   const [periodEdited, setPeriodEdited] = useState(false);
   const report = useIncidentReport(shown);
   const { state: download, download: startDownload, reset: resetDownload } = useReportDownload();
   const groupById = useId();
+  const fromField = useRef<HTMLInputElement>(null);
   const toField = useRef<HTMLInputElement>(null);
 
   const show = (event: FormEvent) => {
     event.preventDefault();
-    const error = periodError(draft);
-    setPeriodMessage(error);
-    if (error !== undefined) {
-      // The message is under *To*: the keyboard user lands on it, as in the other forms.
-      toField.current?.focus();
+    const errors = periodErrors(draft);
+    setPeriodMessages(errors);
+    if (errors.from !== undefined || errors.to !== undefined) {
+      // The keyboard user lands on the first field with a message, in visual order, as in the other forms.
+      (errors.from !== undefined ? fromField : toField).current?.focus();
       return;
     }
     resetDownload();
@@ -69,19 +72,23 @@ export function ReportsPage() {
   const refusedPeriod =
     report.isError && report.error instanceof ApiCallError && isStatus(report.error, 422);
   const toError =
-    periodMessage ?? (refusedPeriod ? 'The period is not valid. Check both days.' : undefined);
+    periodMessages.to ?? (refusedPeriod ? 'The period is not valid. Check both days.' : undefined);
 
   const changeDay = (change: Partial<ReportRequest>) => {
     const next = { ...draft, ...change };
     setDraft(next);
     setPeriodEdited(true);
-    if (periodMessage !== undefined && periodError(next) === undefined) {
-      setPeriodMessage(undefined);
-    }
+    // A day that is showing a message keeps showing one: none once it is right, the current reason
+    // while it is still wrong. A day with no message shows none until the next check.
+    const errors = periodErrors(next);
+    setPeriodMessages((messages) => ({
+      from: messages.from === undefined ? undefined : errors.from,
+      to: messages.to === undefined ? undefined : errors.to,
+    }));
   };
   const checkDays = () => {
     if (periodEdited) {
-      setPeriodMessage(periodError(draft));
+      setPeriodMessages(periodErrors(draft));
     }
   };
 
@@ -100,11 +107,13 @@ export function ReportsPage() {
       <form className={reportStyles.period} aria-label="Report period" onSubmit={show} noValidate>
         <div className={reportStyles.periodFields}>
           <TextField
+            ref={fromField}
             label="From"
             type="date"
             value={draft.fromDay}
             onChange={(event) => changeDay({ fromDay: event.target.value })}
             onBlur={checkDays}
+            error={periodMessages.from}
             required
           />
           <TextField
@@ -212,10 +221,12 @@ function ReportTable({
   rows: ReportRow[];
   loading: boolean;
 }) {
+  const captionId = useId();
   return (
-    <div className={reportStyles.tableBox}>
+    // Focusable so the keyboard can scroll it sideways when the seven columns do not fit (WCAG 2.1.1).
+    <div className={reportStyles.tableBox} role="region" aria-labelledby={captionId} tabIndex={0}>
       <table className={reportStyles.table} aria-busy={loading}>
-        <caption className={styles.visuallyHidden}>
+        <caption id={captionId} className={styles.visuallyHidden}>
           Incidents by {GROUPING_LABELS[groupBy].toLowerCase()}
         </caption>
         <thead>
