@@ -567,8 +567,8 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     email taken, the first attempt may have created the account before its answer was lost: the
     form says so, and *Show it in the list* filters the list by that email.
   - The name of an account, or a click anywhere on its row, opens the account under its row; the
-    name or *Close* closes it, and a click elsewhere on the row leaves it open, so copying the
-    email does not lose a change. Change the name or the role and select *Save changes*.
+    name or *Close* closes it. While an account is open, a click on a row does nothing, so copying
+    an email does not lose a change; the name of another account opens that one instead. Change the name or the role and select *Save changes*.
     Only what you changed is sent, so a change another administrator made to a different field at
     the same time is kept; if you both change the same field, the last save wins. A role change
     reaches the person at the latest about 15 minutes later, when their session refreshes. Your
@@ -596,7 +596,7 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   actor, the action, the record it was about and, one line per field, the value the change
   replaced and the one it set, in words (*Role: Technician → Municipal operator*, *Category: none
   → Street lighting*). Names and incident titles are the current ones; a record that no longer
-  exists says so, and so does a category that was deleted. An incident links to its detail.
+  exists says so, and so does a category that was deleted or deactivated. An incident links to its detail.
   - If the list cannot be read again, it stays on screen under a notice with *Try again*.
   - Filter by one or several actions and by days (both included, in Málaga time). Click an
     actor's name to see only their entries; the chip in the filter bar removes that filter.
