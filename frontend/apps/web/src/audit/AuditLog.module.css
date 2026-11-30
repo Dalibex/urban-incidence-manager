@@ -38,6 +38,15 @@
   white-space: nowrap;
 }
 
+/* The record, and under it the button that filters by an incident: two lines, so neither is cut. */
+tr td.target {
+  white-space: normal;
+}
+
+.target button {
+  display: block;
+}
+
 /* One line per changed field: the one cell of the log that takes more than one line. `tr td` wins
    over the one-line rule of the shared table. */
 tr td.changes {

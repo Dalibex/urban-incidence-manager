@@ -1,7 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PATHS } from '../routing/access';
 import { fakeApi, json, renderApp } from '../test-utils';
@@ -48,8 +48,19 @@ function auditApi(requests: URLSearchParams[], content: unknown[] = ENTRIES) {
   });
 }
 
+// 23:30 in UTC is already 12 November in Málaga (UTC+1): the default period ends that day. Its
+// first day, 14 October, is still summer time (UTC+2) in Málaga.
+const NOW = new Date('2026-11-11T23:30:00Z');
+const DEFAULT_FROM = '2026-10-13T22:00:00.000Z';
+const DEFAULT_TO = '2026-11-12T23:00:00.000Z';
+
+function renderAsAdmin(path: string, requests: URLSearchParams[] = [], content?: unknown[]) {
+  return renderApp(path, { role: 'ADMINISTRATOR', fetch: auditApi(requests, content) });
+}
+
 afterEach(() => {
   onlineManager.setOnline(true);
+  vi.useRealTimers();
 });
 
 describe('audit log', () => {
@@ -71,7 +82,7 @@ describe('audit log', () => {
   });
 
   it('lists the entries with their actor, action, record and changes', async () => {
-    renderApp(PATHS.auditLog, { role: 'ADMINISTRATOR', fetch: auditApi([]) });
+    renderAsAdmin(PATHS.auditLog);
 
     const rows = within(await screen.findByRole('table'))
       .getAllByRole('row')
@@ -122,10 +133,7 @@ describe('audit log', () => {
 
   it('filters by the actor of a row and shows them in a chip that removes the filter', async () => {
     const requests: URLSearchParams[] = [];
-    const router = renderApp(`${PATHS.auditLog}?page=2`, {
-      role: 'ADMINISTRATOR',
-      fetch: auditApi(requests),
-    });
+    const router = renderAsAdmin(`${PATHS.auditLog}?page=2`, requests);
 
     const [first] = await screen.findAllByRole('button', {
       name: 'Show only the entries of Ana Admin',
@@ -144,14 +152,258 @@ describe('audit log', () => {
 
   // The address holds only the id, so a page without their rows cannot tell the name.
   it('names the actor generically when no row tells their name', async () => {
-    renderApp(`${PATHS.auditLog}?actorId=${ANA.id}&action=CHANGE_PASSWORD`, {
-      role: 'ADMINISTRATOR',
-      fetch: auditApi([], []),
-    });
+    renderAsAdmin(`${PATHS.auditLog}?actorId=${ANA.id}&action=CHANGE_PASSWORD`, [], []);
 
     expect(await screen.findByText('No entries match these filters')).toBeDefined();
     expect(
       screen.getByRole('button', { name: 'Remove the actor filter: the chosen user' }),
     ).toBeDefined();
+  });
+
+  describe('filter by incident', () => {
+    it('requests the incident and the default days when "Only this incident" is pressed', async () => {
+      // Arrange
+      vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+      const requests: URLSearchParams[] = [];
+      renderAsAdmin(PATHS.auditLog, requests);
+      const button = await screen.findByRole('button', {
+        name: 'Only this incident: Broken streetlight',
+      });
+
+      // Act
+      await userEvent.click(button);
+
+      // Assert
+      await screen.findByRole('button', { name: 'Remove the incident filter: Broken streetlight' });
+      const last = requests.at(-1)!;
+      expect(last.get('incidentId')).toBe(INCIDENT_ID);
+      expect(last.get('from')).toBe(DEFAULT_FROM);
+      expect(last.get('to')).toBe(DEFAULT_TO);
+    });
+
+    it('offers the button only on entries about an incident', async () => {
+      // Arrange
+      renderAsAdmin(PATHS.auditLog);
+
+      // Act
+      const buttons = await screen.findAllByRole('button', {
+        name: /^Only this incident/,
+      });
+
+      // Assert
+      expect(buttons).toHaveLength(1);
+    });
+
+    it('removes the incident filter when its chip is removed', async () => {
+      // Arrange
+      const router = renderAsAdmin(`${PATHS.auditLog}?incidentId=${INCIDENT_ID}`);
+      const chip = await screen.findByRole('button', {
+        name: 'Remove the incident filter: Broken streetlight',
+      });
+
+      // Act
+      await userEvent.click(chip);
+
+      // Assert
+      expect(router.state.location.search).toBe('');
+    });
+
+    it('names the incident generically when no row tells its label', async () => {
+      // Arrange & Act
+      renderAsAdmin(`${PATHS.auditLog}?incidentId=${INCIDENT_ID}`, [], []);
+
+      // Assert
+      expect(
+        await screen.findByRole('button', {
+          name: 'Remove the incident filter: the chosen incident',
+        }),
+      ).toBeDefined();
+    });
+  });
+
+  describe('default period', () => {
+    it('requests the last 30 days of Málaga when the address has no days', async () => {
+      // Arrange
+      vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+      const requests: URLSearchParams[] = [];
+
+      // Act
+      renderAsAdmin(PATHS.auditLog, requests);
+      await screen.findByRole('table');
+
+      // Assert
+      expect(requests[0]!.get('from')).toBe(DEFAULT_FROM);
+      expect(requests[0]!.get('to')).toBe(DEFAULT_TO);
+    });
+
+    it('shows the default days in the day fields without writing them to the address', async () => {
+      // Arrange
+      vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+
+      // Act
+      const router = renderAsAdmin(PATHS.auditLog);
+      await screen.findByRole('table');
+
+      // Assert
+      expect((screen.getByLabelText('From') as HTMLInputElement).value).toBe('2026-10-14');
+      expect((screen.getByLabelText('To') as HTMLInputElement).value).toBe('2026-11-12');
+      expect(router.state.location.search).toBe('');
+    });
+
+    it('uses the days of the address instead of the default', async () => {
+      // Arrange
+      vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+      const requests: URLSearchParams[] = [];
+
+      // Act
+      renderAsAdmin(`${PATHS.auditLog}?from=2026-11-01&to=2026-11-05`, requests);
+      await screen.findByRole('table');
+
+      // Assert
+      expect(requests[0]!.get('from')).toBe('2026-10-31T23:00:00.000Z');
+      expect(requests[0]!.get('to')).toBe('2026-11-05T23:00:00.000Z');
+    });
+
+    it('goes back to the 30 days when the filters are cleared', async () => {
+      // Arrange
+      vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+      const requests: URLSearchParams[] = [];
+      const router = renderAsAdmin(`${PATHS.auditLog}?from=2026-11-01&to=2026-11-05`, requests);
+      await screen.findByRole('table');
+
+      // Act
+      await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+      // Assert
+      await vi.waitFor(() => expect(requests.at(-1)!.get('from')).toBe(DEFAULT_FROM));
+      expect(requests.at(-1)!.get('to')).toBe(DEFAULT_TO);
+      expect(router.state.location.search).toBe('');
+    });
+  });
+
+  describe('days the user did not set', () => {
+    const day = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+
+    it.each([
+      ['From', '2026-09-01', 'from', 'to', '2026-08-31T22:00:00.000Z'],
+      ['To', '2026-11-05', 'to', 'from', '2026-11-05T23:00:00.000Z'],
+    ])(
+      'writes only %s to the address and requests no other day when only it is set',
+      async (label, value, param, other, instant) => {
+        // Arrange
+        vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+        const requests: URLSearchParams[] = [];
+        const router = renderAsAdmin(PATHS.auditLog, requests);
+        await screen.findByRole('table');
+
+        // Act
+        fireEvent.change(day(label!), { target: { value } });
+
+        // Assert
+        await vi.waitFor(() => expect(requests.at(-1)!.get(param!)).toBe(instant));
+        expect(requests.at(-1)!.has(other!)).toBe(false);
+        expect(router.state.location.search).toBe(`?${param}=${value}`);
+      },
+    );
+
+    it('keeps the incident and writes only From when From is set after "Only this incident"', async () => {
+      // Arrange
+      vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+      const requests: URLSearchParams[] = [];
+      const router = renderAsAdmin(PATHS.auditLog, requests);
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Only this incident: Broken streetlight' }),
+      );
+      await screen.findByRole('button', { name: 'Remove the incident filter: Broken streetlight' });
+
+      // Act
+      fireEvent.change(day('From'), { target: { value: '2026-09-01' } });
+
+      // Assert
+      await vi.waitFor(() => expect(requests.at(-1)!.get('from')).toBe('2026-08-31T22:00:00.000Z'));
+      expect(requests.at(-1)!.get('incidentId')).toBe(INCIDENT_ID);
+      expect(requests.at(-1)!.has('to')).toBe(false);
+      expect(router.state.location.search).toBe(`?incidentId=${INCIDENT_ID}&from=2026-09-01`);
+    });
+  });
+
+  describe('period note', () => {
+    it('says the last 30 days are shown while the address has no days', async () => {
+      // Arrange & Act
+      renderAsAdmin(PATHS.auditLog);
+      await screen.findByRole('table');
+
+      // Assert
+      expect(screen.getByText(/Showing the last 30 days\./)).toBeDefined();
+    });
+
+    it('is hidden when the address has a day', async () => {
+      // Arrange & Act
+      renderAsAdmin(`${PATHS.auditLog}?from=2026-11-01`);
+      await screen.findByRole('table');
+
+      // Assert
+      expect(screen.queryByText(/Showing the last 30 days/)).toBeNull();
+    });
+
+    it('tells how to see older entries when the default period has none', async () => {
+      // Arrange & Act
+      renderAsAdmin(PATHS.auditLog, [], []);
+
+      // Assert
+      expect(await screen.findByText('No entries in the last 30 days')).toBeDefined();
+      expect(screen.getByText('Move From back to see older entries.')).toBeDefined();
+    });
+  });
+
+  describe('focus after removing a chip', () => {
+    it('moves to the first filter field when the actor chip is removed', async () => {
+      // Arrange
+      renderAsAdmin(`${PATHS.auditLog}?actorId=${ANA.id}`);
+      const chip = await screen.findByRole('button', {
+        name: 'Remove the actor filter: Ana Admin',
+      });
+
+      // Act
+      await userEvent.click(chip);
+
+      // Assert
+      expect(document.activeElement).toBe(screen.getAllByRole('checkbox')[0]);
+    });
+
+    it('moves to the first filter field when the incident chip is removed', async () => {
+      // Arrange
+      renderAsAdmin(`${PATHS.auditLog}?incidentId=${INCIDENT_ID}`);
+      const chip = await screen.findByRole('button', {
+        name: 'Remove the incident filter: Broken streetlight',
+      });
+
+      // Act
+      await userEvent.click(chip);
+
+      // Assert
+      expect(document.activeElement).toBe(screen.getAllByRole('checkbox')[0]);
+    });
+  });
+
+  describe('incident target by role', () => {
+    it('is text, not a link, for the auditor', async () => {
+      // Arrange & Act
+      renderApp(PATHS.auditLog, { role: 'AUDITOR', fetch: auditApi([]) });
+      const table = await screen.findByRole('table');
+
+      // Assert
+      expect(within(table).queryByRole('link', { name: 'Broken streetlight' })).toBeNull();
+      expect(within(table).getByText('Broken streetlight')).toBeDefined();
+    });
+
+    it('stays a link for the administrator', async () => {
+      // Arrange & Act
+      renderAsAdmin(PATHS.auditLog);
+      const table = await screen.findByRole('table');
+
+      // Assert
+      expect(within(table).getByRole('link', { name: 'Broken streetlight' })).toBeDefined();
+    });
   });
 });

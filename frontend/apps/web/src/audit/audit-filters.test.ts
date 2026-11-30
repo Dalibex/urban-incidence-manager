@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { filtersFrom, hasFilters, toListQuery, withFilters } from './audit-filters';
+import {
+  filtersFrom,
+  hasFilters,
+  toListQuery,
+  withDefaultPeriod,
+  withFilters,
+} from './audit-filters';
 
 const ACTOR = '7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c';
+const INCIDENT = '2b8d4f6a-1c3e-4a5b-9d7f-0e2c4a6b8d1f';
 
 describe('audit log filters', () => {
   it('reads every filter of the address', () => {
@@ -59,5 +66,52 @@ describe('audit log filters', () => {
   it('tells whether any filter is used', () => {
     expect(hasFilters({})).toBe(false);
     expect(hasFilters({ actorId: ACTOR })).toBe(true);
+  });
+
+  it('keeps the incident of the address when it is a UUID', () => {
+    const params = new URLSearchParams(`incidentId=${INCIDENT}`);
+
+    expect(filtersFrom(params)).toEqual({ incidentId: INCIDENT });
+  });
+
+  it('drops an incident that is not a UUID instead of sending it', () => {
+    const params = new URLSearchParams('incidentId=42&action=CREATE_USER');
+
+    expect(filtersFrom(params)).toEqual({ action: ['CREATE_USER'] });
+  });
+
+  it('sends the incident to the API as incidentId', () => {
+    expect(toListQuery({ incidentId: INCIDENT })).toEqual({ incidentId: INCIDENT });
+  });
+
+  it('writes the incident back to the address', () => {
+    const params = withFilters(new URLSearchParams(), { incidentId: INCIDENT });
+
+    expect(params.get('incidentId')).toBe(INCIDENT);
+  });
+
+  describe('default period', () => {
+    it('is the 30 days ending today, today included', () => {
+      expect(withDefaultPeriod({}, '2026-11-12')).toEqual({ from: '2026-10-14', to: '2026-11-12' });
+    });
+
+    it('crosses a month boundary', () => {
+      expect(withDefaultPeriod({}, '2026-03-05')).toEqual({ from: '2026-02-04', to: '2026-03-05' });
+    });
+
+    it('keeps the other filters', () => {
+      expect(withDefaultPeriod({ actorId: ACTOR }, '2026-11-12')).toEqual({
+        actorId: ACTOR,
+        from: '2026-10-14',
+        to: '2026-11-12',
+      });
+    });
+
+    it.each([
+      ['only a first day', { from: '2026-11-01' }],
+      ['only a last day', { to: '2026-11-05' }],
+    ])('is not applied when the address sets %s', (_name, filters) => {
+      expect(withDefaultPeriod(filters, '2026-11-12')).toEqual(filters);
+    });
   });
 });
