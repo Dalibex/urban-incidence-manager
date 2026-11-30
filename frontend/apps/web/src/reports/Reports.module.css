@@ -1,13 +1,11 @@
 /* Reports screen. It reuses the page frame of Incidents.module.css; this file has the period form
    and the table of figures, which looks like the staff lists (lists/Table.module.css) but keeps its
    own rules: its rows are not links, its figures are never cut and it scrolls sideways when the
-   seven columns do not fit. Every value is a token (theme.ts) except the dimming of a busy table. */
+   seven columns do not fit. Every value is a token (theme.ts) except the dimming of a busy table and
+   the width of the container query, which CSS cannot read from a variable. */
 
 .period {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-md);
+  container-type: inline-size;
   margin-bottom: var(--space-lg);
   padding: var(--space-md);
   border-radius: var(--radius-panel);
@@ -16,8 +14,28 @@
 
 /* The fields align at the top, so an error under *To* grows downwards without moving the other
    controls. The button has no label: it starts one label line (and its gap) lower, beside them. */
+.periodFields {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+}
+
 .submit {
   padding-block-start: calc(1lh + var(--space-xs));
+}
+
+/* Where the four controls do not fit in a row (about 39rem with the longest grouping) they stack,
+   each on its own line, instead of wrapping into a row with the button alone under an empty label
+   line. */
+@container (width < 42rem) {
+  .periodFields {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .submit {
+    padding-block-start: 0;
+  }
 }
 
 /* The select looks like the shared TextField (components/TextField.module.css), which only renders
@@ -46,11 +64,17 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  margin-bottom: var(--space-sm);
+  margin-bottom: var(--space-xs);
 }
 
 .toolbar p {
   margin: 0;
+}
+
+/* One line is kept for the error of a download, so the table does not move when one shows. */
+.downloadMessage {
+  min-block-size: 1lh;
+  margin-bottom: var(--space-sm);
 }
 
 .skeletonRow {

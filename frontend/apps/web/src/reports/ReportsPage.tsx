@@ -37,8 +37,10 @@ const HOURS = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 export function ReportsPage() {
   const [draft, setDraft] = useState<ReportRequest>(() => defaultRequest(new Date()));
   const [shown, setShown] = useState<ReportRequest>(draft);
-  // Once a submit found the period wrong, the message follows the form: it goes as soon as it is right.
-  const [checkPeriod, setCheckPeriod] = useState(false);
+  // As in TextField: the period is checked when a day is left after an edit, or on submit; a message
+  // that is showing goes away as soon as the period is right, and a new one waits for the next check.
+  const [periodMessage, setPeriodMessage] = useState<string>();
+  const [periodEdited, setPeriodEdited] = useState(false);
   const report = useIncidentReport(shown);
   const { state: download, download: startDownload, reset: resetDownload } = useReportDownload();
   const groupById = useId();
@@ -47,7 +49,7 @@ export function ReportsPage() {
   const show = (event: FormEvent) => {
     event.preventDefault();
     const error = periodError(draft);
-    setCheckPeriod(error !== undefined);
+    setPeriodMessage(error);
     if (error !== undefined) {
       // The message is under *To*: the keyboard user lands on it, as in the other forms.
       toField.current?.focus();
@@ -66,9 +68,22 @@ export function ReportsPage() {
   // next to the field rather than as a failure to load.
   const refusedPeriod =
     report.isError && report.error instanceof ApiCallError && isStatus(report.error, 422);
-  const draftError = checkPeriod ? periodError(draft) : undefined;
   const toError =
-    draftError ?? (refusedPeriod ? 'The period is not valid. Check both days.' : undefined);
+    periodMessage ?? (refusedPeriod ? 'The period is not valid. Check both days.' : undefined);
+
+  const changeDay = (change: Partial<ReportRequest>) => {
+    const next = { ...draft, ...change };
+    setDraft(next);
+    setPeriodEdited(true);
+    if (periodMessage !== undefined && periodError(next) === undefined) {
+      setPeriodMessage(undefined);
+    }
+  };
+  const checkDays = () => {
+    if (periodEdited) {
+      setPeriodMessage(periodError(draft));
+    }
+  };
 
   return (
     <section className={styles.page} aria-labelledby="page-title">
@@ -83,43 +98,47 @@ export function ReportsPage() {
       </header>
 
       <form className={reportStyles.period} aria-label="Report period" onSubmit={show} noValidate>
-        <TextField
-          label="From"
-          type="date"
-          value={draft.fromDay}
-          onChange={(event) => setDraft({ ...draft, fromDay: event.target.value })}
-          required
-        />
-        <TextField
-          ref={toField}
-          label="To (included)"
-          type="date"
-          value={draft.toDay}
-          onChange={(event) => setDraft({ ...draft, toDay: event.target.value })}
-          error={toError}
-          required
-        />
-        <div className={reportStyles.selectField}>
-          <label htmlFor={groupById} className={reportStyles.selectLabel}>
-            Group by
-          </label>
-          <select
-            id={groupById}
-            className={reportStyles.select}
-            value={draft.groupBy}
-            onChange={(event) =>
-              setDraft({ ...draft, groupBy: event.target.value as ReportGrouping })
-            }
-          >
-            {REPORT_GROUPINGS.map((grouping) => (
-              <option key={grouping} value={grouping}>
-                {GROUPING_LABELS[grouping]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className={reportStyles.submit}>
-          <Button type="submit" label="Show report" />
+        <div className={reportStyles.periodFields}>
+          <TextField
+            label="From"
+            type="date"
+            value={draft.fromDay}
+            onChange={(event) => changeDay({ fromDay: event.target.value })}
+            onBlur={checkDays}
+            required
+          />
+          <TextField
+            ref={toField}
+            label="To (included)"
+            type="date"
+            value={draft.toDay}
+            onChange={(event) => changeDay({ toDay: event.target.value })}
+            onBlur={checkDays}
+            error={toError}
+            required
+          />
+          <div className={reportStyles.selectField}>
+            <label htmlFor={groupById} className={reportStyles.selectLabel}>
+              Group by
+            </label>
+            <select
+              id={groupById}
+              className={reportStyles.select}
+              value={draft.groupBy}
+              onChange={(event) =>
+                setDraft({ ...draft, groupBy: event.target.value as ReportGrouping })
+              }
+            >
+              {REPORT_GROUPINGS.map((grouping) => (
+                <option key={grouping} value={grouping}>
+                  {GROUPING_LABELS[grouping]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={reportStyles.submit}>
+            <Button type="submit" label="Show report" />
+          </div>
         </div>
       </form>
 
@@ -154,7 +173,10 @@ export function ReportsPage() {
               onPress={() => void startDownload(shown)}
             />
           </div>
-          <FormMessage tone="error" message={downloadError(download) ?? null} />
+          {/* Its line is kept while empty, so the table does not move when a download fails. */}
+          <div className={reportStyles.downloadMessage}>
+            <FormMessage tone="error" message={downloadError(download) ?? null} />
+          </div>
           <ReportTable
             groupBy={shown.groupBy}
             rows={report.data.rows}
@@ -265,8 +287,9 @@ function downloadError(download: DownloadState): string | undefined {
   if (download.kind !== 'failed') {
     return undefined;
   }
+  // From a 768 px window both fit on the one line kept for them above the table.
   return download.error.failure.kind === 'network'
-    ? 'The server cannot be reached, so the file was not downloaded. Check your connection and try again.'
+    ? 'The file was not downloaded: the server cannot be reached.'
     : 'The file could not be downloaded. Try again in a moment.';
 }
 

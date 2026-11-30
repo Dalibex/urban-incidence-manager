@@ -267,6 +267,43 @@ describe('reports screen', () => {
     expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBeNull();
   });
 
+  it('checks the period when a day is left after an edit, without asking the API', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+    await screen.findByRole('table');
+    const asked = api.reportCalls().length;
+
+    // Leaving a day that was not edited says nothing.
+    fireEvent.blur(screen.getByLabelText(FROM));
+    expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2026-11-08' } });
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '2026-11-01' } });
+    // While the day is being edited the message waits, as in the other fields.
+    expect(screen.queryByText('The last day must be on or after the first day.')).toBeNull();
+    fireEvent.blur(screen.getByLabelText(TO));
+
+    expect(screen.getByText('The last day must be on or after the first day.')).toBeDefined();
+    expect(screen.getByLabelText(TO).getAttribute('aria-invalid')).toBe('true');
+    expect(api.reportCalls()).toHaveLength(asked);
+  });
+
+  it('keeps the message while the period is edited into another wrong one, until a day is left', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+    await screen.findByRole('table');
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2026-11-08' } });
+    fireEvent.change(screen.getByLabelText(TO), { target: { value: '2026-11-01' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
+
+    fireEvent.change(screen.getByLabelText(FROM), { target: { value: '2025-01-01' } });
+    expect(screen.getByText('The last day must be on or after the first day.')).toBeDefined();
+    expect(screen.queryByText('The period may not be longer than 366 days.')).toBeNull();
+
+    fireEvent.blur(screen.getByLabelText(FROM));
+    expect(screen.getByText('The period may not be longer than 366 days.')).toBeDefined();
+  });
+
   it('refuses a period over 366 days in the same way', async () => {
     const api = reportsApi({ report: () => json(200, ROWS) });
     openReports(api, 'ANALYST');
@@ -403,7 +440,7 @@ describe('reports screen', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Download CSV' }));
 
     announced(
-      await screen.findByText(/The server cannot be reached, so the file was not downloaded\./),
+      await screen.findByText(/The file was not downloaded: the server cannot be reached\./),
     );
     expect(savedFiles).toHaveLength(0);
   });
