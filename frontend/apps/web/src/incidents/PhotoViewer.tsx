@@ -100,7 +100,9 @@ export function PhotoViewer({ attachments, index, onIndexChange, onClose }: Phot
       // A modal `<dialog>` does not close on a click on its backdrop. The panel fills its box, so
       // a click whose target is the dialog itself is outside. The press has to start there too.
       onMouseDown={(event) => {
-        pressedOnBackdrop.current = event.target === event.currentTarget;
+        // The second press of a double click on the button that opened it lands on the backdrop
+        // of the new dialog: it is not a dismissal.
+        pressedOnBackdrop.current = event.target === event.currentTarget && event.detail < 2;
       }}
       onClick={(event) => {
         if (pressedOnBackdrop.current && event.target === event.currentTarget) {

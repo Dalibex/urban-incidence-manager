@@ -217,6 +217,16 @@ describe('enlarged photos of the staff detail (#383)', () => {
     await waitFor(() => expect(viewer()).toBeNull());
   });
 
+  it('stays open on the second press of a double click on a thumbnail', async () => {
+    await open([LAMP, POLE]);
+
+    // In a browser the second press lands on the backdrop of the viewer the first one opened.
+    fireEvent.mouseDown(viewer()!, { detail: 2 });
+    fireEvent.click(viewer()!, { detail: 2 });
+
+    expect(viewer()).not.toBeNull();
+  });
+
   it('gives the thumbnails and the enlarged photo the same text', async () => {
     renderApp(incidentPath(INCIDENT.id), {
       role: 'MUNICIPAL_OPERATOR',
