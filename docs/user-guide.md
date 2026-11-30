@@ -596,8 +596,8 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     an email does not lose a change; the name of another account opens that one instead. Change the name or the role and select *Save changes*.
     Only what you changed is sent, so a change another administrator made to a different field at
     the same time is kept; if you both change the same field, the last save wins. A role change
-    reaches the person at the latest about 15 minutes later, when their session refreshes. Your
-    own new name shows in the menu as soon as it is saved.
+    asks you to confirm first, and reaches the person at the latest about 15 minutes later, when
+    their session refreshes. Your own new name shows in the menu as soon as it is saved.
   - *Deactivate account* asks you to confirm. The person cannot sign in any more, and their open
     sessions end within about 15 minutes. Accounts are never deleted: incidents and the audit log
     keep referring to them. *Reactivate account* lets them sign in again.
@@ -654,7 +654,7 @@ with the status they have now, and never shows who reported them or where exactl
    line in the first column: open it with *Data > From Text/CSV* instead, with a comma as the
    delimiter and a dot as the decimal separator.
 
-If the days are not valid, the message says why under the dates and nothing is asked. If the
+If the days are not valid, the message says why under *To (included)* and nothing is asked. If the
 report or the file cannot be loaded, the page says so: *Try again* reloads the report, and
 *Download CSV* can be chosen again; no file is saved when the download fails.
 
