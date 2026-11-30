@@ -1,6 +1,7 @@
 package es.uma.urbanpulse.incidents.service;
 
 import es.uma.urbanpulse.incidents.entity.Incident;
+import es.uma.urbanpulse.incidents.repository.BoundingBoxOverlapFunction;
 import es.uma.urbanpulse.shared.web.MalformedRequestException;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -68,10 +69,11 @@ public record BoundingBox(
      * The incidents whose position is inside the box. The geography is read as geometry, so the
      * edges are the parallels and meridians of the limits, not great circles.
      *
-     * <p>{@code ST_Intersects} with the envelope, and not a range on {@code ST_X} and {@code ST_Y},
-     * so PostgreSQL can use the index of V26 on {@code geometry(coordinates)}: the range read every
-     * location for each page and its count (#360, {@code docs/datasets.md}). A point intersects the
-     * envelope also on its edges, as the API documents.
+     * <p>The bounding box of the position overlaps the envelope ({@link
+     * BoundingBoxOverlapFunction}), and not a range on {@code ST_X} and {@code ST_Y}, so PostgreSQL
+     * can use the index of V26 on {@code geometry(coordinates)}: the range read every location for
+     * each page and its count (#360, {@code docs/datasets.md}). The box of a point is the point, so
+     * it overlaps the envelope also on its edges, as the API documents.
      */
     Specification<Incident> specification() {
         return (incident, query, cb) -> {
@@ -88,7 +90,8 @@ public record BoundingBox(
                             cb.literal(maxLongitude),
                             cb.literal(maxLatitude),
                             cb.literal(WGS84));
-            return cb.isTrue(cb.function("ST_Intersects", Boolean.class, position, box));
+            return cb.isTrue(
+                    cb.function(BoundingBoxOverlapFunction.NAME, Boolean.class, position, box));
         };
     }
 

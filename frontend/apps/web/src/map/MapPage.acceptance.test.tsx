@@ -33,6 +33,20 @@ vi.mock('./IncidentMap', async () => {
         >
           Move to the centre
         </button>
+        {/* What it reports when a warning above it makes it shorter on a wide screen. */}
+        <button
+          type="button"
+          onClick={() =>
+            onAreaChange?.({
+              minLatitude: 36.705,
+              minLongitude: -4.44,
+              maxLatitude: 36.735,
+              maxLongitude: -4.4,
+            })
+          }
+        >
+          Shrink the map
+        </button>
         {positions.map((position) => (
           <button
             key={position.id}
@@ -109,7 +123,7 @@ function mapApi(answers: Answer[], requests: URLSearchParams[] = [], categories:
 }
 
 /** A fake API whose positions are answered by `locations`, which sees each request. */
-function pagedMapApi(locations: (query: URLSearchParams) => Response) {
+function pagedMapApi(locations: (query: URLSearchParams) => Response | Promise<Response>) {
   return fakeApi({
     ...otherAnswers([]),
     'GET /incident-locations': (request) => locations(new URL(request.url).searchParams),
@@ -349,6 +363,49 @@ describe('incident map on the web (#196, test #76)', () => {
 
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(markers()).toEqual([`Marker ${POTHOLE.id}`, `Marker ${LAMP.id}`]);
+    // Try again went away with the warning: the focus is on the heading, not lost.
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Map' }));
+  });
+
+  // #360: on a wide screen the warning makes the map shorter, and the map reports the smaller area.
+  // The warning stays while that area is read: if it went away, the map would grow back, report the
+  // first area again and loop between the two.
+  it('keeps the warning while the area it made smaller is read', async () => {
+    const user = userEvent.setup();
+    let server: 'up' | 'down' | 'slow' = 'up';
+    let answerSlowRead: (() => void) | undefined;
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: pagedMapApi((query) => {
+        if (server === 'down') {
+          return json(503, { status: 503 });
+        }
+        if (server === 'slow') {
+          return new Promise<Response>((resolve) => {
+            answerSlowRead = () => resolve(positionPage(query, [POTHOLE], 1, 1));
+          });
+        }
+        return positionPage(query, [query.get('page') === '0' ? POTHOLE : LAMP], 2, 2);
+      }),
+    });
+    await screen.findByText('2 incidents on the map');
+    server = 'down';
+    await user.click(screen.getByRole('button', { name: 'Move to the centre' }));
+    await screen.findByRole('alert');
+    server = 'slow';
+
+    await user.click(screen.getByRole('button', { name: 'Shrink the map' }));
+
+    await waitFor(() => expect(answerSlowRead).toBeDefined());
+    expect(screen.getByRole('alert').textContent).toContain(
+      'The incidents of the map could not be refreshed',
+    );
+    expect(markers()).toEqual([`Marker ${POTHOLE.id}`, `Marker ${LAMP.id}`]);
+
+    answerSlowRead!();
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(markers()).toEqual([`Marker ${POTHOLE.id}`]);
   });
 
   it('opens the summary of a marker, with Manage leading to its detail', async () => {

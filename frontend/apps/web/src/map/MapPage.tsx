@@ -91,6 +91,35 @@ export function MapPage() {
   ) {
     setLastRead({ positions: locations.data, readAt: locations.dataUpdatedAt });
   }
+  // The last failed read, kept until a later read succeeds, not only while its query is the
+  // current one. On a wide screen the warning makes the map shorter, the map reports a new area
+  // and a new query starts; if the warning went away with it, the map would grow back, report the
+  // first area again and loop between the two, sending a read every few seconds (#360).
+  const [failure, setFailure] = useState<{ error: unknown; at: number }>();
+  if (locations.isError && locations.errorUpdatedAt !== failure?.at) {
+    setFailure({ error: locations.error, at: locations.errorUpdatedAt });
+  }
+  if (
+    failure &&
+    locations.data &&
+    !locations.isPlaceholderData &&
+    locations.dataUpdatedAt > failure.at
+  ) {
+    setFailure(undefined);
+  }
+  // Try again goes away with the warning once the read succeeds: the focus goes to the heading
+  // instead of being lost on the page.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusInFailure = useRef(false);
+  useEffect(() => {
+    if (failure || !focusInFailure.current) {
+      return;
+    }
+    focusInFailure.current = false;
+    if (document.activeElement === document.body) {
+      heading.current?.focus();
+    }
+  }, [failure]);
   const shown = locations.data ?? lastRead?.positions;
   const positions = shown?.items ?? [];
   // More incidents in the view than the map reads (MAP_MAX_PAGES): it shows the first ones.
@@ -161,7 +190,7 @@ export function MapPage() {
       data-fill-height
     >
       <header className={styles.toolbar}>
-        <h1 id="page-title" className={styles.pageTitle}>
+        <h1 id="page-title" ref={heading} tabIndex={-1} className={styles.pageTitle}>
           Map
         </h1>
         <MapSearch
@@ -217,14 +246,24 @@ export function MapPage() {
           />
         ) : (
           <>
-            {locations.isError && (
-              <RefreshFailure
-                what="The incidents of the map"
-                error={locations.error}
-                retrying={locations.isFetching}
-                onRetry={() => void locations.refetch()}
-                shownSince={lastRead?.readAt ?? locations.dataUpdatedAt}
-              />
+            {failure && (
+              <div
+                onFocus={() => (focusInFailure.current = true)}
+                onBlur={(event) => {
+                  // Null when the button is removed with the warning, which some browsers report.
+                  if (event.relatedTarget) {
+                    focusInFailure.current = false;
+                  }
+                }}
+              >
+                <RefreshFailure
+                  what="The incidents of the map"
+                  error={failure.error}
+                  retrying={locations.isFetching}
+                  onRetry={() => void locations.refetch()}
+                  shownSince={lastRead?.readAt ?? locations.dataUpdatedAt}
+                />
+              </div>
             )}
             {leftOut > 0 && (
               <p className={styles.warning}>
