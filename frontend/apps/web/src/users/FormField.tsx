@@ -6,6 +6,8 @@ import styles from './Users.module.css';
 /** What a control needs to point at its label's note and error, and to say it is invalid. */
 interface ControlProps {
   id: string;
+  /** The look of the shared `TextField` control. */
+  className: string | undefined;
   'aria-invalid'?: true;
   'aria-required'?: true;
   'aria-describedby'?: string;
@@ -49,6 +51,7 @@ export function FormField({ id, label, required = false, note, error, children }
       </div>
       {children({
         id: `${id}-field`,
+        className: styles.control,
         ...(error && { 'aria-invalid': true as const }),
         ...(required && { 'aria-required': true as const }),
         'aria-describedby': describedBy,
