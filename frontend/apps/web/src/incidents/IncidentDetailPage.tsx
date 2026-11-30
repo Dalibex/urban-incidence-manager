@@ -57,9 +57,15 @@ export function IncidentDetailPage() {
       <Link className={styles.backLink} to={back.path}>
         {BACK_LABELS[back.to]}
       </Link>
-      {/* One heading in one place for every state, so a focus on it survives the data arriving. */}
+      {/* One heading in one place for every state, so a focus on it survives the data arriving. The
+          layout focuses it while it still says "Incident", and a screen reader does not read a new
+          text in the focused element: the heading announces it, politely, when it changes. */}
       <header className={loaded || notFound ? styles.detailHeader : undefined}>
-        <h1 id="page-title" className={loaded || notFound ? styles.title : styles.visuallyHidden}>
+        <h1
+          id="page-title"
+          className={loaded || notFound ? styles.title : styles.visuallyHidden}
+          aria-live="polite"
+        >
           {loaded ? loaded.title : notFound ? 'Incident not found' : 'Incident'}
         </h1>
         {loaded && <IncidentMeta incident={loaded} />}

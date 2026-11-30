@@ -144,24 +144,6 @@
   margin-bottom: 0;
 }
 
-/* A reload that failed, above the data it leaves on screen (#276). */
-.warning {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-md);
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid color-mix(in srgb, var(--color-warning) 60%, transparent);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
-}
-
-.warning p {
-  margin: 0;
-}
-
 /* Forms of the actions area (#47): one per action, inside the Actions panel. */
 .form {
   display: flex;

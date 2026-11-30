@@ -87,5 +87,7 @@ describe('the heading of the incident detail', () => {
     await screen.findByText('Street light off');
     expect(screen.getByRole('heading', { level: 1 })).toBe(heading);
     expect(document.activeElement).toBe(heading);
+    // The focused heading changed its text: it is a polite live region, so the title is read.
+    expect(heading.getAttribute('aria-live')).toBe('polite');
   });
 });
