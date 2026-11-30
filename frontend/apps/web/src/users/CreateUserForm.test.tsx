@@ -109,7 +109,7 @@ describe('new staff account form', () => {
 
     expect(document.activeElement).toBe(screen.getByLabelText(EMAIL));
     expect(screen.getByText('Enter the email.')).toBeDefined();
-    expect(screen.getByText('The password needs at least 8 characters.')).toBeDefined();
+    expect(screen.getByText('Enter the initial password.')).toBeDefined();
     expect(screen.getByText('Choose a role.')).toBeDefined();
     // Only the list was requested.
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -184,7 +184,7 @@ describe('new staff account form', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
     expect(screen.getByText('Enter the name.')).toBeDefined();
     expect(screen.getByText('Enter the email.')).toBeDefined();
-    expect(screen.getByText('The password needs at least 8 characters.')).toBeDefined();
+    expect(screen.getByText('Enter the initial password.')).toBeDefined();
     expect(screen.getByText('Choose a role.')).toBeDefined();
 
     await userEvent.type(screen.getByLabelText(NAME), 'A');
@@ -193,10 +193,10 @@ describe('new staff account form', () => {
 
     await userEvent.type(screen.getByLabelText(EMAIL), 'a');
     expect(screen.queryByText('Enter the email.')).toBeNull();
-    expect(screen.getByText('The password needs at least 8 characters.')).toBeDefined();
+    expect(screen.getByText('Enter the initial password.')).toBeDefined();
 
     await userEvent.type(screen.getByLabelText(PASSWORD), 'x');
-    expect(screen.queryByText('The password needs at least 8 characters.')).toBeNull();
+    expect(screen.queryByText('Enter the initial password.')).toBeNull();
     expect(screen.getByText('Choose a role.')).toBeDefined();
 
     await userEvent.selectOptions(screen.getByLabelText(/^Role\*?$/), 'Analyst');

@@ -280,7 +280,11 @@ const nameMistake = (name: string) => (name.trim() === '' ? 'Enter the name.' : 
 
 const emailMistake = (email: string) => (email.trim() === '' ? 'Enter the email.' : undefined);
 
+// An empty field says what to do, as Name and Email do: the rule is already in the hint below it.
 function passwordMistake(password: string): string | undefined {
+  if (password === '') {
+    return 'Enter the initial password.';
+  }
   if (password.length < PASSWORD_MIN_LENGTH) {
     return `The password needs at least ${PASSWORD_MIN_LENGTH} characters.`;
   }
