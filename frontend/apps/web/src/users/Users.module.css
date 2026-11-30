@@ -1,5 +1,5 @@
-/* Users screen. The page and forms reuse Incidents.module.css, the list lists/Table.module.css;
-   these are its own pieces. */
+/* Users screen. The page reuses Incidents.module.css and the list lists/Table.module.css; these
+   are its own pieces. */
 
 .header {
   display: flex;
@@ -46,61 +46,129 @@
   color: var(--color-text-muted);
 }
 
-/* Forms */
+/* Forms. Every value is a token (theme.ts); the select and the textarea look like the shared TextField. */
 
 .panel {
   margin-bottom: var(--space-lg);
   padding: var(--space-md);
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 30%, transparent);
-  border-radius: 8px;
+  border: var(--border-width-hairline) solid var(--color-line);
+  border-radius: var(--radius-panel);
   background: var(--color-surface);
 }
 
+.form {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.form p {
+  margin: 0;
+}
+
+/* Access and the second factor are separate blocks of the editor, apart from its details form. */
+.section {
+  padding-top: var(--space-md);
+  border-top: var(--border-width-hairline) solid var(--color-line);
+}
+
+.formTitle {
+  margin: 0;
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-tight);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* No token fits the narrowest column of the fields. They align at the top: a stretched field would
+   share the height of a two-line error beside it out among its label and its control. */
 .fields {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  align-items: start;
   gap: var(--space-sm) var(--space-md);
 }
 
-.field input {
-  min-height: 2.5rem;
-  padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--color-text-muted);
-  border-radius: 6px;
-  background: var(--color-background);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 400;
+.field {
+  display: grid;
+  gap: var(--space-xs);
 }
 
-.field input[aria-invalid='true'] {
+.labelRow {
+  display: flex;
+  align-items: baseline;
+}
+
+.label {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The mark is a character, so it does not rely on its color. */
+.mark {
+  margin-inline-start: var(--space-xs);
+  color: var(--color-danger);
+}
+
+.field select,
+.field textarea {
+  min-height: var(--control-height);
+  padding-inline: var(--space-sm);
+  border: var(--border-width-control) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  color: var(--color-text);
+  transition: border-color var(--duration-hover) var(--ease-out);
+}
+
+.field textarea {
+  padding-block: var(--space-xs);
+  resize: vertical;
+}
+
+.field select:disabled {
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.field [aria-invalid='true'] {
   border-color: var(--color-danger);
+}
+
+/* As in TextField: its first line is always reserved, so nothing below the field jumps when an
+   error appears. */
+.fieldError {
+  min-height: calc(var(--font-size-small) * var(--line-height-body));
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-body);
 }
 
 .buttons {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--space-sm);
+}
+
+/* Where the outcome of a request shows, with its Try again button. */
+.outcome {
+  display: grid;
+  gap: var(--space-xs);
+  justify-items: start;
 }
 
 .editor {
   display: grid;
   gap: var(--space-md);
   padding: var(--space-sm) 0;
-}
-
-.danger {
-  padding: var(--space-xs) var(--space-md);
-  border: 1px solid var(--color-danger);
-  border-radius: 6px;
-  background: var(--color-danger);
-  color: var(--color-background);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.danger:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }

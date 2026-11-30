@@ -1,11 +1,11 @@
 import type { components } from '@urbanpulse/api-client';
 import { useEffect, useId, useRef, useState } from 'react';
 
-import styles from '../incidents/Incidents.module.css';
+import { Button } from '../components/Button';
 import { FormField } from './FormField';
 import { canRetry, fieldErrorOf, OutcomeMessage, outcomeOf, type Outcome } from './user-outcome';
 import { useResetUserMfa } from './user-queries';
-import userStyles from './Users.module.css';
+import styles from './Users.module.css';
 
 type User = components['schemas']['UserResponse'];
 
@@ -36,7 +36,8 @@ export function MfaResetPanel({ user, own }: MfaResetPanelProps) {
   const [reasonError, setReasonError] = useState<string | undefined>();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [pending, setPending] = useState(false);
-  const resetButton = useRef<HTMLButtonElement>(null);
+  // `Button` takes no ref, so the focus is found through the element that holds it.
+  const trigger = useRef<HTMLDivElement>(null);
   const reasonField = useRef<HTMLTextAreaElement>(null);
 
   // Asking for the confirmation replaces the button that was focused: the reason gets the focus.
@@ -80,7 +81,7 @@ export function MfaResetPanel({ user, own }: MfaResetPanelProps) {
         setConfirming(false);
         setReason('');
         // The form is gone: the button that opened it gets the focus back.
-        requestAnimationFrame(() => resetButton.current?.focus());
+        requestAnimationFrame(() => trigger.current?.querySelector('button')?.focus());
       }
     } catch {
       setOutcome({ kind: 'failed' });
@@ -91,12 +92,16 @@ export function MfaResetPanel({ user, own }: MfaResetPanelProps) {
   }
 
   return (
-    <section className={styles.form} aria-labelledby={titleId}>
-      <h3 id={titleId} className={styles.formTitle}>
+    <section className={`${styles.form} ${styles.section}`} aria-labelledby={titleId}>
+      <h3 id={titleId} className={styles.sectionTitle}>
         Second factor
       </h3>
       {confirming ? (
-        <div role="group" aria-label="Confirm the reset of the second factor">
+        <div
+          role="group"
+          aria-label="Confirm the reset of the second factor"
+          className={styles.form}
+        >
           <p>
             Reset the second factor of {user.name}? Their sessions end, and at their next sign-in
             they set it up again with a new QR code.
@@ -105,6 +110,7 @@ export function MfaResetPanel({ user, own }: MfaResetPanelProps) {
           <FormField
             id={`${titleId}-reason`}
             label="Reason"
+            required
             error={reasonError ?? fieldErrorOf(outcome, 'reason')}
           >
             {(control) => (
@@ -113,54 +119,47 @@ export function MfaResetPanel({ user, own }: MfaResetPanelProps) {
                 ref={reasonField}
                 value={reason}
                 rows={3}
-                aria-required
                 onChange={(event) => setReason(event.target.value)}
               />
             )}
           </FormField>
-          <div className={userStyles.buttons}>
-            <button
-              type="button"
-              className={userStyles.danger}
+          <div className={styles.buttons}>
+            <Button
+              variant="destructive"
+              label="Reset second factor"
+              loading={pending}
+              loadingLabel="Resetting…"
+              onPress={() => void send()}
+            />
+            <Button
+              variant="secondary"
+              label="Cancel"
               disabled={pending}
-              onClick={() => void send()}
-            >
-              {pending ? 'Resetting…' : 'Yes, reset'}
-            </button>
-            <button
-              type="button"
-              className={styles.button}
-              disabled={pending}
-              onClick={() => {
+              onPress={() => {
                 setConfirming(false);
                 setReasonError(undefined);
                 setOutcome(null);
-                requestAnimationFrame(() => resetButton.current?.focus());
+                requestAnimationFrame(() => trigger.current?.querySelector('button')?.focus());
               }}
-            >
-              Cancel
-            </button>
+            />
           </div>
         </div>
       ) : (
         <>
-          <p className={styles.fieldNote}>
+          <p className={styles.note}>
             For an account whose owner lost the authenticator app, or whose code step is locked
             after too many wrong codes.
           </p>
-          <p>
-            <button
-              ref={resetButton}
-              type="button"
-              className={styles.button}
-              onClick={() => {
+          <div ref={trigger}>
+            <Button
+              variant="secondary"
+              label="Reset second factor"
+              onPress={() => {
                 setOutcome(null);
                 setConfirming(true);
               }}
-            >
-              Reset second factor
-            </button>
-          </p>
+            />
+          </div>
         </>
       )}
       <OutcomeMessage

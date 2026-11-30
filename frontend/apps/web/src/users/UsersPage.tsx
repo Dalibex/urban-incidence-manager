@@ -2,6 +2,7 @@ import type { components } from '@urbanpulse/api-client';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { Button } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
 import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
 import styles from '../incidents/Incidents.module.css';
@@ -50,7 +51,8 @@ export function UsersPage() {
   const shownParams = useShownParams(searchParams, users.isPlaceholderData);
   const { user: signedIn } = useSession();
   const firstFilter = useRef<HTMLInputElement>(null);
-  const newAccountButton = useRef<HTMLButtonElement>(null);
+  // `Button` takes no ref, so the focus is found through the element that holds it.
+  const newAccount = useRef<HTMLDivElement>(null);
   const [creating, setCreating] = useState(false);
   const keepFocusAfterReload = useRef(false);
   const reload = useReloadUsers();
@@ -91,8 +93,8 @@ export function UsersPage() {
 
   const closeCreateForm = () => {
     setCreating(false);
-    // The button was disabled while the form was open and gets the focus back.
-    requestAnimationFrame(() => newAccountButton.current?.focus());
+    // The button was replaced by the form while it was open: it gets the focus back once it is shown.
+    requestAnimationFrame(() => newAccount.current?.querySelector('button')?.focus());
   };
 
   return (
@@ -104,16 +106,10 @@ export function UsersPage() {
           </h1>
           <p className={styles.lead}>Accounts, roles and access.</p>
         </div>
-        <button
-          ref={newAccountButton}
-          type="button"
-          className={styles.primaryButton}
-          aria-expanded={creating}
-          onClick={() => setCreating(true)}
-          disabled={creating}
-        >
-          New staff account
-        </button>
+        <div ref={newAccount}>
+          {/* The form is titled the same: while it is open there is one primary action in the view. */}
+          {!creating && <Button label="New staff account" onPress={() => setCreating(true)} />}
+        </div>
       </header>
 
       {creating && (

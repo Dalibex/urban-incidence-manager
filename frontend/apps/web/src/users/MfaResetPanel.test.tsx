@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -42,6 +42,16 @@ function usersApi(extra: Record<string, Answer> = {}) {
   });
 }
 
+/**
+ * Checks that a message sits in a polite `role="status"` region, so it is announced, and returns
+ * the container of the outcome: the message and its *Try again* button.
+ */
+function announced(message: HTMLElement): HTMLElement {
+  const status = message.closest('[role="status"]');
+  expect(status).not.toBeNull();
+  return status!.parentElement!;
+}
+
 async function openReset() {
   await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
   await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
@@ -65,8 +75,8 @@ describe('reset of the second factor', () => {
     await openReset();
     // Nothing is sent before the administrator confirms with a reason.
     expect(bodies).toEqual([]);
-    await userEvent.type(screen.getByLabelText('Reason'), '  Lost phone ');
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
+    await userEvent.type(screen.getByLabelText(/^Reason\*?$/), '  Lost phone ');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
 
     expect(
       await screen.findByText(
@@ -82,11 +92,11 @@ describe('reset of the second factor', () => {
     renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch });
 
     await openReset();
-    await userEvent.type(screen.getByLabelText('Reason'), '   ');
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
+    await userEvent.type(screen.getByLabelText(/^Reason\*?$/), '   ');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
 
     expect(await screen.findByText('Enter the reason, for the audit log.')).toBeDefined();
-    expect(screen.getByLabelText('Reason').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText(/^Reason\*?$/).getAttribute('aria-invalid')).toBe('true');
     // Only the list was requested.
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -109,10 +119,12 @@ describe('reset of the second factor', () => {
     renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi({ [RESET_PATH]: answer }) });
 
     await openReset();
-    await userEvent.type(screen.getByLabelText('Reason'), 'Lost phone');
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
+    await userEvent.type(screen.getByLabelText(/^Reason\*?$/), 'Lost phone');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain(message);
+    const outcome = announced(await screen.findByText(message, { exact: false }));
+
+    expect(within(outcome).queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('keeps the reason and offers to try again when the server fails', async () => {
@@ -123,12 +135,11 @@ describe('reset of the second factor', () => {
     });
 
     await openReset();
-    await userEvent.type(screen.getByLabelText('Reason'), 'Lost phone');
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('The second factor could not be reset.');
-    expect(screen.getByLabelText('Reason')).toHaveProperty('value', 'Lost phone');
-    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await userEvent.type(screen.getByLabelText(/^Reason\*?$/), 'Lost phone');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
+    const outcome = announced(await screen.findByText(/The second factor could not be reset\./));
+    expect(screen.getByLabelText(/^Reason\*?$/)).toHaveProperty('value', 'Lost phone');
+    await userEvent.click(within(outcome).getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText(/^Second factor reset\./)).toBeDefined();
     expect(answers).toHaveLength(0);
@@ -140,12 +151,12 @@ describe('reset of the second factor', () => {
 
     await openReset();
     // `paste` instead of `type`: 501 keystrokes would be slow and prove nothing more.
-    await userEvent.click(screen.getByLabelText('Reason'));
+    await userEvent.click(screen.getByLabelText(/^Reason\*?$/));
     await userEvent.paste('a'.repeat(501));
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
 
     expect(await screen.findByText('The reason can have at most 500 characters.')).toBeDefined();
-    expect(document.activeElement).toBe(screen.getByLabelText('Reason'));
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Reason\*?$/));
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -163,11 +174,11 @@ describe('reset of the second factor', () => {
     });
 
     await openReset();
-    await userEvent.type(screen.getByLabelText('Reason'), 'Lost phone');
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
+    await userEvent.type(screen.getByLabelText(/^Reason\*?$/), 'Lost phone');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
 
     expect(await screen.findByText('The reason must have text.')).toBeDefined();
-    const reason = screen.getByLabelText('Reason');
+    const reason = screen.getByLabelText(/^Reason\*?$/);
     expect(reason.getAttribute('aria-invalid')).toBe('true');
     expect(reason).toHaveProperty('value', 'Lost phone');
     expect(document.activeElement).toBe(reason);
@@ -186,12 +197,11 @@ describe('reset of the second factor', () => {
     });
 
     await openReset();
-    await userEvent.type(screen.getByLabelText('Reason'), 'Lost phone');
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('The server cannot be reached.');
-    expect(screen.getByLabelText('Reason')).toHaveProperty('value', 'Lost phone');
-    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await userEvent.type(screen.getByLabelText(/^Reason\*?$/), 'Lost phone');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
+    const outcome = announced(await screen.findByText(/The server cannot be reached\./));
+    expect(screen.getByLabelText(/^Reason\*?$/)).toHaveProperty('value', 'Lost phone');
+    await userEvent.click(within(outcome).getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText(/^Second factor reset\./)).toBeDefined();
   });
@@ -212,10 +222,12 @@ describe('reset of the second factor', () => {
     });
 
     await openReset();
-    await userEvent.type(screen.getByLabelText('Reason'), 'Lost phone');
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
-    // The button is disabled while the request is on its way: a second press does nothing.
-    await userEvent.click(await screen.findByRole('button', { name: 'Resetting…' }));
+    await userEvent.type(screen.getByLabelText(/^Reason\*?$/), 'Lost phone');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
+    // The button is busy while the request is on its way: a second press does nothing.
+    const resetting = screen.getByRole('button', { name: 'Reset second factor' });
+    await waitFor(() => expect(resetting.getAttribute('aria-disabled')).toBe('true'));
+    await userEvent.click(resetting);
     release();
 
     expect(await screen.findByText(/^Second factor reset\./)).toBeDefined();
@@ -231,14 +243,40 @@ describe('reset of the second factor', () => {
     expect(
       screen.getByText(/This is your own account: you will have to sign in again too\./),
     ).toBeDefined();
-    await userEvent.type(screen.getByLabelText('Reason'), 'New phone');
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, reset' }));
+    await userEvent.type(screen.getByLabelText(/^Reason\*?$/), 'New phone');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
 
     expect(
       await screen.findByText(
         `Second factor reset. ${ME.name} sets it up again at the next sign-in.`,
       ),
     ).toBeDefined();
+  });
+
+  it('makes Cancel unavailable while the reset runs, without a reason line', async () => {
+    let release: () => void = () => undefined;
+    const fetch = usersApi({
+      [RESET_PATH]: () =>
+        new Promise<Response>((resolve) => {
+          release = () => resolve(noContent());
+        }),
+    });
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch });
+
+    await openReset();
+    await userEvent.type(screen.getByLabelText(/^Reason\*?$/), 'Lost phone');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset second factor' }));
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(cancel.getAttribute('aria-disabled')).toBe('true'));
+    await userEvent.click(cancel);
+
+    // A reason would show for under a second and move the panel: the busy reset button says why.
+    expect(cancel.getAttribute('aria-describedby')).toBeNull();
+    // Pressing it did not close the confirmation.
+    expect(screen.getByLabelText(/^Reason\*?$/)).toHaveProperty('value', 'Lost phone');
+    release();
+
+    expect(await screen.findByText(/^Second factor reset\./)).toBeDefined();
   });
 
   it('is not offered for a citizen account', async () => {

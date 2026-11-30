@@ -2,14 +2,23 @@ import type { components } from '@urbanpulse/api-client';
 import type { Role } from '@urbanpulse/domain';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
-import styles from '../incidents/Incidents.module.css';
+import { Button } from '../components/Button';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { TextField } from '../components/TextField';
 import { ROLE_LABELS } from '../layout/role-labels';
 import { FormField } from './FormField';
 import { MfaResetPanel } from './MfaResetPanel';
 import { changesOf, NAME_MAX_LENGTH, STAFF_ROLES } from './user-changes';
-import { canRetry, fieldErrorOf, OutcomeMessage, outcomeOf, type Outcome } from './user-outcome';
+import {
+  canRetry,
+  fieldErrorOf,
+  OutcomeMessage,
+  outcomeOf,
+  withoutFieldError,
+  type Outcome,
+} from './user-outcome';
 import { useUpdateUser } from './user-queries';
-import userStyles from './Users.module.css';
+import styles from './Users.module.css';
 
 type User = components['schemas']['UserResponse'];
 
@@ -23,7 +32,8 @@ interface UserEditorProps {
 }
 
 /**
- * Renames an account, changes its role and deactivates or reactivates it (#191). Each request
+ * Renames an account, changes its role and deactivates or reactivates it (#191). Changing a role and
+ * deactivating ask for a confirmation first (#385); renaming and reactivating do not. Each request
  * carries only what the administrator changed compared with the account as this panel last knew it
  * (as loaded, then as the API answered), so it cannot undo a change another administrator made
  * meanwhile. The panel offers only what the API accepts: the own role and account, and the role of a
@@ -40,22 +50,23 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
   const [role, setRole] = useState<Role>(user.role);
   const [detailsOutcome, setDetailsOutcome] = useState<Outcome | null>(null);
   const [statusOutcome, setStatusOutcome] = useState<Outcome | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [confirmingRole, setConfirmingRole] = useState(false);
+  const [confirmingDeactivation, setConfirmingDeactivation] = useState(false);
+  // The name shows its error on blur only after it was typed in, or after a save was tried: leaving
+  // it untouched, for instance to press Close, must not show a line that moves the button.
+  const [nameTouched, setNameTouched] = useState(false);
+  const [nothingToSave, setNothingToSave] = useState(false);
+  // While one request runs, the buttons of the other are unavailable without a reason line: it would
+  // appear and go within a second and move the panel each time.
   const [pending, setPending] = useState<'details' | 'status' | null>(null);
-  const submitting = pending !== null;
-  const statusAction = useRef<HTMLButtonElement>(null);
-  const keepActive = useRef<HTMLButtonElement>(null);
+  // `Button` takes no ref, so the focus is found through the element that holds it.
+  const statusAction = useRef<HTMLDivElement>(null);
+  // The role the administrator last confirmed: a retry of that request does not ask again.
+  const confirmedRole = useRef<Role | null>(null);
 
   useEffect(() => {
     firstField.current?.focus();
   }, []);
-
-  // Asking for the confirmation replaces the button that was focused: the safe answer gets the focus.
-  useEffect(() => {
-    if (confirming) {
-      keepActive.current?.focus();
-    }
-  }, [confirming]);
 
   const body = changesOf(known, name, role);
   const citizen = known.role === 'CITIZEN';
@@ -96,15 +107,43 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
     setKnown(fresh);
   }
 
-  async function saveDetails() {
+  /** Asks before a role change, the only change of the form that needs it; the rest saves at once. */
+  function requestSave() {
+    if (sending.current) {
+      return;
+    }
     if (body === null) {
+      setNothingToSave(true);
+      setDetailsOutcome(null);
       return;
     }
     if (body.name === '') {
+      setNameTouched(true);
       setDetailsOutcome({
         kind: 'invalid',
         fieldErrors: [{ field: 'name', message: 'Enter the name.' }],
       });
+      firstField.current?.focus();
+      return;
+    }
+    if (body.role !== undefined) {
+      setConfirmingRole(true);
+      return;
+    }
+    void saveDetails();
+  }
+
+  /** *Try again* sends what was confirmed; a role the administrator changed since is asked again. */
+  function retrySave() {
+    if (body?.role !== undefined && body.role !== confirmedRole.current) {
+      requestSave();
+    } else {
+      void saveDetails();
+    }
+  }
+
+  async function saveDetails() {
+    if (body === null) {
       return;
     }
     // A failure stays on screen while it is tried again: its button keeps the focus until the answer.
@@ -112,17 +151,22 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
     if (!retried) {
       setDetailsOutcome(null);
     }
+    setNothingToSave(false);
     setStatusOutcome(null);
     const outcome = await send(body, 'details');
     if (outcome) {
       setDetailsOutcome(outcome);
-      if (retried && outcome.kind === 'saved') {
+      // The retry button that had the focus is gone when the answer offers no *Try again*.
+      if (retried && !canRetry(outcome)) {
         firstField.current?.focus();
       }
     }
   }
 
   async function changeStatus(enabled: boolean) {
+    if (sending.current) {
+      return;
+    }
     if (!canRetry(statusOutcome)) {
       setStatusOutcome(null);
     }
@@ -130,18 +174,24 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
     const outcome = await send({ enabled }, 'status');
     if (outcome) {
       setStatusOutcome(outcome);
-      setConfirming(false);
-      // The button that was pressed is gone or changed into its opposite: keep the focus on it.
-      requestAnimationFrame(() => statusAction.current?.focus());
+      // The button that was pressed changed into its opposite: keep the focus on the one in its place.
+      requestAnimationFrame(() => statusAction.current?.querySelector('button')?.focus());
     }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void saveDetails();
+    requestSave();
   }
 
   const error = (field: string) => fieldErrorOf(detailsOutcome, field);
+  // A message of the last save goes away as soon as its field is edited.
+  const clearError = (field: string) =>
+    setDetailsOutcome((current) => withoutFieldError(current, field));
+  const roleLocked = own || citizen;
+  const nothingToSaveMessage = roleLocked
+    ? 'Nothing to save. Change the name first.'
+    : 'Nothing to save. Change the name or the role first.';
   const roleNote = own
     ? 'You cannot change your own role.'
     : citizen
@@ -149,32 +199,44 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
       : undefined;
 
   return (
-    <div className={userStyles.editor}>
+    <div className={styles.editor}>
       <form onSubmit={handleSubmit} aria-labelledby={titleId} noValidate className={styles.form}>
         <h2 id={titleId} className={styles.formTitle}>
           Edit {known.name}
         </h2>
-        <div className={userStyles.fields}>
-          <FormField id={`${titleId}-name`} label="Name" error={error('name')}>
-            {(control) => (
-              <input
-                {...control}
-                ref={firstField}
-                type="text"
-                value={name}
-                maxLength={NAME_MAX_LENGTH}
-                autoComplete="off"
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-          </FormField>
+        <div className={styles.fields}>
+          <TextField
+            ref={firstField}
+            label="Name"
+            required
+            type="text"
+            value={name}
+            maxLength={NAME_MAX_LENGTH}
+            autoComplete="off"
+            error={error('name')}
+            validate={
+              nameTouched
+                ? (value) => (value.trim() === '' ? 'Enter the name.' : undefined)
+                : undefined
+            }
+            onChange={(event) => {
+              setName(event.target.value);
+              setNothingToSave(false);
+              setNameTouched(true);
+              clearError('name');
+            }}
+          />
           <FormField id={`${titleId}-role`} label="Role" note={roleNote} error={error('role')}>
             {(control) => (
               <select
                 {...control}
                 value={role}
-                disabled={own || citizen}
-                onChange={(event) => setRole(event.target.value as Role)}
+                disabled={roleLocked}
+                onChange={(event) => {
+                  setRole(event.target.value as Role);
+                  setNothingToSave(false);
+                  clearError('role');
+                }}
               >
                 {(citizen ? [known.role] : STAFF_ROLES).map((value) => (
                   <option key={value} value={value}>
@@ -189,92 +251,52 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
           outcome={detailsOutcome}
           saved="Changes saved."
           failed="The changes could not be saved."
-          onRetry={() => void saveDetails()}
+          onRetry={retrySave}
           retrying={pending === 'details'}
+          notice={nothingToSave ? nothingToSaveMessage : undefined}
         />
-        <div className={userStyles.buttons}>
-          <button
+        <div className={styles.buttons}>
+          <Button
             type="submit"
-            className={styles.primaryButton}
-            disabled={body === null || submitting}
-          >
-            {pending === 'details' ? 'Saving…' : 'Save changes'}
-          </button>
-          <button type="button" className={styles.button} onClick={onClose}>
-            Close
-          </button>
+            label="Save changes"
+            loading={pending === 'details'}
+            loadingLabel="Saving…"
+            disabled={pending === 'status'}
+          />
+          <Button variant="secondary" label="Close" onPress={onClose} />
         </div>
       </form>
 
-      <section className={styles.form} aria-label={`Access of ${known.name}`}>
-        <h3 className={styles.formTitle}>Access</h3>
-        {known.enabled ? (
-          confirming ? (
-            <div role="group" aria-label="Confirm the deactivation">
-              <p>
-                Deactivate {known.name}? Their sessions end within minutes, when they next refresh
-                them, and they cannot sign in until you reactivate the account.
-              </p>
-              <div className={userStyles.buttons}>
-                <button
-                  type="button"
-                  className={userStyles.danger}
-                  disabled={submitting}
-                  onClick={() => void changeStatus(false)}
-                >
-                  Yes, deactivate
-                </button>
-                <button
-                  ref={keepActive}
-                  type="button"
-                  className={styles.button}
-                  disabled={submitting}
-                  onClick={() => {
-                    setConfirming(false);
-                    requestAnimationFrame(() => statusAction.current?.focus());
-                  }}
-                >
-                  Keep it active
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <p>
-                <button
-                  ref={statusAction}
-                  type="button"
-                  className={styles.button}
-                  disabled={own || submitting}
-                  aria-describedby={own ? `${titleId}-own` : undefined}
-                  onClick={() => setConfirming(true)}
-                >
-                  Deactivate account
-                </button>
-              </p>
-              {own && (
-                <p id={`${titleId}-own`} className={styles.fieldNote}>
-                  You cannot deactivate your own account.
-                </p>
-              )}
-            </>
-          )
-        ) : (
-          <>
-            <p className={styles.fieldNote}>This account is deactivated and cannot sign in.</p>
-            <p>
-              <button
-                ref={statusAction}
-                type="button"
-                className={styles.button}
-                disabled={submitting}
-                onClick={() => void changeStatus(true)}
-              >
-                Reactivate account
-              </button>
-            </p>
-          </>
+      <section
+        className={`${styles.form} ${styles.section}`}
+        aria-label={`Access of ${known.name}`}
+      >
+        <h3 className={styles.sectionTitle}>Access</h3>
+        {!known.enabled && (
+          <p className={styles.note}>This account is deactivated and cannot sign in.</p>
         )}
+        <div ref={statusAction}>
+          {known.enabled ? (
+            <Button
+              variant="secondary"
+              label="Deactivate account"
+              loading={pending === 'status'}
+              loadingLabel="Deactivating…"
+              disabled={own || pending === 'details'}
+              disabledReason={own ? 'You cannot deactivate your own account.' : undefined}
+              onPress={() => setConfirmingDeactivation(true)}
+            />
+          ) : (
+            <Button
+              variant="secondary"
+              label="Reactivate account"
+              loading={pending === 'status'}
+              loadingLabel="Reactivating…"
+              disabled={pending === 'details'}
+              onPress={() => void changeStatus(true)}
+            />
+          )}
+        </div>
         <OutcomeMessage
           outcome={statusOutcome}
           saved={known.enabled ? 'Account reactivated.' : 'Account deactivated.'}
@@ -290,6 +312,32 @@ export function UserEditor({ user, own, onSaved, onClose }: UserEditorProps) {
       </section>
 
       {!citizen && <MfaResetPanel user={known} own={own} />}
+
+      <ConfirmDialog
+        open={confirmingRole}
+        title={`Change the role of ${known.name}?`}
+        message={`${known.name} becomes ${ROLE_LABELS[role]} and stops being ${ROLE_LABELS[known.role]}. The new access reaches them within about 15 minutes, when their session refreshes. You can change it back at any time.${body?.name === undefined ? '' : ' The new name is saved too.'}`}
+        confirmLabel="Change role"
+        onConfirm={() => {
+          confirmedRole.current = role;
+          setConfirmingRole(false);
+          void saveDetails();
+        }}
+        onCancel={() => setConfirmingRole(false)}
+      />
+      <ConfirmDialog
+        open={confirmingDeactivation}
+        destructive
+        title={`Deactivate ${known.name}?`}
+        message="They cannot sign in until you reactivate the account, and their open sessions end within about 15 minutes. Their incidents and the audit log keep their name."
+        confirmLabel="Deactivate account"
+        cancelLabel="Keep it active"
+        onConfirm={() => {
+          setConfirmingDeactivation(false);
+          void changeStatus(false);
+        }}
+        onCancel={() => setConfirmingDeactivation(false)}
+      />
     </div>
   );
 }
