@@ -54,7 +54,10 @@ export {
   type IncidentListQuery,
   type IncidentLocationQuery,
   type IncidentStatisticsQuery,
+  type StatusChangeQuery,
+  type TechnicianQuery,
 } from './incidents';
+export { MAX_PAGE_SIZE, readPages, type PageOf, type ReadPages } from './pages';
 export {
   getAttachmentContent,
   getAttachmentThumbnail,

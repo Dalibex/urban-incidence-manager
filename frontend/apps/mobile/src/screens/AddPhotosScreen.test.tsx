@@ -13,7 +13,7 @@ import type { ComponentProps } from 'react';
 import { Linking } from 'react-native';
 
 import { pickPhoto } from '../attachments/photo-picker';
-import { failed, ok, renderWithQueries } from '../test-utils';
+import { failed, ok, onePage, renderWithQueries } from '../test-utils';
 import { AddPhotosScreen } from './AddPhotosScreen';
 import { IncidentDetailScreen } from './IncidentDetailScreen';
 
@@ -30,6 +30,8 @@ const mockMarkSession = jest.fn<SessionMark, []>();
 
 // Only the calls of the detail that shares the cache with the screen; the upload is mocked below.
 jest.mock('@urbanpulse/api-client', () => ({
+  // The real reading of the pages, over the mocked calls.
+  readPages: jest.requireActual('@urbanpulse/api-client').readPages,
   getAttachmentContent: jest.fn(),
   getIncident: jest.fn(),
   listIncidentAttachments: jest.fn(),
@@ -117,7 +119,10 @@ beforeEach(() => {
   mockMarkSession.mockReset().mockReturnValue(SESSION);
   mockedPickPhoto.mockReset().mockResolvedValue({ kind: 'photo', photo: PHOTO });
   mockedGetIncident.mockReset().mockResolvedValue(ok(INCIDENT));
-  jest.mocked(listIncidentStatusChanges).mockReset().mockResolvedValue(ok([]));
+  jest
+    .mocked(listIncidentStatusChanges)
+    .mockReset()
+    .mockResolvedValue(ok(onePage([])));
   mockedListAttachments.mockReset().mockResolvedValue(ok([]));
   jest
     .mocked(getAttachmentContent)

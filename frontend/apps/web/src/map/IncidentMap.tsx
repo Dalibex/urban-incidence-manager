@@ -20,6 +20,7 @@ import Map, {
   type MapRef,
 } from 'react-map-gl/maplibre';
 
+import type { MapArea } from '../incidents/incident-queries';
 import { cameraMotion, prefersReducedMotion } from './camera-motion';
 import { iconDataUrl } from './category-icons';
 import {
@@ -36,6 +37,7 @@ import {
   type PriorityMark,
 } from './incident-features';
 import styles from './Map.module.css';
+import { areaOf } from './map-area';
 import { MapControls } from './MapControls';
 import { CLUSTER_MAX_ZOOM, MALAGA_VIEW, mapStyleUrl } from './map-config';
 import { statusBadgeDataUrl } from './status-icons';
@@ -382,6 +384,8 @@ export interface IncidentMapProps {
   categories?: readonly Category[];
   selectedId: string | null;
   onSelect: (incidentId: string) => void;
+  /** The part of the map on screen, once it has drawn and after each move or zoom ends (#360). */
+  onAreaChange?: (area: MapArea) => void;
   ref?: Ref<MapRef>;
 }
 
@@ -399,6 +403,7 @@ export function IncidentMap({
   categories,
   selectedId,
   onSelect,
+  onAreaChange,
   ref,
 }: IncidentMapProps) {
   const data = useMemo(() => toFeatureCollection(positions, categories), [positions, categories]);
@@ -471,10 +476,18 @@ export function IncidentMap({
         onMouseEnter={() => setCursor('pointer')}
         onMouseLeave={() => setCursor('')}
         onClick={handleClick}
-        onError={() => setBaseMapFailed(true)}
+        onError={(event) => {
+          setBaseMapFailed(true);
+          // A style that cannot be loaded never fires the load, and the incidents are only read
+          // once the map reports its area: without the base map they are still read and listed.
+          onAreaChange?.(areaOf(event.target.getBounds()));
+        }}
+        // Once a move ends, not while it lasts, so a drag asks the API once.
+        onMoveEnd={(event) => onAreaChange?.(areaOf(event.target.getBounds()))}
         // The load does not clear a failure: tiles that cannot be reached fail before the map
         // finishes loading its style, and the notice must stay.
         onLoad={(event) => {
+          onAreaChange?.(areaOf(event.target.getBounds()));
           addCollisionImage(event.target);
           setCollisionReady(true);
           addCategoryIcons(event.target).then(

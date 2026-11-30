@@ -298,11 +298,15 @@ export function listDepartments(
   return callApi(() => client.GET('/departments'));
 }
 
-/** The active technicians, ordered by name and then by id, for the assignment form. */
+/** Query of `listTechnicians`: `page` starts at 0; omitted values take the contract's defaults. */
+export type TechnicianQuery = NonNullable<operations['listTechnicians']['parameters']['query']>;
+
+/** A page of the active technicians, ordered by name and then by id, for the assignment form. */
 export function listTechnicians(
   client: ApiClient,
-): Promise<ApiResult<Schemas['TechnicianSummary'][]>> {
-  return callApi(() => client.GET('/technicians'));
+  query: TechnicianQuery = {},
+): Promise<ApiResult<Schemas['TechnicianPageResponse']>> {
+  return callApi(() => client.GET('/technicians', { params: { query } }));
 }
 
 /** Query of `listIncidents`: `page` starts at 0; omitted values take the contract's defaults. */
@@ -316,19 +320,23 @@ export function listIncidents(
   return callApi(() => client.GET('/incidents', { params: { query } }));
 }
 
-/** Query of `listIncidentLocations`: the filters of `listIncidents` and an optional bounding box. */
+/**
+ * Query of `listIncidentLocations`: the filters of `listIncidents`, an optional bounding box, and
+ * `page` and `size`.
+ */
 export type IncidentLocationQuery = NonNullable<
   operations['listIncidentLocations']['parameters']['query']
 >;
 
 /**
- * The positions of the incidents the caller may see, for the map: at most 1,000, the most relevant
- * first, with `truncated` set when some were left out. Not paginated and not cached by the API.
+ * A page of the positions of the incidents the caller may see, for the map, the newest reported
+ * first. The pages are not a snapshot: an incident reported, or one that changes status or priority,
+ * between two pages can make a position repeat or be skipped. Not cached by the API.
  */
 export function listIncidentLocations(
   client: ApiClient,
   query: IncidentLocationQuery = {},
-): Promise<ApiResult<Schemas['IncidentLocationListResponse']>> {
+): Promise<ApiResult<Schemas['IncidentPositionPageResponse']>> {
   return callApi(() => client.GET('/incident-locations', { params: { query } }));
 }
 
@@ -390,12 +398,20 @@ export function listIncidentClassificationChanges(
   );
 }
 
-/** The status history of an incident, oldest first. */
+/** Query of `listIncidentStatusChanges`: `page` starts at 0, `size` is 20 when omitted. */
+export type StatusChangeQuery = NonNullable<
+  operations['listIncidentStatusChanges']['parameters']['query']
+>;
+
+/** A page of the status history of an incident, oldest first. */
 export function listIncidentStatusChanges(
   client: ApiClient,
   incidentId: string,
-): Promise<ApiResult<Schemas['StatusChangeResponse'][]>> {
+  query: StatusChangeQuery = {},
+): Promise<ApiResult<Schemas['StatusChangePageResponse']>> {
   return callApi(() =>
-    client.GET('/incidents/{incidentId}/status-changes', { params: { path: { incidentId } } }),
+    client.GET('/incidents/{incidentId}/status-changes', {
+      params: { path: { incidentId }, query },
+    }),
   );
 }

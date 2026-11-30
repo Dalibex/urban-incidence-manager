@@ -441,7 +441,8 @@ below about 280 pixels of map the page scrolls instead.
     you untick is gone, not folded, and stays gone the next time, in this browser and for your
     user. To see fewer categories or departments, use the filters instead: they narrow the map
     and the summary together.
-  - **How it counts:** all the incidents, also when the map shows only the 1,000 most relevant. A
+  - **How it counts:** all the incidents that match the filters, in the whole city, also those
+    outside the part of the map on screen or beyond the 1,000 the map draws. A
     count from 10,000 is written short (*12.3K*), with the exact number on hover. The status bars
     have the colours of the markers, and each category bar has the icon of its markers beside its
     name. *Not classified*, *Not assigned* and *No priority* count the
@@ -482,12 +483,16 @@ below about 280 pixels of map the page scrolls instead.
   as its marker. If a refresh of the summary fails, it keeps what it showed, with a warning that the
   incident could not be refreshed and *Try again*.
 - **List:** *List of the incidents on the map*, under the summary, has every incident on the map,
-  the most relevant first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter* on an
-  incident to open its summary and centre the map on it.
-- The map shows at most 1,000 incidents, the most relevant first. If more match, it says so: narrow
-  the filters to see the rest.
+  the newest reported first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter*
+  on an incident to open its summary and centre the map on it.
+- **What it draws:** the incidents in the part of the map on screen. Each time you stop moving or
+  zooming, the map reads the incidents of the new part and draws them all, without the notice of
+  new reports: they are new to the screen, not to the city. It draws at most 1,000, the newest
+  reported, whatever their priority or status; if more match there, it says how many older ones it
+  left out: zoom in or narrow the filters to see the rest.
 - When no incident matches, the page says so and offers *Clear filters*; the map stays.
-- If a refresh fails, the markers you saw stay with a warning, and the map tries again on its own.
+- If a refresh fails, also halfway through reading the incidents of a new part of the map, the
+  markers you saw stay with a warning, and the map tries again on its own.
   If the server cannot be reached, one warning above the map covers the map, the summary and
   *Latest reported*, with one *Try again* that reads the three again; the focus then goes to the
   line that counts the incidents. If the map was read but another part cannot reach the server, or

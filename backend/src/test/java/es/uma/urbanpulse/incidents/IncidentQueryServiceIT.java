@@ -21,6 +21,7 @@ import es.uma.urbanpulse.incidents.entity.TransitionDetails;
 import es.uma.urbanpulse.incidents.service.IncidentFilter;
 import es.uma.urbanpulse.incidents.service.IncidentNotFoundException;
 import es.uma.urbanpulse.incidents.service.IncidentQueryService;
+import es.uma.urbanpulse.shared.web.PageRequests;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -32,6 +33,7 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 /**
@@ -44,6 +46,8 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
     private static final Instant MONDAY = Instant.parse("2026-11-02T09:00:00Z");
     private static final Instant TUESDAY = Instant.parse("2026-11-03T09:00:00Z");
     private static final Instant WEDNESDAY = Instant.parse("2026-11-04T09:00:00Z");
+    private static final Pageable HISTORY_PAGE =
+            PageRequests.of(0, 100, IncidentQueryService.HISTORY_ORDER);
     private static final PageRequest FIRST_PAGE =
             PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "reportedAt").and(Sort.by("id")));
     private static final IncidentFilter NO_FILTER =
@@ -168,7 +172,8 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
                                 queries.history(
                                         reassigned.getPublicId(),
                                         technician.getPublicId(),
-                                        Role.TECHNICIAN))
+                                        Role.TECHNICIAN,
+                                        HISTORY_PAGE))
                 .isInstanceOf(IncidentNotFoundException.class);
         assertThatThrownBy(
                         () ->
@@ -216,10 +221,19 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
         flushAndClear();
 
         var citizenView =
-                queries.history(assigned.getPublicId(), citizen.getPublicId(), Role.CITIZEN);
+                queries.history(
+                                assigned.getPublicId(),
+                                citizen.getPublicId(),
+                                Role.CITIZEN,
+                                HISTORY_PAGE)
+                        .content();
         var staffView =
                 queries.history(
-                        assigned.getPublicId(), operator.getPublicId(), Role.MUNICIPAL_OPERATOR);
+                                assigned.getPublicId(),
+                                operator.getPublicId(),
+                                Role.MUNICIPAL_OPERATOR,
+                                HISTORY_PAGE)
+                        .content();
 
         assertThat(citizenView)
                 .allSatisfy(

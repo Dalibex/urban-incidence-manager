@@ -5,7 +5,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 import { PENDING_POLL_CHECKS, PENDING_POLL_INTERVAL_MS } from './incident-queries';
 
 type Incident = components['schemas']['IncidentResponse'];
@@ -64,7 +64,7 @@ function openDetail(incident: Answer, routes: Record<string, Answer> = {}) {
     ...routes,
     'GET /categories': () => json(200, []),
     [`GET /incidents/${RESOLVED.id}`]: incident,
-    [`GET /incidents/${RESOLVED.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${RESOLVED.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${RESOLVED.id}/attachments`]: () => json(200, []),
     [`GET /incidents/${RESOLVED.id}/urban-context`]: () =>
       json(200, { status: 'UNAVAILABLE', capturedAt: null, weather: null }),

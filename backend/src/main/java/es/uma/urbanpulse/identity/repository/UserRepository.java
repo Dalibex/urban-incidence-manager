@@ -7,6 +7,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -37,6 +39,6 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
     boolean existsByRoleAndEnabledTrue(Role role);
 
-    /** The id breaks ties between two equal names, so the order is the same on every call. */
-    List<User> findByRoleAndEnabledTrueOrderByNameAscIdAsc(Role role);
+    /** The enabled users of one role, in the order of {@code page}. */
+    Page<User> findByRoleAndEnabledTrue(Role role, Pageable page);
 }

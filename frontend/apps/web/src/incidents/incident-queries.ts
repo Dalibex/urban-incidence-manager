@@ -17,6 +17,7 @@ import {
   listIncidents,
   listIncidentStatusChanges,
   listTechnicians,
+  readPages,
   rejectIncident,
   reopenIncident,
   requestIncidentInformation,
@@ -27,6 +28,7 @@ import {
   type ApiResult,
   type components,
   type FormResult,
+  type PageOf,
 } from '@urbanpulse/api-client';
 import {
   hashKey,
@@ -49,6 +51,21 @@ export const INBOX_PAGE_SIZE = 20;
 /** How often the map reads the positions again, so a new incident appears without a reload. */
 export const MAP_REFRESH_INTERVAL_MS = 15_000;
 
+/**
+ * The most pages of positions the map reads for one view: the 1,000 newest incidents, which the
+ * map clusters well. With more in the view, the map says so and asks to zoom in instead of sending
+ * a request per hundred incidents of the whole city (#360).
+ */
+export const MAP_MAX_PAGES = 10;
+
+/** The part of the map on screen, as the bounding box of `listIncidentLocations` (WGS 84). */
+export interface MapArea {
+  minLatitude: number;
+  minLongitude: number;
+  maxLatitude: number;
+  maxLongitude: number;
+}
+
 type Incident = components['schemas']['IncidentResponse'];
 type UpdateIncidentRequest = components['schemas']['UpdateIncidentRequest'];
 type IncidentActionRequest = components['schemas']['IncidentActionRequest'];
@@ -57,7 +74,8 @@ type CreateAssignmentRequest = components['schemas']['CreateAssignmentRequest'];
 
 const incidentKeys = {
   page: (page: number, filters: IncidentFilters) => ['incidents', 'page', page, filters] as const,
-  locations: (filters: IncidentFilters) => ['incidents', 'locations', filters] as const,
+  locations: (filters: IncidentFilters, area: MapArea | undefined) =>
+    ['incidents', 'locations', filters, area ?? null] as const,
   statistics: (filters: IncidentFilters) => ['incidents', 'statistics', filters] as const,
   latest: (filters: IncidentFilters) => ['incidents', 'latest', filters] as const,
   detail: (incidentId: string) => ['incidents', incidentId] as const,
@@ -88,20 +106,42 @@ export function useIncidentPage(page: number, filters: IncidentFilters) {
 }
 
 /**
- * The positions of the incidents the user may see that match `filters`, for the map (#196): the
- * most relevant first, at most the API's cap. They are read again every
- * {@link MAP_REFRESH_INTERVAL_MS}; a failed refresh keeps the last positions (`data`) next to the
- * error, and the next interval tries again.
+ * The positions of the incidents the user may see that match `filters` inside `area`, for the map
+ * (#196, #360): every page of the area, newest first, up to {@link MAP_MAX_PAGES}, with
+ * `totalElements` telling how many match in all. Nothing is read until the map reports its area, so
+ * opening the map does not read the whole city first and then the part on screen.
+ *
+ * The pages are not a snapshot: an incident reported or changed between two pages can repeat a
+ * position, which is dropped by its id, so the map draws one marker per incident and counts it once.
+ *
+ * They are read again every {@link MAP_REFRESH_INTERVAL_MS}. A page that fails, the first or one in
+ * the middle, fails the whole read: the last complete positions (`data`) stay next to the error, so
+ * the map never draws half of an area as if it were all of it.
  */
-export function useIncidentLocations(filters: IncidentFilters) {
+export function useIncidentLocations(filters: IncidentFilters, area: MapArea | undefined) {
   const { api } = useSession();
   return useQuery({
-    queryKey: incidentKeys.locations(filters),
-    queryFn: () => dataOf(listIncidentLocations(api, toListQuery(filters))),
+    queryKey: incidentKeys.locations(filters, area),
+    queryFn: async () => {
+      const read = await dataOf(
+        readPages(
+          (page) => listIncidentLocations(api, { ...toListQuery(filters), ...area, ...page }),
+          MAP_MAX_PAGES,
+        ),
+      );
+      return { ...read, items: withoutRepeats(read.items) };
+    },
+    enabled: area !== undefined,
     refetchInterval: MAP_REFRESH_INTERVAL_MS,
-    // The markers stay on the map while other filters load, instead of the map emptying.
+    // The markers stay on the map while other filters or another area load, instead of emptying.
     placeholderData: keepPreviousData,
   });
+}
+
+/** The items in their order, each id only the first time it comes. */
+function withoutRepeats<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => !seen.has(item.id) && seen.add(item.id));
 }
 
 /**
@@ -140,14 +180,14 @@ export function useLatestIncidents(filters: IncidentFilters) {
 
 /**
  * The queries the map screen reads together for `filters`, to read them again as one: the
- * positions, the counts and the latest incidents. A part the screen does not show (a hidden panel)
+ * positions of `area`, the counts and the latest incidents. A part the screen does not show (a hidden panel)
  * has no observer and is left alone, so it does not start asking; one already being read is not
  * restarted.
  */
-export function useMapQueries(filters: IncidentFilters) {
+export function useMapQueries(filters: IncidentFilters, area?: MapArea) {
   const queryClient = useQueryClient();
   const keys = {
-    locations: incidentKeys.locations(filters),
+    locations: incidentKeys.locations(filters, area),
     statistics: incidentKeys.statistics(filters),
     latest: incidentKeys.latest(filters),
   };
@@ -303,34 +343,20 @@ interface CachedQuery<T> {
   readonly state: QueryState<T>;
 }
 
+/** Every status change of the incident, oldest first, read page after page (#360). */
 export function useIncidentHistory(incidentId: string) {
   const { api } = useSession();
   return useQuery({
     queryKey: incidentKeys.history(incidentId),
-    queryFn: () => dataOf(listIncidentStatusChanges(api, incidentId)),
+    queryFn: () => readAllPages((query) => listIncidentStatusChanges(api, incidentId, query)),
   });
-}
-
-/** The most the API returns in one page (docs/api.md, "Listings"). */
-const MAX_PAGE_SIZE = 100;
-
-interface Page<T> {
-  content: T[];
-  page: { totalPages: number };
 }
 
 /** Every item of a paged listing, read page after page until the last one. */
 async function readAllPages<T>(
-  readPage: (query: { page: number; size: number }) => Promise<ApiResult<Page<T>>>,
+  readPage: (query: { page: number; size: number }) => Promise<ApiResult<PageOf<T>>>,
 ): Promise<T[]> {
-  const items: T[] = [];
-  for (let page = 0; ; page++) {
-    const result = await dataOf(readPage({ page, size: MAX_PAGE_SIZE }));
-    items.push(...result.content);
-    if (page + 1 >= result.page.totalPages) {
-      return items;
-    }
-  }
+  return (await dataOf(readPages(readPage))).items;
 }
 
 /** Every classification change of the incident, oldest first, for the timeline of staff (#169). */
@@ -394,12 +420,15 @@ export function useDepartments() {
   });
 }
 
-/** The active technicians, ordered by name: the options of the assignment form (#185). */
+/**
+ * Every active technician, ordered by name: the options of the assignment form (#185), read page
+ * after page (#360).
+ */
 export function useTechnicians() {
   const { api } = useSession();
   return useQuery({
     queryKey: ['technicians'],
-    queryFn: () => dataOf(listTechnicians(api)),
+    queryFn: () => readAllPages((query) => listTechnicians(api, query)),
   });
 }
 
