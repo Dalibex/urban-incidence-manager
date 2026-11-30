@@ -123,8 +123,29 @@ urbanpulse:
     cache-ttl: PT24H
     cache-size: 1000
   storage:
+    # Where the photos live (ADR-0027, docs/deployment.md): local (the folder below) or cloudinary.
+    provider: ${STORAGE_PROVIDER:local}
     # Relative to the working directory: backend/ from the IDE or ./mvnw, /app in the image (#275).
     base-path: ${STORAGE_BASE_PATH:./storage}
+    # Only read when the provider is cloudinary, or the copy process names it. The secret signs
+    # every call and every delivery URL: it lives in .env only and is never logged.
+    cloudinary:
+      cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+      api-key: ${CLOUDINARY_API_KEY:}
+      api-secret: ${CLOUDINARY_API_SECRET:}
+      # Every file is the asset <prefix>/<key>. Never change it while photos exist: their keys
+      # would point to nothing.
+      prefix: urbanpulse/evidence
+      api-base-url: https://api.cloudinary.com
+      delivery-base-url: https://res.cloudinary.com
+      # Empty: the calls go straight to Cloudinary.
+      proxy: ${CLOUDINARY_PROXY:}
+      connect-timeout: PT3S
+      # A 10 MB photo from the demo LAN to the US, with room; reads are photos already stored.
+      upload-timeout: PT30S
+      read-timeout: PT15S
     evidence:
-      max-file-size: ${EVIDENCE_MAX_FILE_SIZE:10MB}
+      # 10,000,000 bytes, not 10MB (10,485,760 bytes): Cloudinary's limit of 10 MB is not documented
+      # in bytes, so the backend refuses first whichever it is (ADR-0027, #344).
+      max-file-size: ${EVIDENCE_MAX_FILE_SIZE:10000000B}
       max-files-per-incident: ${EVIDENCE_MAX_FILES_PER_INCIDENT:5}

@@ -859,16 +859,20 @@ export interface paths {
          *     the file name or the declared `Content-Type`. The size and the number of files per incident
          *     come from configuration (`EVIDENCE_MAX_FILE_SIZE`, `EVIDENCE_MAX_FILES_PER_INCIDENT`).
          *
-         *     A file over the size limit returns `413`. Another type, or too many files, returns `422`.
-         *     A body that is not valid `multipart/form-data` returns `400`.
+         *     A file over the size limit returns `413`. Another type, an image over 25 megapixels
+         *     (its width times its height, read from the header of a JPEG, PNG or WebP, ADR-0027), or too
+         *     many files, returns `422`, before anything is stored. A body that is not valid
+         *     `multipart/form-data` returns `400`.
          *
          *     The same content uploaded again to the same incident, such as a retry, stores nothing new
          *     and returns `200` with the existing attachment, so a client can retry safely. For a
          *     `CITIZEN`, the existing attachment may be one uploaded by staff, with the `fileName` staff
          *     gave it, which they cannot list or download (an accepted limit, see `docs/security.md`).
          *
-         *     If the storage fails, it returns `500`, no attachment is recorded and the incident stays as
-         *     it was.
+         *     If the storage is down, too slow or limiting the calls, it returns `503` with the code
+         *     `STORAGE_UNAVAILABLE` and `Retry-After`; any other failure of the storage returns `500`. In
+         *     both cases no attachment is recorded and the incident stays as it was. The upload is never
+         *     retried by the backend: the client may send the same photo again.
          *
          *     Roles: `CITIZEN` (own incidents, only while `REPORTED`; later it returns `409` with the code
          *     `ATTACHMENT_NOT_ALLOWED`), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
@@ -894,6 +898,10 @@ export interface paths {
          *     authorisation: the same rules as `listIncidentAttachments` apply to the incident of the
          *     attachment, with the same `404` rule. A `CITIZEN` asking for a photo of their incident that
          *     they did not upload gets `404` too, as if it did not exist.
+         *
+         *     The backend reads the file from the storage and sends it itself, with
+         *     `Cache-Control: no-store`: no URL of the storage provider is ever returned (ADR-0027). If
+         *     the storage is down or too slow, it returns `503` `STORAGE_UNAVAILABLE`.
          *
          *     Roles: the same as `listIncidentAttachments`.
          */
@@ -2420,6 +2428,28 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The storage of the photos is down, too slow or limiting the calls. Code: `STORAGE_UNAVAILABLE`. Nothing was stored and no attachment was recorded; the client may try again after `Retry-After`. Creating a report never depends on it. */
+        StorageUnavailable: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "STORAGE_UNAVAILABLE",
+                 *       "detail": "The photos are not available now. Try again in a few minutes.",
+                 *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e/attachments",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Too many attempts in a short time. `Retry-After` says when to try again. */
         TooManyRequests: {
             headers: {
@@ -3751,6 +3781,7 @@ export interface operations {
             413: components["responses"]["ContentTooLarge"];
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
         };
     };
     getAttachmentContent: {
@@ -3781,6 +3812,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
         };
     };
     getAttachmentThumbnail: {
@@ -3811,6 +3843,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
         };
     };
     listDepartments: {
