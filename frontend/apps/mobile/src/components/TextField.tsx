@@ -48,9 +48,10 @@ export function TextField({
       setValidationError(validate(text));
     }
   };
-  // While its message shows, typing checks again only to clear it, never to show a new one.
-  const clearIfFixed = (text: string) => {
-    if (validationError && !validate?.(text)) {
+  // While its message shows, typing checks again only to clear it once it no longer applies (the
+  // value is right, or wrong in another way), never to show a new one: that waits for the blur.
+  const clearIfOutdated = (text: string) => {
+    if (validationError && validate?.(text) !== validationError) {
       setValidationError(undefined);
     }
   };
@@ -71,7 +72,7 @@ export function TextField({
         {...input}
         onChangeText={(text) => {
           typed.current = text;
-          clearIfFixed(text);
+          clearIfOutdated(text);
           onChangeText?.(text);
         }}
         onBlur={(event) => {

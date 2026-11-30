@@ -195,7 +195,8 @@ apps is checked in review. An app may add what only its platform has, never rena
   (not part of the field's name) and, under the field, the `error` and then an optional `hint`. On
   the web the line of the error is always reserved, one line of `small` text, so nothing below
   jumps when an error appears. It validates when the field is left, not on every key, clears the
-  message as soon as the value is right, and announces the error. The mobile app has no required
+  message as soon as it no longer applies (the value is right, or wrong in another way, whose
+  message waits for the field to be left), and announces the error. The mobile app has no required
   state for screen readers, so there the name says it, as in *Email, required*: a hint would be
   lost to anyone who turns hints off, and the mark itself is never read.
 - **`StatusBadge`**: the icon of the status in its colour, and the status name. The icons are in

@@ -291,6 +291,20 @@ describe('SignUpScreen', () => {
       expect(screen.queryByText('Enter an email such as name@example.com.')).not.toBeOnTheScreen();
     });
 
+    it('clears a message from the submit once the field is wrong in another way', async () => {
+      await renderScreen();
+      await fireEvent.press(screen.getByRole('button', { name: 'Create account' }));
+      const email = screen.getByLabelText('Email, required');
+      expect(screen.getByText('Enter your email.')).toBeOnTheScreen();
+
+      await fireEvent.changeText(email, 'abc');
+      expect(screen.queryByText('Enter your email.')).not.toBeOnTheScreen();
+      expect(screen.queryByText(BAD_EMAIL)).not.toBeOnTheScreen();
+
+      await fireEvent(email, 'blur');
+      expect(screen.getByText(BAD_EMAIL)).toBeOnTheScreen();
+    });
+
     it('shows the too-long message for a password over 72 bytes and sends no request', async () => {
       await renderScreen();
       await fillIn(NAME, EMAIL, 'a'.repeat(73));

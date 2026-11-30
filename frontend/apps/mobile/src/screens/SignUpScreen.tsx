@@ -96,7 +96,7 @@ export function SignUpScreen({ navigation }: Props) {
             onBlur={() => setNameFieldError(undefined)}
             onChangeText={(text) => {
               setName(text);
-              if (!nameError(text)) {
+              if (nameError(text) !== nameFieldError) {
                 setNameFieldError(undefined);
               }
             }}
@@ -116,7 +116,7 @@ export function SignUpScreen({ navigation }: Props) {
             onBlur={() => setEmailFieldError(undefined)}
             onChangeText={(text) => {
               setEmail(text);
-              if (!emailError(text)) {
+              if (emailError(text) !== emailFieldError) {
                 setEmailFieldError(undefined);
               }
             }}
@@ -139,7 +139,7 @@ export function SignUpScreen({ navigation }: Props) {
             onBlur={() => setPasswordFieldError(undefined)}
             onChangeText={(text) => {
               setPassword(text);
-              if (!signUpPasswordError(text)) {
+              if (signUpPasswordError(text) !== passwordFieldError) {
                 setPasswordFieldError(undefined);
               }
             }}

@@ -95,7 +95,7 @@ export function SignInScreen({ navigation, route }: Props) {
             onBlur={() => setEmailFieldError(undefined)}
             onChangeText={(text) => {
               setEmail(text);
-              if (!requiredEmailError(text)) {
+              if (requiredEmailError(text) !== emailFieldError) {
                 setEmailFieldError(undefined);
               }
             }}
@@ -117,7 +117,7 @@ export function SignInScreen({ navigation, route }: Props) {
             onBlur={() => setPasswordFieldError(undefined)}
             onChangeText={(text) => {
               setPassword(text);
-              if (!signInPasswordError(text)) {
+              if (signInPasswordError(text) !== passwordFieldError) {
                 setPasswordFieldError(undefined);
               }
             }}
