@@ -1,5 +1,7 @@
 /* The one table of the staff lists (#382): the inbox, the work queue, the users and the audit log.
-   Every value is a token (theme.ts); the widths of the columns are shares of the table, per list. */
+   Every value is a token (theme.ts) but the dimming of a busy table and the two widths of the
+   container queries, which CSS cannot read from a variable; the widths of the columns are shares
+   of the table, per list. */
 
 /* The result count keeps its line while nothing is counted, so the rows below do not move. */
 .count {
@@ -172,10 +174,6 @@ button.primary {
 
 .muted {
   color: var(--color-text-muted);
-}
-
-.small {
-  font-size: var(--font-size-small);
 }
 
 /* Holds the line of the buttons even while the skeleton stands in for it. */

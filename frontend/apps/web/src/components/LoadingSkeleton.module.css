@@ -1,5 +1,5 @@
-/* Placeholders of the parts still loading (#174, #382). Every value is a token (theme.ts), but the
-   pulse. */
+/* Placeholders of the parts still loading (#174, #382). Every value is a token (theme.ts) but the
+   pulse and its opacity, and the sizes of a line in em, which follow the text it stands for. */
 
 /* With its margins, a line takes the height of a line of body text (line-height 1.5), so the
    real content does not push what follows when it arrives. */
