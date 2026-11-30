@@ -103,8 +103,12 @@ every action of ADR-0020 (`IncidentActionRequest`), and `targetVersion` for A.
 5. **History of B:** transition `MERGE` to `MERGED`, with the reason, `merged_into_id = A`, and A
    and the moved reports in `associated_data`.
 6. **History of A:** one `status_change` that keeps its status, with
-   `associated_data.action = REPORTS_MERGED`, the reason and B, as ADR-0020 records an information
-   request. It is internal: the citizens of A do not see it.
+   `associated_data.action = REPORTS_MERGED`, the reason and B, created with
+   `visible_to_citizen = false`, so the citizen's history of A leaves it out
+   (`IncidentQueryService.history`). It is the first internal entry: today `StatusChange` sets
+   the flag to `true` in its only constructor, because every transition of ADR-0020 is visible to
+   the citizen, so #336 adds a second package-private path for an internal entry, used only by
+   `Incident` for this one.
 7. **Audit:** one `audit_log` entry `MERGE_INCIDENT` on B, with A and the reason in its details,
    which the audit service (#353) receives like any other change.
 
