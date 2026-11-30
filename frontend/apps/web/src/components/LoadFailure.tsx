@@ -4,7 +4,7 @@ import { ApiCallError } from '../query-client';
 import { Button } from './Button';
 import styles from './LoadFailure.module.css';
 
-function isUnreachable(error: unknown): boolean {
+export function isUnreachable(error: unknown): boolean {
   return error instanceof ApiCallError && error.failure.kind === 'network';
 }
 

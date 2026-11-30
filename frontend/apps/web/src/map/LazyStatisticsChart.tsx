@@ -1,8 +1,8 @@
 import { Component, lazy, Suspense, type ReactNode } from 'react';
 
-import incidentStyles from '../incidents/Incidents.module.css';
+import { LoadingSkeleton, SkeletonLine } from '../components/LoadingSkeleton';
 import { ChartTable } from './ChartTable';
-import { chartHeight, type DashboardChart } from './dashboard-data';
+import { BAR_BAND_PX, chartHeight, type DashboardChart } from './dashboard-data';
 import styles from './Map.module.css';
 
 // Plotly travels in its own file, fetched the first time the dashboard has counts, so signing in
@@ -11,14 +11,30 @@ const StatisticsChart = lazy(() =>
   import('./StatisticsChart').then((module) => ({ default: module.StatisticsChart })),
 );
 
+// Bars of different lengths, as a ranked chart has them.
+const SKELETON_WIDTHS = ['85%', '60%', '40%', '25%'];
+
 /** A chart of the dashboard, with the room it takes while Plotly loads. */
 export function LazyStatisticsChart({ chart }: { chart: DashboardChart }) {
   return (
     <ChartLoadBoundary chart={chart}>
       <Suspense
         fallback={
-          <div className={styles.chartLoading} style={{ height: chartHeight(chart.bars.length) }}>
-            <p className={incidentStyles.muted}>Loading the chart…</p>
+          <div
+            className={styles.chartLoading}
+            style={{ minHeight: chartHeight(chart.bars.length) }}
+          >
+            <LoadingSkeleton what="the chart">
+              {chart.bars.map((bar, index) => (
+                // A line takes the band of a bar (its margins are 0.6em), so the chart that
+                // replaces it does not move what follows.
+                <SkeletonLine
+                  key={bar.label}
+                  width={SKELETON_WIDTHS[index % SKELETON_WIDTHS.length]}
+                  height={`calc(${BAR_BAND_PX}px - 0.6em)`}
+                />
+              ))}
+            </LoadingSkeleton>
           </div>
         }
       >
@@ -45,6 +61,10 @@ class ChartLoadBoundary extends Component<BoundaryProps, { failed: boolean }> {
   }
 
   render() {
-    return this.state.failed ? <ChartTable chart={this.props.chart} /> : this.props.children;
+    return this.state.failed ? (
+      <ChartTable chart={this.props.chart} visible />
+    ) : (
+      this.props.children
+    );
   }
 }

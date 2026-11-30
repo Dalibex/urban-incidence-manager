@@ -109,6 +109,8 @@ export const widths = {
 export const iconSizes = {
   /** An icon beside the name of a menu entry, such as a section of the web side panel. */
   small: 20,
+  /** An icon beside text, such as the mark of a status or a category. */
+  inline: 16,
 } as const;
 
 /**

@@ -31,7 +31,9 @@ import {
   type PageOf,
 } from '@urbanpulse/api-client';
 import {
+  hashKey,
   keepPreviousData,
+  useIsFetching,
   useMutation,
   useQuery,
   useQueryClient,
@@ -161,6 +163,49 @@ export function useLatestIncidents(filters: IncidentFilters) {
     refetchInterval: MAP_REFRESH_INTERVAL_MS,
     placeholderData: keepPreviousData,
   });
+}
+
+/**
+ * The queries the map screen reads together for `filters`, to read them again as one: the
+ * positions of `area`, the counts and the latest incidents. A part the screen does not show (a hidden panel)
+ * has no observer and is left alone, so it does not start asking; one already being read is not
+ * restarted.
+ */
+export function useMapQueries(filters: IncidentFilters, area?: MapArea) {
+  const queryClient = useQueryClient();
+  const keys = {
+    locations: incidentKeys.locations(filters, area),
+    statistics: incidentKeys.statistics(filters),
+    latest: incidentKeys.latest(filters),
+  };
+  const refetch = (...queryKeys: (readonly unknown[])[]) =>
+    Promise.all(
+      queryKeys.map((queryKey) =>
+        queryClient.refetchQueries(
+          { queryKey, exact: true, type: 'active' },
+          { cancelRefetch: false },
+        ),
+      ),
+    );
+  const hashes = new Set(Object.values(keys).map((key) => hashKey(key)));
+  // Whether any of the three is being read, whoever asked.
+  const isFetching = useIsFetching({ predicate: (query) => hashes.has(query.queryHash) }) > 0;
+
+  return {
+    isFetching,
+    refetchAll: () => refetch(keys.locations, keys.statistics, keys.latest),
+    refetchSummary: () => refetch(keys.statistics, keys.latest),
+    /** When the oldest of the parts on screen was read: what the page shows is not newer. */
+    oldestReadAt: () =>
+      Math.min(
+        ...Object.values(keys)
+          .map((queryKey) => queryClient.getQueryCache().find({ queryKey, exact: true }))
+          .filter(
+            (query) => query && query.getObserversCount() > 0 && query.state.dataUpdatedAt > 0,
+          )
+          .map((query) => query!.state.dataUpdatedAt),
+      ),
+  };
 }
 
 /**

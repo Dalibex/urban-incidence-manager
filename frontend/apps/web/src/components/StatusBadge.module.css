@@ -1,5 +1,5 @@
-/* The shared status badge (#380, #382). Every value is a token (theme.ts). The color is a mark next
-   to the name, so the text keeps the contrast of `text`. */
+/* The shared status badge (#380, #382, #384). Every value is a token (theme.ts). The color is on the
+   icon next to the name, so the text keeps the contrast of `text`. */
 
 .status {
   display: inline-flex;
@@ -9,11 +9,7 @@
   white-space: nowrap;
 }
 
-.status::before {
+.statusIcon {
   flex: none;
-  width: var(--space-sm);
-  height: var(--space-sm);
-  border-radius: var(--radius-pill);
-  background: var(--status-color);
-  content: '';
+  color: var(--status-color);
 }
