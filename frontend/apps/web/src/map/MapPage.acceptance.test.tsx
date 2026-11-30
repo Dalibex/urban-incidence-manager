@@ -447,6 +447,25 @@ describe('incident map on the web (#196, test #76)', () => {
     expect(within(screen.getByRole('region', { name: 'Summary' })).getByRole('alert')).toBe(alert);
   });
 
+  // #384: the notice of a held incident is the only message, not beside "no incidents".
+  it.each([
+    ['with filters', `${PATHS.map}?status=CLOSED`, 'No incidents match these filters.'],
+    ['without filters', PATHS.map, 'There are no incidents to show.'],
+  ])('leaves the empty state out when an incident arrives held, %s', async (_, path, empty) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderApp(path, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: mapApi([positions([]), positions([POTHOLE])]),
+    });
+    await screen.findByText(empty);
+
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+
+    expect(await screen.findByText('1 new incident not on the map yet.')).toBeDefined();
+    expect(screen.queryByText(empty)).toBeNull();
+    expect(markers()).toEqual([]);
+  });
+
   // T14, #384: a new incident is announced, not dropped onto the map; the user asks for it.
   it('reads the positions again on its own, and holds a new incident behind a notice', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

@@ -322,7 +322,9 @@ export function MapPage() {
                 see the rest.
               </p>
             )}
+            {/* A held incident has its own notice, which says what to do. */}
             {positions.length === 0 &&
+              newCount === 0 &&
               (hasFilters(filters) ? (
                 <EmptyState
                   title="No incidents match these filters."
