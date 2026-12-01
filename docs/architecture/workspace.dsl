@@ -314,7 +314,9 @@ workspace "UrbanPulse" "C4 Model" {
                     postgres_volume = infrastructureNode "postgres-data" "Mounted in postgres at /var/lib/postgresql" "Docker named volume"
                     sources_volume = infrastructureNode "tiles-sources" "The OpenStreetMap downloads, reused between runs" "Docker named volume"
                     prometheus_service = infrastructureNode "prometheus" "Profile observability, published on 127.0.0.1:9090. Stores the k6 results and the backend's metrics (ADR-0023)" "prom/prometheus"
-                    grafana_service = infrastructureNode "grafana" "Profile observability, published on 127.0.0.1:3000. Two provisioned dashboards: k6 and the backend (ADR-0023)" "grafana/grafana"
+                    grafana_service = infrastructureNode "grafana" "Profile observability, published on 127.0.0.1:3000. Provisioned dashboards: k6, the backend and its logs (ADR-0023, ADR-0030)" "grafana/grafana"
+                    loki_service = infrastructureNode "loki" "Profile observability, not published. Keeps the backend's structured logs for 7 days (ADR-0030)" "grafana/loki"
+                    alloy_service = infrastructureNode "alloy" "Profile observability, not published. Reads the backend container's stdout through the Docker socket (ADR-0030)" "grafana/alloy"
                 }
                 k6 = infrastructureNode "k6" "The load tests of backend/load-tests, run from the developer's terminal (ADR-0023)" "k6"
                 vite = infrastructureNode "Vite development server" "pnpm dev:web on port 5173 (--host to reach it from a phone). Serves the SPA and frontend/apps/web/public/tiles, and proxies /api to the backend (API_PROXY_TARGET)." "Vite on Node.js"
@@ -337,6 +339,9 @@ workspace "UrbanPulse" "C4 Model" {
             developer_machine.k6 -> developer_machine.compose.prometheus_service "Sends its results by remote write" "HTTP"
             developer_machine.compose.prometheus_service -> developer_machine.compose.backend_service.backend_instance "Scrapes /actuator/prometheus every 5 seconds" "HTTP"
             developer_machine.compose.grafana_service -> developer_machine.compose.prometheus_service "Queries the k6 results and the backend's metrics" "HTTP"
+            developer_machine.compose.alloy_service -> developer_machine.compose.backend_service.backend_instance "Reads its stdout, one JSON object per line" "Docker socket"
+            developer_machine.compose.alloy_service -> developer_machine.compose.loki_service "Pushes the log lines" "HTTP"
+            developer_machine.compose.grafana_service -> developer_machine.compose.loki_service "Queries the logs by requestId and incidentId" "HTTP"
         }
 
         # The deployed system decided by ADR-0011 and ADR-0017: docker-compose.yaml at the

@@ -152,6 +152,13 @@ From the IDE or the terminal, the backend listens on port 8080 of every interfac
 your local network can reach it. To run it as a container instead, with the same image as the CI,
 see *Run the Backend in Docker* in the [deployment guide](deployment.md).
 
+From the IDE or the terminal the log is plain text, easier to read. In a container it is one JSON
+object per line ([ADR-0030](adr/0030-structured-logs.md)); to see that format here, run with
+`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`. Never log a password, a token, a request or response body,
+an email, a name, an address or a position: a user appears only by their id. Lines written while a
+request or a job works on one incident carry its `incidentId`; a new job does that with
+`IncidentLogContext.about(incidentId)`.
+
 Run the tests with `./mvnw verify` ([testing guide](testing.md)). Java code is formatted on commit
 by the pre-commit hook; `./mvnw spotless:apply` formats it by hand ([CI guide](ci.md)).
 

@@ -48,6 +48,8 @@ x-backend: &backend
     SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
     DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     PERF_INCIDENTS: ${PERF_INCIDENTS:-100000}
+    # One JSON object per log line, in the ECS format (ADR-0030), read with `docker compose logs`.
+    LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     # Evidence storage policy (ADR-0013). frontend/nginx.conf accepts requests of 10 MB plus the
     # multipart headers: change it with EVIDENCE_MAX_FILE_SIZE.
     # Fixed to the mount point of evidence_data, not read from .env: another folder would keep

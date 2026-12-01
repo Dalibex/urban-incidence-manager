@@ -29,6 +29,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Without a connection, the message says that the report was not sent and that what was written is kept.
   - The pin says how accurate the GPS position is, or that the phone did not say, and how to move it. A screen reader announces where the pin was placed, by the address chosen in the search or else by its coordinates, and the map moves without animation when *Reduce Motion* is on.
   - *Add photos* uploads each photo as soon as it is chosen, one after the other. Each photo shows its own progress, and *Try again* when it failed. The screen says how many photos the report has, and when the report has as many photos as it can take, it hides the buttons and says so. Leaving the screen while photos are still uploading asks first, because the photos not uploaded yet may not be added (#387).
+- In both Compose files the backend writes its log as one JSON object per line, in the ECS format of Spring Boot, with the request id as `requestId` and, while it works on one incident, its public id as `incidentId`; run from the IDE or with `./mvnw spring-boot:run` it keeps plain text. `--profile observability` of the development Compose also starts Loki and Grafana Alloy, which keep the backend's logs for 7 days, and Grafana gets the *UrbanPulse logs (Loki)* dashboard to follow a request by its id (#365).
 
 ### Fixed
 
