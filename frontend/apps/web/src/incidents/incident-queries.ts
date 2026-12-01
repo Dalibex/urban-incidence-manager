@@ -10,6 +10,7 @@ import {
   hasSessionEnded,
   listCategories,
   listDepartments,
+  listDistricts,
   listIncidentAttachments,
   listIncidentClassificationChanges,
   listIncidentComments,
@@ -417,6 +418,20 @@ export function useDepartments() {
   return useQuery({
     queryKey: ['departments'],
     queryFn: () => dataOf(listDepartments(api)),
+  });
+}
+
+/**
+ * The districts of Málaga, ordered by name, as the options of the district filter (#59): the id of
+ * each one is its official name, which is also its value in the address and in the API. Empty until
+ * the backend loads the boundaries.
+ */
+export function useDistricts() {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: ['districts'],
+    queryFn: () => dataOf(listDistricts(api)),
+    select: (districts) => districts.map(({ name }) => ({ id: name, name })),
   });
 }
 

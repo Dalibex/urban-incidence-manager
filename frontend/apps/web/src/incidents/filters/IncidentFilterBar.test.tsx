@@ -25,6 +25,8 @@ const UNKNOWN = 'e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a8b';
 const OPTIONS_API = {
   'GET /categories': () => json(200, [PARKS, LIGHTING]),
   'GET /departments': () => json(200, [MAINTENANCE, LIGHTS_TEAM]),
+  // The official names, as the open data portal writes them (#59).
+  'GET /districts': () => json(200, [{ name: 'CENTRO' }, { name: 'CIUDAD JARDIN' }]),
 };
 
 /** The bar with its filters kept in a state, as a screen keeps them; `changes` records each change. */
@@ -81,6 +83,7 @@ async function openOptions(label: string) {
 async function optionsLoaded() {
   await waitFor(() => expect(optionsButton('Category').disabled).toBe(false));
   await waitFor(() => expect(optionsButton('Department').disabled).toBe(false));
+  await waitFor(() => expect(optionsButton('District').disabled).toBe(false));
 }
 
 describe('IncidentFilterBar', () => {
@@ -357,6 +360,57 @@ describe('IncidentFilterBar', () => {
   });
 
   // #217
+  // #59
+  describe('the district filter', () => {
+    it('offers the districts by their official names, in the order of the API', async () => {
+      renderBar({ district: ['CIUDAD JARDIN'] });
+      await optionsLoaded();
+
+      expect(screen.getByRole('button', { name: 'District: CIUDAD JARDIN' })).toBeDefined();
+      const list = await openOptions('District');
+      const names = list
+        .getAllByRole('checkbox')
+        .map((choice) => choice.closest('label')!.textContent);
+      expect(names).toEqual(['CENTRO', 'CIUDAD JARDIN']);
+      expect(
+        (list.getByRole('checkbox', { name: 'CIUDAD JARDIN' }) as HTMLInputElement).checked,
+      ).toBe(true);
+    });
+
+    it('applies each district at once with its name as it is, sorted, and keeps the other filters', async () => {
+      const changes = renderBar({ status: ['REPORTED'], district: ['CIUDAD JARDIN'] });
+      await optionsLoaded();
+
+      const list = await openOptions('District');
+      await userEvent.click(list.getByRole('checkbox', { name: 'CENTRO' }));
+
+      expect(changes).toHaveBeenLastCalledWith({
+        status: ['REPORTED'],
+        district: ['CENTRO', 'CIUDAD JARDIN'],
+      });
+      expect(screen.getByRole('button', { name: 'District: 2 districts' })).toBeDefined();
+    });
+
+    it('shows a district of an old link that is not loaded as unknown, and unchecking removes it', async () => {
+      const changes = renderBar({ district: ['CENTRO', 'Centro'] });
+      await optionsLoaded();
+
+      const list = await openOptions('District');
+      await userEvent.click(list.getByRole('checkbox', { name: 'Unknown district' }));
+
+      expect(changes).toHaveBeenLastCalledWith({ district: ['CENTRO'] });
+    });
+
+    it('says "All districts" while the boundaries are not loaded yet, with nothing to choose', async () => {
+      renderBar({}, fakeApi({ ...OPTIONS_API, 'GET /districts': () => json(200, []) }));
+      await optionsLoaded();
+
+      expect(screen.getByRole('button', { name: 'District: All districts' })).toBeDefined();
+      const list = await openOptions('District');
+      expect(list.queryAllByRole('checkbox')).toEqual([]);
+    });
+  });
+
   it('adds a status to the ones chosen, in the order of the lifecycle', async () => {
     const changes = renderBar({ status: ['IN_PROGRESS'] });
 
@@ -453,6 +507,7 @@ describe('IncidentFilterBar', () => {
       fakeApi({
         'GET /categories': () => json(500, { status: 500 }),
         'GET /departments': () => json(503, { status: 503 }),
+        'GET /districts': () => json(500, { status: 500 }),
       }),
     );
 
@@ -461,6 +516,9 @@ describe('IncidentFilterBar', () => {
     ).toHaveProperty('disabled', true);
     expect(
       screen.getByRole('button', { name: 'Department: The departments could not be loaded' }),
+    ).toHaveProperty('disabled', true);
+    expect(
+      await screen.findByRole('button', { name: 'District: The districts could not be loaded' }),
     ).toHaveProperty('disabled', true);
 
     await userEvent.click(statusChoice('Validated'));

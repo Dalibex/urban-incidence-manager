@@ -57,6 +57,25 @@ describe('filtersFrom', () => {
     expect(from(query)).toEqual({});
   });
 
+  // #59
+  it('keeps every district by its name as it is, each once and sorted', () => {
+    expect(
+      from('district=ESTE&district=CENTRO&district=ESTE&district=Centro&district=CIUDAD%20JARDIN'),
+    ).toEqual({ district: ['CENTRO', 'CIUDAD JARDIN', 'Centro', 'ESTE'] });
+  });
+
+  it.each([
+    ['a blank district', 'district=%20%20'],
+    ['a district longer than 100 characters', `district=${'A'.repeat(101)}`],
+    ['a district with the null character', 'district=CEN%00TRO'],
+  ])('drops %s', (_, query) => {
+    expect(from(query)).toEqual({});
+  });
+
+  it('keeps a district of 100 characters', () => {
+    expect(from(`district=${'A'.repeat(100)}`)).toEqual({ district: ['A'.repeat(100)] });
+  });
+
   it('keeps the valid filters next to a dropped one', () => {
     expect(from('status=FOO&priority=LOW')).toEqual({ priority: 'LOW' });
   });
@@ -191,6 +210,14 @@ describe('toListQuery', () => {
       priority: ['HIGH'],
       departmentId: [DEPARTMENT],
     });
+  });
+
+  // #59
+  it('sends every district chosen, repeated as the API reads it', () => {
+    expect(toListQuery({ district: ['CENTRO', 'ESTE'] })).toEqual({ district: ['CENTRO', 'ESTE'] });
+    expect(filtersSearch({ district: ['CENTRO', 'CIUDAD JARDIN'] })).toBe(
+      '?district=CENTRO&district=CIUDAD+JARDIN',
+    );
   });
 
   // #265
