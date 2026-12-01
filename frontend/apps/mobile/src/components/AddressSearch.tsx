@@ -1,14 +1,7 @@
 import type { ApiResult, Place } from '@urbanpulse/api-client';
-import { colors, fontSizes, spacing } from '@urbanpulse/ui';
+import { borderWidths, colors, fontSizes, opacities, spacing } from '@urbanpulse/ui';
 import { useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ADDRESS_SEARCH_FAILED, placeSearchMessage } from '../session/messages';
 import { Button, MIN_TOUCH_SIZE } from './Button';
@@ -16,6 +9,7 @@ import { TextField } from './TextField';
 
 export const ADDRESS_LABEL = 'Search an address in Málaga';
 export const SEARCH = 'Search';
+export const SEARCHING = 'Searching…';
 export const QUERY_TOO_SHORT = 'Write at least 3 characters to search.';
 export const NO_PLACES = 'No address of Málaga matches. Check it, or move the map to the incident.';
 
@@ -128,14 +122,12 @@ export function AddressSearch({ search, onSelect }: AddressSearchProps) {
         </View>
         <Button
           label={SEARCH}
+          loadingLabel={SEARCHING}
           variant="secondary"
-          disabled={searching}
+          loading={searching}
           onPress={() => void submit()}
         />
       </View>
-      {searching ? (
-        <ActivityIndicator accessibilityLabel="Searching the address" color={colors.primary} />
-      ) : null}
       {state.kind === 'message' ? (
         <Text accessibilityLiveRegion="polite" style={styles.message}>
           {state.text}
@@ -174,17 +166,17 @@ const styles = StyleSheet.create({
   },
   message: {
     color: colors.text,
-    fontSize: 14,
+    fontSize: fontSizes.small,
   },
   place: {
     minHeight: MIN_TOUCH_SIZE,
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.surface,
+    borderBottomWidth: borderWidths.hairline,
+    borderBottomColor: colors.line,
   },
   pressed: {
-    opacity: 0.6,
+    opacity: opacities.pressed,
   },
   placeText: {
     color: colors.text,
