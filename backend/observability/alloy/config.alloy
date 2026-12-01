@@ -1,0 +1,53 @@
+// Alloy of the observability profile (ADR-0030): the stdout of the application's containers, and
+// nothing else, goes to Loki. PostgreSQL, Prometheus, Grafana, Loki and Alloy are not collected:
+// they do not write the structured format, and PostgreSQL writes the values of a row it rejects.
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "application" {
+  targets = discovery.docker.containers.targets
+
+  // The application's containers, by their Compose service: the backend today, each service when
+  // it exists (#331).
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "backend"
+    action        = "keep"
+  }
+
+  // Label `service`: the Compose service. `requestId` and `incidentId` stay fields of the line,
+  // never labels, or Loki would create one stream per request.
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "application" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.application.output
+  forward_to = [loki.process.application.receiver]
+}
+
+// Label `level` from the ECS field `log.level`, which Spring Boot writes nested:
+// {"log": {"level": "INFO", ...}}. A line that is not JSON (the JVM's own warnings) is still sent,
+// without a level.
+loki.process "application" {
+  stage.json {
+    expressions = { level = "log.level" }
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

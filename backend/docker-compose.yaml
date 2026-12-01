@@ -58,6 +58,9 @@ services:
       # Data profile (docs/datasets.md): empty for no sample data, dev for the development dataset,
       # demo for the demo dataset, which also needs DEMO_PASSWORD (docs/demo.md), perf for the
       # performance dataset, of PERF_INCIDENTS incidents.
+      # One JSON object per log line, in the ECS format (ADR-0030): Alloy sends them to Loki in the
+      # observability profile. Run from the IDE, the backend keeps writing plain text.
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       PERF_INCIDENTS: ${PERF_INCIDENTS:-100000}
@@ -136,12 +139,37 @@ services:
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     volumes:
-      # The Prometheus data source and the two dashboards, provisioned at start-up.
+      # The Prometheus and Loki data sources and the dashboards, provisioned at start-up.
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
+      - loki
+
+  loki:
+    # Stores the backend's structured logs for Grafana (ADR-0030), for 7 days. Not published: only
+    # Grafana and Alloy reach it, inside the Compose network.
+    profiles: [observability]
+    image: grafana/loki:3.5.3
+    command: [-config.file=/etc/loki/loki.yml]
+    volumes:
+      - ./observability/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  alloy:
+    # Sends the stdout of the application's containers to Loki (observability/alloy/config.alloy).
+    # It reads the Docker socket, which gives it control of the Docker daemon: acceptable only on a
+    # developer's machine, which is why the deployment Compose never runs it (ADR-0030).
+    # If it or Loki is down, the backend keeps writing to stdout and nothing waits for them.
+    profiles: [observability]
+    image: grafana/alloy:v1.10.2
+    command: [run, /etc/alloy/config.alloy, --storage.path=/var/lib/alloy/data]
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
 
 volumes:
   postgres-data:
@@ -149,3 +177,4 @@ volumes:
   evidence_data:
   prometheus-data:
   grafana-data:
+  loki-data:

@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,7 +70,8 @@ class WeatherEnrichmentWorkerTest {
         return new PendingContext(
                 NEXT_ID.incrementAndGet(),
                 GEOMETRY.createPoint(new Coordinate(-4.42, 36.72)),
-                NOW.minusSeconds(secondsAgo).atOffset(ZoneOffset.UTC));
+                NOW.minusSeconds(secondsAgo).atOffset(ZoneOffset.UTC),
+                UUID.randomUUID());
     }
 
     private void givenPending(PendingContext... pending) {
