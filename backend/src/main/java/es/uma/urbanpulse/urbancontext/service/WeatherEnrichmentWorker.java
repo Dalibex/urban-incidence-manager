@@ -1,5 +1,6 @@
 package es.uma.urbanpulse.urbancontext.service;
 
+import es.uma.urbanpulse.shared.logging.IncidentLogContext;
 import es.uma.urbanpulse.urbancontext.entity.UrbanContextStatus;
 import es.uma.urbanpulse.urbancontext.repository.PendingContext;
 import es.uma.urbanpulse.urbancontext.repository.UrbanContextRepository;
@@ -94,7 +95,9 @@ public class WeatherEnrichmentWorker {
 
         var latestStep = readings.findLatestStep(now);
         for (var pending : contexts.findOldestPending(Limit.of(properties.batchSize()))) {
-            enrich(pending, latestStep.orElse(null));
+            try (var ignored = IncidentLogContext.about(pending.incidentId())) {
+                enrich(pending, latestStep.orElse(null));
+            }
         }
     }
 

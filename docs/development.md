@@ -152,6 +152,13 @@ From the IDE or the terminal, the backend listens on port 8080 of every interfac
 your local network can reach it. To run it as a container instead, with the same image as the CI,
 see *Run the Backend in Docker* in the [deployment guide](deployment.md).
 
+From the IDE or the terminal the log is plain text, easier to read. In a container it is one JSON
+object per line ([ADR-0030](adr/0030-structured-logs.md)); to see that format here, run with
+`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`. Never log a password, a token, a request or response body,
+an email, a name, an address or a position: a user appears only by their id. Lines written while a
+request or a job works on one incident carry its `incidentId`; a new job does that with
+`IncidentLogContext.about(incidentId)`.
+
 Run the tests with `./mvnw verify` ([testing guide](testing.md)). Java code is formatted on commit
 by the pre-commit hook; `./mvnw spotless:apply` formats it by hand ([CI guide](ci.md)).
 
@@ -333,7 +340,7 @@ pnpm dev:web --host
 
 Without `EXPO_PUBLIC_MAP_STYLE_URL`, or with the web app stopped, the report form shows a notice
 instead of the map. The citizen can still report with the GPS position, but without it the form
-waits for the map: *Submit* stays disabled until the location is allowed, or until the map loads
+waits for the map: *Send report* stays disabled until the location is allowed, or until the map loads
 and the citizen moves the pin to the incident.
 
 #### Build, install and run
@@ -398,7 +405,7 @@ backend/
     |   |-- UrbanpulseApplication.java
     |   |-- identity/        users, roles, sign-up and sessions, access and refresh tokens, audit trail
     |   |-- incidents/       incidents, location, categories, lifecycle, assignments, comments, attachments
-    |   |-- urbancontext/    external context of an incident: its weather from Open-Meteo, after the report
+    |   |-- urbancontext/    external context of an incident: its weather from a grid of Open-Meteo
     |   |-- geospatial/      districts, neighbourhoods, urban assets (PostGIS); the address of an incident from Nominatim
     |   |-- notifications/   notifications (no delivery provider integrated yet)
     |   |-- analytics/       read-only reports over the incidents (operational report)
@@ -429,11 +436,11 @@ weather stays pending. The tests never call it. The address of each new incident
 Nominatim ([ADR-0002](adr/0002-open-street-map.md)): the report saves its location
 with the address `PENDING`, and a worker of `geospatial` resolves it every 30 seconds, one call per
 second at most. Without internet, set `ADDRESS_ENRICHMENT_ENABLED=false`: the address stays
-pending, and the address search of the mobile app answers `503`. The providers proposed for traffic (TomTom,
-[ADR-0024](adr/0024-traffic-provider.md)) and for notification delivery (Brevo for email and the Expo push service,
-[ADR-0019](adr/0019-notification-delivery-providers.md) amended by
-[ADR-0031](adr/0031-push-and-email-notifications.md)) are not decided yet: the three ADRs are
-*Proposed*.
+pending, and the address search of the mobile app answers `503`. The provider proposed for traffic (TomTom,
+[ADR-0024](adr/0024-traffic-provider.md)) is not decided yet: the ADR is *Proposed*. Notification
+delivery is decided (Brevo for email and the Expo push service, no SMS:
+[ADR-0031](adr/0031-push-and-email-notifications.md), which supersedes
+[ADR-0019](adr/0019-notification-delivery-providers.md)) but not built yet: #373.
 
 ## 🧯 Troubleshooting
 

@@ -861,16 +861,22 @@ export interface paths {
          *     the file name or the declared `Content-Type`. The size and the number of files per incident
          *     come from configuration (`EVIDENCE_MAX_FILE_SIZE`, `EVIDENCE_MAX_FILES_PER_INCIDENT`).
          *
-         *     A file over the size limit returns `413`. Another type, or too many files, returns `422`.
-         *     A body that is not valid `multipart/form-data` returns `400`.
+         *     A file over the size limit returns `413`. Another type, an image over 25 megapixels
+         *     (its width times its height, read from the header of a JPEG, PNG or WebP, ADR-0027), or too
+         *     many files, returns `422`, before anything is stored. An image the storage refuses itself,
+         *     such as one whose header cannot be read, returns `422` too, and nothing is recorded: the
+         *     same file would be refused again. A body that is not valid `multipart/form-data` returns
+         *     `400`.
          *
          *     The same content uploaded again to the same incident, such as a retry, stores nothing new
          *     and returns `200` with the existing attachment, so a client can retry safely. For a
          *     `CITIZEN`, the existing attachment may be one uploaded by staff, with the `fileName` staff
          *     gave it, which they cannot list or download (an accepted limit, see `docs/security.md`).
          *
-         *     If the storage fails, it returns `500`, no attachment is recorded and the incident stays as
-         *     it was.
+         *     If the storage is down, too slow or limiting the calls, it returns `503` with the code
+         *     `STORAGE_UNAVAILABLE` and `Retry-After`; any other failure of the storage returns `500`. In
+         *     both cases no attachment is recorded and the incident stays as it was. The upload is never
+         *     retried by the backend: the client may send the same photo again.
          *
          *     Roles: `CITIZEN` (own incidents, only while `REPORTED`; later it returns `409` with the code
          *     `ATTACHMENT_NOT_ALLOWED`), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
@@ -896,6 +902,17 @@ export interface paths {
          *     authorisation: the same rules as `listIncidentAttachments` apply to the incident of the
          *     attachment, with the same `404` rule. A `CITIZEN` asking for a photo of their incident that
          *     they did not upload gets `404` too, as if it did not exist.
+         *
+         *     The backend reads the file from the storage and sends it itself, with
+         *     `Cache-Control: no-store`: no URL of the storage provider is ever returned (ADR-0027). If
+         *     the storage is down or too slow, it returns `503` `STORAGE_UNAVAILABLE`.
+         *
+         *     Downloads of photos and thumbnails (`getAttachmentThumbnail` counts too) have two daily
+         *     budgets, so the monthly credits of the storage provider last the month: 500 MB for every
+         *     user together and 200 MB for each user, so one account cannot use up the day of everyone.
+         *     The download that crosses one is served; after it, until that day ends, it returns `429`
+         *     `TOO_MANY_ATTEMPTS` with `Retry-After`. Downloads at the same time can end a day a little
+         *     over a budget.
          *
          *     Roles: the same as `listIncidentAttachments`.
          */
@@ -925,7 +942,8 @@ export interface paths {
          *
          *     It reveals nothing the photo does not: the same rules, the same `404` and the same headers
          *     as `getAttachmentContent`. A `CITIZEN` asking for the thumbnail of a photo of their incident
-         *     that they did not upload gets `404`.
+         *     that they did not upload gets `404`. It counts against the same daily download budgets, with
+         *     the same `429`.
          *
          *     Roles: the same as `listIncidentAttachments`.
          */
@@ -2225,7 +2243,7 @@ export interface components {
          */
         UrbanContextStatus: "PENDING" | "COMPLETE" | "PARTIAL" | "ERROR" | "UNAVAILABLE";
         /**
-         * @description The weather at the incident's position, mapped from the WMO code that Open-Meteo answers (ADR-0018).
+         * @description The weather near the incident's position (its nearest grid point, ADR-0028), mapped from the WMO code that Open-Meteo answers (ADR-0018).
          * @example RAINY
          * @enum {string}
          */
@@ -2435,6 +2453,28 @@ export interface components {
                  *           "message": "must be between -90 and 90"
                  *         }
                  *       ]
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The storage of the photos is down, too slow or limiting the calls. Code: `STORAGE_UNAVAILABLE`. Nothing was stored and no attachment was recorded; the client may try again after `Retry-After`. Creating a report never depends on it. */
+        StorageUnavailable: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "STORAGE_UNAVAILABLE",
+                 *       "detail": "The photos are not available now. Try again in a few minutes.",
+                 *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e/attachments",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
                  *     }
                  */
                 "application/problem+json": components["schemas"]["Problem"];
@@ -3777,6 +3817,7 @@ export interface operations {
             413: components["responses"]["ContentTooLarge"];
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
         };
     };
     getAttachmentContent: {
@@ -3806,7 +3847,9 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
         };
     };
     getAttachmentThumbnail: {
@@ -3836,7 +3879,9 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
         };
     };
     listDepartments: {
