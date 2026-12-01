@@ -19,7 +19,7 @@ with it, and the open data of Málaga the backend keeps up to date.
 - **[Demo Dataset](#-demo-dataset)**: the sample data of the demo, and how it is loaded.
 - **[Performance Dataset](#-performance-dataset)**: the large dataset for the measurements: what it generates and how to check it.
 - **[District and Neighbourhood Polygons](#-district-and-neighbourhood-polygons)**: the two files of the Málaga open data portal the backend keeps, with their source, licence, frequency and size.
-- **[Measurements](#-measurements)**: the query plans of the indexes, the load test of QA-1, the quality-attribute experiments, the metrics of the weather enrichment and the migration to numeric keys.
+- **[Measurements](#-measurements)**: the query plans of the indexes, the load test of QA-1, the quality-attribute experiments, the metrics of the weather enrichment, the migration to numeric keys and the district lookup.
 
 ## 🎬 Demo Dataset
 
@@ -31,7 +31,9 @@ development data keeps the cases developers need (several citizens and technicia
 of each status, assets, notifications); the demo data is small and easy to follow in front of an
 audience, and stores the weather and the address of its incidents as the workers
 ([ADR-0018](adr/0018-weather-and-traffic-providers.md), #375) would, so its incidents need no call
-to Open-Meteo or Nominatim.
+to Open-Meteo or Nominatim. Their district and neighbourhood are `PENDING`: the backend resolves
+them from the official boundaries once it has loaded them, at its first start with access to the
+portal (#59).
 
 It follows the pattern of every data profile (*Data Profiles* in the
 [database guide](database.md)):
@@ -81,7 +83,7 @@ With the default volume of 100,000 incidents:
 | --- | --- | --- |
 | `users` | 5,055 | 5,000 citizens (one per twenty incidents) and a fixed staff of 10 operators, 40 technicians, 2 administrators and 3 analysts. A few citizens report many incidents: the top tenth reports about half of them. |
 | `incident` | 100,000 | Reported between November 2025 and mid-October 2026. Older incidents are mostly closed (about 59% closed, 10% rejected overall), recent ones still in progress. Categories in realistic proportions; a quarter of the unvalidated incidents have none. |
-| `location` | 100,000 | Clustered around twelve places of Málaga, the city centre the busiest. About 8% without address, neighbourhood and district (their address `UNAVAILABLE`), and 5% without accuracy ("not available"). The rest have their address `AVAILABLE`, stored 30 seconds after the report, so the address worker has nothing pending. |
+| `location` | 100,000 | Clustered around twelve places of Málaga, the city centre the busiest. About 8% without address (`UNAVAILABLE`), and 5% without accuracy ("not available"). The rest have their address `AVAILABLE`, stored 30 seconds after the report, so the address worker has nothing pending. Every district and neighbourhood is `PENDING` until the backend resolves them from the official boundaries (#59), about 24 s after it loads them (*District Lookup* in *Measurements*). |
 | `status_change` | about 487,000 | The history of each incident, only transitions of [ADR-0020](adr/0020-incident-lifecycle-transitions.md); 12% include an information request. |
 | `assignment`, `comment`, `attachment`, `notification` | about 80,000, 30,000, 40,000 and 94,000 | One assignment per assigned incident, a comment on 30% of the incidents, attachment metadata on 40%, and a notification of the last change. |
 
@@ -150,8 +152,8 @@ of them:
 
 The backend keeps a copy of two files of the Málaga open data portal in PostGIS, in the tables
 `boundary_file` and `boundary` (#350, [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)).
-#59 uses them for the district and neighbourhood of each incident; no report ever waits for the
-portal. Unlike the profiles above, they are real data, the same in every environment, and no
+The report looks up the district and neighbourhood of its position in them (#59); no report ever
+waits for the portal, and a report made before the first load is resolved after it. Unlike the profiles above, they are real data, the same in every environment, and no
 profile turns them on: the backend downloads them by itself.
 
 | File | Source | Polygons | Size | Properties kept |
@@ -208,7 +210,8 @@ or repeated, so every measurement records:
 
 Three kinds are recorded below: the query plans that justify each index, the load test of QA-1, and
 the quality-attribute experiments. Then come the metrics that will measure the weather enrichment,
-which has no measurement yet, and the time V25 takes to change the keys of a large database.
+which has no measurement yet, the time V25 takes to change the keys of a large database, and the
+cost of looking up the district of an incident.
 
 ### Query plans of the indexes
 
@@ -573,3 +576,23 @@ every row, so a deployment that upgrades waits for it at the start of the backen
 | Environment | Developer laptop, Windows 11, `postgis/postgis:18-3.6` in Docker |
 | Result | 72 s. The row count of every table, the checksums of *Determinism* and the links of the assignments, comments, photos, notifications and reporters were the same before and after, compared by the public ids |
 | Date and commit | 2026-11-29, branch `refactor/369-numeric-internal-keys` on `92c1f07` (v0.3.0) |
+
+### District Lookup (#59)
+
+The report looks up which district and which neighbourhood cover its position (`ST_Covers`), and
+the boundary job resolves the `PENDING` locations, a batch of 1,000 per transaction
+([database guide](database.md#-indexes), `ix_boundary_geometry` of V30).
+
+| Field | Value |
+| --- | --- |
+| Operation | The lookup of one report (`LocationDistrictRepository.findCovering`, at Calle Larios), run 3 times; and the resolution of every `PENDING` location in one statement, the query of `resolvePending` without its batch limit |
+| Data | The real files of the portal (11 districts, 419 neighbourhoods, downloaded on 2026-12-01) and 100,000 random positions in a box around Málaga (36.66 to 36.78, -4.56 to -4.34), 72,646 inside a district |
+| Load | Nothing else on the database |
+| Environment | Developer laptop, Windows 11, `postgis/postgis:18-3.6` in Docker 29.8.2, with only the tables of V29 and the `location` columns the queries read |
+| Result | One lookup: 0.49 ms without the GiST index (a sequential scan of the polygons), 0.11 ms with it. The 100,000 locations: 76 s without it, 24 s with it. Finding the `PENDING` locations when none is left, a scan of the 100,000 rows: 4 ms without an index of its own, so it has none |
+| Date and commit | 2026-12-01, branch `feature/59-district-neighbourhood` |
+
+One statement over 100,000 locations would keep their rows locked for 24 s, while the address
+worker writes the address of the new ones every 30 s; in batches of 1,000, each lock lasts about a
+quarter of a second. It happens once: after V30, or on a database whose boundaries were never
+loaded.

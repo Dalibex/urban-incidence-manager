@@ -210,7 +210,9 @@ photo again; it is never stored twice. A photo that is too large, is not a JPEG,
 or goes over the limit of the report is refused with its reason.
 
 The report is accepted even when the address, neighbourhood or district cannot be worked out at
-that moment. The street address is looked up from the position just after you send the report:
+that moment. The district and neighbourhood come with the report, from the official boundaries of
+Málaga the backend keeps: a position outside Málaga has none, and they show *Not available* until
+the backend has loaded those boundaries (#59). The street address is looked up from the position just after you send the report:
 until it arrives it says *Looking up the address…*. A position outside Málaga says *No address: the
 position is outside Málaga*, and an address that cannot be found says *Not available*.
 
@@ -278,7 +280,9 @@ every incident, and the menu and the sign-in then open it that way.
   their button opens a list to tick one or several, and says what is ticked (*All categories*,
   a name, or *2 categories*); *Escape* or a click outside closes it. Ticking every category is
   not the same as none: the incidents without a category are left out (and without an active
-  assignment, for the departments). The district filter is planned (#59).
+  assignment, for the departments). District works the same way, with the official names of the
+  open data portal of Málaga (*CENTRO*, *CIUDAD JARDIN*); an incident whose district is not known
+  yet, or that is outside Málaga, never matches it (#59).
 - *Previous page* and *Next page* change the page. The filters and the page are part of the address
   (`/inbox?status=REPORTED&page=2`), so you can bookmark them or send them to a colleague. If the
   link or a reload asks you to sign in first, the inbox opens with those filters afterwards. A value
@@ -653,9 +657,8 @@ with the status they have now, and never shows who reported them or where exactl
    *Resolved* included), *Closed* and *Rejected*. *Median hours to close* and *95th percentile
    hours* count only the closed incidents; a dash means that none of the group is closed.
 3. *Not available* gathers the incidents without that information: no category, no priority yet,
-   no active assignment to a department, or no district. The district of a new report is not
-   filled in yet (Planned: #59), so grouping by district puts those reports under *Not
-   available*.
+   no active assignment to a department, or no district: outside Málaga, or reported before the
+   backend loaded the boundaries of the districts and not resolved yet (#59).
 4. *Download CSV* saves the report on the screen as a file, with the same rows. The file
    separates its columns with commas and writes decimals with a dot. A spreadsheet in Spanish
    separates columns with semicolons, so opening the file with a double click puts each whole
