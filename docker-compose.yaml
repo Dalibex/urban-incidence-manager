@@ -18,7 +18,8 @@ x-logging: &logging
 
 # The image, the logging and the environment of the backend, shared by the backend service and
 # its one-off processes (bootstrap-admin, generate-thumbnails, copy-evidence, clean-evidence), which
-# must run the same code with the same settings (12-factor XII).
+# must run the same code with the same settings (12-factor XII). The storage of the photos, with the
+# Cloudinary secret, is in x-storage: only the services that read or write photos get it.
 x-backend: &backend
   # One tag for both services: `up --build` rebuilds it for the backend, and bootstrap-admin then
   # runs that same image, never an older one of its own. It is the name Compose would give the
@@ -48,13 +49,6 @@ x-backend: &backend
     SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
     DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     PERF_INCIDENTS: ${PERF_INCIDENTS:-100000}
-    # Where the photos live (ADR-0027, docs/deployment.md): local, the evidence_data volume, or
-    # cloudinary, the account of the CLOUDINARY_* secrets. Switch it only after the copy-evidence
-    # process reports every file copied.
-    STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
-    CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
-    CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
-    CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
     # Evidence storage policy (ADR-0027). frontend/nginx.conf accepts requests of 10 MiB plus the
     # multipart headers: change it with EVIDENCE_MAX_FILE_SIZE.
     # Fixed to the mount point of evidence_data, not read from .env: another folder would keep
@@ -76,7 +70,6 @@ x-backend: &backend
     # in .env.
     OPEN_METEO_PROXY: http://egress-proxy:3128
     NOMINATIM_PROXY: http://egress-proxy:3128
-    CLOUDINARY_PROXY: http://egress-proxy:3128
     # Every request comes from nginx, so Tomcat takes the client address, the scheme, the host
     # and the port from the X-Forwarded-* headers that nginx writes (frontend/nginx.conf). Fixed
     # here, not in .env: development reaches the backend without nginx and must ignore those
@@ -86,6 +79,19 @@ x-backend: &backend
     # peer (a process on the host, a container added later) keeps its own address and cannot
     # forge the headers. Must match the ipv4_address of web, which the lint job checks.
     SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES: '10\.203\.217\.10'
+
+
+# Where the photos live (ADR-0027, docs/deployment.md), for the backend and the processes that read
+# or write them (generate-thumbnails, copy-evidence, clean-evidence), never bootstrap-admin: local,
+# the evidence_data volume, or cloudinary, the account of the CLOUDINARY_* secrets. Switch it only
+# after the copy-evidence process reports every file copied. Cloudinary is reached through
+# egress-proxy, from a fixed address that egress-proxy/squid.conf allows.
+x-storage: &storage-environment
+  STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+  CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+  CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+  CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+  CLOUDINARY_PROXY: http://egress-proxy:3128
 
 services:
   postgres:
@@ -117,6 +123,8 @@ services:
   backend:
     <<: *backend
     restart: unless-stopped
+    environment:
+      <<: [*backend-environment, *storage-environment]
     depends_on:
       postgres:
         condition: service_healthy
@@ -161,16 +169,24 @@ services:
     # none, such as the ones uploaded before #423, and exits (docs/deployment.md). Safe to run again,
     # with the backend running. In the "admin" profile, so `up` never starts it:
     #   docker compose --profile admin run --rm generate-thumbnails
-    # It reads and writes the photos, so it mounts their volume; it needs no proxy and no way out.
+    # It reads and writes the photos, so it mounts their volume and, with STORAGE_PROVIDER=cloudinary,
+    # reaches Cloudinary through egress-proxy, from its own fixed address, which
+    # egress-proxy/squid.conf allows as one of the evidence processes.
     <<: *backend
     profiles: [admin]
     command: ["--spring.profiles.include=generate-thumbnails"]
+    environment:
+      <<: [*backend-environment, *storage-environment]
     volumes:
       - evidence_data:/app/storage
     depends_on:
       postgres:
         condition: service_healthy
-    networks: [internal]
+      egress-proxy:
+        condition: service_started
+    networks:
+      internal:
+        ipv4_address: 10.203.217.14
 
   copy-evidence:
     # One-off admin process (12-factor XII, ADR-0027) that copies every photo and thumbnail the
@@ -184,6 +200,8 @@ services:
     <<: *backend
     profiles: [admin]
     command: ["--spring.profiles.include=copy-evidence"]
+    environment:
+      <<: [*backend-environment, *storage-environment]
     volumes:
       - evidence_data:/app/storage
     depends_on:
@@ -204,6 +222,8 @@ services:
     <<: *backend
     profiles: [admin]
     command: ["--spring.profiles.include=clean-evidence"]
+    environment:
+      <<: [*backend-environment, *storage-environment]
     volumes:
       - evidence_data:/app/storage
     depends_on:
