@@ -8,7 +8,7 @@ import {
 } from '@urbanpulse/api-client';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
-import { askPushPermission, readPushToken } from '../notifications/push';
+import { askPushPermission, readPushPermission, readPushToken } from '../notifications/push';
 import { failed, ok, renderWithQueries } from '../test-utils';
 import { ProfileScreen } from './ProfileScreen';
 
@@ -54,6 +54,7 @@ beforeEach(() => {
   ]) {
     mock.mockReset();
   }
+  jest.mocked(readPushPermission).mockResolvedValue('granted');
   jest.mocked(askPushPermission).mockResolvedValue('granted');
   jest.mocked(readPushToken).mockResolvedValue(DEVICE_TOKEN);
   mockedRegister.mockResolvedValue(ok(undefined));
@@ -208,6 +209,76 @@ describe('Notifications section', () => {
       expect(mockedUpdate.mock.invocationCallOrder[0]).toBeLessThan(
         mockedDelete.mock.invocationCallOrder[0],
       );
+    });
+  });
+
+  // Push is a setting of the account; each phone gives its own permission.
+  describe('push on, on a phone without the permission', () => {
+    const NOT_ALLOWED_HERE = /not allowed on this phone/;
+    const allowButton = () => screen.getByRole('button', { name: 'Allow on this phone' });
+
+    it('says notifications do not arrive on this phone, with the switch still on', async () => {
+      // Arrange
+      jest.mocked(readPushPermission).mockResolvedValue('denied');
+
+      // Act
+      await renderProfile({ push: true, email: true });
+
+      // Assert
+      expect(await screen.findByText(NOT_ALLOWED_HERE)).toBeOnTheScreen();
+      expect(allowButton()).toBeOnTheScreen();
+      expect(pushSwitch()).toBeChecked();
+    });
+
+    it('says nothing when this phone has the permission', async () => {
+      // Arrange & Act
+      await renderProfile({ push: true, email: true });
+      await act(async () => undefined);
+
+      // Assert
+      expect(screen.queryByText(NOT_ALLOWED_HERE)).not.toBeOnTheScreen();
+    });
+
+    it('asks for the permission and registers this phone when it is allowed', async () => {
+      // Arrange
+      jest.mocked(readPushPermission).mockResolvedValue('denied');
+      await renderProfile({ push: true, email: true });
+      await screen.findByText(NOT_ALLOWED_HERE);
+
+      // Act
+      await fireEvent.press(allowButton());
+
+      // Assert
+      await waitFor(() => expect(screen.queryByText(NOT_ALLOWED_HERE)).not.toBeOnTheScreen());
+      expect(askPushPermission).toHaveBeenCalledTimes(1);
+      expect(mockedRegister).toHaveBeenCalledTimes(1);
+      expect(mockedRegister.mock.calls[0][1]).toBe(DEVICE_TOKEN);
+      expect(mockedUpdate).not.toHaveBeenCalled();
+    });
+
+    it('offers the system settings when the phone still refuses', async () => {
+      // Arrange
+      jest.mocked(readPushPermission).mockResolvedValue('denied');
+      jest.mocked(askPushPermission).mockResolvedValue('denied');
+      await renderProfile({ push: true, email: true });
+      await screen.findByText(NOT_ALLOWED_HERE);
+
+      // Act
+      await fireEvent.press(allowButton());
+
+      // Assert
+      expect(await screen.findByRole('button', { name: 'Open settings' })).toBeOnTheScreen();
+      expect(screen.getByText(NOT_ALLOWED_HERE)).toBeOnTheScreen();
+      expect(mockedRegister).not.toHaveBeenCalled();
+    });
+
+    it('does not read the permission while push is off', async () => {
+      // Arrange & Act
+      await renderProfile({ push: false, email: true });
+      await act(async () => undefined);
+
+      // Assert
+      expect(readPushPermission).not.toHaveBeenCalled();
     });
   });
 

@@ -276,8 +276,10 @@ the switch stays as it was and the screen says so.
   for this phone: once it is on, it arrives on every phone where you sign in with notifications
   allowed. The first time you turn it on, the phone asks you to allow notifications; if you say no,
   the switch stays off and the screen explains how to allow them in the phone's settings, with a
-  link to open them. Tapping a notification opens that report. It is off until you turn it on.
-  Signing out stops it on that phone.
+  link to open them. If the switch is on but this phone does not allow notifications, for example
+  on a second phone, the screen says they do not arrive there and offers *Allow on this phone*.
+  Tapping a notification opens that report. It is off until you turn it on. Signing out stops it on
+  that phone.
 - **Email:** a message to your account's email. It is on until you turn it off.
 
 A notification names your report and its new status, and gives the reason only when the city
