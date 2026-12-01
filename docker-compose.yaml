@@ -55,7 +55,7 @@ x-backend: &backend
     STORAGE_BASE_PATH: /app/storage
     EVIDENCE_MAX_FILE_SIZE: ${EVIDENCE_MAX_FILE_SIZE:-10MB}
     EVIDENCE_MAX_FILES_PER_INCIDENT: ${EVIDENCE_MAX_FILES_PER_INCIDENT:-5}
-    # Weather of each incident from Open-Meteo (ADR-0018, docs/deployment.md).
+    # Weather of each incident from a grid of Open-Meteo (ADR-0018, ADR-0028, docs/deployment.md).
     WEATHER_ENRICHMENT_ENABLED: ${WEATHER_ENRICHMENT_ENABLED:-true}
     OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com}
     WEATHER_ENRICHMENT_INTERVAL: ${WEATHER_ENRICHMENT_INTERVAL:-PT30S}
