@@ -3,30 +3,27 @@ import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
 
 import type { MainTabsParamList } from '../navigation/MainTabs';
-
-/** The tap that started the app is read once per process: the last response outlives a sign-out. */
-let coldStartRead = false;
+import { incidentIdOf, usePendingNotificationTap } from './PendingNotificationTap';
 
 /**
  * Opens the incident a notification names when the citizen taps it, with the app open or in the
- * background, and also when the tap started the app. The data is the `incidentId` the backend puts
- * in every push (#373). The cold start has no test: the tests mock only the listener.
+ * background, and also when the tap started the app: that one is kept at the root of the app
+ * (`PendingNotificationTapProvider`), which drops it when another user signs in.
  */
 export function useOpenIncidentOnNotificationTap(): void {
   const navigation = useNavigation<NavigationProp<MainTabsParamList>>();
+  const pendingTap = usePendingNotificationTap();
 
   useEffect(() => {
-    const open = (response: Notifications.NotificationResponse | null) => {
-      const incidentId = response?.notification.request.content.data?.incidentId;
-      if (typeof incidentId === 'string') {
+    const open = (incidentId: string | null) => {
+      if (incidentId) {
         navigation.navigate('MyReports', { screen: 'ReportDetail', params: { incidentId } });
       }
     };
-    const subscription = Notifications.addNotificationResponseReceivedListener(open);
-    if (!coldStartRead) {
-      coldStartRead = true;
-      open(Notifications.getLastNotificationResponse?.() ?? null);
-    }
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) =>
+      open(incidentIdOf(response)),
+    );
+    open(pendingTap.take());
     return () => subscription.remove();
-  }, [navigation]);
+  }, [navigation, pendingTap]);
 }

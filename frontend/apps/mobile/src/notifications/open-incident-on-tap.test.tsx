@@ -2,8 +2,7 @@ import { render } from '@testing-library/react-native';
 
 import { useOpenIncidentOnNotificationTap } from './useOpenIncidentOnNotificationTap';
 
-// `expo-notifications` is not installed yet (it comes with `npx expo install`); a virtual mock
-// keeps these tests independent of the native module.
+// A virtual mock keeps these tests independent of the native module.
 jest.mock(
   'expo-notifications',
   () => ({
@@ -15,6 +14,8 @@ const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
 }));
+// The tap that started the app is covered with its provider, in pending-notification-tap.test.tsx.
+jest.mock('../session/SessionContext', () => ({ useSession: jest.fn() }));
 
 type Response = { notification: { request: { content: { data: Record<string, unknown> } } } };
 
