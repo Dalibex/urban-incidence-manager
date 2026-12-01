@@ -526,6 +526,14 @@ To delete only the database and keep the rest, stop the containers with `docker 
   ([database guide](database.md)). Back up first (*Back Up and Restore*) when the update brings
   migrations.
 - Going back to an older `web` image is always safe: nginx has no migrations and keeps no data.
+- Read the *Upgrade step* lines of the [CHANGELOG](../CHANGELOG.md) for every version you pass.
+  Your `.env` keeps its old values: a new default in `.env.example` does not reach it.
+
+> [!WARNING]
+> Updating to the first version after v0.3.0: add `AUDITOR` to `MFA_REQUIRED_ROLES` in your `.env`
+> (for example `MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST,AUDITOR`). A list copied from an
+> older `.env.example` leaves it out, and the auditor then signs in without the second factor. The
+> backend warns at start while a staff role is missing.
 
 > [!IMPORTANT]
 > Going back to an older backend image does not undo its migrations: the database keeps the newer
@@ -533,7 +541,8 @@ To delete only the database and keep the rest, stop the containers with `docker 
 > forward with a new migration, or restore the backup taken before the update.
 
 > [!WARNING]
-> Before you roll back below the version that adds `AUDITOR`, change the role of every auditor: an older backend cannot read the role.
+> Before you roll back to v0.3.0 or older, change the role of every auditor: those versions cannot
+> read the role `AUDITOR`.
 
 ## 🛟 Restarts and Logs
 

@@ -307,7 +307,7 @@ an operational log: the application logs on stdout never replace it.
 | `RESET_MFA` | An administrator resets a user's second factor (#57), which also unlocks a code step locked by wrong codes (#435); `after` holds the `reason` |
 | `LOCK_MFA` | The wrong code that reaches the limit of consecutive wrong codes locks the code step (#435), with the account as its own actor; `after` holds `consecutiveWrongCodes`, never a code |
 | `CREATE_USER` (`"origin": "BOOTSTRAP"`) | The one-off process that creates the first administrator (#126) |
-| `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `COMMENT_INCIDENT` | Nobody: the read derives them from the status changes, assignments and comments of the incidents (#355), see below. `AuditService.record` refuses them |
+| `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `COMMENT_INCIDENT`, `REQUEST_INCIDENT_INFORMATION` | Nobody: the read derives them from the status changes, assignments and comments of the incidents (#355), see below. `AuditService.record` refuses them |
 
 Staff read one part of the trail: the classification changes of an incident
 (`GET /incidents/{id}/classification-changes`, #47) are its `CLASSIFY_INCIDENT` entries, read with
@@ -339,8 +339,10 @@ of the incidents, so the incidents module keeps no second copy of them (#355):
 
 - **Status change** (`CHANGE_INCIDENT_STATUS`): one entry per row of `status_change`, with the
   incident as target. `before` holds the previous status, empty for the creation of the incident;
-  `after` holds the new status and `reasonGiven`. An information request, where the status does
-  not change, has the same status on both sides.
+  `after` holds the new status and `reasonGiven`.
+- **Information request** (`REQUEST_INCIDENT_INFORMATION`): the `status_change` row of an
+  information request, where the status stays `REPORTED`. Its `before` and `after` are empty: the
+  action says what happened, and the request always has a reason.
 - **Assignment** (`ASSIGN_INCIDENT`): the `status_change` row whose new status is `ASSIGNED`.
   `before` holds the previous status and `after` holds `status` (`ASSIGNED`), `departmentId`,
   `technicianId` when there is one, and `teamGiven`. The read adds `departmentName` and
@@ -350,12 +352,21 @@ of the incidents, so the incidents module keeps no second copy of them (#355):
 - **Comment** (`COMMENT_INCIDENT`): one entry per comment, with its author as actor. `after` holds
   only `internal`.
 - **No free text.** The derived entries never carry the reason, the team or the text of a comment,
-  only whether the reason or the team was given. The free text that does appear is the title of
-  the incident, as the label of an incident target, and the `priorityReason` of a classification
-  (`CLASSIFY_INCIDENT`, written to `audit_log`). The merge of incidents has no entry yet: Planned: #336.
-- **The citizen's name.** The entry of the creation of each incident (`CHANGE_INCIDENT_STATUS`
-  with an empty `before`) has the citizen who reported it as actor, so the auditor reads that
-  citizen's name. It is the only place where the auditor sees a citizen's personal data.
+  only whether the reason or the team was given. The reasons of a resolution and of a reopening are
+  internal notes, and the others may hold personal data, so the audit shows *that* a reason was
+  given, never the reason itself. The free text that does appear is the title of the incident,
+  as the label of an incident target; the `priorityReason` of a classification
+  (`CLASSIFY_INCIDENT`, written to `audit_log`); and the `reason` of `RESET_MFA`. The merge of
+  incidents has no entry yet: Planned: #336.
+- **The citizen's name.** The auditor reads a citizen's name, the only personal data of a citizen
+  the trail stores besides what the citizen wrote in an incident title, in these entries:
+  - the creation of each incident (`CHANGE_INCIDENT_STATUS` with an empty `before`), where the
+    citizen who reported it is the actor;
+  - `CHANGE_PASSWORD` of a citizen, where the citizen is the actor and the target;
+  - `UPDATE_USER`, `DISABLE_USER` and `ENABLE_USER` on a citizen, where the citizen is the target.
+
+  Filtering by a citizen as actor (`actorId`) lists the incidents that citizen reported, with their
+  titles, and their password changes. The name is needed to tell who did what, which is what the auditor checks.
 - Administrators and auditors read the same entries and details.
 
 Known limits:
