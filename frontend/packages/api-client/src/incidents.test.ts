@@ -15,6 +15,7 @@ import {
   listIncidentComments,
   listIncidentLocations,
   listIncidents,
+  listIncidentStatusChanges,
   listTechnicians,
   rejectIncident,
   reopenIncident,
@@ -237,17 +238,24 @@ describe('listDepartments', () => {
 });
 
 describe('listTechnicians', () => {
-  it('returns the active technicians', async () => {
-    const technicians: components['schemas']['TechnicianSummary'][] = [
-      { id: '7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c', name: 'Sergio Molina' },
-    ];
+  it('returns one page of the active technicians', async () => {
+    const technicians: components['schemas']['TechnicianPageResponse'] = {
+      content: [{ id: '7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c', name: 'Sergio Molina' }],
+      page: { number: 1, size: 100, totalElements: 101, totalPages: 2 },
+    };
     const fetch = vi.fn(async (request: Request) => {
-      expect(new URL(request.url).pathname).toBe('/api/v1/technicians');
+      const url = new URL(request.url);
+      expect(url.pathname).toBe('/api/v1/technicians');
+      expect(url.searchParams.get('page')).toBe('1');
+      expect(url.searchParams.get('size')).toBe('100');
       return json(200, technicians);
     });
     const client = createApiClient(BASE_URL, { tokenStore: memoryStore(TOKENS), fetch });
 
-    expect(await listTechnicians(client)).toEqual({ ok: true, data: technicians });
+    expect(await listTechnicians(client, { page: 1, size: 100 })).toEqual({
+      ok: true,
+      data: technicians,
+    });
   });
 });
 
@@ -299,19 +307,37 @@ describe('incident calls', () => {
     expect(result).toEqual({ ok: true, data: page });
   });
 
-  it('asks for the positions of the map with the same filters as the list', async () => {
-    const { fetch, client } = clientAnswering(200, { content: [], truncated: false });
+  it('asks for a page of the positions of the map with the same filters as the list', async () => {
+    const page = { content: [], page: { number: 2, size: 100, totalElements: 0, totalPages: 0 } };
+    const { fetch, client } = clientAnswering(200, page);
 
     const result = await listIncidentLocations(client, {
       status: ['REPORTED', 'ASSIGNED'],
       priority: ['HIGH'],
+      page: 2,
+      size: 100,
     });
 
     const url = new URL(fetch.mock.calls[0]![0].url);
     expect(url.pathname).toBe('/api/v1/incident-locations');
     expect(url.searchParams.getAll('status')).toEqual(['REPORTED', 'ASSIGNED']);
     expect(url.searchParams.getAll('priority')).toEqual(['HIGH']);
-    expect(result).toEqual({ ok: true, data: { content: [], truncated: false } });
+    expect(url.searchParams.get('page')).toBe('2');
+    expect(url.searchParams.get('size')).toBe('100');
+    expect(result).toEqual({ ok: true, data: page });
+  });
+
+  it('asks for one page of the status history of an incident', async () => {
+    const page = { content: [], page: { number: 1, size: 100, totalElements: 0, totalPages: 0 } };
+    const { fetch, client } = clientAnswering(200, page);
+
+    const result = await listIncidentStatusChanges(client, INCIDENT_ID, { page: 1, size: 100 });
+
+    const url = new URL(fetch.mock.calls[0]![0].url);
+    expect(url.pathname).toBe(`/api/v1/incidents/${INCIDENT_ID}/status-changes`);
+    expect(url.searchParams.get('page')).toBe('1');
+    expect(url.searchParams.get('size')).toBe('100');
+    expect(result).toEqual({ ok: true, data: page });
   });
 
   it('asks for the statistics of the dashboard with the same filters as the map', async () => {

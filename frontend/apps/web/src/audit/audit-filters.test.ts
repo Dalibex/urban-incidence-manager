@@ -107,6 +107,17 @@ describe('audit log filters', () => {
       });
     });
 
+    it('is not applied to an incident, which shows its whole history', () => {
+      // Arrange
+      const filters = { incidentId: INCIDENT };
+
+      // Act
+      const result = withDefaultPeriod(filters, '2026-11-12');
+
+      // Assert
+      expect(result).toEqual(filters);
+    });
+
     it.each([
       ['only a first day', { from: '2026-11-01' }],
       ['only a last day', { to: '2026-11-05' }],

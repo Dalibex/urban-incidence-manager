@@ -843,20 +843,25 @@ paths:
       operationId: listTechnicians
       summary: List the active technicians
       description: |
-        Enabled technicians, ordered by name and then by id, for the assignment form. It is not
-        paginated yet, although the list has no upper bound. Planned: #360. It returns only what the
-        form needs, without emails.
+        One page of the enabled technicians, for the assignment form (#360). It returns only what
+        the form needs, without emails.
+
+        Ordered by name and then by id; there is no `sort`, which returns `400` like any parameter
+        the operation does not declare.
 
         Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
       responses:
         "200":
-          description: The enabled technicians.
+          description: One page of the enabled technicians.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/TechnicianSummary"
+                $ref: "#/components/schemas/TechnicianPageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -882,7 +887,8 @@ paths:
         Besides the entries of the operations above, the trail holds one entry for every change of
         an incident, derived when it is read (docs/security.md): `CHANGE_INCIDENT_STATUS` for each
         status change, the creation of the incident included (its `before` is empty and its `after`
-        is `REPORTED`), `ASSIGN_INCIDENT` for each assignment and `COMMENT_INCIDENT` for each comment.
+        is `REPORTED`), `ASSIGN_INCIDENT` for each assignment, `REQUEST_INCIDENT_INFORMATION` for each
+        information request (the status stays `REPORTED`) and `COMMENT_INCIDENT` for each comment.
         These entries never hold free text: the reason of a status change and the team of an
         assignment show only as `reasonGiven` and `teamGiven`, and a comment shows only
         `internal`, never its text. The merge of incidents has no entry yet. Planned: #336.
@@ -939,8 +945,8 @@ paths:
         - name: incidentId
           in: query
           description: >-
-            Only the entries about this incident: its status changes, assignments, comments and
-            classification changes. It is not repeatable: a repeated `incidentId`, or one that is not
+            Only the entries about this incident: its status changes, assignments, information
+            requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not
             a UUID, returns `400`.
           schema:
             type: string
@@ -1899,11 +1905,16 @@ paths:
       summary: List the positions of incidents for the map
       description: |
         A lightweight list for the map, with the same filters and the same scope as `listIncidents`
-        and an optional bounding box (#195). It is not paginated yet (Planned: #360): the server
-        returns at most 1,000 items for the whole view, puts the most relevant first
-        (priority from `HIGH` to none, then newest) and sets `truncated` when it left some out. An
-        empty result is `200`. An unknown parameter, or one without a value, returns `400`, like
-        `listIncidents`.
+        and an optional bounding box (#195), one page at a time (#360). An empty result is `200`. An
+        unknown parameter, or one without a value, returns `400`, like `listIncidents`.
+
+        The pages are ordered by the incident's internal key only, descending: the newest reported
+        first, whatever their priority or status; there is no `sort`, which returns `400`. A client
+        that stops before the last page keeps the newest incidents. The pages are not a snapshot: an
+        incident reported while a client reads them moves the rest one place, so the last position of
+        a page comes again first on the next, and an incident whose status or priority changes
+        between two pages can leave or join the filters, so one position is skipped or repeated. A
+        client that reads several pages drops the repeats by `id`.
 
         The bounding box takes all four parameters or none, and its edges are included. It uses named
         limits instead of a list of four numbers, so its order cannot be mistaken. A minimum over its
@@ -1923,6 +1934,8 @@ paths:
         - $ref: "#/components/parameters/DepartmentIdFilter"
         - $ref: "#/components/parameters/DistrictFilter"
         - $ref: "#/components/parameters/TextSearch"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
         - name: minLatitude
           in: query
           description: South limit of the bounding box, WGS 84 latitude in decimal degrees.
@@ -1961,11 +1974,11 @@ paths:
             examples: [-4.34]
       responses:
         "200":
-          description: The positions, the most relevant first.
+          description: One page of the positions, the newest reported first.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/IncidentLocationListResponse"
+                $ref: "#/components/schemas/IncidentPositionPageResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1984,8 +1997,8 @@ paths:
         The indicators of the staff dashboard (#177), shown beside the map: how many incidents
         match, and how they split by status, priority, category and department. It takes the same
         filters and the same scope as `listIncidentLocations`, without the bounding box, so it
-        counts the incidents the map draws, also while the text search `q` narrows
-        them. Unlike the map it has no cap: it counts every one.
+        counts the incidents that match the filters of the map, also while the text search `q`
+        narrows them. It is not paginated: it counts every one in one answer.
         An unknown parameter, or one without a value, returns `400`, like `listIncidents`.
 
         Every group of a dimension adds up to `total`: they are read from one snapshot, so an
@@ -2231,25 +2244,28 @@ paths:
       operationId: listIncidentStatusChanges
       summary: Get the status history of an incident
       description: |
-        Every status change of the incident, oldest first. It is not paginated yet, although the
-        history has no upper bound: information requests, reassignments and reopening can repeat.
-        Planned: #360.
+        One page of the status changes of the incident, oldest first and then by id (#360): the
+        history has no upper bound, because information requests, reassignments and reopening can
+        repeat. There is no `sort`, which returns `400`.
 
         A citizen only gets the entries visible to them, with the reason only where ADR-0020 says
         the citizen sees it, and without the staff-only properties. Staff get every entry.
 
+        A citizen's pages and `totalElements` only count the entries visible to them, so none of
+        their pages is short.
+
         Roles: the same as `getIncident`, with the same `404` rule.
       parameters:
         - $ref: "#/components/parameters/IncidentId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
       responses:
         "200":
-          description: The status history.
+          description: One page of the status history.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/StatusChangeResponse"
+                $ref: "#/components/schemas/StatusChangePageResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2879,6 +2895,18 @@ components:
           description: "`false` disables the account and `true` enables it again."
           examples: [false]
 
+    TechnicianPageResponse:
+      type: object
+      description: One page of the enabled technicians.
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/TechnicianSummary"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+
     TechnicianSummary:
       type: object
       description: An enabled technician, as the assignment form shows it.
@@ -2923,8 +2951,9 @@ components:
       description: >-
         What an audit entry records (docs/security.md, "Audit trail"). A value is never renamed or
         removed, because old entries keep it; new ones are added with the feature that records
-        them. `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT` and `COMMENT_INCIDENT` are derived when the
-        trail is read, from the changes of the incidents; nothing records them.
+        them. `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `REQUEST_INCIDENT_INFORMATION` and
+        `COMMENT_INCIDENT` are derived when the trail is read, from the changes of the incidents;
+        nothing records them.
       enum:
         [
           CREATE_USER,
@@ -2939,6 +2968,7 @@ components:
           LOCK_MFA,
           CHANGE_INCIDENT_STATUS,
           ASSIGN_INCIDENT,
+          REQUEST_INCIDENT_INFORMATION,
           COMMENT_INCIDENT,
         ]
       examples: [CHANGE_ROLE]
@@ -3001,8 +3031,8 @@ components:
         `after.technicianId` (absent without a technician), `after.departmentName` and
         `after.technicianName` (their current names, read with the page, whatever the record's role
         or state is now; absent when the stored id names no record, so the id is the only trace) and
-        `after.teamGiven`; `COMMENT_INCIDENT`,
-        `after.internal`.
+        `after.teamGiven`; `REQUEST_INCIDENT_INFORMATION`, empty `before` and `after`;
+        `COMMENT_INCIDENT`, `after.internal`.
       required: [before, after]
       properties:
         before:
@@ -3480,6 +3510,18 @@ components:
         after:
           $ref: "#/components/schemas/ClassificationValues"
 
+    StatusChangePageResponse:
+      type: object
+      description: One page of the status history of an incident.
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusChangeResponse"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+
     ClassificationChangePageResponse:
       type: object
       description: One page of classification changes.
@@ -3717,20 +3759,17 @@ components:
           description: WGS 84 longitude in decimal degrees.
           examples: [-4.4214]
 
-    IncidentLocationListResponse:
+    IncidentPositionPageResponse:
       type: object
-      description: The positions for the map, at most 1,000.
-      required: [content, truncated]
+      description: One page of the positions for the map.
+      required: [content, page]
       properties:
         content:
           type: array
-          maxItems: 1000
           items:
             $ref: "#/components/schemas/IncidentPosition"
-        truncated:
-          type: boolean
-          description: "`true` when more incidents match than the cap allows, so some are left out."
-          examples: [false]
+        page:
+          $ref: "#/components/schemas/PageMetadata"
 
     IncidentStatisticsResponse:
       type: object

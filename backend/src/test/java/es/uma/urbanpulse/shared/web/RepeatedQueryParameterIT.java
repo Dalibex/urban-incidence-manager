@@ -84,7 +84,15 @@ class RepeatedQueryParameterIT {
                         "sort",
                         "createdAt",
                         "createdAt,desc"),
+                // listIncidentStatusChanges
+                query(Role.MUNICIPAL_OPERATOR, INCIDENT + "/status-changes", "page", "0", "5"),
+                query(Role.MUNICIPAL_OPERATOR, INCIDENT + "/status-changes", "size", "1", "50"),
+                // listTechnicians
+                query(Role.MUNICIPAL_OPERATOR, "/api/v1/technicians", "page", "0", "5"),
+                query(Role.MUNICIPAL_OPERATOR, "/api/v1/technicians", "size", "1", "50"),
                 // listIncidentLocations
+                query(Role.MUNICIPAL_OPERATOR, "/api/v1/incident-locations", "page", "0", "5"),
+                query(Role.MUNICIPAL_OPERATOR, "/api/v1/incident-locations", "size", "1", "50"),
                 query(
                         Role.MUNICIPAL_OPERATOR,
                         "/api/v1/incident-locations",

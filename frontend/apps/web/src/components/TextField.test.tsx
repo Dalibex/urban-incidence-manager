@@ -95,6 +95,24 @@ describe('TextField', () => {
       expect(input.getAttribute('aria-invalid')).toBeNull();
     });
 
+    it('clears its message once typing makes the value wrong in another way, and shows the new one on blur', async () => {
+      const validate = (value: string) =>
+        value === '' ? 'Enter your email' : value.includes('@') ? undefined : 'Missing @';
+      render(<TextField label="Email" validate={validate} />);
+      const input = screen.getByLabelText('Email');
+
+      await userEvent.click(input);
+      await userEvent.tab();
+      expect(screen.getByText('Enter your email')).toBeTruthy();
+
+      await userEvent.type(input, 'ana');
+      expect(screen.queryByText('Enter your email')).toBeNull();
+      expect(screen.queryByText('Missing @')).toBeNull();
+
+      await userEvent.tab();
+      expect(screen.getByText('Missing @')).toBeTruthy();
+    });
+
     it('never shows a new message while typing', async () => {
       const validate = (value: string) => (value.length > 3 ? 'Too long' : undefined);
       render(<TextField label="Name" validate={validate} />);

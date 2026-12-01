@@ -80,9 +80,11 @@ class DatabaseMigrationIT {
                     "Mobility");
 
     // The indexes of the main queries (#132), the staff filters (#182), the classification changes
-    // (#47) and the address worker (#375), measured in docs/database.md, "Indexes".
+    // (#47), the address worker (#375) and the map area (#360), measured in docs/database.md,
+    // "Indexes".
     private static final List<String> MAIN_QUERY_INDEXES =
             List.of(
+                    "ix_location_coordinates_geometry",
                     "ix_incident_reporter_reported_at",
                     "ix_incident_reported_at",
                     "ix_incident_status_reported_at",
@@ -413,9 +415,15 @@ class DatabaseMigrationIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM comment", Integer.class)).isZero();
     }
 
-    // #355: the three actions of the audit view are derived on read; a stored row would show twice.
+    // #355: the four actions of the audit view are derived on read; a stored row would show twice.
     @ParameterizedTest
-    @ValueSource(strings = {"CHANGE_INCIDENT_STATUS", "ASSIGN_INCIDENT", "COMMENT_INCIDENT"})
+    @ValueSource(
+            strings = {
+                "CHANGE_INCIDENT_STATUS",
+                "ASSIGN_INCIDENT",
+                "REQUEST_INCIDENT_INFORMATION",
+                "COMMENT_INCIDENT"
+            })
     void rejectsADerivedActionInTheAuditLog(String action) {
         Long actor = persistedUser();
 

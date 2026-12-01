@@ -42,11 +42,12 @@ export function AuditFilterBar({
 
   // Each day keeps the range valid: a first day after the last one moves the last one, and back.
   const setFrom = (day: string) => {
-    const last = filters.to;
+    // Setting a day with no last day in the address keeps the one the bar shows.
+    const last = day ? (filters.to ?? days.to) : filters.to;
     set({ from: day, to: day && last && day > last ? day : last });
   };
   const setTo = (day: string) => {
-    const first = filters.from;
+    const first = day ? (filters.from ?? days.from) : filters.from;
     set({ from: day && first && day < first ? day : first, to: day });
   };
 

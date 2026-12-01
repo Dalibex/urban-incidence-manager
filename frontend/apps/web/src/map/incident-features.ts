@@ -1,5 +1,5 @@
 import type { components } from '@urbanpulse/api-client';
-import type { IncidentStatus } from '@urbanpulse/domain';
+import { INCIDENT_STATUSES, type IncidentStatus } from '@urbanpulse/domain';
 import { colors, statusColor } from '@urbanpulse/ui';
 
 import { PRIORITY_LABELS } from '../incidents/labels';
@@ -28,6 +28,8 @@ export interface IncidentFeatureProperties {
   color: string;
   /** The image of the icon of its category ({@link markerIconId}). */
   icon: string;
+  /** The image of the small mark of its status, at the edge of the marker ({@link statusBadgeId}). */
+  statusIcon: string;
 }
 
 /**
@@ -48,6 +50,20 @@ export function markerIconImages(): { id: string; key: IconKey; color: string }[
 
 function iconImageId(key: IconKey, glyph: keyof typeof GLYPH_COLORS): string {
   return `category-${key}-${glyph}`;
+}
+
+/** The name of the map image of the badge of a status (#384): its icon in its colour, on a disc. */
+export function statusBadgeId(status: IncidentStatus): string {
+  return `status-${status}`;
+}
+
+/** Every badge image the map adds, one per status, with the colour of its icon. */
+export function statusBadgeImages(): { id: string; status: IncidentStatus; color: string }[] {
+  return INCIDENT_STATUSES.map((status) => ({
+    id: statusBadgeId(status),
+    status,
+    color: statusColor(status),
+  }));
 }
 
 /** A GeoJSON collection of points (RFC 7946), the data of the map's clustered source. */
@@ -83,6 +99,7 @@ export function toFeatureCollection(
           priorityRank: priorityRank(position.priority),
           color,
           icon: markerIconId(iconKeyOf(position.categoryId, categories), color),
+          statusIcon: statusBadgeId(position.status),
         },
       };
     }),
@@ -114,6 +131,15 @@ export const PRIORITY_MARKS: readonly PriorityMark[] = [
 
 /** The border that sets a `HIGH` incident apart, besides its size. */
 export const HIGH_BORDER = { color: colors.text, width: 3 } as const;
+
+/**
+ * The edge of every marker and cluster, in pixels, which keeps it apart from the base map. The map
+ * draws it on a canvas, so it is a constant here and not a token; the key reads the same one.
+ */
+export const MARKER_STROKE_WIDTH = 2;
+
+/** The transparent image of the invisible boxes that keep the priority labels off the markers. */
+export const COLLISION_IMAGE_ID = 'collision-box';
 
 /** The neutral fill of a cluster: it holds incidents of several statuses, so it has no status color. */
 export const CLUSTER_COLOR = colors.text;

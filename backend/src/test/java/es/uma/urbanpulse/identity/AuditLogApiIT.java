@@ -542,7 +542,8 @@ class AuditLogApiIT {
 
         @Test
         @DisplayName(
-                "an information request, REPORTED to REPORTED, has the same status before and after")
+                "an information request, REPORTED to REPORTED, has its own action and no status before or"
+                        + " after")
         void informationRequestDetails() throws Exception {
             statusChange(
                     incidentId,
@@ -554,9 +555,10 @@ class AuditLogApiIT {
                     "{\"action\": \"INFORMATION_REQUESTED\"}");
 
             forIncident()
-                    .andExpect(jsonPath("$.content[0].action").value("CHANGE_INCIDENT_STATUS"))
-                    .andExpect(jsonPath("$.content[0].details.before.status").value("REPORTED"))
-                    .andExpect(jsonPath("$.content[0].details.after.status").value("REPORTED"));
+                    .andExpect(
+                            jsonPath("$.content[0].action").value("REQUEST_INCIDENT_INFORMATION"))
+                    .andExpect(jsonPath("$.content[0].details.before").isEmpty())
+                    .andExpect(jsonPath("$.content[0].details.after").isEmpty());
         }
 
         @Test
@@ -756,6 +758,25 @@ class AuditLogApiIT {
 
             assertThat(forIncidentIds("action", "CHANGE_INCIDENT_STATUS"))
                     .containsExactly(entries.status(), entries.creation());
+        }
+
+        @Test
+        @DisplayName("the information request action returns the information request")
+        void informationRequestActionReturnsTheRequest() throws Exception {
+            var request = informationRequest();
+
+            assertThat(forIncidentIds("action", "REQUEST_INCIDENT_INFORMATION"))
+                    .containsExactly(request);
+        }
+
+        @Test
+        @DisplayName("the status change action does not return the information request")
+        void statusChangeActionExcludesTheInformationRequest() throws Exception {
+            informationRequest();
+            var creation = statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
+
+            assertThat(forIncidentIds("action", "CHANGE_INCIDENT_STATUS"))
+                    .containsExactly(creation);
         }
 
         @Test
@@ -1002,6 +1023,17 @@ class AuditLogApiIT {
             var comment = comment(incidentId, technician, "On my way", THURSDAY, false);
             var classification = classification(operator, FRIDAY, incidentId);
             return new Entries(creation, status, assignment, comment, classification);
+        }
+
+        private UUID informationRequest() {
+            return statusChange(
+                    incidentId,
+                    operator,
+                    TUESDAY,
+                    "REPORTED",
+                    "REPORTED",
+                    "Which street?",
+                    "{\"action\": \"INFORMATION_REQUESTED\"}");
         }
 
         private ResultActions forIncident() throws Exception {

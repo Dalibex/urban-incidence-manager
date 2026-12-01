@@ -148,24 +148,20 @@ describe('audit log', () => {
       [
         entry(
           'CHANGE_INCIDENT_STATUS',
-          { status: 'REPORTED' },
+          { status: 'ASSIGNED' },
           { status: 'IN_PROGRESS', reasonGiven: true },
         ),
         entry(
           'ASSIGN_INCIDENT',
-          {},
+          { status: 'VALIDATED' },
           {
+            status: 'ASSIGNED',
             departmentId: '5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f',
             departmentName: 'Street lighting',
             technicianId: '6e7f8091-a2b3-4c4d-9e5f-5b6c7d8e9fa0',
             technicianName: 'Sergio Molina',
             teamGiven: false,
           },
-        ),
-        entry(
-          'ASSIGN_INCIDENT',
-          {},
-          { departmentId: '7f8091a2-b3c4-4d5e-8f6a-6c7d8e9fa0b1', teamGiven: false },
         ),
         entry('COMMENT_INCIDENT', {}, { internal: true }),
       ],
@@ -174,16 +170,65 @@ describe('audit log', () => {
     const rows = within(await screen.findByRole('table'))
       .getAllByRole('row')
       .slice(1);
-    expect(rows[0]!.textContent).toContain('Incident status: Reported → changed to In progress');
+    expect(rows[0]!.textContent).toContain('Incident status: Assigned → changed to In progress');
     expect(rows[0]!.textContent).toContain('Reason given: yes');
     expect(rows[1]!.textContent).toContain('Department: Street lighting');
     expect(rows[1]!.textContent).toContain('Technician: Sergio Molina');
     expect(rows[1]!.textContent).not.toContain('5d6e7f80');
+    expect(rows[1]!.textContent).toContain('Incident status: Validated → changed to Assigned');
     expect(rows[1]!.textContent).toContain('Team given: no');
-    // The department no longer exists: the id stays.
-    expect(rows[2]!.textContent).toContain('Department: 7f8091a2-b3c4-4d5e-8f6a-6c7d8e9fa0b1');
-    expect(rows[3]!.textContent).toContain('Internal note: yes');
+    expect(rows[2]!.textContent).toContain('Internal note: yes');
     expect(rows[0]!.textContent).not.toContain('reasonGiven');
+  });
+
+  // #355: an information request is its own action, with no field to show.
+  it('shows an information request by its own label, without details', async () => {
+    // Arrange
+    const request = {
+      id: '6a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+      instant: '2026-11-02T09:00:00Z',
+      actor: ANA,
+      action: 'REQUEST_INCIDENT_INFORMATION',
+      target: { type: 'INCIDENT', id: INCIDENT_ID, label: 'Broken streetlight' },
+      details: { before: {}, after: {} },
+    };
+
+    // Act
+    renderAsAdmin(PATHS.auditLog, [], [request]);
+    const [, row] = within(await screen.findByRole('table')).getAllByRole('row');
+
+    // Assert
+    expect(row!.textContent).toContain('Information requested');
+    expect(row!.textContent).not.toContain('Incident status changed');
+    expect(row!.textContent).toContain('No details');
+  });
+
+  // #355: an assignee that was deleted has no name; the id is not shown, the record is gone.
+  it('says "No longer exists" for a department and a technician that have no name', async () => {
+    // Arrange
+    const departmentId = '7f8091a2-b3c4-4d5e-8f6a-6c7d8e9fa0b1';
+    const technicianId = '8091a2b3-c4d5-4e6f-9a7b-7d8e9fa0b1c2';
+    const assignment = {
+      id: '5a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d',
+      instant: '2026-11-02T09:00:00Z',
+      actor: ANA,
+      action: 'ASSIGN_INCIDENT',
+      target: { type: 'INCIDENT', id: INCIDENT_ID, label: 'Broken streetlight' },
+      details: {
+        before: { status: 'VALIDATED' },
+        after: { status: 'ASSIGNED', departmentId, technicianId, teamGiven: false },
+      },
+    };
+
+    // Act
+    renderAsAdmin(PATHS.auditLog, [], [assignment]);
+    const [, row] = within(await screen.findByRole('table')).getAllByRole('row');
+
+    // Assert
+    expect(row!.textContent).toContain('Department: No longer exists');
+    expect(row!.textContent).toContain('Technician: No longer exists');
+    expect(row!.textContent).not.toContain(departmentId);
+    expect(row!.textContent).not.toContain(technicianId);
   });
 
   it('filters by the actor of a row and shows them in a chip that removes the filter', async () => {
@@ -216,13 +261,13 @@ describe('audit log', () => {
   });
 
   describe('filter by incident', () => {
-    it('requests the incident and the default days when "Only this incident" is pressed', async () => {
+    it('requests the incident with no days when "Show only this incident" is pressed', async () => {
       // Arrange
       vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
       const requests: URLSearchParams[] = [];
       renderAsAdmin(PATHS.auditLog, requests);
       const button = await screen.findByRole('button', {
-        name: 'Only this incident: Broken streetlight',
+        name: 'Show only this incident: Broken streetlight',
       });
 
       // Act
@@ -232,8 +277,8 @@ describe('audit log', () => {
       await screen.findByRole('button', { name: 'Remove the incident filter: Broken streetlight' });
       const last = requests.at(-1)!;
       expect(last.get('incidentId')).toBe(INCIDENT_ID);
-      expect(last.get('from')).toBe(DEFAULT_FROM);
-      expect(last.get('to')).toBe(DEFAULT_TO);
+      expect(last.has('from')).toBe(false);
+      expect(last.has('to')).toBe(false);
     });
 
     it('offers the button only on entries about an incident', async () => {
@@ -241,12 +286,10 @@ describe('audit log', () => {
       renderAsAdmin(PATHS.auditLog);
 
       // Act
-      const buttons = await screen.findAllByRole('button', {
-        name: /^Only this incident/,
-      });
+      await screen.findByRole('table');
 
       // Assert
-      expect(buttons).toHaveLength(1);
+      expect(screen.getAllByText('Show only this incident')).toHaveLength(1);
     });
 
     it('removes the incident filter when its chip is removed', async () => {
@@ -340,11 +383,27 @@ describe('audit log', () => {
     const day = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 
     it.each([
-      ['From', '2026-09-01', 'from', 'to', '2026-08-31T22:00:00.000Z'],
-      ['To', '2026-11-05', 'to', 'from', '2026-11-05T23:00:00.000Z'],
+      [
+        'To',
+        '2026-11-05',
+        'to',
+        '2026-11-05T23:00:00.000Z',
+        'from',
+        DEFAULT_FROM,
+        '?from=2026-10-14&to=2026-11-05',
+      ],
+      [
+        'From',
+        '2026-09-01',
+        'from',
+        '2026-08-31T22:00:00.000Z',
+        'to',
+        DEFAULT_TO,
+        '?from=2026-09-01&to=2026-11-12',
+      ],
     ])(
-      'writes only %s to the address and requests no other day when only it is set',
-      async (label, value, param, other, instant) => {
+      'keeps the other day the bar shows when only %s is set',
+      async (label, value, param, instant, other, otherInstant, search) => {
         // Arrange
         vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
         const requests: URLSearchParams[] = [];
@@ -352,22 +411,38 @@ describe('audit log', () => {
         await screen.findByRole('table');
 
         // Act
-        fireEvent.change(day(label!), { target: { value } });
+        fireEvent.change(day(label), { target: { value } });
 
         // Assert
-        await vi.waitFor(() => expect(requests.at(-1)!.get(param!)).toBe(instant));
-        expect(requests.at(-1)!.has(other!)).toBe(false);
-        expect(router.state.location.search).toBe(`?${param}=${value}`);
+        await vi.waitFor(() => expect(requests.at(-1)!.get(param)).toBe(instant));
+        expect(requests.at(-1)!.get(other)).toBe(otherInstant);
+        expect(router.state.location.search).toBe(search);
       },
     );
 
-    it('keeps the incident and writes only From when From is set after "Only this incident"', async () => {
+    it.each(['From', 'To'])(
+      'does not add the other day to the address when %s is cleared',
+      async (label) => {
+        // Arrange
+        vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+        const router = renderAsAdmin(PATHS.auditLog);
+        await screen.findByRole('table');
+
+        // Act
+        fireEvent.change(day(label), { target: { value: '' } });
+
+        // Assert
+        expect(router.state.location.search).toBe('');
+      },
+    );
+
+    it('keeps the incident and writes only From when From is set after "Show only this incident"', async () => {
       // Arrange
       vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
       const requests: URLSearchParams[] = [];
       const router = renderAsAdmin(PATHS.auditLog, requests);
       await userEvent.click(
-        await screen.findByRole('button', { name: 'Only this incident: Broken streetlight' }),
+        await screen.findByRole('button', { name: 'Show only this incident: Broken streetlight' }),
       );
       await screen.findByRole('button', { name: 'Remove the incident filter: Broken streetlight' });
 
@@ -408,6 +483,8 @@ describe('audit log', () => {
       // Assert
       expect(await screen.findByText('No entries in the last 30 days')).toBeDefined();
       expect(screen.getByText('Move From back to see older entries.')).toBeDefined();
+      expect(screen.queryByText(/Showing the last 30 days/)).toBeNull();
+      expect(document.body.textContent.match(/Move From back/g)).toHaveLength(1);
     });
   });
 

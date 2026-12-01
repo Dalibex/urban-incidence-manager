@@ -52,10 +52,11 @@ export function filtersFrom(params: URLSearchParams): AuditFilters {
 
 /**
  * The filters with the default period when they set no day: the last `DEFAULT_PERIOD_DAYS` days
- * ending on `today` (a day in Málaga, `YYYY-MM-DD`). Setting any day replaces the default.
+ * ending on `today` (a day in Málaga, `YYYY-MM-DD`). Setting any day replaces the default, and an
+ * incident shows its whole history.
  */
 export function withDefaultPeriod(filters: AuditFilters, today: string): AuditFilters {
-  if (filters.from || filters.to) {
+  if (filters.from || filters.to || filters.incidentId) {
     return filters;
   }
   return { ...filters, from: addDays(today, 1 - DEFAULT_PERIOD_DAYS), to: today };

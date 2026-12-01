@@ -59,10 +59,12 @@ const COLUMNS: readonly Column[] = [
 
 const NOUN = ['entry', 'entries'] as const;
 
+const LAST_DAYS = `the last ${DEFAULT_PERIOD_DAYS} days`;
+
 /**
- * The audit log of the administrator and the auditor (#41, #355, RF18): who did what and when, newest first, one page at a
- * time. It only reads: the trail cannot be changed. The filters and the page are in the address,
- * so reloading or going back keeps them.
+ * The audit log of the administrator and the auditor (#41, #355, RF18): who did what and when,
+ * newest first, one page at a time. It only reads: the trail cannot be changed. The filters and the
+ * page are in the address, so reloading or going back keeps them.
  */
 export function AuditLogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -71,11 +73,16 @@ export function AuditLogPage() {
   const today = cityDay(new Date());
   const filters = withDefaultPeriod(addressFilters, today);
   const addressHasDays = addressFilters.from !== undefined || addressFilters.to !== undefined;
+  // An incident shows its whole history, so only the other filters get the default period.
+  const defaultPeriodApplies = !addressHasDays && addressFilters.incidentId === undefined;
   const page = pageFrom(searchParams.get(PAGE_PARAM));
   const entries = useAuditEntryPage(apiPageOf(page, AUDIT_PAGE_SIZE), filters);
   // The empty states describe the rows on screen, which are those of the address before while the
   // next page loads.
   const shownParams = useShownParams(searchParams, entries.isPlaceholderData);
+  // The empty state of the default period says the same as the note, so the note gives way to it.
+  const emptyDefaultPeriod =
+    entries.data?.page.totalElements === 0 && !hasFilters(filtersFrom(shownParams));
   const firstFilter = useRef<HTMLInputElement>(null);
   const resultsFocus = useResultsFocus();
 
@@ -116,7 +123,7 @@ export function AuditLogPage() {
         <p className={styles.lead}>
           Who did what and when, newest first. Entries cannot be changed or deleted.
         </p>
-        {!addressHasDays && (
+        {defaultPeriodApplies && !emptyDefaultPeriod && (
           <p className={styles.lead}>
             Showing the last {DEFAULT_PERIOD_DAYS} days. Move <strong>From</strong> back to see
             older entries.
@@ -160,7 +167,7 @@ export function AuditLogPage() {
           ) : entries.data.page.totalElements === 0 && hasFilters(filtersFrom(shownParams)) ? (
             <EmptyState
               title="No entries match these filters"
-              description={`Change the filters, or clear them to go back to the last ${DEFAULT_PERIOD_DAYS} days.`}
+              description={`Change the filters, or clear them to go back to ${LAST_DAYS}.`}
               action={{
                 label: 'Clear filters',
                 onPress: () => {
@@ -171,7 +178,7 @@ export function AuditLogPage() {
             />
           ) : entries.data.page.totalElements === 0 ? (
             <EmptyState
-              title={`No entries in the last ${DEFAULT_PERIOD_DAYS} days`}
+              title={`No entries in ${LAST_DAYS}`}
               description="Move From back to see older entries."
             />
           ) : entries.data.content.length === 0 ? (
@@ -218,7 +225,7 @@ interface AuditTableProps {
   onIncident: (incidentId: string) => void;
 }
 
-/** One line per entry, but the changes, one line per field. There is no detail of an entry to open. */
+/** One line per entry, but the changes, one line per field. No detail of an entry opens. */
 function AuditTable({ rows, loading, canOpenIncident, onActor, onIncident }: AuditTableProps) {
   return (
     <div className={tableStyles.tableBox}>
@@ -285,6 +292,7 @@ function AuditTargetCell({
   }
   const kind = TARGET_KINDS[target.type];
   // A record that no longer exists has no label: say so instead of leaving the cell blank.
+  const incidentName = target.label ?? 'an incident that no longer exists';
   const label = target.label ?? <span className={tableStyles.muted}>No longer exists</span>;
   return (
     <td className={auditStyles.target} title={`${kind} ${target.label ?? 'No longer exists'}`}>
@@ -299,9 +307,9 @@ function AuditTargetCell({
           type="button"
           className={`${tableStyles.control} ${auditStyles.actor}`}
           onClick={() => onIncident(target.id)}
-          aria-label={`Only this incident: ${target.label ?? 'that no longer exists'}`}
+          aria-label={`Show only this incident: ${incidentName}`}
         >
-          Only this incident
+          Show only this incident
         </button>
       )}
     </td>

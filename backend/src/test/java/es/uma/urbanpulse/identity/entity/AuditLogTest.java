@@ -18,7 +18,12 @@ class AuditLogTest {
     @ParameterizedTest
     @EnumSource(
             value = AuditAction.class,
-            names = {"CHANGE_INCIDENT_STATUS", "ASSIGN_INCIDENT", "COMMENT_INCIDENT"})
+            names = {
+                "CHANGE_INCIDENT_STATUS",
+                "ASSIGN_INCIDENT",
+                "REQUEST_INCIDENT_INFORMATION",
+                "COMMENT_INCIDENT"
+            })
     void refusesADerivedAction(AuditAction action) {
         assertThatThrownBy(() -> auditLogOf(action))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -29,7 +34,12 @@ class AuditLogTest {
     @EnumSource(
             value = AuditAction.class,
             mode = EnumSource.Mode.EXCLUDE,
-            names = {"CHANGE_INCIDENT_STATUS", "ASSIGN_INCIDENT", "COMMENT_INCIDENT"})
+            names = {
+                "CHANGE_INCIDENT_STATUS",
+                "ASSIGN_INCIDENT",
+                "REQUEST_INCIDENT_INFORMATION",
+                "COMMENT_INCIDENT"
+            })
     void keepsTheDataOfAnyOtherAction(AuditAction action) {
         var targetId = UUID.randomUUID();
 

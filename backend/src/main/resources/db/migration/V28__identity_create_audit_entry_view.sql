@@ -4,25 +4,27 @@
 --
 -- Branches:
 --   audit_log     every entry as written, classification changes included.
---   status_change one entry per row. ASSIGN_INCIDENT when the new status is ASSIGNED, else
---                 CHANGE_INCIDENT_STATUS (the creation, with no previous status, is one of them).
---                 The assignment and the status are one row, so an assignment is one entry, and
---                 its details hold the status change too.
+--   status_change one entry per row. ASSIGN_INCIDENT when the new status is ASSIGNED,
+--                 REQUEST_INCIDENT_INFORMATION for a request for information (it keeps the status
+--                 REPORTED, so it is no status change), else CHANGE_INCIDENT_STATUS (the creation,
+--                 with no previous status, is one of them). The assignment and the status are one
+--                 row, so an assignment is one entry, and its details hold the status change too.
 --   comment       COMMENT_INCIDENT, with only the internal flag: the text is never in the view.
--- The two status_change branches test new_status with a literal, so a filter by action is decided
--- for each branch at plan time and the branches it excludes are not read. The details of the
+-- Each status_change branch returns its action as a literal, so a filter by action is decided for
+-- each branch before it is read, and the branches it excludes are not read. The details of the
 -- derived entries hold no free text: the reason and the team show only as given or not.
 --
 -- public_id is unique across the branches (each one is a UUIDv7 of its own table) and is the key
 -- of the entity that maps the view. Every branch casts its columns to the same types.
 --
--- The three actions the view derives are never written to audit_log, so a row of audit_log with
+-- The four actions the view derives are never written to audit_log, so a row of audit_log with
 -- one of them would show twice: the CHECK refuses it. The comments a derived entry reads are as
 -- unchangeable as the status changes (V17): an edit or a delete would rewrite the audit. Like V17,
 -- TRUNCATE stays allowed for the datasets.
 ALTER TABLE audit_log
     ADD CONSTRAINT ck_audit_log_not_derived
-        CHECK (action NOT IN ('CHANGE_INCIDENT_STATUS', 'ASSIGN_INCIDENT', 'COMMENT_INCIDENT'));
+        CHECK (action NOT IN ('CHANGE_INCIDENT_STATUS', 'ASSIGN_INCIDENT', 'REQUEST_INCIDENT_INFORMATION',
+                              'COMMENT_INCIDENT'));
 
 CREATE FUNCTION comment_reject_change() RETURNS trigger
     LANGUAGE plpgsql AS
@@ -80,6 +82,19 @@ SELECT sc.public_id::uuid,
 FROM status_change sc
          JOIN incident i ON i.id = sc.incident_id
 WHERE sc.new_status <> 'ASSIGNED'
+  AND (sc.associated_data ->> 'action') IS DISTINCT FROM 'INFORMATION_REQUESTED'
+UNION ALL
+SELECT sc.public_id::uuid,
+       sc.instant::timestamptz,
+       sc.actor_id::bigint,
+       'REQUEST_INCIDENT_INFORMATION'::varchar,
+       'INCIDENT'::varchar,
+       i.public_id::uuid,
+       '{"before": {}, "after": {}}'::jsonb
+FROM status_change sc
+         JOIN incident i ON i.id = sc.incident_id
+WHERE sc.new_status <> 'ASSIGNED'
+  AND (sc.associated_data ->> 'action') = 'INFORMATION_REQUESTED'
 UNION ALL
 SELECT c.public_id::uuid,
        c.created_at::timestamptz,

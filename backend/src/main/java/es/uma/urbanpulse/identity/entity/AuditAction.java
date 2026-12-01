@@ -34,12 +34,17 @@ public enum AuditAction {
     // audit_entry, migration V28); AuditService never writes them.
     CHANGE_INCIDENT_STATUS,
     ASSIGN_INCIDENT,
+    REQUEST_INCIDENT_INFORMATION,
     COMMENT_INCIDENT;
 
     /** Whether the audit read derives this action from another table instead of audit_log. */
     public boolean derived() {
         return switch (this) {
-            case CHANGE_INCIDENT_STATUS, ASSIGN_INCIDENT, COMMENT_INCIDENT -> true;
+            case CHANGE_INCIDENT_STATUS,
+                    ASSIGN_INCIDENT,
+                    REQUEST_INCIDENT_INFORMATION,
+                    COMMENT_INCIDENT ->
+                    true;
             default -> false;
         };
     }

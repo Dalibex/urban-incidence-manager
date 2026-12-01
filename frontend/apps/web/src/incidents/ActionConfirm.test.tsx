@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 type Answer = () => Response | Promise<Response>;
@@ -58,7 +58,7 @@ function api(incident: Incident, server: Server, answers: Partial<Record<Path, A
   return fakeApi({
     'GET /categories': () => json(200, [REPORTED.category]),
     [`GET /incidents/${REPORTED.id}`]: () => json(200, incident),
-    [`GET /incidents/${REPORTED.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${REPORTED.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${REPORTED.id}/attachments`]: () => json(200, []),
     [`GET /incidents/${REPORTED.id}/urban-context`]: () =>
       json(200, { status: 'UNAVAILABLE', capturedAt: null, weather: null }),

@@ -3,7 +3,7 @@ import type { components } from '@urbanpulse/api-client';
 import type { Role } from '@urbanpulse/domain';
 import { describe, expect, it } from 'vitest';
 
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 import { incidentPath, landingPath, PATHS } from './access';
 import { SECTIONS } from './sections';
 
@@ -62,7 +62,7 @@ function incidentsApi() {
         page: { number: 0, size: 20, totalElements: 0, totalPages: 0 },
       }),
     [`GET /incidents/${INCIDENT.id}`]: () => json(200, INCIDENT),
-    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${INCIDENT.id}/classification-changes`]: () =>
       json(200, { content: [], page: { number: 0, size: 100, totalElements: 0, totalPages: 0 } }),
     [`GET /incidents/${INCIDENT.id}/comments`]: () =>
@@ -115,7 +115,7 @@ describe('incident inbox access (#127)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'No access' })).toBeDefined();
     const { pathname, search } = router.state.location;
     expect(pathname + search).toBe(path);
-    expect(screen.getByRole('link', { name: 'Go to my screen' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Go to your home screen' }).getAttribute('href')).toBe(
       landingPath(role),
     );
     // The screen of another role is not even requested.

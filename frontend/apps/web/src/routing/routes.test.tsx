@@ -35,7 +35,7 @@ describe('routes', () => {
 
       expect(await screen.findByRole('heading', { level: 1, name: 'No access' })).toBeDefined();
       expect(router.state.location.pathname).toBe(path);
-      const link = screen.getByRole('link', { name: 'Go to my screen' });
+      const link = screen.getByRole('link', { name: 'Go to your home screen' });
       expect(link.getAttribute('href')).toBe(landingPath(role));
     },
   );
@@ -73,7 +73,7 @@ describe('routes', () => {
       const nav = screen.getByRole('navigation', { name: 'Main' });
       expect([...nav.querySelectorAll('a')].map((link) => link.textContent)).toEqual(['Audit log']);
 
-      await userEvent.click(screen.getByRole('link', { name: 'Go to my screen' }));
+      await userEvent.click(screen.getByRole('link', { name: 'Go to your home screen' }));
 
       expect(await screen.findByRole('heading', { level: 1, name: 'Audit log' })).toBeDefined();
       expect(router.state.location.pathname).toBe(PATHS.auditLog);

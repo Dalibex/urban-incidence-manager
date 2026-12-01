@@ -59,7 +59,12 @@ class AuditServiceTest {
     @ParameterizedTest
     @EnumSource(
             value = AuditAction.class,
-            names = {"CHANGE_INCIDENT_STATUS", "ASSIGN_INCIDENT", "COMMENT_INCIDENT"})
+            names = {
+                "CHANGE_INCIDENT_STATUS",
+                "ASSIGN_INCIDENT",
+                "REQUEST_INCIDENT_INFORMATION",
+                "COMMENT_INCIDENT"
+            })
     void refusesToRecordAnActionTheReadDerives(AuditAction action) {
         assertThatThrownBy(() -> service.record(actorId, action, incident, Map.of(), Map.of()))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -72,7 +77,12 @@ class AuditServiceTest {
     @EnumSource(
             value = AuditAction.class,
             mode = EnumSource.Mode.EXCLUDE,
-            names = {"CHANGE_INCIDENT_STATUS", "ASSIGN_INCIDENT", "COMMENT_INCIDENT"})
+            names = {
+                "CHANGE_INCIDENT_STATUS",
+                "ASSIGN_INCIDENT",
+                "REQUEST_INCIDENT_INFORMATION",
+                "COMMENT_INCIDENT"
+            })
     void recordsEveryOtherAction(AuditAction action) {
         service.record(actorId, action, incident, Map.of(), Map.of("priority", "HIGH"));
 
@@ -82,13 +92,14 @@ class AuditServiceTest {
     }
 
     @Test
-    void marksExactlyTheThreeIncidentActionsAsDerived() {
+    void marksExactlyTheFourIncidentActionsAsDerived() {
         var derived = Arrays.stream(AuditAction.values()).filter(AuditAction::derived);
 
         assertThat(derived)
                 .containsExactlyInAnyOrder(
                         AuditAction.CHANGE_INCIDENT_STATUS,
                         AuditAction.ASSIGN_INCIDENT,
+                        AuditAction.REQUEST_INCIDENT_INFORMATION,
                         AuditAction.COMMENT_INCIDENT);
     }
 }

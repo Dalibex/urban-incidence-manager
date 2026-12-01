@@ -24,8 +24,8 @@ describe('statusColor', () => {
   });
 });
 
-// T2 of #303. The label of a badge is `colors.text` on the page, with the status color as a dot
-// beside it (web `.status::before`, mobile `StatusBadge`), so both have to stand out from the page.
+// T2 of #303. The label of a badge is `colors.text` on the page, with the status color on the icon
+// beside it (`StatusBadge` on both apps), so both have to stand out from the page.
 describe('contrast of the status badges (WCAG AA, light mode)', () => {
   it.each(STATUS_ON_PAGE)('draws %s with at least 4.5:1 on %s', (status, page) => {
     const color = statusColor(status);

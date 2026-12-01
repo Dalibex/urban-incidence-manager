@@ -4,6 +4,7 @@ import { fireEvent, render, screen, userEvent, waitFor } from '@testing-library/
 
 import type { AuthStackParamList } from '../navigation/AuthStack';
 import { useSession } from '../session/SessionContext';
+import { trackFocus } from '../test-utils';
 import { SignInScreen } from './SignInScreen';
 
 jest.mock('../session/SessionContext', () => ({ useSession: jest.fn() }));
@@ -33,8 +34,8 @@ async function renderScreen({
 }
 
 async function signInWith(email: string, password: string) {
-  await fireEvent.changeText(screen.getByLabelText('Email'), email);
-  await fireEvent.changeText(screen.getByLabelText('Password'), password);
+  await fireEvent.changeText(screen.getByLabelText('Email, required'), email);
+  await fireEvent.changeText(screen.getByLabelText('Password, required'), password);
   await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
 }
 
@@ -100,13 +101,17 @@ describe('SignInScreen', () => {
     signIn.mockReturnValue(new Promise(() => undefined));
     const user = userEvent.setup();
     await renderScreen();
-    await fireEvent.changeText(screen.getByLabelText('Email'), 'lucia.martin@example.com');
-    await fireEvent.changeText(screen.getByLabelText('Password'), 'secret password');
+    await fireEvent.changeText(
+      screen.getByLabelText('Email, required'),
+      'lucia.martin@example.com',
+    );
+    await fireEvent.changeText(screen.getByLabelText('Password, required'), 'secret password');
 
     await user.press(screen.getByRole('button', { name: 'Sign in' }));
-    const signingIn = await screen.findByRole('button', { name: 'Signing in…' });
+    const signingIn = screen.getByRole('button', { name: 'Sign in' });
     await user.press(signingIn);
 
+    expect(signingIn).toBeBusy();
     expect(signingIn).toBeDisabled();
     expect(signIn).toHaveBeenCalledTimes(1);
   });
@@ -139,5 +144,163 @@ describe('SignInScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Create an account' }));
 
     expect(navigation.navigate).toHaveBeenCalledWith('SignUp');
+  });
+
+  describe('field validation', () => {
+    it.each([
+      ['email', '', 'secret password', 'Enter your email.'],
+      ['blank email', '   ', 'secret password', 'Enter your email.'],
+      ['password', 'lucia.martin@example.com', '', 'Enter your password.'],
+    ])(
+      'shows the error of an empty %s and sends no request',
+      async (_field, email, password, message) => {
+        await renderScreen();
+
+        await signInWith(email, password);
+
+        expect(screen.getByText(message)).toBeOnTheScreen();
+        expect(signIn).not.toHaveBeenCalled();
+      },
+    );
+
+    it('shows both errors when both fields are empty', async () => {
+      await renderScreen();
+
+      await signInWith('', '');
+
+      expect(screen.getByText('Enter your email.')).toBeOnTheScreen();
+      expect(screen.getByText('Enter your password.')).toBeOnTheScreen();
+      expect(signIn).not.toHaveBeenCalled();
+    });
+
+    it('leaves the shape of the email to the server', async () => {
+      signIn.mockResolvedValue(
+        failure({ kind: 'problem', status: 401, code: 'INVALID_CREDENTIALS' }),
+      );
+      await renderScreen();
+
+      await signInWith('not an email', 'secret password');
+
+      expect(signIn).toHaveBeenCalledTimes(1);
+      expect(
+        await screen.findByText('The email or the password is not correct.'),
+      ).toBeOnTheScreen();
+    });
+
+    it('clears the errors when a valid value is typed', async () => {
+      await renderScreen();
+      await signInWith('', '');
+
+      await fireEvent.changeText(screen.getByLabelText('Email, required'), 'lucia@example.com');
+      await fireEvent.changeText(screen.getByLabelText('Password, required'), 'secret password');
+
+      expect(screen.queryByText('Enter your email.')).not.toBeOnTheScreen();
+      expect(screen.queryByText('Enter your password.')).not.toBeOnTheScreen();
+    });
+
+    it('keeps the error while the value is still blank', async () => {
+      await renderScreen();
+      await signInWith('', 'secret password');
+
+      await fireEvent.changeText(screen.getByLabelText('Email, required'), '  ');
+
+      expect(screen.getByText('Enter your email.')).toBeOnTheScreen();
+    });
+
+    it('keeps the server error at the top, apart from the field errors', async () => {
+      signIn.mockResolvedValue(failure({ kind: 'problem', status: 429, code: undefined }));
+      await renderScreen();
+
+      await signInWith('lucia.martin@example.com', 'secret password');
+
+      expect(
+        await screen.findByText('Too many attempts. Wait a few minutes and try again.'),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText('Enter your email.')).not.toBeOnTheScreen();
+      expect(screen.queryByText('Enter your password.')).not.toBeOnTheScreen();
+    });
+  });
+
+  describe('blur validation', () => {
+    it('validates on blur, and clears the message once the value is valid', async () => {
+      await renderScreen();
+      const email = screen.getByLabelText('Email, required');
+
+      await fireEvent(email, 'blur');
+      expect(screen.getByText('Enter your email.')).toBeOnTheScreen();
+
+      await fireEvent.changeText(email, 'lucia@example.com');
+      expect(screen.queryByText('Enter your email.')).not.toBeOnTheScreen();
+    });
+
+    it('hands the field over to its own validation on blur after a failed submit', async () => {
+      await renderScreen();
+      await signInWith('', 'secret password');
+      const email = screen.getByLabelText('Email, required');
+
+      await fireEvent.changeText(email, '  ');
+      await fireEvent(email, 'blur');
+
+      expect(screen.getAllByText('Enter your email.')).toHaveLength(1);
+    });
+  });
+
+  describe('keyboard', () => {
+    it('moves the focus to the password on return in the email', async () => {
+      const focused = trackFocus();
+      await renderScreen();
+
+      await fireEvent(screen.getByLabelText('Email, required'), 'submitEditing');
+
+      expect(focused()).toEqual(['Password, required']);
+    });
+
+    it('submits on return in the password', async () => {
+      signIn.mockResolvedValue({ ok: true, data: undefined });
+      await renderScreen();
+      await fireEvent.changeText(screen.getByLabelText('Email, required'), 'lucia@example.com');
+      await fireEvent.changeText(screen.getByLabelText('Password, required'), 'secret password');
+
+      await fireEvent(screen.getByLabelText('Password, required'), 'submitEditing');
+
+      expect(signIn).toHaveBeenCalledWith({
+        email: 'lucia@example.com',
+        password: 'secret password',
+      });
+    });
+
+    it('focuses the first field with an error when submitting', async () => {
+      const focused = trackFocus();
+      await renderScreen();
+
+      await signInWith('', '');
+      expect(focused()).toEqual(['Email, required']);
+
+      await signInWith('lucia@example.com', '');
+      expect(focused()).toEqual(['Email, required', 'Password, required']);
+    });
+  });
+
+  describe('loading state', () => {
+    it('keeps the name of the button and marks it busy during the request', async () => {
+      signIn.mockReturnValue(new Promise(() => undefined));
+      await renderScreen();
+
+      await signInWith('lucia@example.com', 'secret password');
+
+      expect(screen.getByRole('button', { name: 'Sign in' })).toBeBusy();
+    });
+
+    it('releases the button when the request fails', async () => {
+      signIn.mockResolvedValue(failure({ kind: 'network' }));
+      await renderScreen();
+
+      await signInWith('lucia@example.com', 'secret password');
+
+      await screen.findByText(/cannot be reached/);
+      const button = screen.getByRole('button', { name: 'Sign in' });
+      expect(button).not.toBeBusy();
+      expect(button).toBeEnabled();
+    });
   });
 });

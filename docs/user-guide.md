@@ -66,7 +66,7 @@ Both apps ask for the email and the password. After signing in, each role lands 
 | Auditor (web) | *Audit log* |
 
 A screen that your role cannot open, reached by its address or a saved link, shows *No access* at
-the same address, with the link *Go to my screen*, which leads to the screen your role lands on.
+the same address, with the link *Go to your home screen*, which leads to the screen your role lands on.
 
 What the sign-in messages mean:
 
@@ -142,7 +142,8 @@ Three tabs: *New*, *My reports* and *Profile*.
 
 1. On the sign-in screen, tap *Create an account*.
 2. Enter your full name, your email and a password, and tap *Create account*. The form says what
-   a valid password needs.
+   a valid password needs, and a field that is empty or not valid says so under it when you leave
+   it; the account is not sent until every field is right.
 3. The app signs you in and opens *New*. If that sign-in fails, it says *Your account is ready.
    Sign in to continue.* and takes you back to sign in.
 
@@ -252,7 +253,8 @@ each change are not shown to citizens.
 
 ### Profile
 
-Your name and email, and *Sign out*.
+Your name and email, and *Sign out*. The app asks before signing you out, because a report you
+are writing in *New* and have not sent is lost.
 
 ## 📥 Municipal Operator (Web)
 
@@ -446,7 +448,8 @@ below about 280 pixels of map the page scrolls instead.
     you untick is gone, not folded, and stays gone the next time, in this browser and for your
     user. To see fewer categories or departments, use the filters instead: they narrow the map
     and the summary together.
-  - **How it counts:** all the incidents, also when the map shows only the 1,000 most relevant. A
+  - **How it counts:** all the incidents that match the filters, in the whole city, also those
+    outside the part of the map on screen or beyond the 1,000 the map draws. A
     count from 10,000 is written short (*12.3K*), with the exact number on hover. The status bars
     have the colours of the markers, and each category bar has the icon of its markers beside its
     name. *Not classified*, *Not assigned* and *No priority* count the
@@ -454,18 +457,23 @@ below about 280 pixels of map the page scrolls instead.
   - **When something fails:** if it cannot be loaded, it says so with *Try again*. If a refresh
     fails, the counts you saw stay with a warning, never as zeros, and *Latest reported* keeps the
     incidents you saw and says from when. A chart that cannot be shown gives its figures as a table.
-- **Markers:** each incident is a dot. Its colour is its status, the same as in the lists, and
-  each of the eight statuses has its own colour. Its size is its priority: the higher, the bigger,
-  and a *High* one also has a dark border. The icon inside it is its category, such as a bulb for
+  - **With a screen reader:** each chart is read as a table of its figures.
+- **Markers:** each incident is a dot. Its status is its colour and the small icon at its top
+  right, the same icon and colour as the status in the lists, such as a thumb up for *Validated*;
+  each of the eight statuses has its own. Its size is its priority: the higher, the bigger, and a
+  *High* one also has a dark border. The icon inside it is its category, such as a bulb for
   *Street lighting*; an incident without category, of a category without an icon of its own such
   as *Other*, or of a retired category, shows three dots. *Map key*, in the bottom-left corner of
-  the map, explains the three, with each category and its icon; it opens and folds, and stays as
-  you left it.
-- **Full screen:** the button under the zoom buttons shows the whole screen of the map, with its
-  filters and summary, on the whole screen; *Escape* or the same button brings the page back.
+  the map, explains the three, with each status, each category and their icons; it opens and
+  folds, and stays as you left it.
+- **Zoom and full screen:** the buttons in the top-right corner of the map zoom in, zoom out and
+  show the whole screen of the map, with its filters and summary; *Escape* or the same button
+  brings the page back. Each says its name when you point at it or reach it with *Tab*, and
+  *Escape* hides the name. The map also zooms with *+* and *-* once it has the focus.
 - **Groups:** when you zoom out, nearby incidents join into a dark circle with their number, and the
-  highest priority among them is written under it (*High*, *Medium* or *Low*; nothing when none has
-  a priority). A group shows no category icon; zoom in to see them. Click it to zoom in until it
+  highest priority among them is written beside it (*High*, *Medium* or *Low*; nothing when none has
+  a priority). Where groups are close together and there is no room, the priority is left out: zoom
+  in to read it. A group shows no category icon; zoom in to see them. Click it to zoom in until it
   splits.
 - **An incident:** click a marker to open its summary at the side, in the place of the counts:
   title, status, priority, category, when it was reported and the description. *Manage* opens its
@@ -473,18 +481,30 @@ below about 280 pixels of map the page scrolls instead.
   last refresh (a technician's incident was assigned to someone else), the summary says *Incident
   not found*, and the next refresh removes its marker. Closing an incident does not make its
   summary say *Incident not found*.
-- **Live:** the map reads the incidents again every 15 seconds, so a new report appears without
-  reloading the page. An open summary is read again at the same time, so it shows the same status
+- **Live:** the map reads the incidents again every 15 seconds, and the line above it says when,
+  for example *18 incidents on the map · Updated 10:42*. The incidents already on the map change
+  in place: a new status shows at once, and an incident that leaves the filters goes away. A new
+  report does not appear on its own, so nothing moves while you work: the line says *1 new
+  incident not on the map yet* with *Show on the map*, which adds it. The summary beside the map
+  already counts it. An open summary is read again at the same time, so it shows the same status
   as its marker. If a refresh of the summary fails, it keeps what it showed, with a warning that the
   incident could not be refreshed and *Try again*.
 - **List:** *List of the incidents on the map*, under the summary, has every incident on the map,
-  the most relevant first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter* on an
-  incident to open its summary and centre the map on it.
-- The map shows at most 1,000 incidents, the most relevant first. If more match, it says so: narrow
-  the filters to see the rest.
+  the newest reported first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter*
+  on an incident to open its summary and centre the map on it.
+- **What it draws:** the incidents in the part of the map on screen. Each time you stop moving or
+  zooming, the map reads the incidents of the new part and draws them all, without the notice of
+  new reports: they are new to the screen, not to the city. It draws at most 1,000, the newest
+  reported, whatever their priority or status; if more match there, it says how many older ones it
+  left out: zoom in or narrow the filters to see the rest.
 - When no incident matches, the page says so and offers *Clear filters*; the map stays.
-- If a refresh fails, the markers you saw stay with a warning, and the map tries again on its own.
-  If the base map cannot be loaded, the page says so; the filters and the list keep working.
+- If a refresh fails, also halfway through reading the incidents of a new part of the map, the
+  markers you saw stay with a warning, and the map tries again on its own.
+  If the server cannot be reached, one warning above the map covers the map, the summary and
+  *Latest reported*, with one *Try again* that reads the three again; the focus then goes to the
+  line that counts the incidents. If the map was read but another part cannot reach the server, or
+  fails for another reason, that part keeps its own warning. If the base map cannot be loaded, the
+  page says so; the filters and the list keep working.
 
 ### When something fails
 
@@ -588,18 +608,19 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     an email does not lose a change; the name of another account opens that one instead. Change the name or the role and select *Save changes*.
     Only what you changed is sent, so a change another administrator made to a different field at
     the same time is kept; if you both change the same field, the last save wins. A role change
-    reaches the person at the latest about 15 minutes later, when their session refreshes. Your
-    own new name shows in the menu as soon as it is saved.
+    asks you to confirm first, and reaches the person at the latest about 15 minutes later, when
+    their session refreshes. Your own new name shows in the menu as soon as it is saved.
   - *Deactivate account* asks you to confirm. The person cannot sign in any more, and their open
     sessions end within about 15 minutes. Accounts are never deleted: incidents and the audit log
     keep referring to them. *Reactivate account* lets them sign in again.
   - **Second factor:** in an opened staff account, *Reset second factor* is for a person who lost
     their phone, or whose code step is locked after 100 wrong codes in a row (the audit log shows
     *Second factor locked*; if they did not type those codes, ask them to change their password
-    too). Write the reason (it is kept in the audit log, so write no personal data) and
-    confirm. Their sessions end within about 15 minutes and they set up the second factor again at
-    their next sign-in. If you are the last administrator and lose your own phone, the maintainer
-    follows the emergency procedure of the [deployment guide](deployment.md).
+    too). Write the reason under *Reason* (it is kept in the audit log, so write no personal data),
+    press *Reset second factor* and confirm in the dialog. Their sessions end within about 15
+    minutes and they set up the second factor again at their next sign-in. If you are the last
+    administrator and lose your own phone, the maintainer follows the emergency procedure of the
+    [deployment guide](deployment.md).
   - You cannot change your own role or deactivate yourself, and a citizen account keeps its role.
   - A technician with incidents *In progress* keeps the account and the role until they resolve
     them, because nobody else can: the panel says so and names up to five of them. Incidents only
@@ -618,7 +639,7 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   - If the list cannot be read again, it stays on screen under a notice with *Try again*.
   - Filter by one or several actions and by days (both included, in Málaga time). Click an
     actor's name to see only their entries; the chip in the filter bar removes that filter.
-    *Only this incident*, on a row about an incident, does the same for that incident.
+    *Show only this incident*, on a row about an incident, does the same for that incident.
   - The filters and the page stay in the address, so reloading or going back keeps them.
   - The log is read-only: nobody can change or delete an entry.
 - **Reports:** the same screen as the analyst's, see [Analyst](#-analyst-web).
@@ -648,29 +669,32 @@ with the status they have now, and never shows who reported them or where exactl
    line in the first column: open it with *Data > From Text/CSV* instead, with a comma as the
    delimiter and a dot as the decimal separator.
 
-If the days are not valid, the message says why under the dates and nothing is asked. If the
-report or the file cannot be loaded, the page says so: *Try again* reloads the report, and
-*Download CSV* can be chosen again; no file is saved when the download fails.
+If the days are not valid, nothing is asked and a message says why under the day at fault: under
+*From* when the first day is missing, and under *To (included)* when the last day is missing, comes
+before the first one or makes the period longer than 366 days. If the report or the file cannot be
+loaded, the page says so: *Try again* reloads the report, and *Download CSV* can be chosen again; no
+file is saved when the download fails.
 
 ## 🔍 Auditor (Web)
 
 The menu shows *Audit log*, where you land. It is the only screen of this role: the address of any
-other screen shows *No access*, with *Go to my screen*, which leads back to the audit log. The
+other screen shows *No access*, with *Go to your home screen*, which leads back to the audit log. The
 auditor only reads: nothing on the screen changes a record.
 
 - **Audit log:** the same list as the administrator's (see [Administrator](#-administrator-web)),
-  with the entries of the incidents: each status change, assignment and comment, with who made it
-  and when, never the reason, the team or the text of a comment.
+  with the entries of the incidents: each status change, assignment, request for information and
+  comment, with who made it and when, and whether a reason was given, never the reason, the team
+  or the text of a comment.
   - It opens on the last 30 days, today included, with those days in *From* and *To*, and a note
-    under the title says so. To see older entries, choose an earlier *From*. A day you do not set is
-    not kept in the address: with only *From*, the list runs up to today, whenever you open the
-    link. *Clear filters* goes back to the last 30 days.
-  - *Only this incident*, on a row about an incident, shows only the entries of that incident; the
-    chip *Incident* in the filter bar removes the filter. Choose also *From* to follow the incident
-    from before the last 30 days.
+    under the title says so. To see older entries, choose an earlier *From*: the *To* you see stays
+    as it is, and the same happens with *From* when you choose a *To*. *Clear filters* goes back to
+    the last 30 days.
+  - *Show only this incident*, on a row about an incident, shows the whole history of that
+    incident, from its creation, unless *From* or *To* is set; the chip *Incident* in the filter bar removes
+    the filter.
   - An incident appears as its title, not as a link: the auditor cannot open its detail.
-  - Filter by actions, including *Incident status changed*, *Incident assigned* and *Comment
-    added*, and by actor, as the administrator does.
+  - Filter by actions, including *Incident status changed*, *Incident assigned*, *Information
+    requested* and *Comment added*, and by actor, as the administrator does.
 
 ## 📝 Keeping This Guide Up to Date
 

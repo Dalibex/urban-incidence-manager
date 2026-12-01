@@ -140,6 +140,19 @@ class UserAdministrationApiIT {
         assertThat(column(id, "role")).isEqualTo("AUDITOR");
     }
 
+    // #355: like every account an administrator creates, the auditor sets its own password first.
+    @Test
+    void theNewAuditorMustChangeThePasswordOnFirstSignIn() throws Exception {
+        var email = "irene." + marker + "@example.com";
+
+        var result =
+                create(body("Irene Campos " + marker, email, GIVEN_PASSWORD, "AUDITOR"))
+                        .andExpect(status().isCreated());
+        var id = UUID.fromString(read(result, "$.id"));
+
+        assertThat(column(id, "password_change_required")).isEqualTo("true");
+    }
+
     // #355: a change of role to AUDITOR and back is one CHANGE_ROLE entry each, with both roles.
     @Test
     void aRoleChangeToAndFromAuditorIsAudited() throws Exception {

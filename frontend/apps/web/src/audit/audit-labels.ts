@@ -18,6 +18,7 @@ export const ACTION_LABELS: Record<AuditAction, string> = {
   CLASSIFY_INCIDENT: 'Incident classified',
   CHANGE_INCIDENT_STATUS: 'Incident status changed',
   ASSIGN_INCIDENT: 'Incident assigned',
+  REQUEST_INCIDENT_INFORMATION: 'Information requested',
   COMMENT_INCIDENT: 'Comment added',
   ENROLL_MFA: 'Second factor set up',
   RESET_MFA: 'Second factor reset',
@@ -55,9 +56,13 @@ const NAME_OF_ID_FIELD: Record<string, string> = {
   technicianId: 'technicianName',
 };
 
+/** What an id field of an assignment shows when its name is absent: the record is gone. */
+const NO_LONGER_EXISTS = 'No longer exists';
+
 /**
  * The fields of an entry's details, each once: the ones it replaced first, in their order, then
  * the ones only the change set. An id whose name is in the details is not listed: the name says it.
+ * One whose name is absent is listed, and shows as {@link NO_LONGER_EXISTS}.
  */
 export function fieldChanges(details: components['schemas']['AuditDetails']): FieldChange[] {
   const fields = [
@@ -125,7 +130,8 @@ function labelOf(labels: Record<string, string>, value: string): string {
  * A recorded value as the screens name it: a role, a priority or a status by its label, a category
  * by its name. `categories` are the ones the screen could load: without them a category is only
  * "a category", and one that is not among them is no longer available. A field the screen does not
- * know shows as {@link formatAuditValue} writes it.
+ * know shows as {@link formatAuditValue} writes it. An assignment id reaches here only when its
+ * name is absent, so the record no longer exists.
  */
 export function formatFieldValue(
   field: string,
@@ -150,6 +156,9 @@ export function formatFieldValue(
       return labelOf(STATUS_LABELS, value);
     case 'origin':
       return labelOf(ORIGIN_LABELS, value);
+    case 'departmentId':
+    case 'technicianId':
+      return NO_LONGER_EXISTS;
     case CATEGORY_FIELD:
       if (categories === undefined) {
         return 'a category';

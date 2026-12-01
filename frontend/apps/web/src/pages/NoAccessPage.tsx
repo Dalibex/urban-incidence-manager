@@ -12,7 +12,7 @@ export function NoAccessPage() {
     <NoticePage
       heading={NO_ACCESS_TITLE}
       explanation="Your role cannot open this screen."
-      action={user && <Link to={landingPath(user.role, user.id)}>Go to my screen</Link>}
+      action={user && <Link to={landingPath(user.role, user.id)}>Go to your home screen</Link>}
     />
   );
 }

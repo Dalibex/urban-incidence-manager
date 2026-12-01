@@ -90,7 +90,8 @@ jobs.
   `DELETE` (V17 and V28, because the audit view reads both). `TRUNCATE` of those two stays
   allowed, because the datasets empty them together with `incident` before they load it again.
   The constraint `ck_audit_log_not_derived` (V28) stops `audit_log` from holding an action that
-  the view derives (`CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `COMMENT_INCIDENT`), which would
+  the view derives (`CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `REQUEST_INCIDENT_INFORMATION`,
+  `COMMENT_INCIDENT`), which would
   show twice. The integration tests remove the history they wrote with
   `TestHistories`, which turns the triggers off for its own transaction. A migration that has to
   rewrite every row, as V25 did to change the keys, turns them off and on again in its own
@@ -126,12 +127,13 @@ constraints, the schema has these indexes:
 | `ix_audit_log_instant`, `ix_status_change_instant`, `ix_comment_created_at` | V28 (#355) | The period filter of the audit read, which reads three tables; without a filter the page reads every row of them. See *Audit View* in the [datasets guide](datasets.md#audit-view) |
 | `ix_comment_incident_id` | V28 | The comments of one incident, for the audit read by incident |
 | `ix_incident_title_search`, `ix_incident_description_search` | V21 (#266) | The text search `q`: trigram (`pg_trgm`) GIN indexes on `search_text(title)` and `search_text(description)`, the function of V21 that folds case and accents with `unaccent`; `search_pattern` folds the searched text the same way and escapes it for `LIKE` |
+| `ix_location_coordinates_geometry` | V26 (#360) | The area of the map: a GiST index on `coordinates::geometry`, which the bounding box of `listIncidentLocations` compares with an envelope (`&&`); `ix_location_coordinates` is on the geography and cannot serve it |
 
 `mfa_challenges` (V20, #57) has no index on `user_id`: it holds at most a day of sign-in challenges
 of staff, because the daily clean-up deletes the expired ones, so reading it by user is a scan of a
 few rows. Add one only with a measurement.
 
-The indexes of V10 to V21, apart from the unique one, have their measurement in the
+The indexes of V10 to V21 and V26, apart from the unique one, have their measurement in the
 [datasets guide](datasets.md#query-plans-of-the-indexes). V25 (#369) built again, on the
 numeric keys, those that hold a key column, with the same name and columns; the table keeps the
 migration that added each one.
@@ -148,8 +150,8 @@ three tables collide, so the page sort breaks ties by that one.
   retypes or drops one of them must `DROP VIEW audit_entry` first and create it again, in the same
   file, or it fails.
 - Every branch casts its columns to the same types, so the `UNION ALL` has one type for each column.
-- The two `status_change` branches test `new_status` with a literal, so a filter by action reads
-  only the branches that can hold it.
+- The three `status_change` branches each return their action as a literal, so a filter by action
+  reads only the branches that can hold it.
 
 ## 📚 Reference Data
 

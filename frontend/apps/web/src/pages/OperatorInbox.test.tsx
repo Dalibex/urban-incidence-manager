@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
 type Incident = components['schemas']['IncidentResponse'];
@@ -134,7 +134,7 @@ function inboxApi(incident: Incident, history: StatusChange[]) {
   return fakeApi({
     'GET /incidents': pagedIncidents([summary], []),
     [`GET /incidents/${incident.id}`]: () => json(200, incident),
-    [`GET /incidents/${incident.id}/status-changes`]: () => json(200, history),
+    [`GET /incidents/${incident.id}/status-changes`]: () => json(200, onePage(history)),
     [`GET /incidents/${incident.id}/classification-changes`]: () =>
       json(200, { content: [], page: { number: 0, size: 100, totalElements: 0, totalPages: 0 } }),
     [`GET /incidents/${incident.id}/comments`]: () =>
