@@ -1033,10 +1033,11 @@ paths:
         (#37, ADR-0020). The reporter is the user of the access token, never a property of the
         body.
 
-        No external source is called while reporting (RF26): `address`, `neighborhood` and
-        `district` start as `null` ("not available yet"). The address starts with `addressStatus`
-        `PENDING` and is resolved from the position after the report (#375);
-        `neighborhood` and `district` are filled in later, when that enrichment exists.
+        No external source is called while reporting (RF26). The address starts as `null` with
+        `addressStatus` `PENDING` and is resolved from the position after the report (#375). The
+        `district` and `neighborhood` are looked up in the same transaction, in the copy of the
+        official boundaries of Málaga the backend keeps (#59): `districtStatus` is `AVAILABLE` or
+        `OUTSIDE_AREA` at once, or `PENDING` while the backend has not loaded the boundaries yet.
 
         Retries (#289): a client that may retry the report sends an `Idempotency-Key`. A request
         with a key the same citizen already used, and the same body, creates nothing: it answers
@@ -2025,11 +2026,12 @@ paths:
       operationId: listDistricts
       summary: List the districts of Málaga
       description: |
-        Planned: #59. The districts of Málaga whose official boundaries are loaded, ordered by name,
+        The districts of Málaga whose official boundaries are loaded, ordered by name,
         for the `district` filter of the staff lists, the map and the dashboard. Their names are the
         values of `location.district` and of that filter. It is a short reference list (Málaga has
         eleven districts) that changes only with a new import of the boundaries, so it is not
-        paginated.
+        paginated. Empty while the backend has not loaded the boundaries yet. The names are the
+        official ones, as the open data portal of Málaga writes them (`CENTRO`, `CIUDAD JARDIN`).
 
         Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN` and `ANALYST` get
         `403`.
@@ -2433,7 +2435,7 @@ components:
       name: district
       in: query
       description: >-
-        Planned: #59. Only incidents in one of these districts, by the name `listDistricts` returns.
+        Only incidents in one of these districts, by the name `listDistricts` returns.
         Repeat it for several values. It matches `location.district` exactly, so an incident whose
         district is not available (`null`) never matches; a name that is not a district matches
         nothing.
@@ -3175,9 +3177,20 @@ components:
       description: >-
         Position of the incident and what is known about the place. `null` in `accuracy`,
         `address`, `neighborhood` or `district` means "not available": unknown or not looked up
-        yet, never "none". `addressStatus` says why there is no `address`.
+        yet, never "none". `addressStatus` says why there is no `address`, and `districtStatus`
+        why there is no `district`.
       required:
-        [latitude, longitude, accuracy, address, addressStatus, addressSource, neighborhood, district]
+        [
+          latitude,
+          longitude,
+          accuracy,
+          address,
+          addressStatus,
+          addressSource,
+          neighborhood,
+          district,
+          districtStatus,
+        ]
       properties:
         latitude:
           type: number
@@ -3217,12 +3230,20 @@ components:
             - type: "null"
         neighborhood:
           type: [string, "null"]
-          description: Neighbourhood of Málaga. `null` while not available.
-          examples: [null]
+          description: >-
+            Official name of the neighbourhood of Málaga whose boundary covers the position. Set
+            only while `districtStatus` is `AVAILABLE`, and `null` then too when no neighbourhood
+            covers it.
+          examples: ["CENTRO HISTORICO"]
         district:
           type: [string, "null"]
-          description: District of Málaga. `null` while not available.
-          examples: [null]
+          description: >-
+            Official name of the district of Málaga whose boundary covers the position, as
+            `listDistricts` returns it. Set only while `districtStatus` is `AVAILABLE`; `null`
+            otherwise.
+          examples: [CENTRO]
+        districtStatus:
+          $ref: "#/components/schemas/DistrictStatus"
 
     IncidentSummaryResponse:
       type: object
@@ -3927,6 +3948,24 @@ components:
       enum: [PENDING, AVAILABLE, OUTSIDE_AREA, UNAVAILABLE]
       examples: [AVAILABLE]
 
+    DistrictStatus:
+      type: string
+      description: |
+        Whether the district and neighbourhood of an incident are there (#59). They come from the
+        copy of the official boundaries of Málaga the backend keeps, never from a call while
+        reporting, so a new incident gets them with the report.
+
+        - `PENDING`: the backend had not loaded the boundaries yet when the incident was
+          reported; it resolves it once they are loaded, within an hour.
+        - `AVAILABLE`: `district` is set, and `neighborhood` when a neighbourhood covers the
+          position.
+        - `OUTSIDE_AREA`: no district of Málaga covers the position, so there is no district or
+          neighbourhood to give.
+
+        A new load of the boundaries never changes a district already resolved.
+      enum: [PENDING, AVAILABLE, OUTSIDE_AREA]
+      examples: [AVAILABLE]
+
     UrbanContextStatus:
       type: string
       description: |
@@ -4007,7 +4046,7 @@ components:
 
     DistrictResponse:
       type: object
-      description: "A district of Málaga, from its official boundaries (ADR-0009). Planned: #59."
+      description: A district of Málaga, from its official boundaries (ADR-0009, #59).
       required: [name]
       properties:
         name:

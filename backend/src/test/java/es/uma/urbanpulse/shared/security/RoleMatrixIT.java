@@ -206,6 +206,10 @@ class RoleMatrixIT {
                         "GET /technicians",
                         () -> get(API + "/technicians"),
                         roles(Role.MUNICIPAL_OPERATOR, Role.ADMINISTRATOR)),
+                row(
+                        "GET /districts",
+                        () -> get(API + "/districts"),
+                        roles(Role.MUNICIPAL_OPERATOR, Role.TECHNICIAN, Role.ADMINISTRATOR)),
                 // Incidents.
                 row(
                         "GET /incidents, size=101",

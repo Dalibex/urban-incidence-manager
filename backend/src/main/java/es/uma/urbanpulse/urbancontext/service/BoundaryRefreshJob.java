@@ -3,6 +3,7 @@ package es.uma.urbanpulse.urbancontext.service;
 import es.uma.urbanpulse.geospatial.entity.BoundaryKind;
 import es.uma.urbanpulse.geospatial.repository.StoredBoundaryFile;
 import es.uma.urbanpulse.geospatial.service.BoundaryStore;
+import es.uma.urbanpulse.geospatial.service.DistrictLookup;
 import es.uma.urbanpulse.urbancontext.service.BoundaryDownload.Downloaded;
 import es.uma.urbanpulse.urbancontext.service.BoundaryDownload.NotModified;
 import java.time.Clock;
@@ -25,6 +26,9 @@ import org.springframework.stereotype.Service;
  * <p>Each file is checked on its own: one that fails does not stop the other. A file that fails
  * leaves the copy in use as it was, and the cause goes to the log. No transaction is open during a
  * download.
+ *
+ * <p>Each run ends by resolving the district of the locations reported while there was no copy
+ * (#59).
  */
 @Service
 public class BoundaryRefreshJob {
@@ -34,16 +38,19 @@ public class BoundaryRefreshJob {
     private final OpenDataProperties properties;
     private final BoundarySource source;
     private final BoundaryStore store;
+    private final DistrictLookup districts;
     private final Clock clock;
 
     public BoundaryRefreshJob(
             OpenDataProperties properties,
             BoundarySource source,
             BoundaryStore store,
+            DistrictLookup districts,
             Clock clock) {
         this.properties = properties;
         this.source = source;
         this.store = store;
+        this.districts = districts;
         this.clock = clock;
     }
 
@@ -61,6 +68,23 @@ public class BoundaryRefreshJob {
             if (isDue(inUse)) {
                 refresh(kind, inUse);
             }
+        }
+        resolvePendingDistricts();
+    }
+
+    // On every run, not only after a load that replaced a copy: a report whose transaction was
+    // still
+    // open while the first load committed saw no copy, so it is PENDING and waits for the next run.
+    private void resolvePendingDistricts() {
+        try {
+            int resolved = districts.resolvePending();
+            if (resolved > 0) {
+                log.info("Resolved the district of {} pending locations", resolved);
+            }
+        } catch (DataAccessException e) {
+            log.warn(
+                    "The pending districts were not resolved, they stay pending: {}",
+                    e.getMostSpecificCause().getMessage());
         }
     }
 

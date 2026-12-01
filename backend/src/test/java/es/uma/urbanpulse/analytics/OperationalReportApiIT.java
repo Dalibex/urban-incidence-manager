@@ -713,10 +713,11 @@ class OperationalReportApiIT {
                                 closedAfter == null ? reportedAt : reportedAt.plus(closedAfter)),
                         closedAfter == null ? null : Timestamp.from(reportedAt.plus(closedAfter)));
         jdbc.update(
-                "INSERT INTO location (incident_id, coordinates, district) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography, ?)",
+                "INSERT INTO location (incident_id, coordinates, district, district_status) VALUES"
+                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography, ?, ?)",
                 incident,
-                district);
+                district,
+                district == null ? "PENDING" : "AVAILABLE");
         return incident;
     }
 
