@@ -36,6 +36,7 @@ const REPORTED: Incident = {
     addressSource: null,
     neighborhood: 'Centro Histórico',
     district: 'Centro',
+    districtStatus: 'AVAILABLE',
   },
   reportedAt: '2026-11-02T09:58:31Z',
   updatedAt: '2026-11-02T09:58:31Z',

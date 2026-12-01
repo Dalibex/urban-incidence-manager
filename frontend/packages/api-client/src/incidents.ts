@@ -298,6 +298,16 @@ export function listDepartments(
   return callApi(() => client.GET('/departments'));
 }
 
+/**
+ * The districts of Málaga by their official names, ordered by name, for the district filter of
+ * staff listings (#59). Empty while the backend has not loaded the boundaries yet.
+ */
+export function listDistricts(
+  client: ApiClient,
+): Promise<ApiResult<Schemas['DistrictResponse'][]>> {
+  return callApi(() => client.GET('/districts'));
+}
+
 /** Query of `listTechnicians`: `page` starts at 0; omitted values take the contract's defaults. */
 export type TechnicianQuery = NonNullable<operations['listTechnicians']['parameters']['query']>;
 

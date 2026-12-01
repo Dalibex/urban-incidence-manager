@@ -59,6 +59,7 @@ const INCIDENT: Incident = {
     },
     neighborhood: 'Centro Histórico',
     district: 'Centro',
+    districtStatus: 'AVAILABLE',
   },
   reportedAt: '2026-11-02T09:58:31Z',
   updatedAt: '2026-11-02T11:00:00Z',
@@ -197,6 +198,7 @@ describe('IncidentDetailScreen', () => {
           addressSource: null,
           neighborhood: null,
           district: null,
+          districtStatus: 'PENDING',
         },
       }),
     );

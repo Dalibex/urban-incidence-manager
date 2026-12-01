@@ -63,6 +63,7 @@ const FOUNTAIN: Incident = {
     },
     neighborhood: 'Centro Histórico',
     district: 'Centro',
+    districtStatus: 'AVAILABLE',
   },
   reportedAt: '2026-10-20T11:00:00Z',
   updatedAt: '2026-10-23T09:15:00Z',
@@ -135,6 +136,7 @@ describe('citizen reports (#68)', () => {
           addressSource: null,
           neighborhood: null,
           district: null,
+          districtStatus: 'PENDING',
         },
       }),
     );

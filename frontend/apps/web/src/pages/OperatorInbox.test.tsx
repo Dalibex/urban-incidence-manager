@@ -65,6 +65,7 @@ const STREETLIGHT: Incident = {
     },
     neighborhood: 'Centro Histórico',
     district: 'Centro',
+    districtStatus: 'AVAILABLE',
   },
   closedAt: null,
   version: 2,
@@ -424,6 +425,7 @@ describe('operator inbox', () => {
         addressSource: null,
         neighborhood: null,
         district: null,
+        districtStatus: 'PENDING',
       },
     };
     renderApp(PATHS.inbox, {
