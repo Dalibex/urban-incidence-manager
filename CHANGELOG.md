@@ -27,7 +27,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - A send with an empty title and description marks both fields at once. The categories wrap, so all of them are visible.
   - Once the report is sent, the form says so in place, instead of in a dialog, with *Add photos*, *See my reports* and *Report another incident*.
   - Without a connection, the message says that the report was not sent and that what was written is kept.
-  - The pin says how accurate the GPS position is, or that the phone did not say, and how to move it. A screen reader announces where the pin was placed, and the map moves without animation when *Reduce Motion* is on.
+  - The pin says how accurate the GPS position is, or that the phone did not say, and how to move it. A screen reader announces where the pin was placed, by the address chosen in the search or else by its coordinates, and the map moves without animation when *Reduce Motion* is on.
   - *Add photos* uploads each photo as soon as it is chosen, one after the other. Each photo shows its own progress, and *Try again* when it failed. The screen says how many photos the report has, and when the report has as many photos as it can take, it hides the buttons and says so. Leaving the screen while photos are still uploading asks first, because the photos not uploaded yet may not be added (#387).
 
 ### Fixed

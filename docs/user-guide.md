@@ -160,12 +160,13 @@ If the email already has an account, the app says so: sign in instead.
    accurate the phone said it is (for example *accurate to about 12 m*; outdoors it is usually a
    few metres, indoors much worse), or that the phone did not say. Once you move the map it says
    *You placed the pin on the map.*, and no accuracy is sent with the report; a screen reader
-   announces *Pin placed on the map.* *Use my position* reads your position again and puts the
-   pin back on it. A position the phone finds after you moved the map, which indoors can take up
-   to 15 seconds, does not move the pin, even if you had tapped *Use my position* before moving
-   it: tap it again. If your position is outside that area, the map stops at its border and says
-   so: *Send report* stays disabled until you move the map to the incident. With *Reduce Motion*
-   on, the map jumps to your position instead of gliding there.
+   announces where the pin is, by its coordinates (*Pin placed at 36.7196, -4.4214.*), or by the
+   name of the address you chose in the search. *Use my position* reads your position again and
+   puts the pin back on it. A position the phone finds after you moved the map, which indoors can
+   take up to 15 seconds, does not move the pin, even if you had tapped *Use my position* before
+   moving it: tap it again. If your position is outside that area, the map stops at its border and
+   says so: *Send report* stays disabled until you move the map to the incident. With *Reduce
+   Motion* on, the map jumps to your position instead of gliding there.
 
    Instead of panning, you can write the street in *Search an address in Málaga* above the map
    (for example *Calle Larios 5*) and tap *Search*, or the search key of the keyboard: it searches
@@ -181,6 +182,7 @@ If the email already has an account, the app says so: sign in instead.
 5. Tap *Send report*. While it is sent the button says *Sending…* and a second tap does nothing.
    Once the server has saved it, the form gives way to *Report sent.* and what happens next, with
    *Add photos*, *See my reports* and *Report another incident*, which opens an empty form.
+   If you leave the *New* tab after sending, you find that empty form when you come back.
 
 If the map cannot load, a notice replaces it and *Try again* loads it again. Meanwhile the report
 uses your GPS position; without it, *Send report* stays disabled and says
