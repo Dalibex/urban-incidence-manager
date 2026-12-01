@@ -1,3 +1,4 @@
+import { iconSizes } from '@urbanpulse/ui';
 import { createElement } from 'react';
 
 import { ICON_STROKE_WIDTH, iconShapes, type IconKey } from './category-icons';
@@ -17,8 +18,8 @@ export function CategoryIconGlyph({ icon, className }: CategoryIconGlyphProps) {
       className={className}
       aria-hidden="true"
       focusable="false"
-      width="16"
-      height="16"
+      width={iconSizes.inline}
+      height={iconSizes.inline}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

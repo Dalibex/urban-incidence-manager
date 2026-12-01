@@ -274,8 +274,8 @@ class RequestIdIT {
     private UUID citizen() {
         var id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO users (id, name, email, password_hash, role) VALUES (?, 'Ana', ?, 'x',"
-                        + " 'CITIZEN')",
+                "INSERT INTO users (public_id, name, email, password_hash, role) VALUES"
+                        + " (?, 'Ana', ?, 'x', 'CITIZEN')",
                 id,
                 id + "@example.com");
         return id;

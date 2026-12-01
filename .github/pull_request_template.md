@@ -60,6 +60,8 @@ ticked list means everything was checked.
 - [ ] Every case of the `[Test]` that this pull request covers is covered, or the change has no
       behavior to test.
 - [ ] Every failure and limit case of the issue that applies is covered, or the issue has none.
+- [ ] Every screen I changed passes the *UI done* checklist of `frontend/DESIGN.md`, with before
+      and after screenshots in *Manual Evidence*, or I changed no screen.
 - [ ] `CHANGELOG.md` has an entry under `[Unreleased]`, or the change is not one users can notice
       (*Changelog* in `CONTRIBUTING.md`).
 - [ ] If the change touches them, they are updated in this pull request: the OpenAPI contract, the

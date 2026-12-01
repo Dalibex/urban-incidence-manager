@@ -144,7 +144,9 @@ class IncidentTest {
         assertThat(change.getAssociatedData())
                 .isEqualTo(
                         "{\"departmentId\": \"%s\", \"technicianId\": \"%s\"}"
-                                .formatted(fixture.department.getId(), fixture.technician.getId()));
+                                .formatted(
+                                        fixture.department.getPublicId(),
+                                        fixture.technician.getPublicId()));
         assertThat(incident.getAssignments())
                 .singleElement()
                 .satisfies(
@@ -189,7 +191,8 @@ class IncidentTest {
                 LATER);
 
         assertThat(incident.getStatusChanges().getLast().getAssociatedData())
-                .isEqualTo("{\"departmentId\": \"%s\"}".formatted(fixture.department.getId()));
+                .isEqualTo(
+                        "{\"departmentId\": \"%s\"}".formatted(fixture.department.getPublicId()));
         assertThatThrownBy(
                         () ->
                                 incident.changeStatus(
@@ -220,6 +223,32 @@ class IncidentTest {
 
         assertThat(incident.getStatus()).isEqualTo(IncidentStatus.ASSIGNED);
         assertThat(incident.getStatusChanges()).hasSize(history);
+    }
+
+    // #274: a disabled technician keeps a valid access token for some minutes. An acceptance then
+    // would leave the incident IN_PROGRESS with nobody to resolve it.
+    @Test
+    void aDisabledTechnicianCannotAcceptNorResolveTheirAssignment() {
+        var assigned = fixture.in(IncidentStatus.ASSIGNED);
+        var inProgress = fixture.in(IncidentStatus.IN_PROGRESS);
+        fixture.technician.setEnabled(false);
+
+        assertThatThrownBy(
+                        () ->
+                                assigned.changeStatus(
+                                        IncidentTransition.ACCEPTANCE,
+                                        fixture.technician,
+                                        TransitionDetails.none(),
+                                        LATER))
+                .isInstanceOf(InvalidTransitionException.class);
+        assertThatThrownBy(
+                        () ->
+                                inProgress.checkAllowed(
+                                        IncidentTransition.RESOLUTION, fixture.technician))
+                .isInstanceOf(InvalidTransitionException.class);
+        assertThat(assigned.getStatus()).isEqualTo(IncidentStatus.ASSIGNED);
+        // The operator can still reassign the incident the technician did not accept.
+        assigned.checkAllowed(IncidentTransition.ASSIGNMENT, fixture.operator);
     }
 
     @Test
@@ -526,7 +555,7 @@ class IncidentTest {
         assertThat(change.getAssociatedData())
                 .isEqualTo(
                         "{\"departmentId\": \""
-                                + fixture.department.getId()
+                                + fixture.department.getPublicId()
                                 + "\", \"team\": \"A \\\"B\\\" \\\\ C\\u000a\"}");
     }
 

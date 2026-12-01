@@ -1,14 +1,15 @@
 import { formatInstant } from '@urbanpulse/ui';
 import { useEffect, useRef } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
+import { Button } from '../components/Button';
 import { MAP_REFRESH_INTERVAL_MS, useIncident } from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
-import { LoadFailure, RefreshFailure } from '../incidents/LoadFailure';
+import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
 import { isNotFound } from '../incidents/not-found';
-import { StatusBadge } from '../incidents/StatusBadge';
-import { incidentPath } from '../routing/access';
+import { StatusBadge } from '../components/StatusBadge';
+import { incidentPath, type DetailReturn } from '../routing/access';
 import styles from './Map.module.css';
 
 interface IncidentPanelProps {
@@ -27,6 +28,8 @@ export function IncidentPanel({ incidentId, onClose }: IncidentPanelProps) {
   // assigned to someone else, before the next refresh of the map removes it.
   const notFound = incident.isError && isNotFound(incident.error);
   const heading = useRef<HTMLHeadingElement>(null);
+  // The detail leads back to the map as the user left it: same filters and search (#264).
+  const mapReturn: DetailReturn = { from: 'map', search: useLocation().search };
 
   useEffect(() => {
     heading.current?.focus();
@@ -46,9 +49,7 @@ export function IncidentPanel({ incidentId, onClose }: IncidentPanelProps) {
         <h2 id="incident-panel-title" ref={heading} tabIndex={-1} className={styles.panelTitle}>
           {notFound ? 'Incident not found' : (incident.data?.title ?? 'Selected incident')}
         </h2>
-        <button type="button" className={incidentStyles.button} onClick={onClose}>
-          Close
-        </button>
+        <Button variant="secondary" label="Close" onPress={onClose} />
       </header>
 
       {incident.isPending ? (
@@ -104,6 +105,7 @@ export function IncidentPanel({ incidentId, onClose }: IncidentPanelProps) {
           <Link
             className={incidentStyles.manage}
             to={incidentPath(incidentId)}
+            state={mapReturn}
             aria-label={`Manage ${incident.data.title}`}
           >
             Manage

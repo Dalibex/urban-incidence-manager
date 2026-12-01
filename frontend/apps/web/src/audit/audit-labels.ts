@@ -1,5 +1,8 @@
 import type { components } from '@urbanpulse/api-client';
 
+import { PRIORITY_LABELS } from '../incidents/labels';
+import { ROLE_LABELS } from '../layout/role-labels';
+
 export type AuditAction = components['schemas']['AuditAction'];
 type AuditValue = components['schemas']['AuditValue'];
 
@@ -14,6 +17,7 @@ export const ACTION_LABELS: Record<AuditAction, string> = {
   CLASSIFY_INCIDENT: 'Incident classified',
   ENROLL_MFA: 'Second factor set up',
   RESET_MFA: 'Second factor reset',
+  LOCK_MFA: 'Second factor locked',
 };
 
 /** Every action, in the order the filter shows them. */
@@ -52,4 +56,84 @@ export function fieldChanges(details: components['schemas']['AuditDetails']): Fi
     ...(field in details.before && { before: details.before[field] }),
     ...(field in details.after && { after: details.after[field] }),
   }));
+}
+
+/**
+ * The fields the backend records, by the name the screens give them. A field missing here shows
+ * by its key, so a new one is still readable before it gets a name.
+ */
+const FIELD_LABELS: Record<string, string> = {
+  role: 'Role',
+  enabled: 'Status',
+  passwordChangeRequired: 'Password change required',
+  name: 'Name',
+  origin: 'Origin',
+  consecutiveWrongCodes: 'Consecutive wrong codes',
+  reason: 'Reason',
+  categoryId: 'Category',
+  priority: 'Priority',
+  priorityReason: 'Priority reason',
+};
+
+/** The field that records the category of an incident, by its id. */
+export const CATEGORY_FIELD = 'categoryId';
+
+/** How the first administrator was created: the only origin the backend records. */
+const ORIGIN_LABELS: Record<string, string> = {
+  BOOTSTRAP: 'First administrator set-up',
+};
+
+/** The name of a recorded field, or its key when the screen does not know it. */
+export function fieldLabel(field: string): string {
+  return FIELD_LABELS[field] ?? field;
+}
+
+/** A category the screen can name. */
+export interface NamedCategory {
+  id: string;
+  name: string;
+}
+
+function labelOf(labels: Record<string, string>, value: string): string {
+  return Object.hasOwn(labels, value) ? labels[value]! : value;
+}
+
+/**
+ * A recorded value as the screens name it: a role, a priority or a status by its label, a category
+ * by its name. `categories` are the ones the screen could load: without them a category is only
+ * "a category", and one that is not among them is no longer available. A field the screen does not
+ * know shows as {@link formatAuditValue} writes it.
+ */
+export function formatFieldValue(
+  field: string,
+  value: AuditValue,
+  categories?: readonly NamedCategory[],
+): string {
+  if (value === null) {
+    return formatAuditValue(value);
+  }
+  if (field === 'enabled' && typeof value === 'boolean') {
+    return value ? 'Active' : 'Deactivated';
+  }
+  if (typeof value !== 'string') {
+    return formatAuditValue(value);
+  }
+  switch (field) {
+    case 'role':
+      return labelOf(ROLE_LABELS, value);
+    case 'priority':
+      return labelOf(PRIORITY_LABELS, value);
+    case 'origin':
+      return labelOf(ORIGIN_LABELS, value);
+    case CATEGORY_FIELD:
+      if (categories === undefined) {
+        return 'a category';
+      }
+      return (
+        categories.find((category) => category.id === value)?.name ??
+        'a category no longer available'
+      );
+    default:
+      return value;
+  }
 }

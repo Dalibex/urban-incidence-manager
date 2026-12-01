@@ -12,6 +12,7 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.UuidGenerator;
 
 @Entity
 @Table(name = "users")
@@ -21,8 +22,12 @@ import lombok.Setter;
 public class User {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    @Column(name = "public_id", nullable = false, updatable = false, unique = true)
+    private UUID publicId;
 
     @Column(nullable = false)
     private String name;
@@ -57,4 +62,11 @@ public class User {
     /** The time step of the last accepted code, so the same code is never accepted twice. */
     @Column(name = "mfa_last_time_step")
     private Long mfaLastTimeStep;
+
+    /**
+     * Wrong second-factor codes since the last valid one or the last reset (#435). At the limit of
+     * {@code MfaProperties.maxConsecutiveWrongCodes} the code step is refused until a reset.
+     */
+    @Column(name = "mfa_failed_codes", nullable = false)
+    private int mfaFailedCodes;
 }

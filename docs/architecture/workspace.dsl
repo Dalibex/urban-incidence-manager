@@ -85,7 +85,7 @@ workspace "UrbanPulse" "C4 Model" {
                 incidents = component "incidents" "The incident as the central entity: reporting, location, categories, priority, lifecycle with allowed transitions, audited status history, assignments, comments and evidence metadata." "Spring Web / Spring Data JPA" {
                     tags "Incidents"
                 }
-                urbancontext = component "urbancontext" "External data: adapters for Open Data Málaga, OpenStreetMap and Open-Meteo (ADR-0018), and TomTom if ADR-0024 is accepted; loading of reference data, geocoding, and a scheduled worker that fills the weather of the pending contexts after the report, with timeouts and graceful degradation." "Spring Service / Spring Data JPA" {
+                urbancontext = component "urbancontext" "External data: adapters for Open Data Málaga, OpenStreetMap and Open-Meteo (ADR-0018, ADR-0028), and TomTom if ADR-0024 is accepted; the weekly load of the district and neighbourhood polygons, geocoding, a scheduled job that takes the weather of a grid over Málaga every 30 minutes, and a worker that fills the pending contexts from it after the report, with timeouts and graceful degradation." "Spring Service / Spring Data JPA" {
                     tags "UrbanContext"
                     url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0009-urban-data-source.md
                 }
@@ -141,8 +141,8 @@ workspace "UrbanPulse" "C4 Model" {
                 url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0017-reverse-proxy.md
             }
 
-            ### 7. CONTAINER: EVIDENCE STORAGE (ADR-0013, ACCEPTED)
-            evidence_storage = container "Evidence Storage" "Evidence binaries outside PostgreSQL in the evidence_data volume mounted in the backend, accessed only through StorageService with server-generated keys; S3-compatible storage later." "Docker named volume (LocalFsStorage)" {
+            ### 7. CONTAINER: EVIDENCE STORAGE (ADR-0013, SUPERSEDED BY ADR-0027; THE VOLUME UNTIL #344)
+            evidence_storage = container "Evidence Storage" "Evidence binaries outside PostgreSQL in the evidence_data volume mounted in the backend, accessed only through StorageService with server-generated keys; replaced by Cloudinary when #344 is built (ADR-0027)." "Docker named volume (LocalFsStorage)" {
                 tags "Storage"
                 url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0013-evidence-storage.md
             }
@@ -165,12 +165,12 @@ workspace "UrbanPulse" "C4 Model" {
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0016-self-hosted-osm-base-map.md
         }
 
-        opendata = softwareSystem "Open Data Málaga" "Primary source of districts, neighborhoods and urban facilities (datos.malaga.eu)." {
+        opendata = softwareSystem "Open Data Málaga" "Primary source of districts, neighborhoods and urban facilities (datosabiertos.malaga.eu); the district and neighbourhood polygons are checked weekly (ADR-0028)." {
             tags "ExternalAPI"
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0009-urban-data-source.md
         }
 
-        openmeteo = softwareSystem "Open-Meteo" "Current weather by coordinates (WMO weather code, wind, precipitation). No API key." {
+        openmeteo = softwareSystem "Open-Meteo" "Weather by coordinates (WMO weather code, wind, precipitation) of a grid of 20 points over Málaga, every 30 minutes (ADR-0028). No API key." {
             tags "ExternalAPI"
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0018-weather-and-traffic-providers.md
         }
@@ -190,6 +190,11 @@ workspace "UrbanPulse" "C4 Model" {
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0031-push-and-email-notifications.md
         }
 
+        cloudinary = softwareSystem "Cloudinary" "Stores the evidence photos as authenticated assets; only the backend reads them, so no provider URL reaches a client. Not used until #344 is built (ADR-0027)." {
+            tags "ExternalAPI"
+            url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0027-evidence-in-an-external-image-service.md
+        }
+
         llm = softwareSystem "LLM Provider" "External model for classification, summarization, and RAG (to be decided; no module yet)." {
             tags "ExternalAPI,Future"
         }
@@ -203,10 +208,11 @@ workspace "UrbanPulse" "C4 Model" {
         urbanpulse -> openstreet "Geocoding and assets" "HTTPS"
         urbanpulse -> geofabrik "Downloads the OSM extract for the base map" "HTTPS"
         urbanpulse -> opendata "Authoritative urban data" "HTTPS"
-        urbanpulse -> openmeteo "Current weather" "HTTPS"
+        urbanpulse -> openmeteo "Weather of a grid over Málaga" "HTTPS"
         urbanpulse -> tomtom "Current traffic flow" "HTTPS"
         urbanpulse -> brevo "Sends notification emails" "HTTPS"
         urbanpulse -> expoPush "Sends push notifications" "HTTPS"
+        urbanpulse -> cloudinary "Stores and reads the evidence photos" "HTTPS"
         urbanpulse -> llm "Intelligent assistance" "HTTPS" {
             tags "Future"
         }
@@ -230,10 +236,11 @@ workspace "UrbanPulse" "C4 Model" {
         urbanpulse.backend -> urbanpulse.evidence_storage "Stores and reads evidence binaries" "File system (volume mount)"
         urbanpulse.backend -> openstreet "Geocoding and assets" "HTTPS"
         urbanpulse.backend -> opendata "Authoritative urban data" "HTTPS"
-        urbanpulse.backend -> openmeteo "Current weather" "HTTPS"
+        urbanpulse.backend -> openmeteo "Weather of a grid over Málaga" "HTTPS"
         urbanpulse.backend -> tomtom "Current traffic flow" "HTTPS"
         urbanpulse.backend -> brevo "Sends notification emails" "HTTPS (REST API)"
         urbanpulse.backend -> expoPush "Sends push notifications" "HTTPS (REST API)"
+        urbanpulse.backend -> cloudinary "Stores and reads the evidence photos" "HTTPS (REST API)"
         urbanpulse.backend -> llm "Intelligent assistance" "HTTPS" {
             tags "Future"
         }
@@ -257,13 +264,14 @@ workspace "UrbanPulse" "C4 Model" {
         urbanpulse.backend.analytics -> urbanpulse.redis "Caches dashboard aggregates (TTL), only when a measurement asks for it (ADR-0022)"
         urbanpulse.backend.identity -> urbanpulse.redis "Shares the sign-in and sign-up rate-limit counters, only with a second backend replica (ADR-0022)"
         urbanpulse.backend.incidents -> urbanpulse.evidence_storage "Stores and reads evidence binaries through StorageService"
-        urbanpulse.backend.urbancontext -> opendata "Queries authoritative data" "HTTPS"
+        urbanpulse.backend.urbancontext -> opendata "Downloads the district and neighbourhood polygons when they change" "HTTPS"
         urbanpulse.backend.urbancontext -> openstreet "Geocoding and asset fallback" "HTTPS"
-        urbanpulse.backend.urbancontext -> openmeteo "Current weather at the incident" "HTTPS"
+        urbanpulse.backend.urbancontext -> openmeteo "Weather of a grid over Málaga, every 30 minutes" "HTTPS"
         urbanpulse.backend.geospatial -> openstreet "Address of the incident by reverse geocoding (Nominatim), after the report; places of Málaga that match the address search a citizen submits (Nominatim)" "HTTPS"
         urbanpulse.backend.urbancontext -> tomtom "Traffic flow near the incident" "HTTPS"
         urbanpulse.backend.notifications -> brevo "Sends transactional email" "HTTPS (REST API)"
         urbanpulse.backend.notifications -> expoPush "Sends push notifications" "HTTPS (REST API)"
+        urbanpulse.backend.incidents -> cloudinary "Stores and reads the evidence photos through StorageService (CloudinaryStorage)" "HTTPS (REST API)"
 
         ### Level 3: database components
         urbanpulse.backend -> urbanpulse.postgres.db_relational "Each module reads and writes its own tables; analytics only reads" "JPA/JDBC"
@@ -452,13 +460,14 @@ workspace "UrbanPulse" "C4 Model" {
 
         dynamic urbanpulse.backend "Dynamic_ReportIncident" {
             title "Reporting an incident from the mobile app"
-            description "RF03 and RF26: the report saves only a PENDING urban context and a PENDING address, so no external source can block it. The scheduled workers of urbancontext and geospatial fill the weather from Open-Meteo (ADR-0018) and the address from Nominatim (ADR-0002) afterwards, and are not shown."
+            description "RF03 and RF26: the report saves only a PENDING urban context and a PENDING address, so no external source can block it. The district and neighbourhood come from the local polygons in the same transaction (ADR-0028). The scheduled workers of urbancontext and geospatial fill the weather from the Open-Meteo grid (ADR-0028) and the address from Nominatim (ADR-0002) afterwards, and are not shown."
             citizen -> urbanpulse.frontend_mobile "Writes a title and description, picks an optional category and confirms the position"
             urbanpulse.frontend_mobile -> urbanpulse.nginx "POST /api/v1/incidents with the access token"
             urbanpulse.nginx -> urbanpulse.backend.incidents "Proxies the request; shared.security validates the token"
             urbanpulse.backend.incidents -> urbanpulse.backend.identity "Loads the reporter"
+            urbanpulse.backend.incidents -> urbanpulse.backend.geospatial "Resolves the district and neighbourhood from the local polygons"
             urbanpulse.backend.incidents -> urbanpulse.backend.urbancontext "Creates the PENDING urban context of the incident"
-            urbanpulse.backend.incidents -> urbanpulse.postgres "In one transaction: the incident, its location, the REPORTED status change and, through urbancontext, the PENDING context"
+            urbanpulse.backend.incidents -> urbanpulse.postgres "In one transaction: the incident, its location with its district, the REPORTED status change and, through urbancontext, the PENDING context"
             urbanpulse.backend.incidents -> urbanpulse.nginx "201: the new incident"
             urbanpulse.nginx -> urbanpulse.frontend_mobile "Returns the incident, which appears in My reports"
             autoLayout lr

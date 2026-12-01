@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MAP_REFRESH_INTERVAL_MS } from '../incidents/incident-queries';
 import { PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
-import { chartDescription } from './dashboard-data';
+import { fakeApi, FIRST_MAP_AREA, json, onePage, renderApp } from '../test-utils';
+import { readStylesheet, movementOutsideNoPreference } from '../components/css-motion';
+import { formatCount } from './dashboard-data';
 import type { IncidentMapProps } from './IncidentMap';
 import type { StatisticsChartProps } from './StatisticsChart';
 
@@ -15,24 +16,34 @@ type Incident = components['schemas']['IncidentResponse'];
 type Statistics = components['schemas']['IncidentStatisticsResponse'];
 
 // MapLibre draws with WebGL, which jsdom does not have: a stand-in shows the markers as buttons.
-vi.mock('./IncidentMap', () => ({
-  IncidentMap: ({ positions, onSelect }: IncidentMapProps) => (
-    <div role="region" aria-label="Map stand-in">
-      {positions.map((position) => (
-        <button key={position.id} type="button" onClick={() => onSelect(position.id)}>
-          Marker {position.id}
-        </button>
-      ))}
-    </div>
-  ),
-}));
+vi.mock('./IncidentMap', async () => {
+  const { useReportFirstMapArea } = await import('../test-utils');
+  return {
+    IncidentMap: ({ positions, onSelect, onAreaChange }: IncidentMapProps) => {
+      useReportFirstMapArea(onAreaChange);
+      return (
+        <div role="region" aria-label="Map stand-in">
+          {positions.map((position) => (
+            <button key={position.id} type="button" onClick={() => onSelect(position.id)}>
+              Marker {position.id}
+            </button>
+          ))}
+        </div>
+      );
+    },
+  };
+});
 
-// Plotly draws SVG that means nothing here. The stand-in shows what the real chart gives a screen
-// reader, its description, so a test reads the figures of each chart. The real chart is checked
-// by hand (#258 T5), and its fallbacks in LazyStatisticsChart.test.tsx.
+// Plotly draws SVG that means nothing here. The stand-in shows the figures of each chart in words,
+// so a test reads them. The real chart is checked by hand (#258 T5), its table for a screen reader
+// in StatisticsChart.test.tsx and its fallbacks in LazyStatisticsChart.test.tsx.
 vi.mock('./StatisticsChart', () => ({
   StatisticsChart: ({ chart }: StatisticsChartProps) => (
-    <p data-testid="chart">{chartDescription(chart)}</p>
+    <p data-testid="chart">
+      {`Incidents ${chart.title.toLowerCase()}: ${chart.bars
+        .map(({ label, count }) => `${label} ${formatCount(count).full}`)
+        .join(', ')}.`}
+    </p>
   ),
 }));
 
@@ -148,7 +159,7 @@ function dashboardApi(
   return fakeApi({
     'GET /incident-locations': (request) => {
       requests.locations.push(new URL(request.url).searchParams);
-      return json(200, { content: [POTHOLE], truncated: false });
+      return json(200, onePage([POTHOLE]));
     },
     'GET /incident-statistics': (request) => {
       requests.statistics.push(new URL(request.url).searchParams);
@@ -170,6 +181,12 @@ function dashboardApi(
 function summary() {
   return screen.getByRole('region', { name: 'Summary' });
 }
+
+describe('the motion of the dashboard (#384)', () => {
+  it('moves nothing for people who ask for less motion', () => {
+    expect(movementOutsideNoPreference(readStylesheet('../map/Map.module.css'))).toEqual([]);
+  });
+});
 
 describe('staff dashboard on the map (#177, test #258)', () => {
   afterEach(() => {
@@ -208,7 +225,12 @@ describe('staff dashboard on the map (#177, test #258)', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Priority' }), 'HIGH');
 
     await waitFor(() => expect(requests.statistics.at(-1)?.getAll('priority')).toEqual(['HIGH']));
-    expect(requests.statistics.at(-1)?.toString()).toBe(requests.locations.at(-1)?.toString());
+    // The map adds only its page and its area to the same filters.
+    const mapFilters = new URLSearchParams(requests.locations.at(-1));
+    for (const name of ['page', 'size', ...Object.keys(FIRST_MAP_AREA)]) {
+      mapFilters.delete(name);
+    }
+    expect(requests.statistics.at(-1)?.toString()).toBe(mapFilters.toString());
     // The latest list uses the same filters, on the first page of the newest.
     await waitFor(() => expect(requests.latest.at(-1)?.getAll('priority')).toEqual(['HIGH']));
     expect(requests.latest.at(-1)?.get('size')).toBe('5');
@@ -224,7 +246,9 @@ describe('staff dashboard on the map (#177, test #258)', () => {
     const toggle = await screen.findByRole('button', { name: 'Filters (2)' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('search', { name: 'Filter incidents' })).toBeNull();
-    expect(screen.getByText('Status: Reported · Category: selected')).toBeDefined();
+    // The category is named "selected" until the list of categories arrives, then "Unknown
+    // category" (this test's list is empty): the test is about the line, not about that timing.
+    expect(screen.getByText(/^Status: Reported · Category: /)).toBeDefined();
 
     await userEvent.click(toggle);
 
@@ -275,6 +299,38 @@ describe('staff dashboard on the map (#177, test #258)', () => {
         'There are no incidents to count.',
       ),
     ).toBeDefined();
+  });
+
+  it('shows the shape of the summary and of the latest list while they load', async () => {
+    const api = dashboardApi([counts(STATISTICS)]);
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: (request: Request) =>
+        /\/(incident-statistics|incidents)$/.test(new URL(request.url).pathname)
+          ? new Promise<Response>(() => {})
+          : api(request),
+    });
+
+    const dashboard = await screen.findByRole('region', { name: 'Summary' });
+
+    expect(await within(dashboard).findAllByTestId('skeleton')).toHaveLength(2);
+    expect(within(dashboard).getByText('Loading the summary…')).toBeDefined();
+    expect(within(dashboard).getByText('Loading the latest incidents…')).toBeDefined();
+  });
+
+  it('explains what to do in the empty state of the counts', async () => {
+    renderApp(`${PATHS.map}?status=CLOSED`, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: dashboardApi([counts(NOTHING)]),
+    });
+
+    const title = await within(await screen.findByRole('region', { name: 'Summary' })).findByText(
+      'Nothing to count with these filters.',
+    );
+
+    expect(title.nextElementSibling?.textContent).toBe(
+      'Change or clear the filters to count other incidents.',
+    );
   });
 
   // T16
@@ -333,6 +389,41 @@ describe('staff dashboard on the map (#177, test #258)', () => {
     expect(within(summary()).queryByRole('alert')).toBeNull();
   });
 
+  it('offers to try the refresh again, with the last counts in place', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: dashboardApi([counts(STATISTICS), failure, failure, failure]),
+    });
+    await within(await screen.findByRole('region', { name: 'Summary' })).findAllByTestId('chart');
+
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+    const warning = await within(summary()).findByRole('alert');
+
+    expect(within(warning).getByRole('button', { name: 'Try again' })).toBeDefined();
+    expect(within(summary()).getAllByTestId('chart')).toHaveLength(3);
+  });
+
+  // #384: a count that a refresh changes is highlighted; the first one and a failed refresh are not.
+  it('highlights a count that a refresh changes, and not the first one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderApp(PATHS.map, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: dashboardApi([counts(STATISTICS), counts({ ...STATISTICS, total: 5 })]),
+    });
+    await within(await screen.findByRole('region', { name: 'Summary' })).findAllByTestId('chart');
+    const total = () => within(summary()).getByText('Incidents').nextElementSibling!;
+    expect(total().textContent).toBe('3');
+    expect(total().className).toBe('');
+
+    await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
+
+    await waitFor(() => expect(total().textContent).toBe('5'));
+    expect(total().className).not.toBe('');
+    // The priorities did not change.
+    expect(within(summary()).getByText('High').nextElementSibling!.className).toBe('');
+  });
+
   // The latest incidents reported, newest first, each opening its summary like a marker.
   it('lists the latest incidents, opens one, and gives the focus back to it on close', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-11-11T12:00:00Z') });
@@ -378,7 +469,7 @@ describe('staff dashboard on the map (#177, test #258)', () => {
     expect(within(dashboard).queryByRole('alert')).toBeNull();
   });
 
-  it('keeps the latest list with a note of its time when a refresh of it fails', async () => {
+  it('keeps the latest list with a note of when it was read when a refresh of it fails', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let calls = 0;
     const thenFailing: Answer = () => (calls++ === 0 ? latestPage() : failure());
@@ -391,7 +482,9 @@ describe('staff dashboard on the map (#177, test #258)', () => {
 
     await vi.advanceTimersByTimeAsync(MAP_REFRESH_INTERVAL_MS);
 
-    expect(await within(dashboard).findByText(/Not refreshed: as of/)).toBeDefined();
+    expect(
+      await within(dashboard).findByText(/The latest incidents could not be refreshed/),
+    ).toBeDefined();
     expect(within(dashboard).getByText(POTHOLE_DETAIL.title)).toBeDefined();
   });
 

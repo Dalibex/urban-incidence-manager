@@ -21,6 +21,8 @@ export function ValidatePanel({ incident, ...callbacks }: PanelProps) {
       title="Validate"
       lead="Validate it when it is a real incident the city council handles, so it can be assigned. The citizen sees it as validated."
       submitLabel="Validate the incident"
+      sendingLabel="Validating…"
+      variant="primary"
       done="Incident validated: it can be assigned now."
       notFound={NOT_FOUND}
       blocked={
@@ -47,6 +49,8 @@ export function RequestInformationPanel({ incident, ...callbacks }: PanelProps) 
       title="Request information"
       lead="Ask the citizen for what you need to decide. They see your message in the history of their report; it stays reported."
       submitLabel="Send the request"
+      sendingLabel="Sending…"
+      variant="secondary"
       done="Request sent: the citizen sees it in the history."
       notFound={NOT_FOUND}
       notes={{ label: 'Message to the citizen', missing: 'Write what you need to know.' }}
@@ -69,9 +73,17 @@ export function RejectPanel({ incident, ...callbacks }: PanelProps) {
       title="Reject"
       lead="Reject it when it is not an incident the city council handles. Rejecting is final, and the citizen sees your reason, so do not write internal data in it."
       submitLabel="Reject the incident"
+      sendingLabel="Rejecting…"
+      variant="destructive"
       done="Incident rejected."
       notFound={NOT_FOUND}
       notes={{ label: 'Reason for the citizen', missing: 'Write why it is rejected.' }}
+      confirm={{
+        title: 'Reject this incident?',
+        message: 'Rejecting is final: it cannot be reopened, and the citizen sees your reason.',
+        confirmLabel: 'Reject the incident',
+        destructive: true,
+      }}
       sending={reject.isPending}
       send={(version, reason) => reject.mutateAsync({ version, reason })}
       {...callbacks}

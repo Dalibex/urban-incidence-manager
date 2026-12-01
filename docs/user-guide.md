@@ -94,6 +94,7 @@ every 30 seconds and works only once.
 | *That code is not correct. Check the app and type the one it shows now.* | Type the current code; check that the phone's clock is right |
 | *Your sign-in has expired. Enter your password again.* | The code step lasts 5 minutes, or too many wrong codes were typed: sign in again |
 | *Too many wrong codes. Wait a few minutes and try again.* | After 10 wrong codes in 15 minutes the account waits; a right password does not shorten it |
+| *Too many wrong codes. Ask an administrator to reset your second factor, then set it up again.* | After 100 wrong codes in a row the code step is locked, however long you wait: an administrator resets it on *Users*, and you set up the app again on the next sign-in. If you did not type those codes, someone else knows your password: change it |
 | *Your code was accepted, but the sign-in could not be finished. Enter your password again.* | The server failed right after the code; sign in again from the password |
 | *UrbanPulse cannot be reached…* or *The code could not be checked…* | Your password is still valid: press *Verify* again, there is no need to type the password |
 
@@ -116,8 +117,17 @@ on the UrbanPulse website. The mobile app is for citizens.*
 > **On the website, reloading the page signs you out.** Move between screens with the menu and
 > the links of the app instead.
 
-*Sign out* (in the top bar of the website, in *Profile* on the phone) ends the session on that
-device only; your other devices stay signed in.
+*Sign out* (at the bottom of the side panel of the website, in *Profile* on the phone) ends the
+session on that device only; your other devices stay signed in.
+
+**The menu of the website** is the dark panel on the left: the sections of your role, each with its
+icon, the section you are in shown in white (on an incident, the section you opened it from), and
+below them your name, your role and *Sign out*. *Collapse* folds it to its icons to give the screen
+more room, and the website remembers the choice in this browser; folded, each name shows beside its
+icon when you point at it or reach it with the keyboard, and *Escape* hides it. In a window 640 px
+wide or narrower the menu becomes a bar above the page. With the keyboard, the first *Tab* offers
+*Skip to content*, and after you open a section the focus starts on its heading. The website is
+made for screens of 1024 px and wider.
 
 ## 📱 Citizen (Mobile App)
 
@@ -127,7 +137,8 @@ Three tabs: *New*, *My reports* and *Profile*.
 
 1. On the sign-in screen, tap *Create an account*.
 2. Enter your full name, your email and a password, and tap *Create account*. The form says what
-   a valid password needs.
+   a valid password needs, and a field that is empty or not valid says so under it when you leave
+   it; the account is not sent until every field is right.
 3. The app signs you in and opens *New*. If that sign-in fails, it says *Your account is ready.
    Sign in to continue.* and takes you back to sign in.
 
@@ -146,7 +157,9 @@ If the email already has an account, the app says so: sign in instead.
    of Málaga it covers. Under the map, *Your GPS position* shows the accuracy the phone reported
    (for example *Accuracy: 12 m*; outdoors it is usually a few metres, indoors much worse). Once
    you move the map it says *Position chosen on the map*, and no accuracy is sent with the report.
-   *Use my position* reads your position again and puts the pin back on it. If your position is
+   *Use my position* reads your position again and puts the pin back on it. A position the phone
+   finds after you moved the map, which indoors can take up to 15 seconds, does not move the pin,
+   even if you had tapped *Use my position* before moving it: tap it again. If your position is
    outside that area, the map stops at its border and says so: *Submit* stays disabled until you
    move the map to the incident.
 
@@ -208,36 +221,49 @@ position is outside Málaga*, and an address that cannot be found says *Not avai
 - **Open:** still being handled.
 - **Closed:** finished, either closed or rejected.
 
-Scroll down to load more. Tap a report to see:
+A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
+a small version of it, so it loads quickly on a slow connection. Scroll down to load more. Tap a report to see:
 
 - **Details:** its category (*Not set yet* when nobody has classified it), when it was reported,
   when it was last updated and, once closed, when it was closed.
 - **Location:** address, neighbourhood, district, coordinates and accuracy; *Not available* when
   a value is not known. The address shows *© OpenStreetMap contributors* under it, the source it
-  comes from, or why there is none: *Looking up the address…* or *outside Málaga*.
+  comes from, or why there is none: *Looking up the address…* or *outside Málaga*. While it is
+  being looked up, the report checks again on its own for two minutes; then it says *The address
+  has not arrived yet. Pull down to check again.*
 - **History:** a timeline of each change of status, oldest first, with its date and time. Your
   report shows as yours (*You*) and every other change as the *City council*'s. A rejection shows
   its **reason**. When the city needs more details, the entry shows a *Message from the city
   council*.
-- **Photos:** the photos of your report are not shown in the app yet (Planned: #279).
+- **Photos:** the photos you uploaded, oldest first, after the location; a report without photos
+  has no *Photos* section. A photo you add later appears when you go back to the report. If the
+  photos cannot be loaded, the section says so with *Try again*, and the rest of the report still
+  shows; a single photo that cannot be loaded says *This photo could not be loaded.* with its own
+  *Try again*, and one that was removed says *This photo is no longer available.* Pulling down to
+  refresh tries the photos that failed again. Photos added by the city council's staff are not
+  shown to you.
 
 You only see what the city shares with you: internal notes of the staff, priorities and who made
 each change are not shown to citizens.
 
 ### Profile
 
-Your name and email, and *Sign out*.
+Your name and email, and *Sign out*. The app asks before signing you out, because a report you
+are writing in *New* and have not sent is lost.
 
 ## 📥 Municipal Operator (Web)
 
-The menu at the top shows *Inbox* and *Map*.
+The menu shows *Inbox* and *Map*.
 
 ### Inbox
 
-The incidents, newest first, a page at a time, with the date it was reported, title, street
-address, category, status and priority. A category or priority that is not set shows *Not
-classified* or *Not set*; an address that is not there yet says *Looking up the address…*, and one
-outside Málaga or not found says so.
+The incidents, newest first, a page at a time, with the title, street address, category, status,
+priority and the date it was reported. A category or priority that is not set shows *Not
+classified* or *Not set*; an address that is not there yet says *Looking up the address…* until the
+list loads again, and one outside Málaga or not found says so. Each incident takes one line: a text
+too long for its column ends in *…*, and shows whole when you rest the mouse on it or reach its row
+with the keyboard. Above the list, a count says how many incidents match and which page is shown,
+such as *24 incidents, page 2 of 3*.
 
 The menu and the sign-in open it with the filters you last used on it in this browser, and on the
 reports waiting for a review the first time: the status *Reported* is ticked. *Clear filters* lists
@@ -253,41 +279,52 @@ every incident, and the menu and the sign-in then open it that way.
   a name, or *2 categories*); *Escape* or a click outside closes it. Ticking every category is
   not the same as none: the incidents without a category are left out (and without an active
   assignment, for the departments). The district filter is planned (#59).
-- *Previous* and *Next* change the page. The filters and the page are part of the address
+- *Previous page* and *Next page* change the page. The filters and the page are part of the address
   (`/inbox?status=REPORTED&page=2`), so you can bookmark them or send them to a colleague. If the
   link or a reload asks you to sign in first, the inbox opens with those filters afterwards. A value
   in the address that is not valid, such as an unknown status, is left out. A page past the last
   one, however large its number, says that it has no incidents and offers *Go to the first page*.
-- *Manage* opens the detail of that incident, and *Back to the inbox* returns to the same filters
-  and page.
+- The title of an incident, or a click anywhere else on its row, opens its detail, and *Back to
+  the inbox* returns to the same filters and page. Dragging to select text, or a click with *Ctrl*,
+  *Shift* or *Alt*, does not open it (a double click on a word does); *Ctrl* and a click on the
+  title opens it in a new tab.
 - When no incident matches, the page says so and offers *Clear filters*.
-- Everything works with the keyboard: *Tab* moves between the filters, links and buttons, *Enter*
-  opens them and *Space* ticks a status. A day can be typed; it applies once its year has four
+- Everything works with the keyboard: *Tab* moves between the filters, the titles of the rows and
+  the buttons, *Enter* opens them and *Space* ticks a status. A day can be typed; it applies once its year has four
   digits. After *Clear filters*, the focus goes to the first status.
 
 ### Incident detail
 
-- **Report:** the description, category, priority and why it was given, when it was reported, its
-  last change and, once closed, when it was closed.
+- **Heading:** the title and, under it, the status, the priority (*Priority not set* when there is
+  none), when it was reported and its last change.
+- **Report:** the description, category, why the priority was given and, once closed, when it was
+  closed.
 - **Photos:** the photos attached to the incident, each with its file name, or *No photos were
-  attached.* They are only shown inside the signed-in app; there is no public link to them.
+  attached.* They are only shown inside the signed-in app; there is no public link to them. Press a
+  photo to see it larger: *Previous* and *Next* (or the arrow keys) move between the photos, and
+  *Close* (or *Escape*) goes back to the photo you opened it from.
 - **Location:** address, neighbourhood, district, coordinates and the accuracy the phone reported
   (for example *within 12.5 m*). A value that is not known says *Not available*: it is never left
   empty or guessed. The address, such as *Calle Larios, 5, 29005 Málaga*, is looked up from the
   position after the report and comes with *© OpenStreetMap contributors*, which opens the source;
-  until then it says *Looking up the address…*, and a position outside Málaga says so. Reload the
-  page to see an address that has just arrived.
+  until then it says *Looking up the address…* and checks again on its own for two minutes, so the
+  address shows up without a reload. Then it says *The address has not arrived yet.* with *Check
+  again*, which looks once more, as the *Context* section does with the weather; when a read of
+  the incident failed, *Try again* in the notice at the top does that instead. A position outside
+  Málaga says so.
 - **Context:** the weather at the incident's position when it was reported, such as *Rainy*, with
   the time it was recorded and *Weather data by Open-Meteo.com*, which opens the source. The weather
   arrives some seconds after the report: until then it says *Getting the weather…* and checks again
   on its own for two minutes, then offers *Check again*, which looks once more. When there is no weather, it says *Weather
   not available* and why; it never shows a guessed value.
 - **History:** a timeline of every change of status, oldest first, with its date and time, who made
-  it, their role and the reason. Entries the citizen does not see are marked *Internal*. The changes
-  of category and priority appear among them as *Classification changed*, with who made them and
-  each new value next to the one it replaced. The comments appear as *Comment*, with who wrote them,
-  their role and the text. Both are always internal. If they cannot be loaded, the status changes
-  stay on screen with *Try again* for the rest.
+  it, their role and the reason. Entries the citizen does not see are marked *Internal*, as the
+  note under the heading says; of the others, the citizen sees only the reason of a rejection or of
+  a request for information. The changes of category and priority appear among them as
+  *Classification changed*, with who made them and each new value next to the one it replaced. The
+  comments appear as *Comment*, with who wrote them, their role and the text. Both are always
+  internal. If they cannot be loaded, the status changes stay on screen with *Try again* for the
+  rest.
 - **Actions:** the actions allowed for the status of the incident. When there are none, as on a
   rejected or closed incident, it says *Only comments are available for this incident.*
 - **Classification:** choose the category and the priority, write why the incident has that
@@ -313,15 +350,19 @@ every incident, and the menu and the sign-in then open it that way.
   - When it is not an incident the city council handles, write why in *Reason for the citizen* and
     press *Reject the incident*. The citizen sees your reason, so do not write internal data in
     it.
-  - A message or a reason has at most 2,000 characters, an emoji counting as one. A longer one,
-    typed or pasted, is never cut: nothing is sent, and the form says so and keeps your text.
+  - Rejecting asks first: *Reject the incident* opens a question that says it is final, and only
+    *Reject the incident* in it sends the rejection; *Cancel* or *Escape* sends nothing.
+  - A message or a reason has at most 2,000 characters, an emoji counting as one, and the field
+    shows how many you have typed. A longer one, typed or pasted, is never cut: nothing is sent,
+    and the form says so and keeps your text.
   - If someone else changed the incident since you opened it, nothing is saved: press *Reload the
     incident* and check it. If the server answers with an error, nothing is saved either. In both
     cases what you typed is kept. If it cannot be reached, what you typed is kept too, but the
     action may have been saved anyway ([below](#when-something-fails)).
 - **Assign or reassign:** on a validated or reopened incident, choose the *Department* that takes
   care of it and, if you want, a *Technician* and a *Team*, and press *Assign the incident*. Without
-  a technician, it stays with the department and is in nobody's work queue. On an assigned
+  a technician, it stays with the department and is in nobody's work queue. A reopened incident
+  starts from its last assignment, and you can assign it to the same people again. On an assigned
   incident the form is *Reassign*: it starts from the active assignment, the button stays disabled
   until you change something, and the previous assignment is kept in the history. The page says
   *Incident assigned.* or *Incident reassigned.* only once the server has kept it, and the
@@ -337,7 +378,8 @@ every incident, and the menu and the sign-in then open it that way.
   *Close the incident* when it is well done: closing is final, the incident shows when it was
   closed and the citizen sees it as closed. When it is not well done, write why in *Reason for
   reopening* and press *Reopen the incident*: it goes back to *Reopened*, so it can be assigned
-  again, and the citizen sees the status but not your reason. The page says *Incident closed.* or
+  again, and the citizen sees the status but not your reason. Both ask first, in a question that
+  says what the action does; *Cancel* or *Escape* sends nothing. The page says *Incident closed.* or
   *Incident reopened: it can be assigned again.* only once the server has kept it.
   - If someone else changed the incident since you opened it, or already closed or reopened it,
     nothing is saved: press *Reload the incident* and check its status. Your reason is kept.
@@ -352,7 +394,10 @@ every incident, and the menu and the sign-in then open it that way.
   before sending it again, or it may appear twice.
   The comment then shows in the *History*, without reloading the page.
 
-*Back to the inbox* returns to the list as you left it. An incident that does not exist shows
+The link at the top leads back to where you opened the incident, as you left it: *Back to the
+inbox* to the same filters and page, or *Back to the map* to the same filters and search. An
+incident opened from a link, a bookmark or the audit log, or reloaded, leads *Back to the inbox*
+with the filters you last used on it, as the menu does. An incident that does not exist shows
 *Incident not found*.
 
 Dates are shown in Málaga time.
@@ -398,7 +443,8 @@ below about 280 pixels of map the page scrolls instead.
     you untick is gone, not folded, and stays gone the next time, in this browser and for your
     user. To see fewer categories or departments, use the filters instead: they narrow the map
     and the summary together.
-  - **How it counts:** all the incidents, also when the map shows only the 1,000 most relevant. A
+  - **How it counts:** all the incidents that match the filters, in the whole city, also those
+    outside the part of the map on screen or beyond the 1,000 the map draws. A
     count from 10,000 is written short (*12.3K*), with the exact number on hover. The status bars
     have the colours of the markers, and each category bar has the icon of its markers beside its
     name. *Not classified*, *Not assigned* and *No priority* count the
@@ -406,37 +452,54 @@ below about 280 pixels of map the page scrolls instead.
   - **When something fails:** if it cannot be loaded, it says so with *Try again*. If a refresh
     fails, the counts you saw stay with a warning, never as zeros, and *Latest reported* keeps the
     incidents you saw and says from when. A chart that cannot be shown gives its figures as a table.
-- **Markers:** each incident is a dot. Its colour is its status, the same as in the lists, and
-  each of the eight statuses has its own colour. Its size is its priority: the higher, the bigger,
-  and a *High* one also has a dark border. The icon inside it is its category, such as a bulb for
+  - **With a screen reader:** each chart is read as a table of its figures.
+- **Markers:** each incident is a dot. Its status is its colour and the small icon at its top
+  right, the same icon and colour as the status in the lists, such as a thumb up for *Validated*;
+  each of the eight statuses has its own. Its size is its priority: the higher, the bigger, and a
+  *High* one also has a dark border. The icon inside it is its category, such as a bulb for
   *Street lighting*; an incident without category, of a category without an icon of its own such
   as *Other*, or of a retired category, shows three dots. *Map key*, in the bottom-left corner of
-  the map, explains the three, with each category and its icon; it opens and folds, and stays as
-  you left it.
-- **Full screen:** the button under the zoom buttons shows the whole screen of the map, with its
-  filters and summary, on the whole screen; *Escape* or the same button brings the page back.
+  the map, explains the three, with each status, each category and their icons; it opens and
+  folds, and stays as you left it.
+- **Zoom and full screen:** the buttons in the top-right corner of the map zoom in, zoom out and
+  show the whole screen of the map, with its filters and summary; *Escape* or the same button
+  brings the page back. Each says its name when you point at it or reach it with *Tab*, and
+  *Escape* hides the name. The map also zooms with *+* and *-* once it has the focus.
 - **Groups:** when you zoom out, nearby incidents join into a dark circle with their number, and the
-  highest priority among them is written under it (*High*, *Medium* or *Low*; nothing when none has
-  a priority). A group shows no category icon; zoom in to see them. Click it to zoom in until it
+  highest priority among them is written beside it (*High*, *Medium* or *Low*; nothing when none has
+  a priority). Where groups are close together and there is no room, the priority is left out: zoom
+  in to read it. A group shows no category icon; zoom in to see them. Click it to zoom in until it
   splits.
 - **An incident:** click a marker to open its summary at the side, in the place of the counts:
   title, status, priority, category, when it was reported and the description. *Manage* opens its
-  detail, and *Close* or *Escape* brings the counts back. If the incident left your view since the
+  detail, whose *Back to the map* returns to the map with the same filters and search, and *Close* or *Escape* brings the counts back. If the incident left your view since the
   last refresh (a technician's incident was assigned to someone else), the summary says *Incident
   not found*, and the next refresh removes its marker. Closing an incident does not make its
   summary say *Incident not found*.
-- **Live:** the map reads the incidents again every 15 seconds, so a new report appears without
-  reloading the page. An open summary is read again at the same time, so it shows the same status
+- **Live:** the map reads the incidents again every 15 seconds, and the line above it says when,
+  for example *18 incidents on the map · Updated 10:42*. The incidents already on the map change
+  in place: a new status shows at once, and an incident that leaves the filters goes away. A new
+  report does not appear on its own, so nothing moves while you work: the line says *1 new
+  incident not on the map yet* with *Show on the map*, which adds it. The summary beside the map
+  already counts it. An open summary is read again at the same time, so it shows the same status
   as its marker. If a refresh of the summary fails, it keeps what it showed, with a warning that the
   incident could not be refreshed and *Try again*.
 - **List:** *List of the incidents on the map*, under the summary, has every incident on the map,
-  the most relevant first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter* on an
-  incident to open its summary and centre the map on it.
-- The map shows at most 1,000 incidents, the most relevant first. If more match, it says so: narrow
-  the filters to see the rest.
+  the newest reported first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter*
+  on an incident to open its summary and centre the map on it.
+- **What it draws:** the incidents in the part of the map on screen. Each time you stop moving or
+  zooming, the map reads the incidents of the new part and draws them all, without the notice of
+  new reports: they are new to the screen, not to the city. It draws at most 1,000, the newest
+  reported, whatever their priority or status; if more match there, it says how many older ones it
+  left out: zoom in or narrow the filters to see the rest.
 - When no incident matches, the page says so and offers *Clear filters*; the map stays.
-- If a refresh fails, the markers you saw stay with a warning, and the map tries again on its own.
-  If the base map cannot be loaded, the page says so; the filters and the list keep working.
+- If a refresh fails, also halfway through reading the incidents of a new part of the map, the
+  markers you saw stay with a warning, and the map tries again on its own.
+  If the server cannot be reached, one warning above the map covers the map, the summary and
+  *Latest reported*, with one *Try again* that reads the three again; the focus then goes to the
+  line that counts the incidents. If the map was read but another part cannot reach the server, or
+  fails for another reason, that part keeps its own warning. If the base map cannot be loaded, the
+  page says so; the filters and the list keep working.
 
 ### When something fails
 
@@ -483,8 +546,8 @@ those of the inbox, *Reported in* included.
 - **Filters:** the same as in the [inbox](#inbox), and they work the same way: they combine, they
   are part of the address and the page goes back to the first one. They only search your own
   incidents.
-- *Open* opens the detail of that incident, and *Back to the work queue* returns to the same
-  filters and page.
+- The title of an incident, or a click anywhere else on its row, opens its detail, and *Back to
+  the work queue* returns to the same filters and page.
 - An incident leaves the queue when it is assigned to someone else.
 
 ### Incident detail
@@ -512,7 +575,10 @@ server has kept the change. If it was not kept, your notes are still there:
 - The server cannot be reached: the change may have been kept anyway. Try again: if it was kept,
   the page says that the incident changed, and *Reload the incident* shows it.
 
-An incident that is not assigned to you, opened from a link, shows *Incident not found*.
+The link at the top leads back to where you opened the incident: *Back to the work queue* or
+*Back to the map*, as you left it. An incident opened from a link or a bookmark, or reloaded, leads
+*Back to the work queue* with the filters you last used on it, as the menu does. An incident that
+is not assigned to you, opened from a link, shows *Incident not found*.
 
 ## 🏢 Administrator (Web)
 
@@ -532,29 +598,39 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     is refused under *Email*. If the server could not be reached and *Try again* then finds the
     email taken, the first attempt may have created the account before its answer was lost: the
     form says so, and *Show it in the list* filters the list by that email.
-  - **Edit** opens the account under its row: change the name or the role and select *Save changes*.
+  - The name of an account, or a click anywhere on its row, opens the account under its row; the
+    name or *Close* closes it. While an account is open, a click on a row does nothing, so copying
+    an email does not lose a change; the name of another account opens that one instead. Change the name or the role and select *Save changes*.
     Only what you changed is sent, so a change another administrator made to a different field at
     the same time is kept; if you both change the same field, the last save wins. A role change
-    reaches the person at the latest about 15 minutes later, when their session refreshes. Your
-    own new name shows in the top bar as soon as it is saved.
+    asks you to confirm first, and reaches the person at the latest about 15 minutes later, when
+    their session refreshes. Your own new name shows in the menu as soon as it is saved.
   - *Deactivate account* asks you to confirm. The person cannot sign in any more, and their open
     sessions end within about 15 minutes. Accounts are never deleted: incidents and the audit log
     keep referring to them. *Reactivate account* lets them sign in again.
   - **Second factor:** in an opened staff account, *Reset second factor* is for a person who lost
-    their phone. Write the reason (it is kept in the audit log, so write no personal data) and
-    confirm. Their sessions end within about 15 minutes and they set up the second factor again at
-    their next sign-in. If you are the last administrator and lose your own phone, the maintainer
-    follows the emergency procedure of the [deployment guide](deployment.md).
+    their phone, or whose code step is locked after 100 wrong codes in a row (the audit log shows
+    *Second factor locked*; if they did not type those codes, ask them to change their password
+    too). Write the reason under *Reason* (it is kept in the audit log, so write no personal data),
+    press *Reset second factor* and confirm in the dialog. Their sessions end within about 15
+    minutes and they set up the second factor again at their next sign-in. If you are the last
+    administrator and lose your own phone, the maintainer follows the emergency procedure of the
+    [deployment guide](deployment.md).
   - You cannot change your own role or deactivate yourself, and a citizen account keeps its role.
+  - A technician with incidents *In progress* keeps the account and the role until they resolve
+    them, because nobody else can: the panel says so and names up to five of them. Incidents only
+    *Assigned* do not stop you; reassign them from the incident detail.
   - Every change appears in the *Audit log*; a name change records that the name changed, not the
     name.
   - If the server cannot be reached, the form says so with *Try again* and keeps what you typed.
   - If the list cannot be read again, for example when you come back to the tab, it stays on screen
     with an open account and what you typed in it, under a notice with *Try again*.
 - **Audit log:** who did what and when, newest first, 20 entries per page. Each row shows the
-  actor, the action, the record it was about and the values the change replaced and set
-  (`role: TECHNICIAN → MUNICIPAL_OPERATOR`). Names and incident titles are the current ones; a
-  record that no longer exists says so. An incident links to its detail.
+  actor, the action, the record it was about and, one line per field, the value the change
+  replaced and the one it set, in words (*Role: Technician → Municipal operator*, *Category: none
+  → Street lighting*). Names and incident titles are the current ones; a record that no longer
+  exists says so, and so does a category that was deactivated. An incident links to its detail.
+  - If the list cannot be read again, it stays on screen under a notice with *Try again*.
   - Filter by one or several actions and by days (both included, in Málaga time). Click an
     actor's name to see only their entries; the chip in the filter bar removes that filter.
   - The filters and the page stay in the address, so reloading or going back keeps them.
@@ -586,9 +662,11 @@ with the status they have now, and never shows who reported them or where exactl
    line in the first column: open it with *Data > From Text/CSV* instead, with a comma as the
    delimiter and a dot as the decimal separator.
 
-If the days are not valid, the message says why under the dates and nothing is asked. If the
-report or the file cannot be loaded, the page says so: *Try again* reloads the report, and
-*Download CSV* can be chosen again; no file is saved when the download fails.
+If the days are not valid, nothing is asked and a message says why under the day at fault: under
+*From* when the first day is missing, and under *To (included)* when the last day is missing, comes
+before the first one or makes the period longer than 366 days. If the report or the file cannot be
+loaded, the page says so: *Try again* reloads the report, and *Download CSV* can be chosen again; no
+file is saved when the download fails.
 
 ## 📝 Keeping This Guide Up to Date
 

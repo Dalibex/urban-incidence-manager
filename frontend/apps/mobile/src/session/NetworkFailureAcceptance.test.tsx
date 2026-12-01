@@ -28,7 +28,7 @@ jest.mock('expo-secure-store', () => {
   };
 });
 
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons', () => ({ Feather: () => null, Ionicons: () => null }));
 
 // The other tabs are not what these cases check: a signed-in citizen sees only *My reports*.
 jest.mock('../navigation/MainTabs', () => {
@@ -176,8 +176,11 @@ describe('network failures on the mobile app, acceptance of #236', () => {
     api({ 'POST /sessions': NO_NETWORK });
 
     await startApp();
-    await fireEvent.changeText(await screen.findByLabelText('Email'), 'lucia@example.com');
-    await fireEvent.changeText(screen.getByLabelText('Password'), 'secret password');
+    await fireEvent.changeText(
+      await screen.findByLabelText('Email, required'),
+      'lucia@example.com',
+    );
+    await fireEvent.changeText(screen.getByLabelText('Password, required'), 'secret password');
     await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
 
     expect(await screen.findByText(NETWORK_MESSAGE)).toBeOnTheScreen();

@@ -6,10 +6,13 @@ import es.uma.urbanpulse.incidents.entity.IncidentStatus;
 import es.uma.urbanpulse.incidents.entity.Priority;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
-import java.util.List;
+import jakarta.persistence.criteria.JoinType;
 import java.util.UUID;
 import org.locationtech.jts.geom.Point;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.support.PageableExecutionUtils;
 
 /**
  * Spring Data picks it up by its name as the implementation of {@link IncidentPositionRepository}.
@@ -23,37 +26,43 @@ class IncidentPositionRepositoryImpl implements IncidentPositionRepository {
     }
 
     @Override
-    public List<IncidentPositionResponse> findPositions(Specification<Incident> spec, int limit) {
+    public Page<IncidentPositionResponse> findPositions(
+            Specification<Incident> spec, Pageable page) {
         var cb = entityManager.getCriteriaBuilder();
         var query = cb.createTupleQuery();
         var incident = query.from(Incident.class);
         // The same path as the bounding box uses, so Hibernate joins the location only once.
         var coordinates = incident.get("location").get("coordinates");
-
-        // The priority is stored as text, so its order is spelled out: HIGH first, none last.
-        var priorityRank =
-                cb.<Integer>selectCase()
-                        .when(cb.equal(incident.get("priority"), Priority.HIGH), 0)
-                        .when(cb.equal(incident.get("priority"), Priority.MEDIUM), 1)
-                        .when(cb.equal(incident.get("priority"), Priority.LOW), 2)
-                        .otherwise(3);
+        // Left, so an incident without category is still drawn. The API publishes the category by
+        // its public id, which only the category row holds (#369).
+        var category = incident.join("category", JoinType.LEFT);
 
         query.multiselect(
-                        incident.get("id").alias("id"),
+                        incident.get("publicId").alias("id"),
                         incident.get("status").alias("status"),
-                        // The foreign key itself: no join, and null for an incident without one.
-                        incident.get("category").get("id").alias("categoryId"),
+                        category.get("publicId").alias("categoryId"),
                         incident.get("priority").alias("priority"),
                         coordinates.alias("coordinates"))
                 .where(spec.toPredicate(incident, query, cb))
-                .orderBy(
-                        cb.asc(priorityRank),
-                        cb.desc(incident.get("reportedAt")),
-                        cb.asc(incident.get("id")));
+                // Newest first, so a client that stops before the last page keeps the newest.
+                .orderBy(cb.desc(incident.get("id")));
+        var content =
+                entityManager
+                        .createQuery(query)
+                        .setFirstResult(Math.toIntExact(page.getOffset()))
+                        .setMaxResults(page.getPageSize())
+                        .getResultList()
+                        .stream()
+                        .map(IncidentPositionRepositoryImpl::toPosition)
+                        .toList();
 
-        return entityManager.createQuery(query).setMaxResults(limit).getResultList().stream()
-                .map(IncidentPositionRepositoryImpl::toPosition)
-                .toList();
+        // Counted on its own root, without the select and the order, and only when the page does
+        // not already tell the total.
+        var countQuery = cb.createQuery(Long.class);
+        var counted = countQuery.from(Incident.class);
+        countQuery.select(cb.count(counted)).where(spec.toPredicate(counted, countQuery, cb));
+        return PageableExecutionUtils.getPage(
+                content, page, () -> entityManager.createQuery(countQuery).getSingleResult());
     }
 
     private static IncidentPositionResponse toPosition(Tuple row) {

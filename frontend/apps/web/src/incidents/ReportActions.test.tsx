@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 
@@ -83,7 +83,7 @@ function api(server: Server, answers: Partial<Record<Action, Answer>> = {}) {
       server.detailReads++;
       return json(200, server.incident);
     },
-    [`GET /incidents/${REPORTED.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${REPORTED.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${REPORTED.id}/attachments`]: () => json(200, []),
     // The weather of the Context section (#308); these tests do not look at it.
     [`GET /incidents/${REPORTED.id}/urban-context`]: () =>
@@ -111,6 +111,20 @@ async function actions() {
 
 async function form(name: string) {
   return within((await actions()).getByRole('form', { name }));
+}
+
+/** Presses the button of a form that asks first, and then confirms in the dialog that opens. */
+async function pressAndConfirm(button: HTMLElement, double = false) {
+  await userEvent.click(button);
+  const dialog = await waitFor(() => {
+    const open = document.querySelector<HTMLElement>('dialog[open]');
+    if (!open) {
+      throw new Error('The dialog is not open.');
+    }
+    return open;
+  });
+  const confirm = within(dialog).getAllByRole('button').at(-1)!;
+  await (double ? userEvent.dblClick(confirm) : userEvent.click(confirm));
 }
 
 const CONFLICT = () =>
@@ -189,9 +203,10 @@ describe('validate a reported incident (#189)', () => {
     const validate = await form('Validate');
 
     await userEvent.dblClick(validate.getByRole('button', { name: 'Validate the incident' }));
-    expect(await validate.findByRole('button', { name: 'Saving…' })).toHaveProperty(
-      'disabled',
-      true,
+    await waitFor(() =>
+      expect(
+        validate.getByRole('button', { name: 'Validate the incident' }).getAttribute('aria-busy'),
+      ).toBe('true'),
     );
     expect(screen.queryByText('Incident validated: it can be assigned now.')).toBeNull();
     expect(server.sent.validation).toHaveLength(1);
@@ -229,12 +244,12 @@ describe('validate a reported incident (#189)', () => {
     const send = validate.getByRole('button', { name: 'Validate the incident' });
 
     await userEvent.click(send);
-    expect((await validate.findByRole('alert')).textContent).toContain(
+    expect((await validate.findByRole('status')).textContent).toContain(
       'The server cannot be reached',
     );
 
     await userEvent.click(send);
-    expect((await validate.findByRole('alert')).textContent).toContain('could not be saved');
+    expect((await validate.findByRole('status')).textContent).toContain('could not be saved');
 
     await userEvent.click(send);
     expect(await screen.findByText('Incident validated: it can be assigned now.')).toBeDefined();
@@ -252,7 +267,7 @@ describe('ask the citizen for more information (#189)', () => {
     expect(await request.findByText('Write what you need to know.')).toBeDefined();
     expect(server.sent['information-requests']).toEqual([]);
 
-    await userEvent.type(request.getByLabelText('Message to the citizen'), MESSAGE);
+    await userEvent.type(request.getByLabelText(/^Message to the citizen/), MESSAGE);
     await userEvent.click(request.getByRole('button', { name: 'Send the request' }));
 
     expect(
@@ -262,7 +277,7 @@ describe('ask the citizen for more information (#189)', () => {
       { version: REPORTED.version, reason: MESSAGE },
     ]);
     // It stays reported, so the actions stay, and a second request starts empty.
-    expect(request.getByLabelText<HTMLTextAreaElement>('Message to the citizen').value).toBe('');
+    expect(request.getByLabelText<HTMLTextAreaElement>(/^Message to the citizen/).value).toBe('');
     expect(screen.getByRole('form', { name: 'Validate' })).toBeDefined();
   });
 
@@ -271,10 +286,10 @@ describe('ask the citizen for more information (#189)', () => {
     renderApp(incidentPath(REPORTED.id), { role: 'MUNICIPAL_OPERATOR', fetch: api(server) });
     const request = await form('Request information');
 
-    await userEvent.type(request.getByLabelText('Message to the citizen'), MESSAGE);
+    await userEvent.type(request.getByLabelText(/^Message to the citizen/), MESSAGE);
     await userEvent.click(request.getByRole('button', { name: 'Send the request' }));
     await screen.findByText('Request sent: the citizen sees it in the history.');
-    await userEvent.type(request.getByLabelText('Message to the citizen'), 'And which lamp post?');
+    await userEvent.type(request.getByLabelText(/^Message to the citizen/), 'And which lamp post?');
     await userEvent.click(request.getByRole('button', { name: 'Send the request' }));
 
     await waitFor(() => expect(server.sent['information-requests']).toHaveLength(2));
@@ -301,17 +316,17 @@ describe('ask the citizen for more information (#189)', () => {
     const request = await form('Request information');
     const send = request.getByRole('button', { name: 'Send the request' });
 
-    await userEvent.type(request.getByLabelText('Message to the citizen'), MESSAGE);
+    await userEvent.type(request.getByLabelText(/^Message to the citizen/), MESSAGE);
     await userEvent.click(send);
     expect(await request.findByText(/The incident changed since you opened it/)).toBeDefined();
     await userEvent.click(send);
-    expect((await request.findByRole('alert')).textContent).toContain(
+    expect((await request.findByRole('status')).textContent).toContain(
       'The server cannot be reached',
     );
     await userEvent.click(send);
-    expect((await request.findByRole('alert')).textContent).toContain('could not be saved');
+    expect((await request.findByRole('status')).textContent).toContain('could not be saved');
 
-    expect(request.getByLabelText('Message to the citizen')).toHaveProperty('value', MESSAGE);
+    expect(request.getByLabelText(/^Message to the citizen/)).toHaveProperty('value', MESSAGE);
     expect(screen.queryByText('Request sent: the citizen sees it in the history.')).toBeNull();
     expect(server.sent['information-requests']).toHaveLength(3);
   });
@@ -327,13 +342,15 @@ describe('reject a reported incident (#189)', () => {
     expect(await reject.findByText('Write why it is rejected.')).toBeDefined();
     expect(server.sent.rejection).toEqual([]);
 
-    await userEvent.type(reject.getByLabelText('Reason for the citizen'), REASON);
-    await userEvent.click(reject.getByRole('button', { name: 'Reject the incident' }));
+    await userEvent.type(reject.getByLabelText(/^Reason for the citizen/), REASON);
+    await pressAndConfirm(reject.getByRole('button', { name: 'Reject the incident' }));
 
     expect(await screen.findByText('Incident rejected.')).toBeDefined();
     expect(await screen.findByText('Only comments are available for this incident.')).toBeDefined();
     expect(server.sent.rejection).toEqual([{ version: REPORTED.version, reason: REASON }]);
-    await waitFor(() => expect(document.activeElement?.textContent).toBe('Incident rejected.'));
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe('Done: Incident rejected.'),
+    );
   });
 
   // T14: someone else validated it meanwhile; the reason stays.
@@ -346,15 +363,15 @@ describe('reject a reported incident (#189)', () => {
     });
     const reject = await form('Reject');
 
-    await userEvent.type(reject.getByLabelText('Reason for the citizen'), REASON);
-    await userEvent.click(reject.getByRole('button', { name: 'Reject the incident' }));
+    await userEvent.type(reject.getByLabelText(/^Reason for the citizen/), REASON);
+    await pressAndConfirm(reject.getByRole('button', { name: 'Reject the incident' }));
 
     expect(
       await reject.findByText(
         'This incident no longer allows this action. Reload it to see its status.',
       ),
     ).toBeDefined();
-    expect(reject.getByLabelText('Reason for the citizen')).toHaveProperty('value', REASON);
+    expect(reject.getByLabelText(/^Reason for the citizen/)).toHaveProperty('value', REASON);
     expect(screen.queryByText('Incident rejected.')).toBeNull();
   });
 });

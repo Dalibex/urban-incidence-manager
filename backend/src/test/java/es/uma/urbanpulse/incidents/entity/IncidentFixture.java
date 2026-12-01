@@ -12,6 +12,7 @@ import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.identity.entity.User;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.locationtech.jts.geom.Coordinate;
 
 /**
@@ -22,6 +23,9 @@ final class IncidentFixture {
 
     static final Instant REPORTED_AT = Instant.parse("2026-11-02T09:00:00Z");
     static final Instant LATER = Instant.parse("2026-11-02T10:30:00Z");
+
+    /** Numeric keys for entities that are never saved, as the database would give them. */
+    private static final AtomicLong NEXT_ID = new AtomicLong();
 
     final User citizen = user(Role.CITIZEN);
     final User operator = user(Role.MUNICIPAL_OPERATOR);
@@ -87,7 +91,8 @@ final class IncidentFixture {
 
     static User user(Role role) {
         var user = new User();
-        user.setId(UUID.randomUUID());
+        user.setId(NEXT_ID.incrementAndGet());
+        user.setPublicId(UUID.randomUUID());
         user.setName(role + " user");
         user.setEmail(role.name().toLowerCase() + "-" + user.getId() + "@example.com");
         user.setRole(role);
@@ -96,14 +101,16 @@ final class IncidentFixture {
 
     static Category category() {
         var category = new Category();
-        category.setId(UUID.randomUUID());
+        category.setId(NEXT_ID.incrementAndGet());
+        category.setPublicId(UUID.randomUUID());
         category.setName("Lighting");
         return category;
     }
 
     static Department department() {
         var department = new Department();
-        department.setId(UUID.randomUUID());
+        department.setId(NEXT_ID.incrementAndGet());
+        department.setPublicId(UUID.randomUUID());
         department.setName("Public lighting");
         return department;
     }

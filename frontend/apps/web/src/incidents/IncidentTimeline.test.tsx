@@ -5,7 +5,7 @@ import { focusManager } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 type StatusChange = components['schemas']['StatusChangeResponse'];
@@ -133,7 +133,7 @@ function server(
   overrides: Partial<Server> = {},
 ): Server {
   return {
-    history: () => json(200, history),
+    history: () => json(200, onePage(history)),
     classification: () => pageOf(changes),
     classificationReads: 0,
     comments: () => pageOf([]),
@@ -151,7 +151,7 @@ function api(state: Server, extra: Parameters<typeof fakeApi>[0] = {}) {
     [`GET /incidents/${INCIDENT.id}`]: () => json(200, INCIDENT),
     // The Assign panel and the photos of the detail, which these tests do not look at.
     'GET /departments': () => json(200, []),
-    'GET /technicians': () => json(200, []),
+    'GET /technicians': () => json(200, onePage([])),
     [`GET /incidents/${INCIDENT.id}/attachments`]: () => json(200, []),
     // The weather of the Context section (#308); these tests do not look at it.
     [`GET /incidents/${INCIDENT.id}/urban-context`]: () =>
@@ -390,7 +390,7 @@ describe('incident timeline', () => {
 
   it('shows a status change made by another user once, when the timeline is read again (#170 T10)', async () => {
     let history = [REPORTED];
-    const state = server([], [], { history: () => json(200, history) });
+    const state = server([], [], { history: () => json(200, onePage(history)) });
     renderApp(incidentPath(INCIDENT.id), { role: 'MUNICIPAL_OPERATOR', fetch: api(state) });
     await waitFor(async () => expect(await entries()).toHaveLength(1));
 
@@ -433,7 +433,7 @@ describe('incident timeline', () => {
   it('keeps the rest of the detail when the history fails, with a retry in the timeline (#170 T6)', async () => {
     let failing = true;
     const state = server([REPORTED], [], {
-      history: () => (failing ? problem(500) : json(200, [REPORTED])),
+      history: () => (failing ? problem(500) : json(200, onePage([REPORTED]))),
     });
     renderApp(incidentPath(INCIDENT.id), { role: 'MUNICIPAL_OPERATOR', fetch: api(state) });
 
@@ -447,5 +447,90 @@ describe('incident timeline', () => {
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
 
     await waitFor(async () => expect(await entries()).toHaveLength(1));
+  });
+});
+
+describe('the history of the detail says who sees what (#383)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('says which entries are only for staff, once, above the list', async () => {
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(server([REPORTED, INFORMATION_REQUEST, VALIDATED], [])),
+    });
+
+    const history = await timeline();
+    await waitFor(async () => expect(await entries()).toHaveLength(3));
+
+    const note = history.getAllByText(
+      'Entries marked Internal are only for staff. The citizen sees the others, and only the reason of a rejection or of a request for information.',
+    );
+    expect(note).toHaveLength(1);
+    expect(note[0]!.compareDocumentPosition(history.getByRole('list'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('marks only the entries the citizen does not see as Internal', async () => {
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(server([REPORTED, INFORMATION_REQUEST, VALIDATED], [])),
+    });
+
+    await waitFor(async () => expect(await entries()).toHaveLength(3));
+
+    const [reported, request, validated] = await entries();
+    // The chip is not part of the note above the list, which names it.
+    expect(reported).not.toContain('Internal');
+    expect(request).not.toContain('Internal');
+    expect(validated).toContain('Internal');
+  });
+
+  it('says it is loading the history while it waits, to a screen reader', async () => {
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(server([], [], { history: () => new Promise<Response>(() => {}) as never })),
+    });
+
+    const history = await timeline();
+
+    expect(await history.findByText('Loading the history…')).toBeTruthy();
+    expect(history.queryByRole('list')).toBeNull();
+  });
+
+  it('adds a comment at the end of the history, after the entries that were there', async () => {
+    const comments: Comment[] = [];
+    const added: Comment = {
+      ...OPERATOR_COMMENT,
+      id: '40000000-0000-4000-8000-000000000009',
+      text: 'Called the lighting team, they come tomorrow.',
+      createdAt: '2026-11-03T08:00:00Z',
+    };
+    const state = server([REPORTED, VALIDATED], [CLASSIFIED], {
+      comments: () => pageOf([...comments]),
+    });
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(state, {
+        [`POST /incidents/${INCIDENT.id}/comments`]: () => {
+          comments.push(added);
+          return json(201, added);
+        },
+      }),
+    });
+    await waitFor(async () => expect(await entries()).toHaveLength(3));
+    const before = await entries();
+
+    const form = within(await screen.findByRole('form', { name: 'Comment' }));
+    await userEvent.type(form.getByLabelText(/^Comment text/), added.text);
+    await userEvent.click(form.getByRole('button', { name: 'Add comment' }));
+
+    await waitFor(async () => expect(await entries()).toHaveLength(4));
+    const after = await entries();
+    expect(after.slice(0, 3)).toEqual(before);
+    expect(after[3]).toContain(added.text);
+    expect(after[3]).toContain('Internal');
   });
 });

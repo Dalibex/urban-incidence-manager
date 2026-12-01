@@ -40,10 +40,10 @@ requirement with no issue and no reason.
 
 ## 📌 Requirements
 
-**In the MVP** says how much of the requirement the MVP (Sprint 1 and Sprint 2, until 2026-11-17)
-covers: *Yes*, *Partly* (the note says what is left out), *Stretch* (planned only if there is time)
-or *No* (after the MVP). **After the MVP** says what the next milestones add and which issue covers
-it, and which accepted decision a requirement of the [final delivery](#-final-delivery) replaces.
+**In the MVP** says how much of the requirement the MVP, released as `v0.3.0`, covers: *Yes*,
+*Partly* (the note says what is left out) or *No* (after the MVP). **After the MVP** says what the
+next milestones add and which issue covers it, and which accepted decision a requirement of the
+[final delivery](#-final-delivery) replaces.
 Every requirement is planned in the monolith before the refactor, except the analyst's (RF17,
 RF25) and RF20, which is out of the final delivery. The refactor then moves part of RF18, RF23 and
 RF26 into the services of the final delivery (#327, #346, #353). Whether an issue is finished, and
@@ -68,14 +68,14 @@ in which milestone, is in GitHub, not here.
 
 | ID | Requirement | In the MVP | Issues | After the MVP |
 | --- | --- | --- | --- | --- |
-| RF05 | **Evidence.** Photos or other files, with type and size validation. | Yes | #44 (ADR-0013; #192 API, #193 mobile, #194 web) | The photos in an external image service ([final delivery](#-final-delivery)). Planned: #341. Replaces the local volume of ADR-0013. |
-| RF07 | **Search.** Staff filter by status, category, date, priority, district and department. | Yes. The district filter needs RF21. A text search on the title and the description came after the MVP, on the web map. | #58 (#182 API, #183 web); #266 (text search) | The district filter comes with RF21. Planned: #59. |
+| RF05 | **Evidence.** Photos or other files, with type and size validation. | Yes | #44 (ADR-0013; #192 API, #193 mobile, #194 web), #279 (the citizen sees their photos) | The photos in an external image service ([final delivery](#-final-delivery)). Planned: #341. Replaces the local volume of ADR-0013. |
+| RF07 | **Search.** Staff filter by status, category, date, priority, district and department. | Yes, with a text search on the title and the description on the web map. The district filter needs RF21. | #58 (#182 API, #183 web); #266 (text search) | The district filter comes with RF21. Planned: #59. |
 | RF08 | **Map** of incidents and relevant urban layers. | Partly. Incidents on the web map, with the icon of their category, clustered by zoom and refreshed on their own; the mobile report form places the incident with a pin on the base map; urban layers need urban data, which the MVP does not load. | #53 (#195 API, #196 web, #267 icons); #60 (mobile: #197, #198) | Urban layers on the staff map. Planned: #374. |
 | RF10 | **Priority**, manual or assisted, keeping its justification. | Partly. Manual priority with a required justification; assisted priority comes with RF20. | #47 | Assisted priority stays out with RF20. |
 | RF13 | **Collaboration.** Operators and technicians add comments, evidence and resolution data. | Yes. Every comment is internal in the MVP. | #50, #51, #44 | — |
 | RF14 | **Notifications** of relevant changes through configurable channels. | No. The providers are decided: push through the Expo push service and email through Brevo, no SMS (ADR-0031). | — | Notifications to the citizen. Planned: #373. |
 | RF19 | **Reports.** Exportable operational and territorial reports. | Yes. The district grouping needs RF21: without it, new reports have no district. | #42 | The district grouping comes with RF21. Planned: #59. |
-| RF21 | **District and neighbourhood** from the location. | Stretch | #59 | Planned before the refactor: #59. |
+| RF21 | **District and neighbourhood** from the location. | No. It was a stretch goal. | #59 | Planned before the refactor: #59. |
 
 ### Low
 
@@ -110,12 +110,12 @@ issue is the parent that covers the requirement; its sub-issues are listed in it
 | Requirement | Status | Issue | Replaces |
 | --- | --- | --- | --- |
 | **Staff dashboard.** Operators and technicians see the incidents on a map, general indicators and filters. | Built. The web map shows the incidents with markers coloured by status, sized by priority and with the icon of their category, clustered by zoom; beside it, a dashboard counts the same incidents in total, by priority, status, category and department, and lists the latest reported; each user chooses which of those parts it shows (#265). Both use the inbox filters (status, category, date, priority, department, several categories or departments at once) and a text search on the title and the description (#266). A technician sees only the incidents assigned to them. | #53, #58, #177, #265 | — |
-| **Photos in an external service**, such as Cloudinary. | No. The photos are files in a local volume behind `StorageService`. | #341 | The local volume of ADR-0013 |
+| **Photos in an external service**, such as Cloudinary. | No. The photos are files in a local volume behind `StorageService`; ADR-0027 decides Cloudinary, built by #344. | #341 | The local volume of ADR-0013 |
 | **Normalized incidents.** The reports of several citizens about the same problem become one incident, and each report stays traceable to it: a report of a problem that already has an incident is attached to it instead of creating a duplicate, and the incident lists every citizen who reported it. Built in the core, before the services. | No. Each report is its own incident. | #333 | — |
 | **Context service** that extracts, normalizes and manages external data (the chosen Málaga open data, and the weather from AEMET or another source) in its **own database**, kept up to date by periodic extraction or by asking the source when needed. | Partly. The `urbancontext` module of the core stores the weather of each new incident from Open-Meteo, in the shared schema; the open data is not loaded. | #346; the weather source: #372 | The single schema of ADR-0010 for the context; the weather provider of ADR-0018 if #372 chooses another |
 | **Audit service** with its **own database**: every status of an incident, every change and who made it, with an analysis dashboard and a new **auditor** role that reads it with the administrators. The audit is the internal observability of the system (who changed what and why); its own database is a privacy measure. | Partly. The core's audit log records administrative actions and classifications, and administrators read it in a list; status changes are in each incident's history. There is no auditor role, dashboard or separate database. | #353 | The single schema of ADR-0010 for the audit |
-| **Paginated bulk reads.** Every bulk REST read is paginated. | Partly. The incidents, the users, the audit entries, and the comments and classification changes of an incident are paginated ([API conventions](api.md#listings)); the map locations, the status changes of an incident and the technicians are not. The categories, the departments and the photos of an incident are short or bounded lists, not bulk reads, for the client to confirm in DD-001 (#412). | #360 | — |
-| **Incident UUID.** A UUID identifies each incident across the services: it is its public id, a UUIDv7 for new incidents, while the keys inside the database are numeric. | Partly. The API identifies each incident by a UUID; new incidents do not get a UUIDv7 yet. | #369 | — |
+| **Paginated bulk reads.** Every bulk REST read is paginated. | Built. Every listing that grows with the data is paginated: the incidents, the map locations, the users, the technicians, the audit entries, and the status changes, comments and classification changes of an incident ([API conventions](api.md#listings)). The categories, the departments, the photos of an incident and the aggregates are short or bounded, not bulk reads, for the client to confirm in DD-001 (#412). | #360 | — |
+| **Incident UUID.** A UUID identifies each incident across the services: it is its public id, a UUIDv7 for new incidents, while the keys inside the database are numeric. | Built. Every table has a numeric key the database generates; the API, the tokens and the audit log show the UUID public id, a UUIDv7 for new rows, and the incidents created before keep their UUID ([database guide](database.md#-keys)). | #369 | — |
 | **Reliability and resilience** when a component (an external source or a service) is not available. | Partly. Creating an incident never waits for an external source, and the weather is fetched afterwards ([QA-2](architecture.md#qa-2-create-an-incident-while-an-external-source-is-down-rf26)); there are no services yet. | #327 | — |
 | **Observability environment** that combines k6, Micrometer, structured logs, Prometheus and Grafana to evaluate the quality attributes. | Partly. k6, Micrometer, Prometheus and Grafana run for the backend (ADR-0023); the logs are plain text and not aggregated, and no service-level indicator is defined. | #362 | — |
 | **Design documents validated by the client**, with the problems of each requirement and the possible solutions. | No. The folder, the template and the validation flow are in [`docs/design`](design/README.md); no design document is validated yet. | #328 and the design document of each parent above | — |
@@ -174,7 +174,7 @@ authenticator app (#57, ADR-0021); the first time, the screen shows a QR code to
 - **Map** (#196): the operator's map with the incidents assigned to them, and its dashboard
   (#177) with their counts; the menu opens it on `ASSIGNED` and `IN_PROGRESS`, like the queue.
 - **Work queue** (#51): the incidents assigned to them, with the filters and columns of the inbox
-  (date reported, title, address, category, status and priority). It opens on `ASSIGNED` and `IN_PROGRESS`
+  (title, address, category, status, priority and date reported). It opens on `ASSIGNED` and `IN_PROGRESS`
   (#187).
 - **Incident detail** (#51): report data, photos (#194), the weather in the *Context* section
   (#308) and the history, read-only. *Accept* (`ASSIGNED` → `IN_PROGRESS`), *Comment* (#50) and
@@ -188,8 +188,8 @@ authenticator app (#57, ADR-0021); the first time, the screen shows a QR code to
 - **Users** (#40): list filtered by name, email and role; create a staff account with a role; edit
   the name and role; **deactivate** (not delete) an account; **reset the second factor** of a
   staff account with a reason (#57).
-- **Audit log** (#41): read-only list filtered by date, actor and action; columns date, actor,
-  action, target and details.
+- **Audit log** (#41): read-only list filtered by date, actor and action; columns actor, action,
+  record, changes and date.
 - **Not in the MVP:** the *Sources* screen for external data sources (it goes with RF23).
 
 ### Web: auditor
@@ -212,11 +212,12 @@ A new role of the [final delivery](#-final-delivery), not built yet.
   starts on the phone's position, or on Málaga without it, and the citizen moves to correct it. The
   accuracy is sent only while the pin is on the phone's position. After sending, optional photos
   from the camera or the gallery (#193).
-- **My reports** (#45): the citizen's incidents filtered by open or closed; title, date and status.
-  A photo thumbnail when there is one: Planned: #279.
-- **Detail** (#45): the report, its position and the history the citizen may see (ADR-0020,
-  *Citizen sees*): an information request shows as a message from the city council, and a rejection
-  shows its reason. The photos: Planned: #279.
+- **My reports** (#45): the citizen's incidents filtered by open or closed; title, date and status,
+  and a thumbnail of the first photo the citizen uploaded when there is one (#279), downloaded as
+  its small version of at most 256 px (#423).
+- **Detail** (#45): the report, its position, the photos the citizen uploaded (#279, never those
+  added by staff: #284) and the history the citizen may see (ADR-0020, *Citizen sees*): an
+  information request shows as a message from the city council, and a rejection shows its reason.
 - **Profile:** name, email and *Sign out*.
 - **Not in the MVP:** replying to an information request from the app (ADR-0020) and the
   notification channel settings (RF14).
@@ -246,7 +247,7 @@ changed.
 
 ## 🔄 Keeping This Document Up to Date
 
-- **At each sprint review**, the product owner checks the *In the MVP* and *After the MVP*
+- **At each release review**, the product owner checks the *In the MVP* and *After the MVP*
   columns against the milestones and updates them in a pull request.
 - **When an issue changes the scope of a requirement** (part of it is moved out, or a stretch goal
   comes in), the same pull request updates the requirement's row.
@@ -254,5 +255,5 @@ changed.
   updates its row in *Final Delivery*.
 - **A new priority** is a team decision: record the old and the new value in *Changes From the
   Original Prioritization*, with the reason.
-- **After the MVP** (from 2026-11-18), the requirements marked *No*, *Partly* or *Stretch* are
-  prioritized for the next delivery and get their issues.
+- **After the MVP** (after `v0.3.0`), the requirements marked *No* or *Partly* are prioritized for
+  the next delivery and get their issues.

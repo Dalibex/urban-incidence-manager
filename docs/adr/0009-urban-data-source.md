@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Decision Makers:** Project Team
 - **Date:** 2026-10-08
+- **Amended by:** [ADR-0028](0028-weather-grid-and-malaga-open-data.md) on 2026-11-29, see
+  *Amendments*
 
 ## Context
 
@@ -41,7 +43,8 @@ data**, with **OpenStreetMap as a documented fallback** for whatever the portal 
   after the incident is created. If a source is down, the incident is still created and the
   dependent fields are filled in later or marked as unavailable.
 - **Audit the catalogue first:** the real catalogue of OpenData is verified before
-  committing to district, asset and context features; the outcome of that audit decides which sourceis used in practice.
+  committing to district, asset and context features; the outcome of that audit decides which
+  source is used in practice.
 
 ## Considered Options
 
@@ -81,3 +84,20 @@ data**, with **OpenStreetMap as a documented fallback** for whatever the portal 
 - [ADR-0003: Use PostGIS for geo-spatial data](0003-geospatial-data-management.md)
 - [ADR-0008: Use Spring Boot for the backend](0008-backend.md)
 - [ADR-0012: Use Redis as cache layer](0012-cache-redis.md)
+- [ADR-0028: Take the weather of Málaga every 30 minutes on a grid of Open-Meteo, and the districts and neighbourhoods from the Málaga open data portal](0028-weather-grid-and-malaga-open-data.md)
+
+## Amendments
+
+- **2026-11-29** ([ADR-0028](0028-weather-grid-and-malaga-open-data.md)). The catalogue has been
+  audited, and the decision keeps the portal as the primary source. What changes:
+  - **The portal** is at `datosabiertos.malaga.eu`; `datos.malaga.eu` no longer serves the
+    catalogue.
+  - **The portal publishes the polygons of the districts and the neighbourhoods**, so a district
+    is found by point in polygon, never by centroid. The fallback to OpenStreetMap centroids is no
+    longer needed, and neither is its loss of accuracy.
+  - **District and neighbourhood are resolved in the report's transaction**, from a local copy of
+    the polygons in PostGIS. Only a report made before the first copy waits, as `PENDING`, and is
+    resolved after the load. The report still calls no external source, so an outage of the portal
+    never blocks it.
+  - **The datasets taken and how they are kept up to date** are in ADR-0028. The OSM fallback for
+    urban assets is not affected.

@@ -60,7 +60,7 @@ class UserConcurrentChangeIT {
                                 transaction.executeWithoutResult(
                                         status -> {
                                             jdbc.queryForList(
-                                                    "SELECT id FROM users WHERE id = ? FOR UPDATE",
+                                                    "SELECT id FROM users WHERE public_id = ? FOR UPDATE",
                                                     target);
                                             bothWaiting.countDown();
                                             await(release);
@@ -91,7 +91,9 @@ class UserConcurrentChangeIT {
         assertThat(entries.get(1).get("before_role")).isEqualTo(entries.get(0).get("after_role"));
         assertThat(List.of(entries.get(0).get("after_role"), entries.get(1).get("after_role")))
                 .containsExactlyInAnyOrder("ANALYST", "MUNICIPAL_OPERATOR");
-        assertThat(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, target))
+        assertThat(
+                        jdbc.queryForObject(
+                                "SELECT role FROM users WHERE public_id = ?", String.class, target))
                 .isEqualTo(entries.get(1).get("after_role"));
     }
 
@@ -143,7 +145,7 @@ class UserConcurrentChangeIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '{bcrypt}x', ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 "Concurrent " + role,
                 "c" + UUID.randomUUID().toString().substring(0, 8) + "@example.com",

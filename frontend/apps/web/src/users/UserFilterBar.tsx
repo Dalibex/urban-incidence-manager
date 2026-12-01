@@ -1,8 +1,8 @@
 import { ROLES } from '@urbanpulse/domain';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
+import { Button } from '../components/Button';
 import barStyles from '../incidents/filters/IncidentFilterBar.module.css';
-import incidentStyles from '../incidents/Incidents.module.css';
 import { ROLE_LABELS } from '../layout/role-labels';
 import { hasFilters, rolesFrom, withoutEmpty, type UserFilters } from './user-filters';
 
@@ -80,19 +80,16 @@ export function UserFilterBar({ filters, onChange, firstFilterRef }: UserFilterB
         </div>
       </fieldset>
 
-      <button
-        type="button"
-        className={`${incidentStyles.button} ${barStyles.clear}`}
-        onClick={() => {
+      <Button
+        variant="secondary"
+        label="Clear filters"
+        disabled={!hasFilters(filters)}
+        onPress={() => {
           send({});
-          // The button becomes disabled, which sends the focus to the page; the first filter keeps
-          // a keyboard user in the bar.
+          // With nothing left to clear, the next filter to set is the first one.
           firstFilterRef.current?.focus();
         }}
-        disabled={!hasFilters(filters)}
-      >
-        Clear filters
-      </button>
+      />
     </form>
   );
 }

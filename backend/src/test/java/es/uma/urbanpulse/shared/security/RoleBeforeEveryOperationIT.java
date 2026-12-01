@@ -171,6 +171,10 @@ class RoleBeforeEveryOperationIT {
                         get(API + "/attachments/" + NOT_A_UUID + "/content"),
                         Role.ANALYST),
                 refused(
+                        "GET /attachments/{id}/thumbnail, id not a UUID",
+                        get(API + "/attachments/" + NOT_A_UUID + "/thumbnail"),
+                        Role.ANALYST),
+                refused(
                         "GET /incidents/{id}/comments, size=101",
                         get(incident + "/comments").param("size", "101"),
                         Role.CITIZEN),

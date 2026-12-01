@@ -72,6 +72,10 @@ class IncidentController {
                             IncidentFilterParameters.SINGLE_NAMES.stream())
                     .collect(Collectors.toUnmodifiableSet());
 
+    // Every query parameter of listIncidentStatusChanges; any other one is a 400. None may repeat.
+    // There is no sort: the history has one order (IncidentQueryService.HISTORY_ORDER).
+    private static final Set<String> HISTORY_PARAMETERS = Set.of("page", "size");
+
     private final IncidentQueryService incidents;
     private final IncidentReportService incidentReportService;
 
@@ -119,9 +123,19 @@ class IncidentController {
     }
 
     @GetMapping("/{incidentId}/status-changes")
-    List<StatusChangeResponse> history(
-            @AuthenticationPrincipal AuthenticatedUser user, @PathVariable UUID incidentId) {
-        return incidents.history(incidentId, user.id(), user.role());
+    PageResponse<StatusChangeResponse> history(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID incidentId,
+            @RequestParam MultiValueMap<String, String> parameters,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        QueryParameters.requireKnownAndFilled(parameters, HISTORY_PARAMETERS);
+        QueryParameters.requireSingle(parameters, HISTORY_PARAMETERS);
+        return incidents.history(
+                incidentId,
+                user.id(),
+                user.role(),
+                PageRequests.of(page, size, IncidentQueryService.HISTORY_ORDER));
     }
 
     /**
@@ -144,7 +158,7 @@ class IncidentController {
         URI location =
                 ServletUriComponentsBuilder.fromCurrentRequest()
                         .path("/{id}")
-                        .buildAndExpand(incident.getId())
+                        .buildAndExpand(incident.getPublicId())
                         .toUri();
         return ResponseEntity.created(location).body(response);
     }

@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 
@@ -67,7 +67,7 @@ function api(server: Server, answers: { closure?: Answer; reopening?: Answer } =
       server.detailReads++;
       return json(200, server.incident);
     },
-    [`GET /incidents/${RESOLVED.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${RESOLVED.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${RESOLVED.id}/attachments`]: () => json(200, []),
     // The weather of the Context section (#308); these tests do not look at it.
     [`GET /incidents/${RESOLVED.id}/urban-context`]: () =>
@@ -97,6 +97,20 @@ function newServer(incident: Incident = RESOLVED): Server {
 
 async function actions() {
   return within(await screen.findByRole('region', { name: 'Actions' }));
+}
+
+/** Presses the button of a form that asks first, and then confirms in the dialog that opens. */
+async function pressAndConfirm(button: HTMLElement, double = false) {
+  await userEvent.click(button);
+  const dialog = await waitFor(() => {
+    const open = document.querySelector<HTMLElement>('dialog[open]');
+    if (!open) {
+      throw new Error('The dialog is not open.');
+    }
+    return open;
+  });
+  const confirm = within(dialog).getAllByRole('button').at(-1)!;
+  await (double ? userEvent.dblClick(confirm) : userEvent.click(confirm));
 }
 
 const CONFLICT = () =>
@@ -134,14 +148,14 @@ describe('close or reopen a resolved incident (#52)', () => {
     const server = newServer();
     renderApp(incidentPath(RESOLVED.id), { role: 'MUNICIPAL_OPERATOR', fetch: api(server) });
 
-    await userEvent.click((await actions()).getByRole('button', { name: 'Close the incident' }));
+    await pressAndConfirm((await actions()).getByRole('button', { name: 'Close the incident' }));
 
     expect(await screen.findByText('Incident closed.')).toBeDefined();
     expect(await screen.findByText('Only comments are available for this incident.')).toBeDefined();
     expect(server.closed).toEqual([{ version: RESOLVED.version }]);
     expect(server.reopened).toEqual([]);
     // No form follows: the focus goes to the message instead of the page.
-    await waitFor(() => expect(document.activeElement?.textContent).toBe('Incident closed.'));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Done: Incident closed.'));
   });
 
   it('asks for the reason before reopening, then sends it with the version', async () => {
@@ -153,8 +167,8 @@ describe('close or reopen a resolved incident (#52)', () => {
     expect(await panel.findByText('Write why the work is not well done.')).toBeDefined();
     expect(server.reopened).toEqual([]);
 
-    await userEvent.type(panel.getByLabelText('Reason for reopening'), REASON);
-    await userEvent.click(panel.getByRole('button', { name: 'Reopen the incident' }));
+    await userEvent.type(panel.getByLabelText(/^Reason for reopening/), REASON);
+    await pressAndConfirm(panel.getByRole('button', { name: 'Reopen the incident' }));
 
     expect(await screen.findByText('Incident reopened: it can be assigned again.')).toBeDefined();
     expect(server.reopened).toEqual([{ version: RESOLVED.version, reason: REASON }]);
@@ -174,12 +188,12 @@ describe('close or reopen a resolved incident (#52)', () => {
     const panel = await actions();
     const tooLong = 'a'.repeat(2001);
 
-    await userEvent.click(panel.getByLabelText('Reason for reopening'));
+    await userEvent.click(panel.getByLabelText(/^Reason for reopening/));
     await userEvent.paste(tooLong);
     await userEvent.click(panel.getByRole('button', { name: 'Reopen the incident' }));
 
     expect(await panel.findByText('The reason can have at most 2000 characters.')).toBeDefined();
-    expect(panel.getByLabelText('Reason for reopening')).toHaveProperty('value', tooLong);
+    expect(panel.getByLabelText(/^Reason for reopening/)).toHaveProperty('value', tooLong);
     expect(server.reopened).toEqual([]);
   });
 
@@ -190,9 +204,9 @@ describe('close or reopen a resolved incident (#52)', () => {
     // 2000 characters, 4000 UTF-16 units.
     const emojis = '🌳'.repeat(2000);
 
-    await userEvent.click(panel.getByLabelText('Reason for reopening'));
+    await userEvent.click(panel.getByLabelText(/^Reason for reopening/));
     await userEvent.paste(emojis);
-    await userEvent.click(panel.getByRole('button', { name: 'Reopen the incident' }));
+    await pressAndConfirm(panel.getByRole('button', { name: 'Reopen the incident' }));
 
     expect(await screen.findByText('Incident reopened: it can be assigned again.')).toBeDefined();
     expect(server.reopened).toEqual([{ version: RESOLVED.version, reason: emojis }]);
@@ -212,8 +226,12 @@ describe('close or reopen a resolved incident (#52)', () => {
     const panel = await actions();
     const close = within(panel.getByRole('form', { name: 'Verify and close' }));
 
-    await userEvent.dblClick(close.getByRole('button', { name: 'Close the incident' }));
-    expect(await close.findByRole('button', { name: 'Saving…' })).toHaveProperty('disabled', true);
+    await pressAndConfirm(close.getByRole('button', { name: 'Close the incident' }), true);
+    await waitFor(() =>
+      expect(
+        close.getByRole('button', { name: 'Close the incident' }).getAttribute('aria-busy'),
+      ).toBe('true'),
+    );
     expect(screen.queryByText('Incident closed.')).toBeNull();
     expect(server.closed).toHaveLength(1);
 
@@ -238,11 +256,11 @@ describe('close or reopen a resolved incident (#52)', () => {
     });
     const panel = await actions();
 
-    await userEvent.type(panel.getByLabelText('Reason for reopening'), REASON);
-    await userEvent.click(panel.getByRole('button', { name: 'Reopen the incident' }));
+    await userEvent.type(panel.getByLabelText(/^Reason for reopening/), REASON);
+    await pressAndConfirm(panel.getByRole('button', { name: 'Reopen the incident' }));
 
     expect(await panel.findByText(/The incident changed since you opened it/)).toBeDefined();
-    expect(panel.getByLabelText<HTMLTextAreaElement>('Reason for reopening').value).toBe(REASON);
+    expect(panel.getByLabelText<HTMLTextAreaElement>(/^Reason for reopening/).value).toBe(REASON);
     expect(screen.queryByText('Incident reopened: it can be assigned again.')).toBeNull();
   });
 
@@ -255,7 +273,7 @@ describe('close or reopen a resolved incident (#52)', () => {
       }),
     });
 
-    await userEvent.click((await actions()).getByRole('button', { name: 'Close the incident' }));
+    await pressAndConfirm((await actions()).getByRole('button', { name: 'Close the incident' }));
 
     expect(
       await screen.findByText(
@@ -284,18 +302,18 @@ describe('close or reopen a resolved incident (#52)', () => {
     const reopen = within((await actions()).getByRole('form', { name: 'Reopen' }));
     const send = reopen.getByRole('button', { name: 'Reopen the incident' });
 
-    await userEvent.type(reopen.getByLabelText('Reason for reopening'), REASON);
-    await userEvent.click(send);
-    expect((await reopen.findByRole('alert')).textContent).toContain(
+    await userEvent.type(reopen.getByLabelText(/^Reason for reopening/), REASON);
+    await pressAndConfirm(send);
+    expect((await reopen.findByRole('status')).textContent).toContain(
       'The server cannot be reached',
     );
-    expect(reopen.getByLabelText('Reason for reopening')).toHaveProperty('value', REASON);
+    expect(reopen.getByLabelText(/^Reason for reopening/)).toHaveProperty('value', REASON);
 
-    await userEvent.click(send);
-    expect((await reopen.findByRole('alert')).textContent).toContain('could not be saved');
-    expect(reopen.getByLabelText('Reason for reopening')).toHaveProperty('value', REASON);
+    await pressAndConfirm(send);
+    expect((await reopen.findByRole('status')).textContent).toContain('could not be saved');
+    expect(reopen.getByLabelText(/^Reason for reopening/)).toHaveProperty('value', REASON);
 
-    await userEvent.click(send);
+    await pressAndConfirm(send);
     expect(await screen.findByText('Incident reopened: it can be assigned again.')).toBeDefined();
     expect(server.reopened).toEqual([
       { version: RESOLVED.version, reason: REASON },

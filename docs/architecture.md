@@ -57,8 +57,9 @@ In the order the team prioritises them when two of them conflict:
   self-hosted to avoid a tile provider ([ADR-0016](adr/0016-self-hosted-osm-base-map.md)).
 - **One machine:** the whole system runs with Docker Compose on one VM, with one backend replica
   ([ADR-0011](adr/0011-deployment-12factor.md)).
-- **Time:** the MVP is Sprint 1 (one week, until 2026-11-03) and Sprint 2 (two weeks, until
-  2026-11-17). Sprint 3, from 2026-11-18 to 2026-11-24, is for the remaining requirements, and a
+- **Time:** Sprint 1 (one week, until 2026-11-03) and Sprint 2 (two weeks, until 2026-11-17)
+  built the MVP, released as `v0.3.0` on 2026-11-28 with the first work of Sprint 3 and the fixes
+  of its review. Sprint 3, from 2026-11-18 to 2026-11-24, is for the remaining requirements, and a
   reserve week until 2026-12-01 is for delays and fixes.
 - **Data sources:** Málaga open data, OpenStreetMap and Open-Meteo for the weather, with their
   usage policies ([ADR-0002](adr/0002-open-street-map.md), [ADR-0009](adr/0009-urban-data-source.md),
@@ -78,10 +79,10 @@ same REST API and a set of TypeScript packages ([ADR-0007](adr/0007-client-appli
 | Backend API | Spring Boot, REST, contract first | [ADR-0008](adr/0008-backend.md), [ADR-0010](adr/0010-modular-monolith.md) | Yes; the second factor of staff ([ADR-0021](adr/0021-multi-factor-authentication.md)) since #57 |
 | Database | PostgreSQL with PostGIS, Flyway migrations | [ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geospatial-data-management.md), [ADR-0014](adr/0014-database-migrations-flyway.md) | Yes |
 | Tiles builder | One-off process that builds the base map | [ADR-0016](adr/0016-self-hosted-osm-base-map.md) | Yes |
-| Evidence storage | Docker volume behind a storage interface | [ADR-0013](adr/0013-evidence-storage.md) | Yes, in the API (#192), the mobile upload (#193) and the web gallery (#194) |
+| Evidence storage | Cloudinary behind a storage interface; a Docker volume until #344 | [ADR-0027](adr/0027-evidence-in-an-external-image-service.md), which supersedes [ADR-0013](adr/0013-evidence-storage.md) | The volume, in the API (#192), the mobile upload (#193) and the web gallery (#194); Cloudinary no, Planned: #344 |
 | Reverse proxy | nginx, the single published entry point, that also serves the web app and the base map | [ADR-0017](adr/0017-reverse-proxy.md) | Yes (#199, #200) |
 | Cache | Redis | [ADR-0022](adr/0022-redis-from-measurements.md), which supersedes [ADR-0012](adr/0012-cache-redis.md) | No, until a measurement or a second replica asks for it |
-| Load test observability | Prometheus and Grafana, with the backend's Micrometer metrics; development only | [ADR-0023](adr/0023-load-test-observability.md) | Yes, in the `observability` profile of the development Compose (#176) |
+| Load test observability | Prometheus and Grafana, with the backend's Micrometer metrics, and the backend's structured logs in Loki, collected by Grafana Alloy; development only | [ADR-0023](adr/0023-load-test-observability.md), amended by [ADR-0030](adr/0030-structured-logs.md) | The metrics, in the `observability` profile of the development Compose (#176); the logs, no (Planned: #365) |
 
 Where to look for more:
 
@@ -240,7 +241,7 @@ recorded yet (T1 of #67).
 
 ## 🚧 Accepted Risks
 
-Known limits the team accepts for now. A review does not report them (*Sprint review* in
+Known limits the team accepts for now. A review does not report them (*Release review* in
 `CONTRIBUTING.md`); each one is revisited when its source says.
 
 | Risk | Effect | Source |
@@ -249,7 +250,7 @@ Known limits the team accepts for now. A review does not report them (*Sprint re
 | The sign-in limit is per email and address | One address can still try 5 passwords on each of many emails | [Security guide](security.md), *Rate limits* |
 | Clients behind one public address share the rate limits | A university wifi shares the 10 sign-ups per hour, and someone on the same network can block a person's sign-in | [Security guide](security.md), *Rate limits*; #159 |
 | Trust on first use of the second factor: while a staff account has no second factor (after #57 is deployed, after a reset, and for a new account), whoever knows its password can enrol their own phone first | The real user's codes are refused and they need an administrator to reset it | [Security guide](security.md), *Second factor*; [ADR-0021](adr/0021-multi-factor-authentication.md) |
-| The limit of wrong second-factor codes is per account, and a right password does not give the attempts back | Whoever has the password can lock the real user out of the code step for up to 15 minutes; the counter also lives in the backend process | [Security guide](security.md), *Second factor* and *Rate limits* |
+| The limits of wrong second-factor codes are per account, and a right password does not give the attempts back | Whoever has the password can lock the real user out of the code step: for up to 15 minutes with the limit per window, whose counter lives in the backend process, and until an administrator resets it once they reach 100 consecutive wrong codes (#435) | [Security guide](security.md), *Second factor* and *Rate limits* |
 | A password change does not ask for the second factor | Whoever knows a staff password can change it without the phone and lock the real user out until an administrator acts; a sign-in with that password still needs the code | [Security guide](security.md), *Second factor* |
 | The API documentation is public (`/swagger-ui.html`, `/v3/api-docs`, `/openapi.yml`) | Anyone can read the contract, which is public by design | [Security guide](security.md), *Permission matrix*; [API guide](api.md) says how to turn it off |
 | The audit trigger guards against mistakes, not against the database owner | Someone with the owner or superuser account can disable it; a user who appears in the audit trail cannot be deleted | [Security guide](security.md), *Audit trail* |
@@ -259,11 +260,11 @@ Known limits the team accepts for now. A review does not report them (*Sprint re
 
 ## 📋 ADRs Without a Measurable Evaluation
 
-ADR-0013, ADR-0014, ADR-0017, ADR-0018, ADR-0020, ADR-0021, ADR-0022, ADR-0023 and ADR-0031 state a
-metric and a threshold, and ADR-0016 has thresholds for size and build time ("smooth on a mid-range phone" is
-not measurable yet). ADR-0024 and ADR-0032 are only *Proposed*, ADR-0012 is superseded by ADR-0022,
-and ADR-0019 by ADR-0031. The accepted ADRs below have no measurable evaluation; the scenario that
-would evaluate each one:
+ADR-0014, ADR-0017, ADR-0018, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0027, ADR-0028,
+ADR-0030 and ADR-0031 state a metric and a threshold, and ADR-0016 has thresholds for size and
+build time ("smooth on a mid-range phone" is not measurable yet). ADR-0024 and ADR-0032 are only
+*Proposed*, ADR-0012 is superseded by ADR-0022, ADR-0013 by ADR-0027 and ADR-0019 by ADR-0031.
+The accepted ADRs below have no measurable evaluation; the scenario that would evaluate each one:
 
 | ADR | Scenario that would evaluate it |
 | --- | --- |

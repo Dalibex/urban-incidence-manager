@@ -81,7 +81,7 @@ class IncidentCommentApiIT {
         analyst = user(Role.ANALYST);
         department =
                 jdbc.queryForObject(
-                        "INSERT INTO department (name) VALUES (?) RETURNING id",
+                        "INSERT INTO department (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         "Street lighting " + UUID.randomUUID());
     }
@@ -89,18 +89,25 @@ class IncidentCommentApiIT {
     @AfterEach
     void deleteTheRowsOfTheTest() {
         for (UUID incident : createdIncidents) {
-            jdbc.update("DELETE FROM comment WHERE incident_id = ?", incident);
-            TestHistories.delete(jdbc, "incident_id = ?", incident);
-            jdbc.update("DELETE FROM assignment WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM location WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM incident WHERE id = ?", incident);
+            jdbc.update(
+                    "DELETE FROM comment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            TestHistories.delete(
+                    jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
+            jdbc.update(
+                    "DELETE FROM assignment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update(
+                    "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
         }
-        jdbc.update("DELETE FROM department WHERE id = ?", department);
+        jdbc.update("DELETE FROM department WHERE public_id = ?", department);
         // The audit trail is append-only and references its actor: a user who acted in it stays,
         // with a random email, so it cannot clash with another test.
         for (UUID user : createdUsers) {
             jdbc.update(
-                    "DELETE FROM users u WHERE u.id = ?"
+                    "DELETE FROM users u WHERE u.public_id = ?"
                             + " AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.actor_id = u.id)",
                     user);
         }
@@ -123,8 +130,8 @@ class IncidentCommentApiIT {
 
         List<Map<String, Object>> rows =
                 jdbc.queryForList(
-                        "SELECT author_id, text, visible_to_citizen FROM comment"
-                                + " WHERE incident_id = ? ORDER BY created_at, id",
+                        "SELECT (SELECT public_id FROM users WHERE id = author_id) AS author_id, text, visible_to_citizen FROM comment"
+                                + " WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?) ORDER BY created_at, id",
                         incident);
         assertThat(rows)
                 .extracting(row -> row.get("author_id"))
@@ -262,7 +269,9 @@ class IncidentCommentApiIT {
     void aFormerTechnicianGetsNotFound() throws Exception {
         UUID incident = assignedTo(technician);
         comment(technician, incident, body(NOTE)).andExpect(status().isCreated());
-        jdbc.update("UPDATE assignment SET is_active = false WHERE incident_id = ?", incident);
+        jdbc.update(
+                "UPDATE assignment SET is_active = false WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                incident);
         assign(incident, otherTechnician);
 
         expectNotFound(comment(technician, incident, body(NOTE)));
@@ -287,7 +296,7 @@ class IncidentCommentApiIT {
         }
         List<String> expected =
                 jdbc.queryForList(
-                        "SELECT id::text FROM comment WHERE incident_id = ? ORDER BY created_at, id",
+                        "SELECT public_id::text FROM comment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?) ORDER BY created_at, id",
                         String.class,
                         incident);
 
@@ -338,8 +347,9 @@ class IncidentCommentApiIT {
         UUID incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status,"
-                                + " reported_at, updated_at) VALUES (?, 'Broken streetlight',"
-                                + " 'The lamp is off.', 'ASSIGNED', ?, ?) RETURNING id",
+                                + " reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', 'ASSIGNED', ?, ?) RETURNING public_id",
                         UUID.class,
                         citizen,
                         Timestamp.from(REPORTED_AT),
@@ -347,11 +357,15 @@ class IncidentCommentApiIT {
         createdIncidents.add(incident);
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
         jdbc.update(
-                "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
-                        + " new_status, visible_to_citizen) VALUES (?, ?, ?, NULL, 'REPORTED', true)",
+                "INSERT INTO status_change (incident_id, actor_id, instant,"
+                        + " previous_status, new_status, visible_to_citizen) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, NULL, 'REPORTED',"
+                        + " true)",
                 incident,
                 citizen,
                 Timestamp.from(REPORTED_AT));
@@ -361,8 +375,11 @@ class IncidentCommentApiIT {
 
     private void assign(UUID incident, UUID assignee) {
         jdbc.update(
-                "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at, is_active)"
-                        + " VALUES (?, ?, ?, ?, true)",
+                "INSERT INTO assignment (incident_id, department_id, technician_id,"
+                        + " assigned_at, is_active) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, true)",
                 incident,
                 department,
                 assignee,
@@ -371,8 +388,10 @@ class IncidentCommentApiIT {
 
     private void insertComment(UUID incident, UUID author, String text, Instant createdAt) {
         jdbc.update(
-                "INSERT INTO comment (incident_id, author_id, text, created_at, visible_to_citizen)"
-                        + " VALUES (?, ?, ?, ?, false)",
+                "INSERT INTO comment (incident_id, author_id, text, created_at,"
+                        + " visible_to_citizen) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?, false)",
                 incident,
                 author,
                 text,
@@ -383,7 +402,7 @@ class IncidentCommentApiIT {
         UUID user =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                                + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                         UUID.class,
                         "Test " + role,
                         role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -394,7 +413,9 @@ class IncidentCommentApiIT {
 
     private int commentCount(UUID incident) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM comment WHERE incident_id = ?", Integer.class, incident);
+                "SELECT count(*) FROM comment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                Integer.class,
+                incident);
     }
 
     private ResultActions comment(UUID caller, UUID incident, String body) throws Exception {
@@ -431,7 +452,8 @@ class IncidentCommentApiIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     private static void expectUnprocessable(ResultActions result, String... fields)

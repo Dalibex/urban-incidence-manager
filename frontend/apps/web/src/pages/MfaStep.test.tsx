@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, findFormMessage, json, renderApp } from '../test-utils';
 
 // The step of the sign-in page that asks for the code of the authenticator app (#57, ADR-0021,
 // case T15 of #77): staff sign in with the password, then with a code; the first time they set it up.
@@ -72,6 +72,7 @@ describe('second factor step', () => {
 
     await enterPassword();
     expect(await screen.findByRole('heading', { name: 'Enter your code' })).toBeDefined();
+    await waitFor(() => expect(document.title).toBe('Enter your code · UrbanPulse'));
     // No session exists before the code: nothing asked who the user is.
     expect(fetch.mock.calls.some(([request]) => request.url.endsWith('/users/me'))).toBe(false);
     const field = screen.getByLabelText('Code');
@@ -93,9 +94,12 @@ describe('second factor step', () => {
     await enterPassword();
     await enterCode('12345');
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Enter the 6 digits the app shows.',
-    );
+    const field = await screen.findByRole('textbox', {
+      name: 'Code',
+      description: 'Enter the 6 digits the app shows.',
+    });
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(field);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -111,9 +115,11 @@ describe('second factor step', () => {
     await enterPassword();
     await enterCode('000000');
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'That code is not correct. Check the app and type the one it shows now.',
-    );
+    expect(
+      await findFormMessage(
+        'That code is not correct. Check the app and type the one it shows now.',
+      ),
+    ).toBeDefined();
     expect((screen.getByLabelText('Code') as HTMLInputElement).value).toBe('');
     await enterCode();
     expect(await screen.findByRole('heading', { name: 'Inbox' })).toBeDefined();
@@ -135,9 +141,9 @@ describe('second factor step', () => {
     await enterPassword();
     await enterCode();
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Your sign-in has expired. Enter your password again.',
-    );
+    expect(
+      await findFormMessage('Your sign-in has expired. Enter your password again.'),
+    ).toBeDefined();
     expect(screen.getByLabelText('Password')).toBeDefined();
     // The password of the first attempt does not stay on the screen.
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
@@ -156,9 +162,10 @@ describe('second factor step', () => {
 
     const password = await screen.findByLabelText('Password');
     await waitFor(() => expect(document.activeElement).toBe(password));
-    expect(document.getElementById(password.getAttribute('aria-describedby')!)?.textContent).toBe(
-      'Your sign-in has expired. Enter your password again.',
-    );
+    const message = await findFormMessage('Your sign-in has expired. Enter your password again.');
+    expect(
+      document.getElementById(password.getAttribute('aria-describedby')!)?.contains(message),
+    ).toBe(true);
     expect(password.getAttribute('aria-invalid')).toBeNull();
   });
 
@@ -184,9 +191,11 @@ describe('second factor step', () => {
     await enterPassword();
     await enterCode();
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Your code was accepted, but the sign-in could not be finished. Enter your password again.',
-    );
+    expect(
+      await findFormMessage(
+        'Your code was accepted, but the sign-in could not be finished. Enter your password again.',
+      ),
+    ).toBeDefined();
     expect(screen.getByLabelText('Password')).toBeDefined();
     expect(screen.queryByLabelText('Code')).toBeNull();
     // The new session is revoked on the server, not only forgotten here.
@@ -213,10 +222,30 @@ describe('second factor step', () => {
     await enterPassword();
     await enterCode();
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'This account is disabled. Ask an administrator to enable it.',
-    );
+    expect(
+      await findFormMessage('This account is disabled. Ask an administrator to enable it.'),
+    ).toBeDefined();
     expect(screen.getByLabelText('Password')).toBeDefined();
+  });
+
+  // #435: once the code step is locked no code can answer it, so the form does not ask for another.
+  it('goes back to the password and names the administrator when the code step is locked', async () => {
+    const fetch = fakeApi({
+      ...challengeAnswer(),
+      'POST /mfa-verifications': problem(403, 'MFA_LOCKED'),
+    });
+    renderApp(PATHS.signIn, { fetch });
+
+    await enterPassword();
+    await enterCode();
+
+    expect(
+      await findFormMessage(
+        'Too many wrong codes. Ask an administrator to reset your second factor, then set it up again.',
+      ),
+    ).toBeDefined();
+    expect(screen.getByLabelText('Password')).toBeDefined();
+    expect(screen.queryByLabelText('Code')).toBeNull();
   });
 
   it('tells the user to wait after too many wrong codes, and stays on the step', async () => {
@@ -229,9 +258,9 @@ describe('second factor step', () => {
     await enterPassword();
     await enterCode();
 
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Too many wrong codes. Wait a few minutes and try again.',
-    );
+    expect(
+      await findFormMessage('Too many wrong codes. Wait a few minutes and try again.'),
+    ).toBeDefined();
     expect(screen.getByLabelText('Code')).toBeDefined();
     expect(screen.queryByLabelText('Password')).toBeNull();
   });
@@ -262,7 +291,7 @@ describe('second factor step', () => {
     await enterPassword();
     await enterCode();
 
-    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(await findFormMessage(message)).toBeDefined();
     expect(screen.queryByLabelText('Password')).toBeNull();
     expect((screen.getByLabelText('Code') as HTMLInputElement).value).toBe('123456');
     await userEvent.click(screen.getByRole('button', { name: 'Verify' }));
@@ -288,7 +317,13 @@ describe('second factor step', () => {
 
     await enterPassword();
     await enterCode();
-    await userEvent.click(await screen.findByRole('button', { name: 'Verifying…' }));
+    const verify = await screen.findByRole('button', { name: 'Verify' });
+    expect(verify.getAttribute('aria-busy')).toBe('true');
+    expect(verify.textContent).toContain('Verifying…');
+    expect(
+      screen.getByRole('button', { name: 'Back to sign in' }).getAttribute('aria-disabled'),
+    ).toBe('true');
+    await userEvent.click(verify);
     release();
 
     await screen.findByText(/That code is not correct/);
@@ -302,7 +337,10 @@ describe('second factor step', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Back to sign in' }));
 
     expect(screen.getByLabelText('Password')).toBeDefined();
-    expect(screen.queryByRole('alert')?.textContent ?? '').toBe('');
+    // Every message of the page is empty: the user asked, nothing failed.
+    expect(screen.getAllByRole('status').map((region) => region.textContent)).toEqual(
+      screen.getAllByRole('status').map(() => ''),
+    );
   });
 });
 
@@ -323,6 +361,7 @@ describe('second factor enrolment', () => {
     await enterPassword();
 
     expect(await screen.findByRole('heading', { name: 'Set up your second factor' })).toBeDefined();
+    await waitFor(() => expect(document.title).toBe('Set up your second factor · UrbanPulse'));
     // The QR code is the otpauth URI; its text version is the secret, for manual entry.
     expect(await screen.findByRole('img', { name: /QR code to add UrbanPulse/ })).toBeDefined();
     expect(screen.getByText(ENROLLMENT.secret)).toBeDefined();
@@ -357,9 +396,9 @@ describe('second factor enrolment', () => {
     renderApp(PATHS.signIn, { fetch });
 
     await enterPassword();
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'The setup could not be started. Try again in a moment.',
-    );
+    expect(
+      await findFormMessage('The setup could not be started. Try again in a moment.'),
+    ).toBeDefined();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByLabelText('Code')).toBeDefined();
@@ -377,11 +416,9 @@ describe('second factor enrolment', () => {
 
     await enterPassword();
 
-    await waitFor(() =>
-      expect(screen.getByRole('alert').textContent).toBe(
-        'Your sign-in has expired. Enter your password again.',
-      ),
-    );
+    expect(
+      await findFormMessage('Your sign-in has expired. Enter your password again.'),
+    ).toBeDefined();
     expect(screen.getByLabelText('Password')).toBeDefined();
   });
 

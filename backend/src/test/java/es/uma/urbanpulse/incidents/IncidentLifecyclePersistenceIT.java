@@ -18,6 +18,8 @@ import es.uma.urbanpulse.incidents.entity.StatusChange;
 import es.uma.urbanpulse.incidents.entity.TransitionDetails;
 import es.uma.urbanpulse.incidents.repository.IncidentRepository;
 import es.uma.urbanpulse.incidents.repository.StatusChangeRepository;
+import es.uma.urbanpulse.incidents.service.IncidentQueryService;
+import es.uma.urbanpulse.shared.web.PageRequests;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -63,7 +65,7 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
                 operator,
                 TransitionDetails.assignment(department, technician),
                 LATER.plusSeconds(60));
-        UUID id = incident.getId();
+        Long id = incident.getId();
         flushAndClear();
 
         Incident found = incidents.findById(id).orElseThrow();
@@ -79,14 +81,14 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
                                         + " WHERE incident_id = ? AND new_status = 'ASSIGNED'",
                                 String.class,
                                 id))
-                .isEqualTo(technician.getId().toString());
+                .isEqualTo(technician.getPublicId().toString());
     }
 
     // #180: the history is never rewritten, not even with native SQL (V17).
     @Test
     void theDatabaseRefusesToRewriteTheHistory() {
         Incident incident = incidents.save(reported(persistedUser(Role.CITIZEN)));
-        UUID id = incident.getId();
+        Long id = incident.getId();
         flushAndClear();
 
         assertThatThrownBy(
@@ -94,7 +96,7 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
                                 queryNative(
                                         "UPDATE status_change SET reason = 'Rewritten'"
                                                 + " WHERE incident_id = ? RETURNING id",
-                                        UUID.class,
+                                        Long.class,
                                         id))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("status_change is append-only: UPDATE");
@@ -104,7 +106,7 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
     @Test
     void theDatabaseRefusesToDeleteAnEntryOfTheHistory() {
         Incident incident = incidents.save(reported(persistedUser(Role.CITIZEN)));
-        UUID id = incident.getId();
+        Long id = incident.getId();
         flushAndClear();
 
         assertThatThrownBy(
@@ -112,7 +114,7 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
                                 queryNative(
                                         "DELETE FROM status_change WHERE incident_id = ?"
                                                 + " RETURNING id",
-                                        UUID.class,
+                                        Long.class,
                                         id))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("status_change is append-only: DELETE");
@@ -135,13 +137,19 @@ class IncidentLifecyclePersistenceIT extends PersistenceTestSupport {
                 operator,
                 TransitionDetails.assignment(persistedDepartment(), null),
                 LATER);
-        UUID id = incident.getId();
+        Long id = incident.getId();
         flushAndClear();
 
         assertThat(incidents.findById(id).orElseThrow().getStatusChanges())
                 .extracting(StatusChange::getId)
                 .containsExactlyElementsOf(
-                        statusChanges.findHistory(id).stream().map(StatusChange::getId).toList());
+                        statusChanges
+                                .findHistory(
+                                        id,
+                                        false,
+                                        PageRequests.of(0, 100, IncidentQueryService.HISTORY_ORDER))
+                                .map(StatusChange::getId)
+                                .toList());
     }
 
     private Incident reported(User citizen) {

@@ -484,7 +484,7 @@ class PlaceApiIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
-                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",

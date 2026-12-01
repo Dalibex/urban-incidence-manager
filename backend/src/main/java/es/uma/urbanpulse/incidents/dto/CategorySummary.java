@@ -8,6 +8,8 @@ public record CategorySummary(UUID id, String name) {
 
     /** {@code null} while the incident has no category. */
     static CategorySummary of(Category category) {
-        return category == null ? null : new CategorySummary(category.getId(), category.getName());
+        return category == null
+                ? null
+                : new CategorySummary(category.getPublicId(), category.getName());
     }
 }

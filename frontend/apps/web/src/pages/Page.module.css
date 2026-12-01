@@ -1,21 +1,48 @@
+/* The sign-in steps and the notice pages. Every value is a token (theme.ts): a screen that needs a
+   new one adds the token first. */
+
+/* The steps of the sign-in stand outside the shell. */
 .standalone {
   padding: var(--space-xl) var(--space-md);
 }
 
-.page {
-  max-width: 68ch;
+/* One column, no wider than a dialog, that holds down to 320 px. */
+.step {
+  max-width: var(--width-dialog);
   margin: 0 auto;
+}
+
+/* A notice page inside the shell. */
+.page {
+  max-width: var(--width-dialog);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-lg);
+}
+
+.wordmark {
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
 }
 
 .title {
   margin: 0 0 var(--space-sm);
-  font-size: var(--font-size-title);
-  line-height: 1.25;
-  text-wrap: balance;
+  font-size: var(--font-size-page-title);
+  line-height: var(--line-height-tight);
 }
 
 .summary {
-  margin: 0 0 var(--space-md);
+  margin: 0 0 var(--space-lg);
+}
+
+/* An address has no spaces to wrap at, so it breaks where it must instead of overflowing. */
+.email {
+  overflow-wrap: anywhere;
 }
 
 .note {
@@ -23,93 +50,38 @@
   color: var(--color-text-muted);
 }
 
-.link {
-  color: var(--color-primary);
-  text-underline-offset: 3px;
+/* The expiry and the password-change notices, in the flow above the form. */
+.notice {
+  margin: 0 0 var(--space-md);
 }
 
-.form {
+.form,
+.setup {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-  max-width: 360px;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  font-weight: 600;
-}
-
-.field input {
-  padding: var(--space-sm);
-  border: 1px solid var(--color-text-muted);
-  border-radius: 6px;
-  font: inherit;
-  font-weight: 400;
-}
-
+/* A long message, such as one that quotes an address, wraps inside the column. */
+.form,
+.setup,
 .notice {
-  margin: 0 0 var(--space-md);
-  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 
-.error {
-  margin: 0;
-  color: var(--color-danger);
+.setup {
+  margin-bottom: var(--space-lg);
 }
 
-/* Kept in the page while empty, so screen readers announce the message when it appears. */
-.error:empty {
-  display: block;
-  height: 0;
-}
-
-.primaryButton {
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: var(--color-primary);
-  color: var(--color-background);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.primaryButton:hover {
-  background: color-mix(in srgb, var(--color-primary) 85%, var(--color-text));
-}
-
-.primaryButton:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-/* A secondary action next to the primary button, such as going back a step. */
-.textButton {
-  align-self: flex-start;
-  padding: var(--space-xs) 0;
-  border: 0;
-  background: none;
-  color: var(--color-primary);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.textButton:disabled {
-  opacity: 0.6;
-  cursor: progress;
+.back {
+  margin: var(--space-md) 0 0;
 }
 
 /* Quick sign-in for the demo (#167), only rendered with VITE_QUICK_SIGN_IN=true. */
 .quickSignIn {
-  max-width: 360px;
   margin-top: var(--space-xl);
   padding-top: var(--space-md);
-  border-top: 1px solid color-mix(in srgb, var(--color-text-muted) 50%, transparent);
+  border-top: var(--border-width-hairline) solid var(--color-line);
 }
 
 .subtitle {
@@ -123,30 +95,11 @@
   gap: var(--space-sm);
 }
 
-.secondaryButton {
-  padding: var(--space-xs) var(--space-md);
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 50%, transparent);
-  border-radius: 6px;
-  background: var(--color-background);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.secondaryButton:hover:not(:disabled) {
-  border-color: var(--color-text);
-}
-
-.secondaryButton:disabled {
-  opacity: 0.5;
-  cursor: progress;
-}
-
-/* The QR code of the second-factor setup. A light background whatever the theme: scanners need it. */
+/* The QR code of the second-factor setup. A white background whatever the page: scanners need it. */
 .qr {
   align-self: flex-start;
   padding: var(--space-xs);
-  background: #ffffff;
+  background: var(--color-background);
   line-height: 0;
 }
 

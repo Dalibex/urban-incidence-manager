@@ -1,15 +1,18 @@
 import type { components, FieldError, FormResult } from '@urbanpulse/api-client';
 import { useId, useRef, useState, type FormEvent } from 'react';
 
+import { Button } from '../components/Button';
+import { FormMessage } from '../components/FormMessage';
+import { FORBIDDEN_MESSAGE, TOO_MANY_MESSAGE } from './ActionForm';
 import { useAddComment, useReloadIncident } from './incident-queries';
-import styles from './Incidents.module.css';
+import styles from './IncidentDetail.module.css';
+import { characterCount, ReasonField } from './ReasonField';
 
 type Comment = components['schemas']['CommentResponse'];
 
 /**
  * Longest comment the API accepts, in characters (`Comment.MAX_TEXT_LENGTH`). Counted in code
- * points before sending, like the API, so an emoji is one character. The textarea has no
- * `maxLength`: it would count UTF-16 units, and cut a pasted text without saying so.
+ * points before sending, like the API (see `ReasonField`).
  */
 const COMMENT_MAX_LENGTH = 2000;
 
@@ -19,6 +22,8 @@ const TEXT_TOO_LONG = `The comment can have at most ${COMMENT_MAX_LENGTH} charac
 type Outcome =
   | { kind: 'added' }
   | { kind: 'notFound' }
+  | { kind: 'forbidden' }
+  | { kind: 'tooMany' }
   | { kind: 'invalid'; fieldErrors: FieldError[] }
   | { kind: 'unreachable' }
   | { kind: 'failed' };
@@ -49,7 +54,7 @@ export function CommentPanel({ incidentId }: { incidentId: string }) {
       setOutcome({ kind: 'invalid', fieldErrors: [{ field: 'text', message: MISSING_TEXT }] });
       return;
     }
-    if (Array.from(text).length > COMMENT_MAX_LENGTH) {
+    if (characterCount(text) > COMMENT_MAX_LENGTH) {
       setOutcome({ kind: 'invalid', fieldErrors: [{ field: 'text', message: TEXT_TOO_LONG }] });
       return;
     }
@@ -81,29 +86,27 @@ export function CommentPanel({ incidentId }: { incidentId: string }) {
         Comment
       </h3>
       <p className={styles.fieldNote}>For the staff of this incident. The citizen never sees it.</p>
-      <div className={styles.field}>
-        <label htmlFor={`${titleId}-text-field`}>Comment text</label>
-        <textarea
-          id={`${titleId}-text-field`}
-          value={text}
-          rows={3}
-          onChange={(event) => setText(event.target.value)}
-          aria-required
-          aria-invalid={textError ? true : undefined}
-          aria-describedby={textError ? `${titleId}-text` : undefined}
-        />
-        {textError && (
-          <span id={`${titleId}-text`} className={styles.fieldError}>
-            {textError}
-          </span>
-        )}
-      </div>
+      <ReasonField
+        label="Comment text"
+        value={text}
+        onChange={(value) => {
+          setText(value);
+          setOutcome((current) => (current?.kind === 'invalid' ? null : current));
+        }}
+        maxLength={COMMENT_MAX_LENGTH}
+        tooLong={TEXT_TOO_LONG}
+        error={textError}
+        required
+        rows={3}
+      />
       <OutcomeMessage outcome={outcome} onReload={() => void reload()} />
-      <p>
-        <button type="submit" className={styles.primaryButton} disabled={addComment.isPending}>
-          {addComment.isPending ? 'Saving…' : 'Add comment'}
-        </button>
-      </p>
+      <Button
+        type="submit"
+        variant="secondary"
+        label="Add comment"
+        loading={addComment.isPending}
+        loadingLabel="Adding…"
+      />
     </form>
   );
 }
@@ -117,50 +120,49 @@ function outcomeOf(result: Extract<FormResult<Comment>, { ok: false }>): Outcome
   if (failure.status === 404) {
     return { kind: 'notFound' };
   }
+  if (failure.status === 403) {
+    return { kind: 'forbidden' };
+  }
+  if (failure.status === 429) {
+    return { kind: 'tooMany' };
+  }
   if (failure.status === 422 && result.fieldErrors.length > 0) {
     return { kind: 'invalid', fieldErrors: result.fieldErrors };
   }
   return { kind: 'failed' };
 }
 
-function OutcomeMessage({ outcome, onReload }: { outcome: Outcome | null; onReload: () => void }) {
-  if (outcome === null || outcome.kind === 'added') {
-    // Kept in the page while empty, so screen readers announce the message when it appears.
-    return (
-      <p role="status" className={styles.formMessage}>
-        {outcome && 'Comment added.'}
-      </p>
-    );
-  }
+/** What an outcome says; the invalid text shows its own message above. */
+function messageOf(outcome: Outcome): string {
   switch (outcome.kind) {
+    case 'added':
+      return 'Comment added.';
     case 'notFound':
-      return (
-        <div role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          <p>You can no longer see this incident. Reload it to check.</p>
-          <p>
-            <button type="button" className={styles.button} onClick={onReload}>
-              Reload the incident
-            </button>
-          </p>
-        </div>
-      );
+      return 'You can no longer see this incident. Reload it to check.';
+    case 'forbidden':
+      return FORBIDDEN_MESSAGE;
+    case 'tooMany':
+      return TOO_MANY_MESSAGE;
     case 'invalid':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          Check the comment above.
-        </p>
-      );
+      return 'Check the comment above.';
     case 'unreachable':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          The server cannot be reached. Check your connection and try again.
-        </p>
-      );
+      return 'The server cannot be reached. Check your connection and try again.';
     case 'failed':
-      return (
-        <p role="alert" className={`${styles.formMessage} ${styles.formError}`}>
-          The comment could not be saved. Try again in a moment.
-        </p>
-      );
+      return 'The comment could not be saved. Try again in a moment.';
   }
+}
+
+/** Kept in the page while empty, so screen readers announce the message when it appears. */
+function OutcomeMessage({ outcome, onReload }: { outcome: Outcome | null; onReload: () => void }) {
+  return (
+    <div className={styles.formMessage}>
+      <FormMessage
+        message={outcome === null ? null : messageOf(outcome)}
+        tone={outcome?.kind === 'added' ? 'success' : 'error'}
+      />
+      {outcome?.kind === 'notFound' && (
+        <Button variant="secondary" label="Reload the incident" onPress={onReload} />
+      )}
+    </div>
+  );
 }

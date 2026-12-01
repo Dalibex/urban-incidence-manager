@@ -412,7 +412,7 @@ class IncidentListFilterApiIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
-                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -421,14 +421,14 @@ class IncidentListFilterApiIT {
 
     private UUID category(String name) {
         return jdbc.queryForObject(
-                "INSERT INTO category (name) VALUES (?) RETURNING id",
+                "INSERT INTO category (name) VALUES (?) RETURNING public_id",
                 UUID.class,
                 name + " " + UUID.randomUUID());
     }
 
     private UUID department(String name) {
         return jdbc.queryForObject(
-                "INSERT INTO department (name) VALUES (?) RETURNING id",
+                "INSERT INTO department (name) VALUES (?) RETURNING public_id",
                 UUID.class,
                 name + " " + UUID.randomUUID());
     }
@@ -438,10 +438,11 @@ class IncidentListFilterApiIT {
             UUID reporter, String status, String priority, UUID categoryId, Instant reportedAt) {
         UUID incident =
                 jdbc.queryForObject(
-                        "INSERT INTO incident (reporter_id, category_id, title, description, status,"
-                                + " priority, priority_reason, priority_source, reported_at, updated_at)"
-                                + " VALUES (?, ?, 'Broken streetlight', 'The lamp is off.', ?, ?, ?, ?, ?, ?)"
-                                + " RETURNING id",
+                        "INSERT INTO incident (reporter_id, category_id, title, description,"
+                                + " status, priority, priority_reason, priority_source, reported_at,"
+                                + " updated_at) VALUES ((SELECT id FROM users WHERE public_id = ?),"
+                                + " (SELECT id FROM category WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', ?, ?, ?, ?, ?, ?) RETURNING public_id",
                         UUID.class,
                         reporter,
                         categoryId,
@@ -453,15 +454,19 @@ class IncidentListFilterApiIT {
                         Timestamp.from(reportedAt));
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
         return incident;
     }
 
     private void assign(UUID incident, UUID department, UUID assignedTechnician, boolean active) {
         jdbc.update(
-                "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at, is_active)"
-                        + " VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO assignment (incident_id, department_id, technician_id,"
+                        + " assigned_at, is_active) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?)",
                 incident,
                 department,
                 assignedTechnician,
@@ -471,7 +476,8 @@ class IncidentListFilterApiIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     /** {@code GET /incidents} as {@code caller}, with the query parameters as name, value pairs. */

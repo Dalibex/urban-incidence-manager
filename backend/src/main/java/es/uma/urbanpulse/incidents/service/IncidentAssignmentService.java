@@ -77,7 +77,7 @@ public class IncidentAssignmentService {
         var unknown = new LinkedHashMap<String, FieldError>();
         Department department = null;
         if (request.departmentId() != null) {
-            department = departments.findById(request.departmentId()).orElse(null);
+            department = departments.findByPublicId(request.departmentId()).orElse(null);
             if (department == null) {
                 unknown.put(
                         "departmentId",
@@ -86,7 +86,7 @@ public class IncidentAssignmentService {
         }
         User technician = null;
         if (request.technicianId() != null) {
-            technician = users.findById(request.technicianId()).orElse(null);
+            technician = users.findByPublicId(request.technicianId()).orElse(null);
             if (technician == null) {
                 // The same message as a user who is not a technician: the operator only needs to
                 // choose another one, and the API does not reveal which user ids exist.

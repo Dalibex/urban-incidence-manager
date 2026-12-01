@@ -58,27 +58,30 @@ class IncidentClassificationServiceIT {
         otherOperator = user(Role.MUNICIPAL_OPERATOR);
         category =
                 jdbc.queryForObject(
-                        "SELECT id FROM category WHERE is_active ORDER BY name LIMIT 1",
+                        "SELECT public_id FROM category WHERE is_active ORDER BY name LIMIT 1",
                         UUID.class);
         incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
-                                + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.',"
-                                + " 'REPORTED', ?, ?) RETURNING id",
+                                + " updated_at) VALUES ((SELECT id FROM users WHERE public_id = ?),"
+                                + " 'Broken streetlight', 'The lamp is off.', 'REPORTED', ?, ?)"
+                                + " RETURNING public_id",
                         UUID.class,
                         user(Role.CITIZEN),
                         Timestamp.from(MONDAY),
                         Timestamp.from(MONDAY));
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?), ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
     }
 
     @AfterEach
     void deleteTheIncident() {
-        jdbc.update("DELETE FROM location WHERE incident_id = ?", incident);
-        jdbc.update("DELETE FROM incident WHERE id = ?", incident);
+        jdbc.update(
+                "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                incident);
+        jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
     }
 
     // T9: both operators read the same version; the second one gets 409.
@@ -104,7 +107,7 @@ class IncidentClassificationServiceIT {
                                 transaction.executeWithoutResult(
                                         status -> {
                                             // The incident is read in this transaction at `read`...
-                                            incidents.findById(incident).orElseThrow();
+                                            incidents.findById(incidentKey()).orElseThrow();
                                             // ...another operator commits a change meanwhile...
                                             changeFromAnotherConnection();
                                             // ...and this classification is saved on what it read.
@@ -128,7 +131,7 @@ class IncidentClassificationServiceIT {
         try (var connection = dataSource.getConnection();
                 var update =
                         connection.prepareStatement(
-                                "UPDATE incident SET version = version + 1 WHERE id = ?")) {
+                                "UPDATE incident SET version = version + 1 WHERE public_id = ?")) {
             connection.setAutoCommit(true);
             update.setObject(1, incident);
             assertThat(update.executeUpdate()).isEqualTo(1);
@@ -140,21 +143,26 @@ class IncidentClassificationServiceIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?,"
-                        + " '{bcrypt}not-used', ?) RETURNING id",
+                        + " '{bcrypt}not-used', ?) RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
                 role.name());
     }
 
+    private Long incidentKey() {
+        return jdbc.queryForObject(
+                "SELECT id FROM incident WHERE public_id = ?", Long.class, incident);
+    }
+
     private int storedVersion() {
         return jdbc.queryForObject(
-                "SELECT version FROM incident WHERE id = ?", Integer.class, incident);
+                "SELECT version FROM incident WHERE public_id = ?", Integer.class, incident);
     }
 
     private String storedPriority() {
         return jdbc.queryForObject(
-                "SELECT priority FROM incident WHERE id = ?", String.class, incident);
+                "SELECT priority FROM incident WHERE public_id = ?", String.class, incident);
     }
 
     private int auditActors() {

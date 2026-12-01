@@ -15,9 +15,9 @@ import java.util.UUID;
  *
  * <p>Serializable because Spring Security's {@code Authentication}, which holds it, is.
  *
- * @param id user id ({@code sub})
+ * @param id public id of the user ({@code sub})
  * @param role the user's role ({@code role})
- * @param sessionId id of the refresh token issued with the access token ({@code sid})
+ * @param sessionId public id of the refresh token issued with the access token ({@code sid})
  */
 public record AuthenticatedUser(UUID id, Role role, UUID sessionId) implements Serializable {
 

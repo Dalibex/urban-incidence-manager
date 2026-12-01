@@ -27,7 +27,7 @@ describe('inbox filters', () => {
       fetch: emptyInbox(requests),
     });
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     const query = requests.at(-1)!;
     expect(query.has('status')).toBe(false);
     expect(query.getAll('priority')).toEqual(['HIGH']);
@@ -43,7 +43,7 @@ describe('inbox filters', () => {
       fetch: emptyInbox(requests),
     });
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     const ticked = screen
       .getAllByRole<HTMLInputElement>('checkbox')
       .filter((checkbox) => checkbox.checked)
@@ -73,12 +73,12 @@ describe('inbox filters', () => {
       fetch: emptyInbox(requests),
     });
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     const [, emptyState] = screen.getAllByRole('button', { name: 'Clear filters' });
     await userEvent.click(emptyState!);
 
     expect(router.state.location.search).toBe('');
-    expect(await screen.findByText('There are no incidents yet.')).toBeDefined();
+    expect(await screen.findByText('There are no incidents yet')).toBeDefined();
     // The button goes away with the empty state; the focus stays in the filters (#211 review).
     expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Reported' }));
   });
@@ -102,7 +102,7 @@ describe('inbox filters', () => {
     available = true;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(requests.at(-1)!.getAll('priority')).toEqual(['HIGH']);
   });
 });
@@ -137,7 +137,7 @@ describe('inbox with several categories and departments', () => {
       { role: 'MUNICIPAL_OPERATOR', fetch: inboxWithOptions(requests) },
     );
 
-    await screen.findByText('No incidents match these filters.');
+    await screen.findByText('No incidents match these filters');
     expect(await screen.findByRole('button', { name: 'Category: 2 categories' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Department: 2 departments' })).toBeDefined();
     const query = requests.at(-1)!;
@@ -194,7 +194,7 @@ describe('inbox page of the address', () => {
     });
     renderApp(`${PATHS.inbox}?page=9999999999`, { role: 'MUNICIPAL_OPERATOR', fetch });
 
-    expect(await screen.findByText('Page 9999999999 has no incidents.')).toBeDefined();
+    expect(await screen.findByText('Page 9999999999 has no incidents')).toBeDefined();
     expect(screen.queryByText(/could not be loaded/)).toBeNull();
     expect(requests.at(-1)!.get('page')).toBe(String(Math.floor(INT32_MAX / 20)));
   });

@@ -74,6 +74,7 @@ class IncidentLifecycleServiceIT {
     private UUID technician;
     private UUID analyst;
     private UUID incident;
+    private Long incidentKey;
 
     @BeforeEach
     void reportAnIncident() {
@@ -82,15 +83,15 @@ class IncidentLifecycleServiceIT {
                     var lighting = new Category();
                     lighting.setName("Lighting " + UUID.randomUUID());
                     entityManager.persist(lighting);
-                    category = lighting.getId();
+                    category = lighting.getPublicId();
 
                     var reporter = persistedUser(Role.CITIZEN);
                     var staff = persistedUser(Role.MUNICIPAL_OPERATOR);
-                    citizen = reporter.getId();
-                    otherCitizen = persistedUser(Role.CITIZEN).getId();
-                    operator = staff.getId();
-                    technician = persistedUser(Role.TECHNICIAN).getId();
-                    analyst = persistedUser(Role.ANALYST).getId();
+                    citizen = reporter.getPublicId();
+                    otherCitizen = persistedUser(Role.CITIZEN).getPublicId();
+                    operator = staff.getPublicId();
+                    technician = persistedUser(Role.TECHNICIAN).getPublicId();
+                    analyst = persistedUser(Role.ANALYST).getPublicId();
 
                     var location = new Location();
                     location.setCoordinates(WGS84.createPoint(new Coordinate(-4.4214, 36.7213)));
@@ -108,17 +109,18 @@ class IncidentLifecycleServiceIT {
                             Priority.LOW, "Side street", PrioritySource.MANUAL, staff, REPORTED_AT);
                     // The report cascades to its location.
                     entityManager.persist(reported);
-                    incident = reported.getId();
+                    incident = reported.getPublicId();
+                    incidentKey = reported.getId();
                 });
     }
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
-        TestHistories.delete(jdbc, "incident_id = ?", incident);
-        jdbc.update("DELETE FROM location WHERE incident_id = ?", incident);
-        jdbc.update("DELETE FROM incident WHERE id = ?", incident);
-        jdbc.update("DELETE FROM category WHERE id = ?", category);
-        createdUsers.forEach(user -> jdbc.update("DELETE FROM users WHERE id = ?", user));
+        TestHistories.delete(jdbc, "incident_id = ?", incidentKey);
+        jdbc.update("DELETE FROM location WHERE incident_id = ?", incidentKey);
+        jdbc.update("DELETE FROM incident WHERE id = ?", incidentKey);
+        jdbc.update("DELETE FROM category WHERE public_id = ?", category);
+        createdUsers.forEach(user -> jdbc.update("DELETE FROM users WHERE public_id = ?", user));
     }
 
     @Test
@@ -157,7 +159,7 @@ class IncidentLifecycleServiceIT {
                                 transaction.executeWithoutResult(
                                         status -> {
                                             // The incident is read in this transaction at `read`...
-                                            incidents.findById(incident).orElseThrow();
+                                            incidents.findById(incidentKey).orElseThrow();
                                             // ...another user commits a change meanwhile...
                                             changeFromAnotherConnection();
                                             // ...and the service applies its own on what it read.
@@ -271,7 +273,7 @@ class IncidentLifecycleServiceIT {
                         connection.prepareStatement(
                                 "UPDATE incident SET version = version + 1 WHERE id = ?")) {
             connection.setAutoCommit(true);
-            update.setObject(1, incident);
+            update.setObject(1, incidentKey);
             assertThat(update.executeUpdate()).isEqualTo(1);
         } catch (SQLException e) {
             throw new IllegalStateException(e);
@@ -280,19 +282,19 @@ class IncidentLifecycleServiceIT {
 
     private String storedStatus() {
         return jdbc.queryForObject(
-                "SELECT status FROM incident WHERE id = ?", String.class, incident);
+                "SELECT status FROM incident WHERE id = ?", String.class, incidentKey);
     }
 
     private int storedVersion() {
         return jdbc.queryForObject(
-                "SELECT version FROM incident WHERE id = ?", Integer.class, incident);
+                "SELECT version FROM incident WHERE id = ?", Integer.class, incidentKey);
     }
 
     private List<String> storedHistory() {
         return jdbc.queryForList(
                 "SELECT new_status FROM status_change WHERE incident_id = ? ORDER BY instant, id",
                 String.class,
-                incident);
+                incidentKey);
     }
 
     private User persistedUser(Role role) {
@@ -302,7 +304,7 @@ class IncidentLifecycleServiceIT {
         user.setPasswordHash("not-a-real-hash");
         user.setRole(role);
         entityManager.persist(user);
-        createdUsers.add(user.getId());
+        createdUsers.add(user.getPublicId());
         return user;
     }
 
