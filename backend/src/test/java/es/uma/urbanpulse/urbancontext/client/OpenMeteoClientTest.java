@@ -47,7 +47,6 @@ import tools.jackson.databind.json.JsonMapper;
 class OpenMeteoClientTest {
 
     private static final Duration TIMEOUT = Duration.ofMillis(300);
-    private static final int MAX_BODY_BYTES = 64 * 1024;
 
     private HttpServer server;
     private volatile int status;
@@ -125,218 +124,6 @@ class OpenMeteoClientTest {
         return clientThrough("http://127.0.0.1:" + port, null, meters);
     }
 
-    @Test
-    void readsTheCurrentValuesAndAsksForThem() {
-        body =
-                """
-                {"current":{"time":"2026-11-17T20:45","interval":900,
-                 "weather_code":61,"wind_speed_10m":12.5,"precipitation":0.4}}
-                """;
-
-        var reading = client.currentWeather(36.7213, -4.4214);
-
-        assertThat(reading.observedAt()).isEqualTo(Instant.parse("2026-11-17T20:45:00Z"));
-        assertThat(reading.weatherCode()).isEqualTo(61);
-        assertThat(reading.windSpeedKmh()).isEqualTo(12.5);
-        assertThat(reading.precipitationMm()).isEqualTo(0.4);
-        assertThat(path.get()).isEqualTo("/v1/forecast");
-        assertThat(query.get())
-                .contains("latitude=36.7213")
-                .contains("longitude=-4.4214")
-                .contains("timezone=GMT")
-                .contains("weather_code")
-                .contains("wind_speed_10m")
-                .contains("precipitation");
-        assertThat(client.source()).isEqualTo("Open-Meteo");
-    }
-
-    @Test
-    void aCurrentWithoutAWeatherCodeIsAReadingWithNullCode() {
-        body = "{\"current\":{\"time\":\"2026-11-17T20:45\",\"wind_speed_10m\":3.0}}";
-
-        var reading = client.currentWeather(36.7, -4.4);
-
-        assertThat(reading.weatherCode()).isNull();
-        assertThat(reading.windSpeedKmh()).isEqualTo(3.0);
-        assertThat(reading.precipitationMm()).isNull();
-    }
-
-    @Test
-    void aCurrentWithoutATimeHasNoObservationInstant() {
-        body = "{\"current\":{\"weather_code\":0}}";
-
-        var reading = client.currentWeather(36.7, -4.4);
-
-        assertThat(reading.observedAt()).isNull();
-        assertThat(reading.weatherCode()).isZero();
-    }
-
-    @Test
-    void tooManyRequestsIsUnavailable() {
-        status = 429;
-        body = "{\"reason\":\"limit\"}";
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherSourceUnavailableException.class)
-                .hasMessageContaining("429");
-    }
-
-    @Test
-    void aServerErrorIsUnavailable() {
-        status = 503;
-        body = "{}";
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherSourceUnavailableException.class)
-                .hasMessageContaining("503");
-    }
-
-    @Test
-    void aClientErrorIsRejected() {
-        status = 400;
-        body = "{\"error\":true,\"reason\":\"Latitude must be in range\"}";
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherAnswerRejectedException.class)
-                .hasMessageContaining("400");
-    }
-
-    @Test
-    void aNotFoundIsRejected() {
-        status = 404;
-        body = "{\"error\":true}";
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherAnswerRejectedException.class)
-                .hasMessageContaining("404");
-    }
-
-    @Test
-    void aBodyOverTheLimitIsRejected() {
-        body = bodyOfBytes(MAX_BODY_BYTES + 1);
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherAnswerRejectedException.class)
-                .hasMessageContaining("limit");
-    }
-
-    @Test
-    void aBodyAtTheLimitIsRead() {
-        body = bodyOfBytes(MAX_BODY_BYTES);
-
-        var reading = client.currentWeather(36.7, -4.4);
-
-        assertThat(reading.weatherCode()).isZero();
-    }
-
-    // A valid answer padded with a field the client ignores, of exactly the given size.
-    private static String bodyOfBytes(int size) {
-        var start = "{\"current\":{\"time\":\"2026-11-17T20:45\",\"weather_code\":0},\"pad\":\"";
-        var end = "\"}";
-        return start + "x".repeat(size - start.length() - end.length()) + end;
-    }
-
-    @Test
-    void anEmptyBodyIsRejected() {
-        status = 200;
-        body = "";
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherAnswerRejectedException.class);
-    }
-
-    @Test
-    void jsonThatCannotBeReadIsRejected() {
-        body = "<html>not json";
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherAnswerRejectedException.class);
-    }
-
-    @Test
-    void anAnswerWithoutCurrentIsRejected() {
-        body = "{\"latitude\":36.7}";
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherAnswerRejectedException.class)
-                .hasMessageContaining("current");
-    }
-
-    @Test
-    void aTimeThatCannotBeReadIsRejected() {
-        body = "{\"current\":{\"time\":\"yesterday\",\"weather_code\":0}}";
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherAnswerRejectedException.class);
-    }
-
-    @Test
-    void anAnswerSlowerThanTheTimeoutIsUnavailable() {
-        body = "{\"current\":{\"time\":\"2026-11-17T20:45\",\"weather_code\":0}}";
-        delayMillis = TIMEOUT.toMillis() * 4;
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherSourceUnavailableException.class);
-    }
-
-    @Test
-    void aBodyThatStopsAfterTheHeadersIsUnavailable() {
-        body = "{\"current\":{\"time\":\"2026-11-17T20:45\",\"weather_code\":0}}";
-        stallAfterHeaders = true;
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherSourceUnavailableException.class);
-    }
-
-    @Test
-    void aBodyThatKeepsDrippingPastTheTimeoutIsUnavailable() {
-        dripBody = true;
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherSourceUnavailableException.class);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"3000000000", "61.5"})
-    void aWeatherCodeThatIsNotAnIntIsRejected(String code) {
-        body = "{\"current\":{\"time\":\"2026-11-17T20:45\",\"weather_code\":" + code + "}}";
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherAnswerRejectedException.class);
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "\"wind_speed_10m\":1e400",
-                "\"wind_speed_10m\":-3.0",
-                "\"precipitation\":1e400",
-                "\"precipitation\":-0.1"
-            })
-    void aMeasureThatIsNotFiniteOrIsNegativeIsRejected(String measure) {
-        body = "{\"current\":{\"time\":\"2026-11-17T20:45\"," + measure + "}}";
-
-        assertThatThrownBy(() -> client.currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherAnswerRejectedException.class);
-    }
-
-    @Test
-    void anUnreachableSourceNeverLeaksThePositionInTheMessageOrTheCauses() throws IOException {
-        int closedPort;
-        try (var socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
-            closedPort = socket.getLocalPort();
-        }
-
-        Throwable thrown =
-                catchThrowable(
-                        () ->
-                                clientFor(closedPort, new SimpleMeterRegistry())
-                                        .currentWeather(36.7213, -4.4214));
-
-        assertThat(thrown).isInstanceOf(WeatherSourceUnavailableException.class);
-        assertNoPositionInMessageOrCauses(thrown);
-    }
-
     private static void assertNoPositionInMessageOrCauses(Throwable thrown) {
         for (Throwable t = thrown; t != null; t = t.getCause()) {
             assertThat(String.valueOf(t.getMessage()))
@@ -347,10 +134,13 @@ class OpenMeteoClientTest {
 
     @Test
     void aPositionNearZeroIsSentInPlainDecimals() {
-        body = "{\"current\":{\"time\":\"2026-11-17T20:45\",\"weather_code\":0}}";
+        // Arrange
+        body = "[" + oneStepLocation() + "]";
 
-        client.currentWeather(0.00001, -0.0001);
+        // Act
+        client.gridWeather(List.of(point(0.00001, -0.0001)), FROM, TO);
 
+        // Assert
         assertThat(query.get()).contains("latitude=0.00001").contains("longitude=-0.0001");
     }
 
@@ -364,22 +154,20 @@ class OpenMeteoClientTest {
                 exchange -> {
                     // For plain http the JDK sends the absolute form of the target.
                     requestLine.set(exchange.getRequestMethod() + " " + exchange.getRequestURI());
-                    var bytes =
-                            "{\"current\":{\"time\":\"2026-11-17T20:45\",\"weather_code\":3}}"
-                                    .getBytes(StandardCharsets.UTF_8);
+                    var bytes = ("[" + oneStepLocation() + "]").getBytes(StandardCharsets.UTF_8);
                     exchange.sendResponseHeaders(200, bytes.length);
                     exchange.getResponseBody().write(bytes);
                     exchange.close();
                 });
         proxy.start();
         try {
-            var reading =
+            var answers =
                     clientThrough(
                                     "http://localhost:" + server.getAddress().getPort(),
                                     URI.create("http://localhost:" + proxy.getAddress().getPort()))
-                            .currentWeather(36.7, -4.4);
+                            .gridWeather(List.of(point(36.7, -4.4)), FROM, TO);
 
-            assertThat(reading.weatherCode()).isEqualTo(3);
+            assertThat(answers.get(0).steps().get(0).weatherCode()).isEqualTo(61);
             assertThat(requestLine.get())
                     .startsWith(
                             "GET http://localhost:"
@@ -438,7 +226,7 @@ class OpenMeteoClientTest {
                                                     URI.create(
                                                             "http://localhost:"
                                                                     + proxy.getLocalPort()))
-                                            .currentWeather(36.7, -4.4));
+                                            .gridWeather(List.of(point(36.7, -4.4)), FROM, TO));
             proxyThread.join(TIMEOUT.toMillis() * 4);
 
             assertThat(firstLine.get())
@@ -455,9 +243,9 @@ class OpenMeteoClientTest {
 
     @Test
     void withoutAProxyTheCallGoesStraightToOpenMeteo() {
-        body = "{\"current\":{\"time\":\"2026-11-17T20:45\",\"weather_code\":3}}";
+        body = "[" + oneStepLocation() + "]";
 
-        client.currentWeather(36.7, -4.4);
+        client.gridWeather(List.of(point(36.7, -4.4)), FROM, TO);
 
         assertThat(path.get()).isEqualTo("/v1/forecast");
     }
@@ -478,20 +266,6 @@ class OpenMeteoClientTest {
                         Duration.ofHours(1),
                         Duration.ofMinutes(30));
         return new OpenMeteoClient(properties, JsonMapper.builder().build(), meters);
-    }
-
-    @Test
-    void aClosedPortIsUnavailable() throws IOException {
-        int closedPort;
-        try (var socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
-            closedPort = socket.getLocalPort();
-        }
-
-        assertThatThrownBy(
-                        () ->
-                                clientFor(closedPort, new SimpleMeterRegistry())
-                                        .currentWeather(36.7, -4.4))
-                .isInstanceOf(WeatherSourceUnavailableException.class);
     }
 
     private static final Instant FROM = Instant.parse("2026-11-17T20:45:00Z");
@@ -882,18 +656,6 @@ class OpenMeteoClientTest {
 
             // Assert
             assertThat(calls("answered")).isEqualTo(2.0);
-        }
-
-        @Test
-        void theCurrentWeatherCallCountsInTheSameCounter() {
-            // Arrange
-            body = "{\"current\":{\"time\":\"2026-11-17T20:45\",\"weather_code\":3}}";
-
-            // Act
-            client.currentWeather(36.7, -4.4);
-
-            // Assert
-            assertThat(calls("answered")).isEqualTo(1.0);
         }
     }
 

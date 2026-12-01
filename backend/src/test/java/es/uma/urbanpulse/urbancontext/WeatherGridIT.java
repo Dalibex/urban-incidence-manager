@@ -2,6 +2,7 @@ package es.uma.urbanpulse.urbancontext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.within;
 
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.urbancontext.FakeOpenMeteo.GridStep;
@@ -22,6 +23,8 @@ import java.util.Locale;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -400,6 +403,126 @@ class WeatherGridIT {
 
         // Assert
         assertThat(latest).contains(STEP_1000);
+    }
+
+    // The queries the weather worker reads the grid with (#451, ADR-0028).
+    @Nested
+    @DisplayName("WeatherGridPointRepository.findNearestWithin")
+    class FindNearestWithin {
+
+        // Calle Larios: latitude and longitude are far apart, so a swap shows. It is within 6 km of
+        // several points, and the nearest one, the 16th, is not the one with the lowest id.
+        private static final double LARIOS_LATITUDE = 36.7213;
+        private static final double LARIOS_LONGITUDE = -4.4214;
+        private static final double REACH_METERS = 6000;
+
+        @Test
+        @DisplayName("returns the nearest of several points within reach")
+        void findNearestWithin_severalPointsWithinReach_returnsTheNearest() {
+            // Arrange
+            var expected = points.findAllByOrderByIdAsc().get(15);
+
+            // Act
+            var nearest = points.findNearestWithin(LARIOS_LATITUDE, LARIOS_LONGITUDE, REACH_METERS);
+
+            // Assert
+            assertThat(nearest).contains(expected.getId());
+        }
+
+        @Test
+        @DisplayName("returns the point when the position is just inside the given metres")
+        void findNearestWithin_justInsideTheMeters_returnsThePoint() {
+            // Arrange
+            var first = points.findAllByOrderByIdAsc().get(0);
+            var latitude = northOfByMeters(first, 5900);
+
+            // Act
+            var nearest = points.findNearestWithin(latitude, first.longitude(), REACH_METERS);
+
+            // Assert
+            assertThat(nearest).contains(first.getId());
+        }
+
+        @Test
+        @DisplayName("is empty when the position is just beyond the given metres")
+        void findNearestWithin_justBeyondTheMeters_isEmpty() {
+            // Arrange
+            var first = points.findAllByOrderByIdAsc().get(0);
+            var latitude = northOfByMeters(first, 6100);
+
+            // Act
+            var nearest = points.findNearestWithin(latitude, first.longitude(), REACH_METERS);
+
+            // Assert
+            assertThat(nearest).isEmpty();
+        }
+
+        // A latitude due north of the point, at the metres asked; the test computes the real
+        // distance with PostGIS, so it does not trust its own degrees-to-metres factor.
+        private double northOfByMeters(WeatherGridPoint point, double meters) {
+            var latitude = point.latitude() + meters / 111_195.0;
+            var distance =
+                    jdbc.queryForObject(
+                            "SELECT ST_Distance(position,"
+                                    + " ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography)"
+                                    + " FROM weather_grid_point WHERE id = ?",
+                            Double.class,
+                            point.longitude(),
+                            latitude,
+                            point.getId());
+            assertThat(distance).isCloseTo(meters, within(meters * 0.01));
+            return latitude;
+        }
+    }
+
+    @Nested
+    @DisplayName("WeatherGridReadingRepository.findByPointIdAndStep")
+    class FindByPointIdAndStep {
+
+        @Test
+        @DisplayName("finds the reading of the point at the step")
+        void findByPointIdAndStep_storedReading_findsIt() {
+            // Arrange
+            var point = points.findAllByOrderByIdAsc().get(0);
+            upsert(point, STEP_1000, 61, FETCHED_AT);
+
+            // Act
+            var reading = readings.findByPointIdAndStep(point.getId(), STEP_1000);
+
+            // Assert
+            assertThat(reading).isPresent();
+            assertThat(reading.get().getWeatherCode()).isEqualTo(61);
+            assertThat(reading.get().getStep()).isEqualTo(STEP_1000);
+            assertThat(reading.get().getStoredAt()).isEqualTo(FETCHED_AT);
+        }
+
+        @Test
+        @DisplayName("is empty for another step")
+        void findByPointIdAndStep_anotherStep_isEmpty() {
+            // Arrange
+            var point = points.findAllByOrderByIdAsc().get(0);
+            upsert(point, STEP_1000, 61, FETCHED_AT);
+
+            // Act
+            var reading = readings.findByPointIdAndStep(point.getId(), STEP_1015);
+
+            // Assert
+            assertThat(reading).isEmpty();
+        }
+
+        @Test
+        @DisplayName("is empty for another point at the same step")
+        void findByPointIdAndStep_anotherPoint_isEmpty() {
+            // Arrange
+            var all = points.findAllByOrderByIdAsc();
+            upsert(all.get(0), STEP_1000, 61, FETCHED_AT);
+
+            // Act
+            var reading = readings.findByPointIdAndStep(all.get(1).getId(), STEP_1000);
+
+            // Assert
+            assertThat(reading).isEmpty();
+        }
     }
 
     // upsert modifies, so it needs the transaction that store gives it in production.

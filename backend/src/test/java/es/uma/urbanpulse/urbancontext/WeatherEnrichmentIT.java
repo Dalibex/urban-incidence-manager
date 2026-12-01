@@ -1,104 +1,102 @@
 package es.uma.urbanpulse.urbancontext;
 
-import static es.uma.urbanpulse.urbancontext.FakeOpenMeteo.body;
-import static es.uma.urbanpulse.urbancontext.FakeOpenMeteo.current;
-import static es.uma.urbanpulse.urbancontext.FakeOpenMeteo.httpStatus;
-import static es.uma.urbanpulse.urbancontext.FakeOpenMeteo.json;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.jayway.jsonpath.JsonPath;
-import es.uma.urbanpulse.TestHistories;
 import es.uma.urbanpulse.TestcontainersConfiguration;
-import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
+import es.uma.urbanpulse.urbancontext.FakeOpenMeteo.GridStep;
+import es.uma.urbanpulse.urbancontext.repository.WeatherGridPointRepository;
+import es.uma.urbanpulse.urbancontext.repository.WeatherGridReadingRepository;
 import es.uma.urbanpulse.urbancontext.service.WeatherEnrichmentWorker;
+import es.uma.urbanpulse.urbancontext.service.WeatherGridJob;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.temporal.ChronoUnit;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Acceptance tests of #309 for the weather enrichment of #307 (T1 to T4 and T9 to T13), against
- * PostgreSQL and a fake Open-Meteo ({@link FakeOpenMeteo}); T8 and T15, with Open-Meteo really
- * unreachable, are in {@link WeatherEnrichmentWithoutOpenMeteoIT}, and T14, which needs a longer
- * timeout, in {@link WeatherEnrichmentConcurrencyIT}.
- *
- * <p>They are written from #309 and ADR-0018 (<i>Mechanism</i>, <i>Outcomes</i>,
- * <i>Provenance</i>), not from the implementation: incidents are reported through HTTP or inserted
- * with SQL as a report leaves them, each run of the worker is started by the test ({@code
- * enrichPending()}), as the scheduled one is off in the tests, and the result is read with SQL. The
- * unit tests of #307 already cover the mapping of every WMO code (T2), the client and the worker
- * with mocks; here the queries, the transactions and the answers go through for real.
+ * Acceptance criteria 2 to 5 of #451 against PostgreSQL: the worker enriches a context from the
+ * stored grid readings and never calls Open-Meteo. The fake Open-Meteo ({@link FakeOpenMeteo})
+ * answers only the grid job, so {@code OPEN_METEO.calls()} counts the requests of the job and a
+ * worker that called it would show. The clock is a {@link SettableClock}: every instant of a test
+ * is written in it, never read from the real time (except in the HTTP report, whose token needs a
+ * current clock). Weather stays disabled in the test configuration, so each test runs {@code
+ * WeatherGridJob.runOnce()} and {@code WeatherEnrichmentWorker.enrichPending()} itself.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, TestTokens.class, WeatherEnrichmentIT.Clocks.class})
+@Import({TestcontainersConfiguration.class, TestTokens.class, SettableClockConfiguration.class})
+@DisplayName("WeatherEnrichmentWorker against PostgreSQL and the stored weather grid")
 class WeatherEnrichmentIT {
 
     private static final String INCIDENTS = "/api/v1/incidents";
 
-    // Calle Larios, Málaga: latitude and longitude are far apart, so a swap shows.
+    // Calle Larios, Málaga: latitude and longitude are far apart, so a swap shows. The nearest of
+    // the 20 grid points (V27) is the 16th, 36.720,-4.410, about 1 km away.
     private static final double LATITUDE = 36.7213;
     private static final double LONGITUDE = -4.4214;
+    private static final int NEAREST_POINT_INDEX = 15;
+    // South of the grid: 8 km from the nearest point, 36.675,-4.455.
+    private static final double FAR_LATITUDE = 36.60;
+    private static final double FAR_LONGITUDE = -4.45;
 
-    // Short, so a slow answer passes it quickly; the default is 2 s (ADR-0018).
-    private static final Duration TIMEOUT = Duration.ofMillis(500);
-    private static final Duration SLOWER_THAN_THE_TIMEOUT = TIMEOUT.multipliedBy(3);
-    // The default WEATHER_MAX_DELAY of ADR-0018, which the tests do not change.
-    private static final Duration MAX_DELAY = Duration.ofHours(1);
+    // The default WEATHER_MAX_DELAY of ADR-0028.
+    private static final Duration MAX_DELAY = Duration.ofHours(6);
+
+    private static final Instant REPORTED_AT = Instant.parse("2026-12-01T10:03:00Z");
+    private static final Instant STEP = Instant.parse("2026-12-01T10:00:00Z");
+    private static final Instant NEXT_STEP = Instant.parse("2026-12-01T10:15:00Z");
+    private static final Instant NOW = Instant.parse("2026-12-01T10:20:00Z");
+    // When the grid run asked Open-Meteo for the first readings: before NOW.
+    private static final Instant STORED_AT = Instant.parse("2026-12-01T10:16:30Z");
+
+    // A reading no context may take: a worker that picks another point shows it.
+    private static final int DECOY_CODE = 95;
 
     private static final FakeOpenMeteo OPEN_METEO = FakeOpenMeteo.start();
 
     @DynamicPropertySource
     static void pointToTheFakeOpenMeteo(DynamicPropertyRegistry registry) {
         registry.add("urbanpulse.weather.open-meteo-base-url", () -> OPEN_METEO.baseUrl());
-        registry.add("urbanpulse.weather.open-meteo-timeout", TIMEOUT::toString);
-    }
-
-    @TestConfiguration
-    static class Clocks {
-        @Bean
-        @Primary
-        MutableClock mutableClock() {
-            return new MutableClock();
-        }
+        registry.add("urbanpulse.weather.max-delay", MAX_DELAY::toString);
     }
 
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private TransactionTemplate transaction;
     @Autowired private TestTokens tokens;
     @Autowired private WeatherEnrichmentWorker worker;
-    @Autowired private MutableClock clock;
+    @Autowired private WeatherGridJob job;
+    @Autowired private WeatherGridPointRepository points;
+    @Autowired private WeatherGridReadingRepository readings;
+    @Autowired private SettableClock clock;
     @Autowired private MeterRegistry meters;
 
     private final List<UUID> createdIncidents = new ArrayList<>();
@@ -107,38 +105,16 @@ class WeatherEnrichmentIT {
     @BeforeEach
     void startClean() {
         OPEN_METEO.reset();
-        clock.reset();
-        citizen =
-                jdbc.queryForObject(
-                        "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
-                                + " RETURNING public_id",
-                        UUID.class,
-                        "citizen-" + UUID.randomUUID() + "@example.com");
+        clock.set(NOW);
+        jdbc.update("DELETE FROM weather_grid_reading");
+        citizen = WeatherTestRows.insertCitizen(jdbc);
     }
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
-        clock.reset();
-        for (UUID incident : createdIncidents) {
-            jdbc.update(
-                    "DELETE FROM external_observation WHERE urban_context_id IN"
-                            + " (SELECT id FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?))",
-                    incident);
-            jdbc.update(
-                    "DELETE FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
-                    incident);
-            TestHistories.delete(
-                    jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
-            jdbc.update(
-                    "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
-                    incident);
-            jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
-        }
-        jdbc.update(
-                "DELETE FROM users u WHERE u.public_id = ?"
-                        + " AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.actor_id = u.id)",
-                citizen);
+        jdbc.update("DELETE FROM weather_grid_reading");
+        createdIncidents.forEach(incident -> WeatherTestRows.deleteIncident(jdbc, incident));
+        WeatherTestRows.deleteCitizen(jdbc, citizen);
     }
 
     @AfterAll
@@ -146,62 +122,268 @@ class WeatherEnrichmentIT {
         OPEN_METEO.close();
     }
 
-    // T1: a citizen reports; the context waits as PENDING, and the next run of the worker asks
-    // Open-Meteo for the position of the report and stores RAINY (WMO 61) with its time.
     @Test
-    void aReportIsEnrichedWithItsWeather() throws Exception {
-        UUID incident = report();
-        assertThat(context(incident)).containsEntry("status", "PENDING");
-        assertThat(OPEN_METEO.calls()).isZero();
+    @DisplayName(
+            "a pending incident gets the reading of its nearest point at the step of its report")
+    void enrichPending_readingStored_completesWithTheNearestPointAtTheStep() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        storeStep(STEP, 61, 12.5, 0.4, STORED_AT);
+        // The step after the report holds another value: the step of the report must be taken.
+        storeStep(NEXT_STEP, 0, 1.0, 0.0, STORED_AT);
         double completeBefore = completeContexts();
         long delaysBefore = delaysRecorded();
 
-        // PostgreSQL keeps microseconds.
-        Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        // Act
         worker.enrichPending();
-        Instant after = Instant.now();
 
-        Map<String, Object> context = context(incident);
-        assertThat(context).containsEntry("status", "COMPLETE").containsEntry("weather", "RAINY");
-        assertThat(instant(context.get("captured_at"))).isBetween(before, after);
-        assertThat(OPEN_METEO.queries())
-                .singleElement()
-                .satisfies(
-                        query ->
-                                assertThat(query)
-                                        .contains("latitude=" + LATITUDE)
-                                        .contains("longitude=" + LONGITUDE));
+        // Assert
+        assertThat(context(incident))
+                .containsEntry("status", "COMPLETE")
+                .containsEntry("weather", "RAINY");
         // The metrics are recorded once the result is stored (ADR-0018, Observability).
         assertThat(completeContexts() - completeBefore).isEqualTo(1);
         assertThat(delaysRecorded() - delaysBefore).isEqualTo(1);
     }
 
-    // T2, end to end: a clear sky with wind of 40 km/h or more is stored as WINDY. Every code of
-    // the
-    // table is covered by WeatherMappingTest.
+    // Criterion 2, second half: the context is a copy of the reading at the moment it completed.
     @Test
-    void aClearSkyWithStrongWindIsStoredAsWindy() throws Exception {
-        UUID incident = report();
-        OPEN_METEO.answerNext(current(0, 45.0, 0.0));
+    @DisplayName(
+            "a later grid run that replaces the step changes neither the context nor its observations")
+    void enrichPending_gridRunReplacesTheStepAfterCompleting_contextAndObservationsStay() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        storeStep(STEP, 61, 12.5, 0.4, STORED_AT);
+        worker.enrichPending();
+        Map<String, Object> contextBefore = context(incident);
+        List<Map<String, Object>> observationsBefore = observations(incident);
+        // A later run asks the window again from the last stored step and replaces it: now 0.
+        clock.set(Instant.parse("2026-12-01T10:50:00Z"));
+        OPEN_METEO.answerNext(
+                answerWindow(STEP, Instant.parse("2026-12-01T10:45:00Z"), 0, 1.0, 0.0));
+        job.runOnce();
 
+        // Act
         worker.enrichPending();
 
-        assertThat(context(incident))
-                .containsEntry("status", "COMPLETE")
-                .containsEntry("weather", "WINDY");
+        // Assert
+        assertThat(storedCodeOfTheNearestPoint(STEP)).isZero();
+        assertThat(context(incident)).isEqualTo(contextBefore);
+        assertThat(observations(incident)).containsExactlyInAnyOrderElementsOf(observationsBefore);
     }
 
-    // T3: one VALID observation per raw value, from Open-Meteo, with its unit; the observation
-    // instant is the one Open-Meteo gives, the ingestion instant the one the backend stored it, and
-    // the quality and the expiration stay empty (ADR-0018, Provenance).
+    // Criterion 3, second half.
     @Test
-    void eachRawValueIsKeptWithItsProvenance() throws Exception {
-        UUID incident = report();
-        OPEN_METEO.answerNext(current(61, 12.5, 0.4));
+    @DisplayName("during an outage of the grid run the context stays PENDING")
+    void enrichPending_gridRunFailed_contextStaysPending() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        OPEN_METEO.answerNext(FakeOpenMeteo.httpStatus(503));
+        job.runOnce();
 
+        // Act
         worker.enrichPending();
 
-        Instant capturedAt = instant(context(incident).get("captured_at"));
+        // Assert
+        assertThat(context(incident))
+                .containsEntry("status", "PENDING")
+                .containsEntry("weather", null);
+        assertThat(observations(incident)).isEmpty();
+        assertThat(OPEN_METEO.calls()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("after the first grid run that gets an answer, the next worker run completes it")
+    void enrichPending_firstGridRunAfterAnOutage_completesTheContext() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        OPEN_METEO.answerNext(FakeOpenMeteo.httpStatus(503));
+        job.runOnce();
+        worker.enrichPending();
+        // Nothing is stored, so the run makes up the whole max delay: 04:15 to 10:15.
+        OPEN_METEO.answerNext(
+                answerWindow(Instant.parse("2026-12-01T04:15:00Z"), NEXT_STEP, 61, 12.5, 0.4));
+        job.runOnce();
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        assertThat(context(incident))
+                .containsEntry("status", "COMPLETE")
+                .containsEntry("weather", "RAINY");
+        assertThat(OPEN_METEO.calls()).isEqualTo(2);
+    }
+
+    // Criterion 4.
+    @Test
+    @DisplayName(
+            "a context with no reading after WEATHER_MAX_DELAY ends UNAVAILABLE, with no request")
+    void enrichPending_noReadingAfterTheMaximumDelay_endsUnavailable() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        clock.set(REPORTED_AT.plus(MAX_DELAY).plusSeconds(60));
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        assertThat(context(incident))
+                .containsEntry("status", "UNAVAILABLE")
+                .containsEntry("weather", null)
+                .containsEntry("captured_at", null);
+        assertThat(observations(incident)).isEmpty();
+        assertThat(OPEN_METEO.calls()).isZero();
+    }
+
+    @Test
+    @DisplayName("a report just under WEATHER_MAX_DELAY is still enriched")
+    void enrichPending_reportJustUnderTheMaximumDelay_isStillEnriched() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        storeStep(STEP, 61, 12.5, 0.4, STORED_AT);
+        clock.set(REPORTED_AT.plus(MAX_DELAY).minusSeconds(60));
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        assertThat(context(incident)).containsEntry("status", "COMPLETE");
+    }
+
+    @Test
+    @DisplayName(
+            "an incident more than 6 km from every point ends UNAVAILABLE at once, with no request")
+    void enrichPending_incidentFarFromEveryPoint_endsUnavailableAtOnce() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT, FAR_LATITUDE, FAR_LONGITUDE);
+        // Every point has the reading of the step: the distance alone ends the context.
+        storeStep(STEP, 61, 12.5, 0.4, STORED_AT);
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        assertUnavailableWithNothingStored(incident);
+        assertThat(OPEN_METEO.calls()).isZero();
+    }
+
+    @Test
+    @DisplayName("a weather code outside the mapping table ends UNAVAILABLE, with no request")
+    void enrichPending_codeOutsideTheTable_endsUnavailable() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        storeStep(STEP, 4, 12.5, 0.4, STORED_AT);
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        assertUnavailableWithNothingStored(incident);
+        assertThat(OPEN_METEO.calls()).isZero();
+    }
+
+    // Criterion 5.
+    @Test
+    @DisplayName("creating an incident sends no request to Open-Meteo")
+    void report_createsAnIncident_sendsNoRequestToOpenMeteo() throws Exception {
+        // Arrange
+        // The token of the citizen is issued and checked with this clock: it must be current.
+        clock.set(Instant.now());
+
+        // Act
+        UUID incident = report();
+
+        // Assert
+        assertThat(OPEN_METEO.calls()).isZero();
+        assertThat(context(incident)).containsEntry("status", "PENDING");
+    }
+
+    @Test
+    @DisplayName("a worker run that completes a context sends no request to Open-Meteo")
+    void enrichPending_completingAContext_sendsNoRequestToOpenMeteo() {
+        // Arrange
+        pendingIncident(REPORTED_AT);
+        storeStep(STEP, 61, 12.5, 0.4, STORED_AT);
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        assertThat(OPEN_METEO.calls()).isZero();
+    }
+
+    // F2, option C: a null code is not an answer yet on the newest step, and never on an old one.
+    @Test
+    @DisplayName("a null code on the newest stored step leaves the context PENDING")
+    void enrichPending_nullCodeOnTheNewestStep_staysPending() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        storeStep(STEP, null, 5.0, 0.0, STORED_AT);
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        assertThat(context(incident))
+                .containsEntry("status", "PENDING")
+                .containsEntry("weather", null);
+        assertThat(observations(incident)).isEmpty();
+    }
+
+    @Test
+    @DisplayName(
+            "the same step refreshed with a code by a later grid run completes at the next worker run")
+    void enrichPending_nullCodeRefreshedByAGridRun_completes() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        storeStep(STEP, null, 5.0, 0.0, Instant.parse("2026-12-01T10:10:00Z"));
+        worker.enrichPending();
+        // The run at 10:20 asks again from the last stored step, 10:00, and gets a code.
+        OPEN_METEO.answerNext(answerWindow(STEP, NEXT_STEP, 61, 12.5, 0.4));
+        job.runOnce();
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        assertThat(context(incident))
+                .containsEntry("status", "COMPLETE")
+                .containsEntry("weather", "RAINY");
+    }
+
+    @Test
+    @DisplayName("a null code on an older step, with a newer step stored, ends UNAVAILABLE")
+    void enrichPending_nullCodeOnAnOlderStep_endsUnavailable() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        storeStep(STEP, null, 5.0, 0.0, STORED_AT);
+        storeStep(NEXT_STEP, 61, 12.5, 0.4, STORED_AT);
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        assertUnavailableWithNothingStored(incident);
+    }
+
+    // Provenance (ADR-0018, ADR-0028): the step it stands for, when the grid run asked, when the
+    // worker stored it.
+    @Test
+    @DisplayName(
+            "observation_instant is the step, ingestion_date the reading's stored_at, captured_at the worker's clock")
+    void enrichPending_completed_keepsTheProvenanceOfEachRawValue() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        storeStep(STEP, 61, 12.5, 0.4, STORED_AT);
+        Instant workerClock = Instant.parse("2026-12-01T10:21:07Z");
+        clock.set(workerClock);
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        assertThat(instant(context(incident).get("captured_at"))).isEqualTo(workerClock);
         Map<String, Map<String, Object>> byType =
                 observations(incident).stream()
                         .collect(
@@ -211,12 +393,12 @@ class WeatherEnrichmentIT {
         assertThat(byType.get("WEATHER_CODE"))
                 .containsEntry("value", "61")
                 .containsEntry("unit", "WMO");
-        assertThat(byType.get("WIND_SPEED")).containsEntry("unit", "km/h");
-        assertThat(Double.parseDouble((String) byType.get("WIND_SPEED").get("value")))
-                .isEqualTo(12.5);
-        assertThat(byType.get("PRECIPITATION")).containsEntry("unit", "mm");
-        assertThat(Double.parseDouble((String) byType.get("PRECIPITATION").get("value")))
-                .isEqualTo(0.4);
+        assertThat(byType.get("WIND_SPEED"))
+                .containsEntry("value", "12.5")
+                .containsEntry("unit", "km/h");
+        assertThat(byType.get("PRECIPITATION"))
+                .containsEntry("value", "0.4")
+                .containsEntry("unit", "mm");
         assertThat(byType.values())
                 .allSatisfy(
                         row -> {
@@ -225,174 +407,128 @@ class WeatherEnrichmentIT {
                                     .containsEntry("status", "VALID")
                                     .containsEntry("quality", null)
                                     .containsEntry("expiration_date", null);
-                            assertThat(instant(row.get("observation_instant")))
-                                    .isEqualTo(Instant.parse(FakeOpenMeteo.OBSERVED_AT + ":00Z"));
-                            assertThat(instant(row.get("ingestion_date"))).isEqualTo(capturedAt);
+                            assertThat(instant(row.get("observation_instant"))).isEqualTo(STEP);
+                            assertThat(instant(row.get("ingestion_date"))).isEqualTo(STORED_AT);
                         });
     }
 
-    // T3: a value Open-Meteo does not send is not stored, never as zero (ADR-0018, Source).
-    @Test
-    void aMissingWindIsNotStored() throws Exception {
-        UUID incident = report();
-        OPEN_METEO.answerNext(json("\"weather_code\": 3, \"precipitation\": 0.0"));
+    static Stream<Arguments> aValueTheGridDidNotSend() {
+        return Stream.of(
+                Arguments.of(null, 0.4, List.of("WEATHER_CODE", "PRECIPITATION")),
+                Arguments.of(12.5, null, List.of("WEATHER_CODE", "WIND_SPEED")));
+    }
 
+    @ParameterizedTest(name = "wind {0}, precipitation {1} -> stores {2}")
+    @MethodSource("aValueTheGridDidNotSend")
+    @DisplayName("a null wind or precipitation is not stored, never as zero")
+    void enrichPending_nullWindOrPrecipitation_isNotStored(
+            Double wind, Double precipitation, List<String> storedTypes) {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        storeStep(STEP, 3, wind, precipitation, STORED_AT);
+
+        // Act
         worker.enrichPending();
 
+        // Assert
         assertThat(context(incident)).containsEntry("weather", "CLOUDY");
         assertThat(observations(incident))
                 .extracting(row -> row.get("measurement_type"))
-                .containsExactlyInAnyOrder("WEATHER_CODE", "PRECIPITATION");
+                .containsExactlyInAnyOrderElementsOf(storedTypes);
     }
 
-    // T4: the report does not wait for Open-Meteo: with Open-Meteo slower than its timeout, POST
-    // /incidents makes no call to it, so nothing in its transaction can wait. No wall-clock time is
-    // measured: on a busy CI runner that would fail for reasons unrelated to Open-Meteo.
+    // Kept from #309.
     @Test
-    void theReportDoesNotWaitForOpenMeteo() throws Exception {
-        OPEN_METEO.answerEveryCall(current(61, 10.0, 0.4).after(SLOWER_THAN_THE_TIMEOUT));
+    @DisplayName("a clear sky with wind of 40 km/h or more is stored as WINDY")
+    void enrichPending_clearSkyWithStrongWind_isStoredAsWindy() {
+        // Arrange
+        UUID incident = pendingIncident(REPORTED_AT);
+        storeStep(STEP, 0, 45.0, 0.0, STORED_AT);
 
-        UUID incident = report();
-
-        assertThat(OPEN_METEO.calls()).isZero();
-        assertThat(context(incident)).containsEntry("status", "PENDING");
-    }
-
-    // T9: a call past the timeout leaves its context PENDING for the next run, and the incident
-    // itself as it was; one failure does not stop the run: the next pending incident is still
-    // enriched.
-    @Test
-    void aTimeoutLeavesTheContextPendingAndTheRunGoesOn() {
-        UUID older = pendingIncident(minutesAgo(20));
-        UUID newer = pendingIncident(minutesAgo(10));
-        Map<String, Object> olderBefore = incidentRow(older);
-        OPEN_METEO.answerNext(current(61, 10.0, 0.4).after(SLOWER_THAN_THE_TIMEOUT));
-
+        // Act
         worker.enrichPending();
 
-        assertThat(context(older))
-                .containsEntry("status", "PENDING")
-                .containsEntry("weather", null);
-        assertThat(observations(older)).isEmpty();
-        assertThat(incidentRow(older)).isEqualTo(olderBefore);
-        assertThat(context(newer)).containsEntry("status", "COMPLETE");
-
-        worker.enrichPending();
-
-        assertThat(context(older)).containsEntry("status", "COMPLETE");
-    }
-
-    // T10: 503 and then 429 keep the contexts PENDING, and the second failure in a row stops the
-    // run: while Open-Meteo fails, a run makes at most two calls. The next run takes them again.
-    @Test
-    void twoFailuresInARowStopTheRunAndTheContextsWait() {
-        UUID first = pendingIncident(minutesAgo(30));
-        UUID second = pendingIncident(minutesAgo(20));
-        UUID third = pendingIncident(minutesAgo(10));
-        Map<UUID, Map<String, Object>> before = new HashMap<>();
-        List.of(first, second, third)
-                .forEach(incident -> before.put(incident, incidentRow(incident)));
-        OPEN_METEO.answerNext(httpStatus(503), httpStatus(429));
-
-        worker.enrichPending();
-
-        assertThat(OPEN_METEO.calls()).isEqualTo(2);
-        for (UUID incident : List.of(first, second, third)) {
-            assertThat(context(incident)).containsEntry("status", "PENDING");
-            assertThat(observations(incident)).isEmpty();
-            assertThat(incidentRow(incident)).isEqualTo(before.get(incident));
-        }
-
-        worker.enrichPending();
-
-        assertThat(OPEN_METEO.calls()).isEqualTo(5);
-        for (UUID incident : List.of(first, second, third)) {
-            assertThat(context(incident)).containsEntry("status", "COMPLETE");
-            assertThat(incidentRow(incident)).isEqualTo(before.get(incident));
-        }
-    }
-
-    // T11: an answer without a WMO code or with a code outside the table is UNAVAILABLE; a body
-    // that cannot be read or a 400 is ERROR. None stores a value, none changes the incident, and
-    // none is retried.
-    @Test
-    void aMalformedAnswerNeverStoresAValue() {
-        UUID withoutCode = pendingIncident(minutesAgo(40));
-        UUID unknownCode = pendingIncident(minutesAgo(30));
-        UUID unreadable = pendingIncident(minutesAgo(20));
-        UUID refused = pendingIncident(minutesAgo(10));
-        List<UUID> all = List.of(withoutCode, unknownCode, unreadable, refused);
-        Map<UUID, Map<String, Object>> before = new HashMap<>();
-        all.forEach(incident -> before.put(incident, incidentRow(incident)));
-        OPEN_METEO.answerNext(
-                json("\"wind_speed_10m\": 5.0, \"precipitation\": 0.0"),
-                current(4, 5.0, 0.0),
-                body("{not json"),
-                httpStatus(400));
-
-        worker.enrichPending();
-
-        assertThat(context(withoutCode)).containsEntry("status", "UNAVAILABLE");
-        assertThat(context(unknownCode)).containsEntry("status", "UNAVAILABLE");
-        assertThat(context(unreadable)).containsEntry("status", "ERROR");
-        assertThat(context(refused)).containsEntry("status", "ERROR");
-        for (UUID incident : all) {
-            assertThat(context(incident))
-                    .containsEntry("weather", null)
-                    .containsEntry("captured_at", null);
-            assertThat(observations(incident)).isEmpty();
-            assertThat(incidentRow(incident)).isEqualTo(before.get(incident));
-        }
-
-        worker.enrichPending();
-
-        assertThat(OPEN_METEO.calls()).isEqualTo(4);
-    }
-
-    // T12: once the report is older than WEATHER_MAX_DELAY, the context is UNAVAILABLE without
-    // calling Open-Meteo: the current weather is not stored as the weather at the report.
-    @Test
-    void aLateRunEndsTheContextUnavailableWithoutCallingOpenMeteo() throws Exception {
-        UUID incident = report();
-        clock.advance(MAX_DELAY.plusMinutes(1));
-
-        worker.enrichPending();
-
-        assertThat(OPEN_METEO.calls()).isZero();
+        // Assert
         assertThat(context(incident))
-                .containsEntry("status", "UNAVAILABLE")
-                .containsEntry("weather", null)
-                .containsEntry("captured_at", null);
-        assertThat(observations(incident)).isEmpty();
+                .containsEntry("status", "COMPLETE")
+                .containsEntry("weather", "WINDY");
     }
 
-    // T12, the limit: a report just under WEATHER_MAX_DELAY is still enriched.
     @Test
-    void aReportJustUnderTheMaximumDelayIsStillEnriched() throws Exception {
-        UUID incident = report();
-        clock.advance(MAX_DELAY.minusMinutes(1));
-
+    @DisplayName("pending rows already in the database are enriched once")
+    void enrichPending_twoRuns_enrichesEachPendingRowOnce() {
+        // Arrange
+        UUID first = pendingIncident(REPORTED_AT);
+        UUID second = pendingIncident(REPORTED_AT.plusSeconds(120));
+        storeStep(STEP, 61, 12.5, 0.4, STORED_AT);
+        double completeBefore = completeContexts();
         worker.enrichPending();
 
-        assertThat(context(incident)).containsEntry("status", "COMPLETE");
-    }
-
-    // T13: the pending work is rows in the database, not a list kept by the worker. The contexts
-    // already PENDING when a run starts are enriched by it, each one once: the next run does not
-    // call Open-Meteo again or store their observations twice. No restart is simulated.
-    @Test
-    void pendingRowsAlreadyInTheDatabaseAreEnrichedOnce() {
-        UUID first = pendingIncident(minutesAgo(15));
-        UUID second = pendingIncident(minutesAgo(5));
-
-        worker.enrichPending();
+        // Act
         worker.enrichPending();
 
-        assertThat(OPEN_METEO.calls()).isEqualTo(2);
+        // Assert
+        assertThat(completeContexts() - completeBefore).isEqualTo(2);
         for (UUID incident : List.of(first, second)) {
             assertThat(context(incident)).containsEntry("status", "COMPLETE");
             assertThat(observations(incident)).hasSize(3);
         }
+        assertThat(OPEN_METEO.calls()).isZero();
+    }
+
+    /**
+     * Stores the reading of every point at a step as a grid run left it: the nearest point of the
+     * incident with the given values, every other with a decoy.
+     */
+    private void storeStep(
+            Instant step, Integer code, Double wind, Double precipitation, Instant storedAt) {
+        var allPoints = points.findAllByOrderByIdAsc();
+        transaction.executeWithoutResult(
+                status -> {
+                    for (int p = 0; p < allPoints.size(); p++) {
+                        long pointId = allPoints.get(p).getId();
+                        if (p == NEAREST_POINT_INDEX) {
+                            readings.upsert(pointId, step, code, wind, precipitation, storedAt);
+                        } else {
+                            readings.upsert(pointId, step, DECOY_CODE, 1.0, 0.0, storedAt);
+                        }
+                    }
+                });
+    }
+
+    /**
+     * The answer of Open-Meteo for the steps from {@code from} to {@code to}, in the same shape.
+     */
+    private FakeOpenMeteo.Answer answerWindow(
+            Instant from, Instant to, int code, double wind, double precipitation) {
+        var perPoint = new ArrayList<List<GridStep>>();
+        for (int p = 0; p < points.findAllByOrderByIdAsc().size(); p++) {
+            var steps = new ArrayList<GridStep>();
+            for (Instant step = from; !step.isAfter(to); step = step.plus(Duration.ofMinutes(15))) {
+                steps.add(
+                        p == NEAREST_POINT_INDEX
+                                ? new GridStep(
+                                        WeatherTestRows.STEP_FORMAT.format(step),
+                                        code,
+                                        wind,
+                                        precipitation)
+                                : new GridStep(
+                                        WeatherTestRows.STEP_FORMAT.format(step),
+                                        DECOY_CODE,
+                                        1.0,
+                                        0.0));
+            }
+            perPoint.add(steps);
+        }
+        return FakeOpenMeteo.grid(perPoint);
+    }
+
+    private Integer storedCodeOfTheNearestPoint(Instant step) {
+        return jdbc.queryForObject(
+                "SELECT weather_code FROM weather_grid_reading WHERE grid_point_id = ? AND step = ?",
+                Integer.class,
+                points.findAllByOrderByIdAsc().get(NEAREST_POINT_INDEX).getId(),
+                OffsetDateTime.ofInstant(step, ZoneOffset.UTC));
     }
 
     /** Contexts the worker ended as {@code COMPLETE}, from its metric (ADR-0018). */
@@ -408,48 +544,19 @@ class WeatherEnrichmentIT {
         return delay == null ? 0 : delay.count();
     }
 
-    /**
-     * What the worker must never change in the incident: its status, classification, version and
-     * last change, and its history.
-     */
-    private Map<String, Object> incidentRow(UUID incident) {
-        return jdbc.queryForMap(
-                "SELECT i.status, i.category_id, i.priority, i.version, i.updated_at,"
-                        + " (SELECT count(*) FROM status_change s WHERE s.incident_id = i.id)"
-                        + " AS history FROM incident i WHERE i.public_id = ?",
-                incident);
-    }
-
     /** Reports an incident through the API as the citizen, and returns its id. */
     private UUID report() throws Exception {
-        String body =
-                mvc.perform(
-                                post(INCIDENTS)
-                                        .header(
-                                                HttpHeaders.AUTHORIZATION,
-                                                tokens.bearer(citizen, Role.CITIZEN))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                """
-                                                {"title": "Broken streetlight",
-                                                 "description": "The lamp is off since Monday.",
-                                                 "location": {"latitude": %s, "longitude": %s}}
-                                                """
-                                                        .formatted(LATITUDE, LONGITUDE)))
-                        .andExpect(status().isCreated())
-                        .andReturn()
-                        .getResponse()
-                        .getContentAsString();
-        UUID incident = UUID.fromString(JsonPath.read(body, "$.id"));
+        UUID incident = WeatherTestRows.report(mvc, tokens, citizen, LATITUDE, LONGITUDE);
         createdIncidents.add(incident);
         return incident;
     }
 
-    /**
-     * An incident as a report leaves it, with its {@code PENDING} context, reported at {@code
-     * reportedAt}: the worker takes the oldest first, so the order of the calls is known.
-     */
     private UUID pendingIncident(Instant reportedAt) {
+        return pendingIncident(reportedAt, LATITUDE, LONGITUDE);
+    }
+
+    /** An incident as a report leaves it, with its {@code PENDING} context, reported at a time. */
+    private UUID pendingIncident(Instant reportedAt, double latitude, double longitude) {
         UUID incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status,"
@@ -466,8 +573,8 @@ class WeatherEnrichmentIT {
                         + " ((SELECT id FROM incident WHERE public_id = ?),"
                         + " ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography)",
                 incident,
-                LONGITUDE,
-                LATITUDE);
+                longitude,
+                latitude);
         jdbc.update(
                 "INSERT INTO urban_context (incident_id, status) VALUES"
                         + " ((SELECT id FROM incident WHERE public_id = ?), 'PENDING')",
@@ -475,8 +582,11 @@ class WeatherEnrichmentIT {
         return incident;
     }
 
-    private Instant minutesAgo(long minutes) {
-        return Clock.systemUTC().instant().minus(Duration.ofMinutes(minutes));
+    private void assertUnavailableWithNothingStored(UUID incident) {
+        assertThat(context(incident))
+                .containsEntry("status", "UNAVAILABLE")
+                .containsEntry("weather", null);
+        assertThat(observations(incident)).isEmpty();
     }
 
     private Map<String, Object> context(UUID incident) {
