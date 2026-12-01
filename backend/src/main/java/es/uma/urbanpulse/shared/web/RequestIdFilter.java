@@ -1,5 +1,6 @@
 package es.uma.urbanpulse.shared.web;
 
+import es.uma.urbanpulse.shared.logging.IncidentLogContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,8 +64,10 @@ public class RequestIdFilter extends OncePerRequestFilter {
                         request.getRequestURI());
             }
         } finally {
-            // Threads are reused: the next request on this one must not log with this id.
+            // Threads are reused: the next request on this one must not log with this id, nor
+            // with the incident IncidentLogContextInterceptor put in the context.
             MDC.remove(MDC_KEY);
+            MDC.remove(IncidentLogContext.MDC_KEY);
         }
     }
 
