@@ -1,5 +1,6 @@
 import {
   colors,
+  fontSizes,
   fontWeights,
   iconSizes,
   spacing,
@@ -37,8 +38,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
+  // The size of the text beside it, such as the date of a report, not the system default of 14.
   label: {
     color: colors.text,
+    fontSize: fontSizes.body,
     fontWeight: `${fontWeights.semibold}`,
   },
 });
