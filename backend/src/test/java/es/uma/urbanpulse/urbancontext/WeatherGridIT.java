@@ -7,13 +7,13 @@ import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.urbancontext.FakeOpenMeteo.GridStep;
 import es.uma.urbanpulse.urbancontext.entity.WeatherGridPoint;
 import es.uma.urbanpulse.urbancontext.repository.WeatherGridPointRepository;
+import es.uma.urbanpulse.urbancontext.repository.WeatherGridReadingRepository;
 import es.uma.urbanpulse.urbancontext.service.GridWeather;
 import es.uma.urbanpulse.urbancontext.service.WeatherGridWriter;
 import es.uma.urbanpulse.urbancontext.service.WeatherProvider;
 import es.uma.urbanpulse.urbancontext.service.WeatherReading;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -25,23 +25,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Acceptance criterion 1 of #451 against PostgreSQL and a fake Open-Meteo ({@link FakeOpenMeteo}):
  * a run is {@code gridWeather} followed by {@code WeatherGridWriter.store}. The readings are read
- * back with SQL, and the clock that stamps {@code stored_at} is {@link MutableClock}, so a second
- * run is provably newer. No test reaches the real Open-Meteo.
+ * back with SQL, and each run passes the {@code fetchedAt} that becomes {@code stored_at}, so a
+ * second run is provably newer. No test reaches the real Open-Meteo.
  */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, WeatherGridIT.Clocks.class})
+@Import(TestcontainersConfiguration.class)
 class WeatherGridIT {
 
     // The 20 points seeded by V27, in the order of docs of ADR-0028 (latitude,longitude).
@@ -72,7 +70,11 @@ class WeatherGridIT {
     private static final Instant TO = Instant.parse("2026-12-01T10:30:00Z");
     private static final List<String> STEPS =
             List.of("2026-12-01T10:00", "2026-12-01T10:15", "2026-12-01T10:30");
-    private static final Duration BETWEEN_RUNS = Duration.ofMinutes(15);
+    private static final Instant STEP_1000 = Instant.parse("2026-12-01T10:00:00Z");
+    private static final Instant STEP_1015 = Instant.parse("2026-12-01T10:15:00Z");
+    // The instants the runs asked Open-Meteo: stored_at is this, not the time of the commit.
+    private static final Instant FETCHED_AT = Instant.parse("2026-12-01T10:31:05Z");
+    private static final Instant SECOND_FETCHED_AT = FETCHED_AT.plusSeconds(15 * 60);
 
     private static final FakeOpenMeteo OPEN_METEO = FakeOpenMeteo.start();
 
@@ -81,31 +83,21 @@ class WeatherGridIT {
         registry.add("urbanpulse.weather.open-meteo-base-url", () -> OPEN_METEO.baseUrl());
     }
 
-    @TestConfiguration
-    static class Clocks {
-        @Bean
-        @Primary
-        MutableClock mutableClock() {
-            return new MutableClock();
-        }
-    }
-
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private TransactionTemplate transaction;
     @Autowired private WeatherProvider provider;
     @Autowired private WeatherGridWriter writer;
     @Autowired private WeatherGridPointRepository points;
-    @Autowired private MutableClock clock;
+    @Autowired private WeatherGridReadingRepository readings;
 
     @BeforeEach
     void startClean() {
         OPEN_METEO.reset();
-        clock.reset();
         jdbc.update("DELETE FROM weather_grid_reading");
     }
 
     @AfterEach
     void deleteTheReadingsOfTheTest() {
-        clock.reset();
         jdbc.update("DELETE FROM weather_grid_reading");
     }
 
@@ -143,7 +135,7 @@ class WeatherGridIT {
         var seeded = seededPointsWithOneAnswerReady();
 
         // Act
-        writer.store(provider.gridWeather(seeded, FROM, TO));
+        writer.store(provider.gridWeather(seeded, FROM, TO), FETCHED_AT);
 
         // Assert
         assertThat(OPEN_METEO.calls()).isEqualTo(1);
@@ -159,18 +151,17 @@ class WeatherGridIT {
         var seeded = seededPointsWithOneAnswerReady();
 
         // Act
-        writer.store(provider.gridWeather(seeded, FROM, TO));
+        writer.store(provider.gridWeather(seeded, FROM, TO), FETCHED_AT);
 
         // Assert
-        assertThat(readingCount()).isEqualTo(seeded.size() * STEPS.size());
-        for (int p = 0; p < seeded.size(); p++) {
-            for (int s = 0; s < STEPS.size(); s++) {
-                var row = readingOf(seeded.get(p), Instant.parse(STEPS.get(s) + ":00Z"));
-                assertThat(row.weatherCode()).isEqualTo(p * 10 + s);
-                assertThat(row.windSpeedKmh()).isEqualTo(p + s / 10.0);
-                assertThat(row.precipitationMm()).isEqualTo(s / 10.0);
-            }
-        }
+        assertOneReadingPerPointAndStepThen(
+                seeded,
+                (p, s, point, step) -> {
+                    var row = readingOf(point, step);
+                    assertThat(row.weatherCode()).isEqualTo(p * 10 + s);
+                    assertThat(row.windSpeedKmh()).isEqualTo(p + s / 10.0);
+                    assertThat(row.precipitationMm()).isEqualTo(s / 10.0);
+                });
     }
 
     @Test
@@ -178,10 +169,10 @@ class WeatherGridIT {
         // Arrange
         var seeded = points.findAllByOrderByIdAsc();
         OPEN_METEO.answerEveryCall(FakeOpenMeteo.grid(valuesFor(seeded.size(), 0)));
-        writer.store(provider.gridWeather(seeded, FROM, TO));
+        writer.store(provider.gridWeather(seeded, FROM, TO), FETCHED_AT);
 
         // Act
-        writer.store(provider.gridWeather(seeded, FROM, TO));
+        writer.store(provider.gridWeather(seeded, FROM, TO), FETCHED_AT);
 
         // Assert
         assertThat(readingCount()).isEqualTo(seeded.size() * STEPS.size());
@@ -195,16 +186,30 @@ class WeatherGridIT {
         OPEN_METEO.answerNext(
                 FakeOpenMeteo.grid(valuesFor(seeded.size(), 0)),
                 FakeOpenMeteo.grid(valuesFor(seeded.size(), 5)));
-        var firstRunLatest = storeFirstRunAndLetTimePass(seeded);
+        storeFirstRun(seeded);
 
         // Act
-        writer.store(provider.gridWeather(seeded, FROM, TO));
+        writer.store(provider.gridWeather(seeded, FROM, TO), SECOND_FETCHED_AT);
 
         // Assert
         assertThat(readingCount()).isEqualTo(seeded.size() * STEPS.size());
         var row = readingOf(seeded.get(3), Instant.parse("2026-12-01T10:15:00Z"));
         assertThat(row.weatherCode()).isEqualTo(3 * 10 + 1 + 5);
-        assertThat(oldestStoredAt()).isAfter(firstRunLatest);
+        assertThat(oldestStoredAt()).isEqualTo(SECOND_FETCHED_AT);
+        assertThat(latestStoredAt()).isEqualTo(SECOND_FETCHED_AT);
+    }
+
+    @Test
+    void storedAtIsTheInstantTheRunAskedOpenMeteoAndNotTheInstantOfTheCommit() {
+        // Arrange
+        var seeded = seededPointsWithOneAnswerReady();
+
+        // Act
+        writer.store(provider.gridWeather(seeded, FROM, TO), FETCHED_AT);
+
+        // Assert
+        assertThat(oldestStoredAt()).isEqualTo(FETCHED_AT);
+        assertThat(latestStoredAt()).isEqualTo(FETCHED_AT);
     }
 
     @Test
@@ -220,7 +225,7 @@ class WeatherGridIT {
         OPEN_METEO.answerNext(FakeOpenMeteo.grid(answer));
 
         // Act
-        writer.store(provider.gridWeather(seeded, FROM, TO));
+        writer.store(provider.gridWeather(seeded, FROM, TO), FETCHED_AT);
 
         // Assert
         var first = readingOf(seeded.get(0), Instant.parse("2026-12-01T10:00:00Z"));
@@ -243,7 +248,7 @@ class WeatherGridIT {
                         new GridWeather(seeded.get(1), List.of(onTheQuarter, offTheQuarter)));
 
         // Act
-        Throwable thrown = catchThrowable(() -> writer.store(run));
+        Throwable thrown = catchThrowable(() -> writer.store(run, FETCHED_AT));
 
         // Assert
         // The CHECK rejects the last step: without the transaction of store, the first steps
@@ -266,24 +271,145 @@ class WeatherGridIT {
                         new GridStep(STEPS.get(2), 3, 4.0, 0.2));
         OPEN_METEO.answerNext(
                 FakeOpenMeteo.grid(valuesFor(seeded.size(), 0)), FakeOpenMeteo.grid(withNull));
-        var firstRunLatest = storeFirstRunAndLetTimePass(seeded);
+        storeFirstRun(seeded);
 
         // Act
-        writer.store(provider.gridWeather(seeded, FROM, TO));
+        writer.store(provider.gridWeather(seeded, FROM, TO), SECOND_FETCHED_AT);
 
         // Assert
         // One stored_at per row: keeping the old code beside the new values would show a value of
         // the first run as current (AGENTS.md section 3, unknown data is not an old value).
         var step = Instant.parse("2026-12-01T10:00:00Z");
         assertThat(readingOf(seeded.get(0), step).weatherCode()).isNull();
-        assertThat(storedAtOf(seeded.get(0), step)).isAfter(firstRunLatest);
+        assertThat(storedAtOf(seeded.get(0), step)).isEqualTo(SECOND_FETCHED_AT);
     }
 
-    private Instant storeFirstRunAndLetTimePass(List<WeatherGridPoint> seeded) {
-        writer.store(provider.gridWeather(seeded, FROM, TO));
-        var latest = latestStoredAt();
-        clock.advance(BETWEEN_RUNS);
-        return latest;
+    @Test
+    void aRunFetchedEarlierThatCommitsLaterNeverReplacesTheNewerValues() {
+        // Arrange
+        var seeded = points.findAllByOrderByIdAsc();
+        OPEN_METEO.answerNext(
+                FakeOpenMeteo.grid(valuesFor(seeded.size(), 5)),
+                FakeOpenMeteo.grid(valuesFor(seeded.size(), 0)));
+        writer.store(provider.gridWeather(seeded, FROM, TO), SECOND_FETCHED_AT);
+
+        // Act
+        writer.store(provider.gridWeather(seeded, FROM, TO), FETCHED_AT);
+
+        // Assert
+        assertOneReadingPerPointAndStepThen(
+                seeded,
+                (p, s, point, step) -> {
+                    assertThat(readingOf(point, step).weatherCode()).isEqualTo(p * 10 + s + 5);
+                    assertThat(storedAtOf(point, step)).isEqualTo(SECOND_FETCHED_AT);
+                });
+    }
+
+    @Test
+    void upsert_olderStoredAtThanTheStoredOne_keepsTheStoredReadingAndReturnsZero() {
+        // Arrange
+        var point = points.findAllByOrderByIdAsc().get(0);
+        upsert(point, STEP_1000, 3, FETCHED_AT);
+
+        // Act
+        int changed = upsert(point, STEP_1000, 61, FETCHED_AT.minusSeconds(5));
+
+        // Assert
+        assertThat(changed).isZero();
+        assertThat(readingOf(point, STEP_1000).weatherCode()).isEqualTo(3);
+        assertThat(storedAtOf(point, STEP_1000)).isEqualTo(FETCHED_AT);
+    }
+
+    @Test
+    void upsert_equalStoredAt_replacesTheReadingAndReturnsOne() {
+        // Arrange
+        var point = points.findAllByOrderByIdAsc().get(0);
+        upsert(point, STEP_1000, 3, FETCHED_AT);
+
+        // Act
+        int changed = upsert(point, STEP_1000, 61, FETCHED_AT);
+
+        // Assert
+        assertThat(changed).isEqualTo(1);
+        assertThat(readingOf(point, STEP_1000).weatherCode()).isEqualTo(61);
+    }
+
+    @Test
+    void upsert_newerStoredAt_replacesTheReadingAndReturnsOne() {
+        // Arrange
+        var point = points.findAllByOrderByIdAsc().get(0);
+        upsert(point, STEP_1000, 3, FETCHED_AT);
+
+        // Act
+        int changed = upsert(point, STEP_1000, 61, FETCHED_AT.plusSeconds(5));
+
+        // Assert
+        assertThat(changed).isEqualTo(1);
+        assertThat(storedAtOf(point, STEP_1000)).isEqualTo(FETCHED_AT.plusSeconds(5));
+    }
+
+    @Test
+    void upsert_noRowForTheStepAndOlderStoredAtThanOtherRows_insertsIt() {
+        // Arrange
+        var point = points.findAllByOrderByIdAsc().get(0);
+        upsert(point, STEP_1000, 3, FETCHED_AT);
+
+        // Act
+        int changed = upsert(point, STEP_1015, 61, FETCHED_AT.minusSeconds(60));
+
+        // Assert
+        assertThat(changed).isEqualTo(1);
+        assertThat(readingCount()).isEqualTo(2);
+        assertThat(distinctPointAndStepCount()).isEqualTo(2);
+        assertThat(readingOf(point, STEP_1015).weatherCode()).isEqualTo(61);
+    }
+
+    @Test
+    void findLatestStep_emptyTable_isEmpty() {
+        // Act
+        var latest = readings.findLatestStep(Instant.parse("2026-12-01T10:30:00Z"));
+
+        // Assert
+        assertThat(latest).isEmpty();
+    }
+
+    @Test
+    void findLatestStep_stepsBeforeAndAtTheLimit_returnsTheLatestStepAsAnInstant() {
+        // Arrange
+        var point = points.findAllByOrderByIdAsc().get(0);
+        upsert(point, STEP_1000, 3, FETCHED_AT);
+        upsert(point, STEP_1015, 3, FETCHED_AT);
+        upsert(point, Instant.parse("2026-12-01T10:30:00Z"), 3, FETCHED_AT);
+
+        // Act
+        var latest = readings.findLatestStep(Instant.parse("2026-12-01T10:30:00Z"));
+
+        // Assert
+        assertThat(latest).contains(Instant.parse("2026-12-01T10:30:00Z"));
+    }
+
+    @Test
+    void findLatestStep_aStepAfterTheLimit_isIgnored() {
+        // Arrange
+        var point = points.findAllByOrderByIdAsc().get(0);
+        upsert(point, STEP_1000, 3, FETCHED_AT);
+        upsert(point, Instant.parse("2026-12-01T12:00:00Z"), 3, FETCHED_AT);
+
+        // Act
+        var latest = readings.findLatestStep(Instant.parse("2026-12-01T10:30:00Z"));
+
+        // Assert
+        assertThat(latest).contains(STEP_1000);
+    }
+
+    // upsert modifies, so it needs the transaction that store gives it in production.
+    private int upsert(WeatherGridPoint point, Instant step, Integer code, Instant storedAt) {
+        return transaction.execute(
+                status -> readings.upsert(point.getId(), step, code, 1.0, 0.0, storedAt));
+    }
+
+    private void storeFirstRun(List<WeatherGridPoint> seeded) {
+        writer.store(provider.gridWeather(seeded, FROM, TO), FETCHED_AT);
     }
 
     // Like valuesFor(.., 0), but the first point answers the given steps.
@@ -307,6 +433,21 @@ class WeatherGridIT {
     }
 
     private record Reading(Integer weatherCode, Double windSpeedKmh, Double precipitationMm) {}
+
+    @FunctionalInterface
+    private interface PointStepCheck {
+        void check(int pointIndex, int stepIndex, WeatherGridPoint point, Instant step);
+    }
+
+    private void assertOneReadingPerPointAndStepThen(
+            List<WeatherGridPoint> seeded, PointStepCheck check) {
+        assertThat(readingCount()).isEqualTo(seeded.size() * STEPS.size());
+        for (int p = 0; p < seeded.size(); p++) {
+            for (int s = 0; s < STEPS.size(); s++) {
+                check.check(p, s, seeded.get(p), Instant.parse(STEPS.get(s) + ":00Z"));
+            }
+        }
+    }
 
     private Reading readingOf(WeatherGridPoint point, Instant step) {
         return jdbc.queryForObject(

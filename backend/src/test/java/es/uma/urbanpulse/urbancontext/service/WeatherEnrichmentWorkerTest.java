@@ -33,7 +33,7 @@ import org.springframework.data.domain.Limit;
 class WeatherEnrichmentWorkerTest {
 
     private static final Instant NOW = Instant.parse("2026-11-17T12:00:00Z");
-    private static final Duration MAX_DELAY = Duration.ofMinutes(10);
+    private static final Duration MAX_DELAY = Duration.ofHours(1);
     private static final int BATCH_SIZE = 7;
     private static final GeometryFactory GEOMETRY = new GeometryFactory();
 
@@ -58,7 +58,8 @@ class WeatherEnrichmentWorkerTest {
                         Duration.ofSeconds(10),
                         BATCH_SIZE,
                         Duration.ofSeconds(2),
-                        MAX_DELAY);
+                        MAX_DELAY,
+                        Duration.ofMinutes(30));
         return new WeatherEnrichmentWorker(
                 properties, provider, contexts, writer, Clock.fixed(NOW, ZoneOffset.UTC), meters);
     }

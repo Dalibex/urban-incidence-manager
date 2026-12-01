@@ -122,16 +122,7 @@ class OpenMeteoClientTest {
     }
 
     private static OpenMeteoClient clientFor(int port, MeterRegistry meters) {
-        var properties =
-                new WeatherEnrichmentProperties(
-                        true,
-                        URI.create("http://127.0.0.1:" + port),
-                        null,
-                        Duration.ofSeconds(10),
-                        10,
-                        TIMEOUT,
-                        Duration.ofMinutes(10));
-        return new OpenMeteoClient(properties, JsonMapper.builder().build(), meters);
+        return clientThrough("http://127.0.0.1:" + port, null, meters);
     }
 
     @Test
@@ -472,7 +463,10 @@ class OpenMeteoClientTest {
     }
 
     private static OpenMeteoClient clientThrough(String baseUrl, URI proxy) {
-        var meters = new SimpleMeterRegistry();
+        return clientThrough(baseUrl, proxy, new SimpleMeterRegistry());
+    }
+
+    private static OpenMeteoClient clientThrough(String baseUrl, URI proxy, MeterRegistry meters) {
         var properties =
                 new WeatherEnrichmentProperties(
                         true,
@@ -481,7 +475,8 @@ class OpenMeteoClientTest {
                         Duration.ofSeconds(10),
                         10,
                         TIMEOUT,
-                        Duration.ofMinutes(10));
+                        Duration.ofHours(1),
+                        Duration.ofMinutes(30));
         return new OpenMeteoClient(properties, JsonMapper.builder().build(), meters);
     }
 
