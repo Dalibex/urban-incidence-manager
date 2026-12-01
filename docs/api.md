@@ -208,7 +208,7 @@ Every response carries an `X-Request-ID` header (`components.headers.XRequestId`
 ### Retries of a report
 
 `createIncident` is the one operation whose retry must not repeat its effect: a citizen on a weak
-connection taps *Submit* again when the answer is lost, and a second incident would reach the
+connection taps *Send report* again when the answer is lost, and a second incident would reach the
 operators (#289). It takes an optional `Idempotency-Key` header
 (`components.parameters.IdempotencyKey`):
 
