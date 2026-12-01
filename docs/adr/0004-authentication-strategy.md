@@ -58,3 +58,6 @@ tokens** issued by our own API.
 - [ADR-0006: Use React for the web application](0006-frontend-web-technology.md)
 - [ADR-0021: Require a TOTP second factor for staff accounts](0021-multi-factor-authentication.md)
   (Accepted): tokens for staff roles are issued only after the second factor.
+- [ADR-0033: Keep the refresh token of the web app in an HttpOnly cookie](0033-web-refresh-token-in-an-httponly-cookie.md)
+  (Accepted): amends where the web app keeps its refresh token and how it sends it; the token model
+  does not change.
