@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import { colors, fontSizes } from '@urbanpulse/ui';
+import { colors, fontSizes, lineHeights } from '@urbanpulse/ui';
 import type { ComponentProps } from 'react';
+import { useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NewIncidentScreen } from '../screens/NewIncidentScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
@@ -25,13 +27,28 @@ function tabIcon(filled: IconName, outline: IconName) {
   );
 }
 
+/** The height React Navigation gives the bar on a phone, above the safe area. */
+const TAB_BAR_HEIGHT = 49;
+const LABEL_LINE_HEIGHT = fontSizes.small * lineHeights.tight;
+
+/**
+ * The bar grows by as much as its labels grow with the system text size, so the largest size does
+ * not cut them: `DESIGN.md` fixes no height where text can grow. The icons do not scale.
+ */
+export function tabBarHeight(fontScale: number, bottomInset: number): number {
+  return Math.ceil(TAB_BAR_HEIGHT + Math.max(0, fontScale - 1) * LABEL_LINE_HEIGHT + bottomInset);
+}
+
 export function MainTabs() {
+  const { fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={{
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontSize: fontSizes.small },
+        tabBarStyle: { height: tabBarHeight(fontScale, insets.bottom) },
       }}
     >
       <Tab.Screen
