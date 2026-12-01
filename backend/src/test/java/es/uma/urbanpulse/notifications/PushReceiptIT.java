@@ -74,9 +74,9 @@ class PushReceiptIT {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PushReceiptWorker worker;
 
-    private UUID citizen;
-    private UUID incident;
-    private UUID notification;
+    private Long citizen;
+    private Long incident;
+    private Long notification;
 
     @BeforeEach
     void createADeliveredPushNotification() {
@@ -86,7 +86,7 @@ class PushReceiptIT {
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
                                 + " RETURNING id",
-                        UUID.class,
+                        Long.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
         Instant reportedAt = NOW.minus(Duration.ofDays(2));
         incident =
@@ -94,16 +94,16 @@ class PushReceiptIT {
                         "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
                                 + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.',"
                                 + " 'VALIDATED', ?, ?) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         citizen,
                         Timestamp.from(reportedAt),
                         Timestamp.from(reportedAt));
-        UUID change =
+        Long change =
                 jdbc.queryForObject(
                         "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
                                 + " new_status, visible_to_citizen)"
                                 + " VALUES (?, ?, ?, 'REPORTED', 'VALIDATED', true) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         incident,
                         citizen,
                         Timestamp.from(reportedAt));
@@ -113,7 +113,7 @@ class PushReceiptIT {
                                 + " message, channel, delivery_status, attempts, next_attempt_at,"
                                 + " created_at, sent_at) VALUES (?, ?, ?, 'Your incident is now"
                                 + " validated.', 'PUSH', 'DELIVERED', 1, ?, ?, ?) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         incident,
                         citizen,
                         change,

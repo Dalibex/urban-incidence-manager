@@ -10,7 +10,6 @@ import java.time.ZoneOffset;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -88,20 +87,20 @@ public class NotificationDeliveryWorker {
         var devices =
                 channel == NotificationChannel.PUSH
                         ? devicesOf(pending)
-                        : Map.<UUID, List<String>>of();
+                        : Map.<Long, List<String>>of();
         var outgoing =
                 pending.stream()
                         .map(
                                 notification ->
                                         new OutgoingNotification(
                                                 notification.id(),
-                                                notification.incidentId(),
+                                                notification.incidentPublicId(),
                                                 notification.message(),
                                                 notification.recipientEmail(),
                                                 devices.getOrDefault(
                                                         notification.recipientId(), List.of())))
                         .toList();
-        Map<UUID, DeliveryOutcome> outcomes;
+        Map<Long, DeliveryOutcome> outcomes;
         try {
             outcomes = senders.get(channel).send(outgoing);
         } catch (RuntimeException e) {
@@ -144,7 +143,7 @@ public class NotificationDeliveryWorker {
     }
 
     /** The devices of each recipient at send time, in the order they were first registered. */
-    private Map<UUID, List<String>> devicesOf(List<PendingNotification> pending) {
+    private Map<Long, List<String>> devicesOf(List<PendingNotification> pending) {
         var recipients = pending.stream().map(PendingNotification::recipientId).distinct().toList();
         return pushTokens.findTokensOf(recipients).stream()
                 .collect(

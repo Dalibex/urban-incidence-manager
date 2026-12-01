@@ -8,7 +8,7 @@ import {
 import { fireEvent, screen, within } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 
-import { ok, renderWithQueries } from '../test-utils';
+import { ok, onePage, renderWithQueries } from '../test-utils';
 import { IncidentDetailScreen } from './IncidentDetailScreen';
 import { MyReportsScreen } from './MyReportsScreen';
 
@@ -20,13 +20,15 @@ import { MyReportsScreen } from './MyReportsScreen';
  */
 
 jest.mock('@urbanpulse/api-client', () => ({
+  // The real reading of the pages, over the mocked calls.
+  readPages: jest.requireActual('@urbanpulse/api-client').readPages,
   listIncidents: jest.fn(),
   getIncident: jest.fn(),
   listIncidentStatusChanges: jest.fn(),
 }));
 jest.mock('../session/SessionContext', () => ({ useSession: () => ({ api: {} }) }));
 jest.mock('@react-navigation/native', () => ({ useFocusEffect: jest.fn() }));
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons', () => ({ Feather: () => null, Ionicons: () => null }));
 
 type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
 type Incident = components['schemas']['IncidentResponse'];
@@ -116,7 +118,7 @@ async function renderList() {
 beforeEach(() => {
   mockedListIncidents.mockReset();
   mockedGetIncident.mockReset().mockResolvedValue(ok(FOUNTAIN));
-  mockedListStatusChanges.mockReset().mockResolvedValue(ok([]));
+  mockedListStatusChanges.mockReset().mockResolvedValue(ok(onePage([])));
 });
 
 describe('citizen reports (#68)', () => {
@@ -146,14 +148,16 @@ describe('citizen reports (#68)', () => {
   // T4: every entry is shown, and an entry without a reason shows no empty reason.
   it('shows the whole visible history without empty reasons when the API hides them', async () => {
     mockedListStatusChanges.mockResolvedValue(
-      ok([
-        change('1', '2026-10-20T11:00:00Z', null, 'REPORTED'),
-        change('2', '2026-10-20T12:00:00Z', 'REPORTED', 'VALIDATED'),
-        change('3', '2026-10-20T12:20:00Z', 'VALIDATED', 'ASSIGNED'),
-        change('4', '2026-10-21T08:30:00Z', 'ASSIGNED', 'IN_PROGRESS'),
-        change('5', '2026-10-21T12:00:00Z', 'IN_PROGRESS', 'RESOLVED'),
-        change('6', '2026-10-23T09:15:00Z', 'RESOLVED', 'REOPENED'),
-      ]),
+      ok(
+        onePage([
+          change('1', '2026-10-20T11:00:00Z', null, 'REPORTED'),
+          change('2', '2026-10-20T12:00:00Z', 'REPORTED', 'VALIDATED'),
+          change('3', '2026-10-20T12:20:00Z', 'VALIDATED', 'ASSIGNED'),
+          change('4', '2026-10-21T08:30:00Z', 'ASSIGNED', 'IN_PROGRESS'),
+          change('5', '2026-10-21T12:00:00Z', 'IN_PROGRESS', 'RESOLVED'),
+          change('6', '2026-10-23T09:15:00Z', 'RESOLVED', 'REOPENED'),
+        ]),
+      ),
     );
     await renderDetail();
 

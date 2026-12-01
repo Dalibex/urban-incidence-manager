@@ -60,7 +60,7 @@ class RefreshTokenRetentionIT {
     private UUID citizen() {
         var id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO users (id, name, email, password_hash, role) VALUES (?, 'Ana', ?, 'x',"
+                "INSERT INTO users (public_id, name, email, password_hash, role) VALUES (?, 'Ana', ?, 'x',"
                         + " 'CITIZEN')",
                 id,
                 "retention-" + id + "@example.com");
@@ -70,7 +70,8 @@ class RefreshTokenRetentionIT {
     private UUID token(UUID user, Instant expiresAt) {
         var id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO refresh_token (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)",
+                "INSERT INTO refresh_token (public_id, user_id, token_hash, expires_at)"
+                        + " VALUES (?, (SELECT id FROM users WHERE public_id = ?), ?, ?)",
                 id,
                 user,
                 id.toString(),
@@ -80,7 +81,9 @@ class RefreshTokenRetentionIT {
 
     private boolean isStored(UUID token) {
         return jdbc.queryForObject(
-                        "SELECT count(*) FROM refresh_token WHERE id = ?", Integer.class, token)
+                        "SELECT count(*) FROM refresh_token WHERE public_id = ?",
+                        Integer.class,
+                        token)
                 == 1;
     }
 }

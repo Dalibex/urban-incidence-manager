@@ -1,5 +1,6 @@
 import {
   getAttachmentContent,
+  getAttachmentThumbnail,
   listIncidents,
   type components,
   type IncidentListQuery,
@@ -14,6 +15,7 @@ import { MyReportsScreen } from './MyReportsScreen';
 
 jest.mock('@urbanpulse/api-client', () => ({
   getAttachmentContent: jest.fn(),
+  getAttachmentThumbnail: jest.fn(),
   listIncidents: jest.fn(),
 }));
 // A Blob cannot be read here; what the conversion does is tested in its own file.
@@ -24,13 +26,14 @@ jest.mock('../session/SessionContext', () => ({ useSession: () => ({ api: {} }) 
 // Rendered without a navigator: coming back into focus is not part of these tests.
 jest.mock('@react-navigation/native', () => ({ useFocusEffect: jest.fn() }));
 // The iOS chevron would load its font, which Jest cannot.
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons', () => ({ Feather: () => null, Ionicons: () => null }));
 
 type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
 type Navigation = ComponentProps<typeof MyReportsScreen>['navigation'];
 
 const mockedListIncidents = jest.mocked(listIncidents);
 const mockedGetContent = jest.mocked(getAttachmentContent);
+const mockedGetThumbnail = jest.mocked(getAttachmentThumbnail);
 
 function summary(
   id: string,
@@ -85,6 +88,7 @@ function pending<T>(): Promise<T> {
 beforeEach(() => {
   mockedListIncidents.mockReset();
   mockedGetContent.mockReset().mockResolvedValue(ok(new Blob(['x'])));
+  mockedGetThumbnail.mockReset().mockResolvedValue(ok(new Blob(['x'])));
 });
 
 describe('MyReportsScreen', () => {
@@ -262,7 +266,8 @@ describe('MyReportsScreen', () => {
   });
 
   // #279, T4: the app uses the id the API gives and never lists the attachments of a row.
-  it('shows the thumbnail of a report that has one, and loads only that photo (#279 T4)', async () => {
+  // #425, T2: the row asks for the small version, never the whole photo.
+  it('shows the thumbnail of a report that has one, and loads only its small version (#279 T4, #425 T2)', async () => {
     serve([
       [summary('a', 'Street light off', 'REPORTED', 'p1'), summary('b', 'Pothole', 'REPORTED')],
     ]);
@@ -270,8 +275,9 @@ describe('MyReportsScreen', () => {
 
     expect(await screen.findByTestId('report-thumbnail')).toBeOnTheScreen();
     expect(screen.getAllByTestId('report-thumbnail')).toHaveLength(1);
-    expect(mockedGetContent).toHaveBeenCalledTimes(1);
-    expect(mockedGetContent).toHaveBeenCalledWith(expect.anything(), 'p1');
+    expect(mockedGetThumbnail).toHaveBeenCalledTimes(1);
+    expect(mockedGetThumbnail).toHaveBeenCalledWith(expect.anything(), 'p1');
+    expect(mockedGetContent).not.toHaveBeenCalled();
   });
 
   // #279, T3
@@ -281,32 +287,39 @@ describe('MyReportsScreen', () => {
 
     expect(await screen.findByText('Street light off')).toBeOnTheScreen();
     expect(screen.queryByTestId('report-thumbnail')).not.toBeOnTheScreen();
+    expect(mockedGetThumbnail).not.toHaveBeenCalled();
     expect(mockedGetContent).not.toHaveBeenCalled();
   });
 
-  // #279, T13
-  it('keeps the row intact, without a message, when its thumbnail fails (#279 T13)', async () => {
-    serve([[summary('a', 'Street light off', 'REPORTED', 'p1')]]);
-    mockedGetContent.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
-    await renderScreen();
+  // #279, T13 and #425, T19: a 404, or no network at all.
+  it.each([
+    ['a 404', failed<Blob>({ kind: 'problem', status: 404, code: undefined })],
+    ['no network', failed<Blob>({ kind: 'network' })],
+  ])(
+    'keeps the row intact, without a message, when its thumbnail fails with %s (#279 T13, #425 T19)',
+    async (_case, failure) => {
+      serve([[summary('a', 'Street light off', 'REPORTED', 'p1')]]);
+      mockedGetThumbnail.mockResolvedValue(failure);
+      await renderScreen();
 
-    const row = await screen.findByRole('button', { name: /^Street light off, Reported/ });
-    await waitFor(() => expect(mockedGetContent).toHaveBeenCalled());
-    expect(row).toBeOnTheScreen();
-    expect(screen.queryByTestId('report-thumbnail')).not.toBeOnTheScreen();
-    expect(screen.queryByText(/could not be loaded/)).not.toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
-  });
+      const row = await screen.findByRole('button', { name: /^Street light off, Reported/ });
+      await waitFor(() => expect(mockedGetThumbnail).toHaveBeenCalled());
+      expect(row).toBeOnTheScreen();
+      expect(screen.queryByTestId('report-thumbnail')).not.toBeOnTheScreen();
+      expect(screen.queryByText(/could not be loaded/)).not.toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
+    },
+  );
 
   it('loads a thumbnail that failed when the citizen pulls to refresh', async () => {
     serve([[summary('a', 'Street light off', 'REPORTED', 'p1')]]);
-    mockedGetContent.mockResolvedValue(failed({ kind: 'problem', status: 500, code: undefined }));
+    mockedGetThumbnail.mockResolvedValue(failed({ kind: 'problem', status: 500, code: undefined }));
     await renderScreen();
     await screen.findByRole('button', { name: /^Street light off, Reported/ });
-    await waitFor(() => expect(mockedGetContent).toHaveBeenCalled());
+    await waitFor(() => expect(mockedGetThumbnail).toHaveBeenCalled());
     expect(screen.queryByTestId('report-thumbnail')).not.toBeOnTheScreen();
 
-    mockedGetContent.mockResolvedValue(ok(new Blob(['x'])));
+    mockedGetThumbnail.mockResolvedValue(ok(new Blob(['x'])));
     await act(async () => {
       await screen.getByTestId('my-reports-list').props.refreshControl.props.onRefresh();
     });

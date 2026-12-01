@@ -46,6 +46,20 @@ class DatabaseMigrationIT {
                     "push_token",
                     "push_delivery");
 
+    // #369: the tables whose id leaves the database, in the API, in a token or in the audit log.
+    private static final List<String> PUBLISHED_TABLES =
+            List.of(
+                    "users",
+                    "refresh_token",
+                    "audit_log",
+                    "category",
+                    "department",
+                    "incident",
+                    "status_change",
+                    "assignment",
+                    "comment",
+                    "attachment");
+
     private static final List<String> REFERENCE_CATEGORIES =
             List.of(
                     "Street lighting",
@@ -65,9 +79,11 @@ class DatabaseMigrationIT {
                     "Mobility");
 
     // The indexes of the main queries (#132), the staff filters (#182), the classification changes
-    // (#47) and the address worker (#375), measured in docs/database.md, "Indexes".
+    // (#47), the address worker (#375) and the map area (#360), measured in docs/database.md,
+    // "Indexes".
     private static final List<String> MAIN_QUERY_INDEXES =
             List.of(
+                    "ix_location_coordinates_geometry",
                     "ix_incident_reporter_reported_at",
                     "ix_incident_reported_at",
                     "ix_incident_status_reported_at",
@@ -155,11 +171,11 @@ class DatabaseMigrationIT {
                         .filter(migration -> migration.getVersion() == null);
         var developmentUsers =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM users WHERE id::text LIKE 'd0000000-%'",
+                        "SELECT count(*) FROM users WHERE public_id::text LIKE 'd0000000-%'",
                         Integer.class);
         var developmentIncidents =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM incident WHERE id::text LIKE 'd1000000-%'",
+                        "SELECT count(*) FROM incident WHERE public_id::text LIKE 'd1000000-%'",
                         Integer.class);
 
         assertThat(repeatable).isEmpty();
@@ -171,11 +187,11 @@ class DatabaseMigrationIT {
     void loadsNoDemoDataWithoutTheDemoProfile() {
         var demoUsers =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM users WHERE id::text LIKE 'e0000000-%'",
+                        "SELECT count(*) FROM users WHERE public_id::text LIKE 'e0000000-%'",
                         Integer.class);
         var demoIncidents =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM incident WHERE id::text LIKE 'e1000000-%'",
+                        "SELECT count(*) FROM incident WHERE public_id::text LIKE 'e1000000-%'",
                         Integer.class);
 
         assertThat(demoUsers).isZero();
@@ -186,11 +202,11 @@ class DatabaseMigrationIT {
     void loadsNoPerformanceDataWithoutThePerfProfile() {
         var performanceUsers =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM users WHERE id::text LIKE 'f0000000-%'",
+                        "SELECT count(*) FROM users WHERE public_id::text LIKE 'f0000000-%'",
                         Integer.class);
         var performanceIncidents =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM incident WHERE id::text LIKE 'f1000000-%'",
+                        "SELECT count(*) FROM incident WHERE public_id::text LIKE 'f1000000-%'",
                         Integer.class);
 
         assertThat(performanceUsers).isZero();
@@ -210,17 +226,17 @@ class DatabaseMigrationIT {
     // #192: two uploads of the same content to one incident cannot both be stored.
     @Test
     void rejectsTheSameContentTwiceOnOneIncident() {
-        UUID reporter =
+        Long reporter =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Ana', 'ana@example.com', 'hash', 'CITIZEN') RETURNING id",
-                        UUID.class);
-        UUID incident =
+                        Long.class);
+        Long incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
                                 + " updated_at) VALUES (?, 'Pothole', 'Deep pothole', 'REPORTED',"
                                 + " now(), now()) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         reporter);
         String attachment =
                 "INSERT INTO attachment (incident_id, uploader_id, file_name, file_type, file_size,"
@@ -248,7 +264,102 @@ class DatabaseMigrationIT {
                                         "INSERT INTO incident (reporter_id, title, description, status,"
                                                 + " reported_at, updated_at)"
                                                 + " VALUES (?, 'Pothole', 'Deep pothole', 'REPORTED', now(), now())",
-                                        UUID.randomUUID()))
+                                        Long.MAX_VALUE))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    // T1 of #370: every primary key is a number the database generates.
+    @Test
+    void everyPrimaryKeyIsAGeneratedNumber() {
+        var keys =
+                jdbc.queryForList(
+                        "SELECT c.table_name, c.data_type, c.is_identity"
+                                + " FROM information_schema.table_constraints k"
+                                + " JOIN information_schema.key_column_usage u"
+                                + " ON u.constraint_name = k.constraint_name"
+                                + " AND u.table_schema = k.table_schema"
+                                + " JOIN information_schema.columns c"
+                                + " ON c.table_schema = u.table_schema AND c.table_name = u.table_name"
+                                + " AND c.column_name = u.column_name"
+                                + " WHERE k.table_schema = 'public' AND k.constraint_type = 'PRIMARY KEY'"
+                                + " AND k.table_name NOT IN ('flyway_schema_history', 'spatial_ref_sys')");
+
+        assertThat(keys)
+                .isNotEmpty()
+                .allSatisfy(
+                        key -> {
+                            assertThat(key).containsEntry("data_type", "bigint");
+                            assertThat(key).containsEntry("is_identity", "YES");
+                        });
+    }
+
+    // T1 of #370: every foreign key points to one of those numbers.
+    @Test
+    void everyForeignKeyIsANumber() {
+        var columns =
+                jdbc.queryForList(
+                        "SELECT c.table_name || '.' || c.column_name AS name, c.data_type"
+                                + " FROM information_schema.table_constraints k"
+                                + " JOIN information_schema.key_column_usage u"
+                                + " ON u.constraint_name = k.constraint_name"
+                                + " AND u.table_schema = k.table_schema"
+                                + " JOIN information_schema.columns c"
+                                + " ON c.table_schema = u.table_schema AND c.table_name = u.table_name"
+                                + " AND c.column_name = u.column_name"
+                                + " WHERE k.table_schema = 'public' AND k.constraint_type = 'FOREIGN KEY'");
+
+        assertThat(columns)
+                .isNotEmpty()
+                .allSatisfy(column -> assertThat(column).containsEntry("data_type", "bigint"));
+    }
+
+    // T1 of #370: only the tables whose id leaves the database have a public id, a unique UUID.
+    @Test
+    void onlyThePublishedTablesHaveAUniquePublicId() {
+        var withPublicId =
+                jdbc.queryForList(
+                        "SELECT table_name FROM information_schema.columns"
+                                + " WHERE table_schema = 'public' AND column_name = 'public_id'"
+                                + " AND data_type = 'uuid' AND is_nullable = 'NO'",
+                        String.class);
+        var unique =
+                jdbc.queryForList(
+                        "SELECT conrelid::regclass::text FROM pg_constraint"
+                                + " WHERE contype = 'u' AND conname LIKE 'uq_%_public_id'",
+                        String.class);
+
+        assertThat(withPublicId).containsExactlyInAnyOrderElementsOf(PUBLISHED_TABLES);
+        assertThat(unique).containsExactlyInAnyOrderElementsOf(PUBLISHED_TABLES);
+    }
+
+    // T3 of #370: a row inserted without a public id gets a UUIDv7 from the database.
+    @Test
+    void theDatabaseGivesANewRowAVersion7PublicId() {
+        UUID publicId =
+                jdbc.queryForObject(
+                        "INSERT INTO users (name, email, password_hash, role)"
+                                + " VALUES ('Ana', 'ana@example.com', 'hash', 'CITIZEN')"
+                                + " RETURNING public_id",
+                        UUID.class);
+
+        assertThat(publicId.version()).isEqualTo(7);
+    }
+
+    // T8 of #370: V25 turned the triggers that keep the history off while it changed the keys,
+    // and on again.
+    @Test
+    void theTriggersThatKeepTheHistoryAreOn() {
+        var triggers =
+                jdbc.queryForList(
+                        "SELECT tgname FROM pg_trigger WHERE tgenabled = 'O' AND tgname IN"
+                                + " ('audit_log_append_only', 'audit_log_no_truncate',"
+                                + " 'status_change_unchangeable')",
+                        String.class);
+
+        assertThat(triggers)
+                .containsExactlyInAnyOrder(
+                        "audit_log_append_only",
+                        "audit_log_no_truncate",
+                        "status_change_unchangeable");
     }
 }

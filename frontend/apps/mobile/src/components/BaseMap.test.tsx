@@ -1,11 +1,15 @@
 import type { ApiResult, Place } from '@urbanpulse/api-client';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { durations } from '@urbanpulse/ui';
+import { AccessibilityInfo } from 'react-native';
 
-import type { GpsFix } from '../location/report-location';
+import { MALAGA_CENTER, toLngLat, type GpsFix } from '../location/report-location';
 import { ADDRESS_LABEL, SEARCH } from './AddressSearch';
 import {
   BaseMap,
   MAP_ATTRIBUTION,
+  MAP_LABEL,
+  MAP_LABEL_WITH_SEARCH,
   MAP_LOAD_FAILED,
   MAP_NOT_CONFIGURED,
   MOVE_THE_MAP,
@@ -22,8 +26,25 @@ const { cameraMethods } = jest.requireMock<{
 
 const onPinChange = jest.fn<void, Parameters<BaseMapProps['onPinChange']>>();
 
+/** `gpsFixRequest` is the tap of "Use my position" the fix answers; the last tap defaults to it. */
+function mapWith(
+  gpsFix: GpsFix | null,
+  gpsFixRequest: number | null = null,
+  locationRequest = gpsFixRequest ?? 0,
+) {
+  return (
+    <BaseMap
+      gpsFix={gpsFix}
+      gpsFixRequest={gpsFixRequest}
+      locationRequest={locationRequest}
+      onPinChange={onPinChange}
+      unavailableHint={HINT}
+    />
+  );
+}
+
 function renderMap(gpsFix: GpsFix | null = null) {
-  return render(<BaseMap gpsFix={gpsFix} onPinChange={onPinChange} unavailableHint={HINT} />);
+  return render(mapWith(gpsFix));
 }
 
 function map() {
@@ -35,14 +56,24 @@ function regionChanged(center: [number, number], userInteraction: boolean) {
   return act(() => map().props.onRegionDidChange({ nativeEvent: { center, userInteraction } }));
 }
 
+function reduceMotion(enabled: boolean) {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(enabled);
+}
+
+let announce: jest.SpyInstance;
+const PIN_ANNOUNCEMENT = expect.stringMatching(/^Pin placed/);
+
 beforeEach(() => {
   onPinChange.mockReset();
   cameraMethods.easeTo.mockReset();
   cameraMethods.jumpTo.mockReset();
+  reduceMotion(false);
+  announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
 });
 
 afterEach(() => {
   process.env.EXPO_PUBLIC_MAP_STYLE_URL = STYLE_URL;
+  jest.restoreAllMocks();
 });
 
 describe('BaseMap', () => {
@@ -58,6 +89,89 @@ describe('BaseMap', () => {
 
     expect(screen.getByTestId('map-pin')).toBeOnTheScreen();
     expect(screen.getByText(MOVE_THE_MAP)).toBeOnTheScreen();
+    // The pin never takes the touches meant for the map under it.
+    expect(screen.getByTestId('map-pin')).toHaveProp('pointerEvents', 'none');
+  });
+
+  it('names the map for screen readers, and points them to the search when there is one', async () => {
+    const { rerender } = await renderMap();
+    expect(map()).toHaveProp('accessibilityLabel', MAP_LABEL);
+
+    await rerender(
+      <BaseMap
+        gpsFix={null}
+        gpsFixRequest={null}
+        locationRequest={0}
+        onPinChange={onPinChange}
+        unavailableHint={HINT}
+        searchPlaces={jest.fn()}
+      />,
+    );
+
+    expect(map()).toHaveProp('accessibilityLabel', MAP_LABEL_WITH_SEARCH);
+  });
+
+  it('announces the pin once the citizen stops moving the map, not when it moves on its own', async () => {
+    await renderMap(FIX);
+    await act(() => map().props.onDidFinishLoadingMap());
+
+    await regionChanged([-4.4201, 36.7202], false);
+    expect(announce).not.toHaveBeenCalledWith(PIN_ANNOUNCEMENT);
+
+    await regionChanged([-4.4102, 36.7301], true);
+    expect(announce).toHaveBeenCalledTimes(1);
+    // Where the pin ended up: no address can be looked up from a position.
+    expect(announce).toHaveBeenCalledWith('Pin placed at 36.7301, -4.4102.');
+  });
+
+  it('does not announce a zoom that leaves the pin where it was', async () => {
+    await renderMap(FIX);
+    await act(() => map().props.onDidFinishLoadingMap());
+    await regionChanged([-4.4201, 36.7202], false);
+    announce.mockClear();
+
+    // A pinch about the centre: the camera changes, the centre does not.
+    await regionChanged([-4.4201, 36.7202], true);
+
+    expect(announce).not.toHaveBeenCalledWith(PIN_ANNOUNCEMENT);
+    expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'gpsFix' }));
+  });
+
+  it.each([
+    ['the GPS position', FIX, 'gpsFix'],
+    ['the start point', null, 'startPoint'],
+  ] as const)('does not take a first zoom about %s for a move', async (_where, fix, source) => {
+    await renderMap(fix);
+    await act(() => map().props.onDidFinishLoadingMap());
+    announce.mockClear();
+
+    await regionChanged(toLngLat(fix ?? MALAGA_CENTER), true);
+
+    expect(announce).not.toHaveBeenCalledWith(PIN_ANNOUNCEMENT);
+    expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source }));
+  });
+
+  it('centres a new fix briefly, within the overlay duration', async () => {
+    const { rerender } = await renderMap();
+    await act(() => map().props.onDidFinishLoadingMap());
+
+    await rerender(mapWith(FIX));
+
+    expect(cameraMethods.easeTo).toHaveBeenCalledWith(
+      expect.objectContaining({ duration: durations.overlay }),
+    );
+  });
+
+  it('jumps to a new fix without moving when the phone asks for less motion', async () => {
+    reduceMotion(true);
+    const { rerender } = await renderMap();
+    await act(() => map().props.onDidFinishLoadingMap());
+
+    await rerender(mapWith(FIX));
+
+    expect(cameraMethods.easeTo).not.toHaveBeenCalled();
+    expect(cameraMethods.jumpTo).toHaveBeenLastCalledWith({ center: [-4.4214, 36.7213], zoom: 16 });
+    expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'gpsFix' }));
   });
 
   it('opens on Málaga, with the longitude first, when there is no GPS fix', async () => {
@@ -148,7 +262,7 @@ describe('BaseMap', () => {
 
   it('does not go back to a fix that is gone when the map loads again', async () => {
     const { rerender } = await renderMap(FIX);
-    await rerender(<BaseMap gpsFix={null} onPinChange={onPinChange} unavailableHint={HINT} />);
+    await rerender(mapWith(null));
     await act(() => map().props.onDidFailLoadingMap());
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     cameraMethods.jumpTo.mockReset();
@@ -177,12 +291,11 @@ describe('BaseMap', () => {
     expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'gpsFix' }));
   });
 
-  it('centres the map and the pin on a new GPS fix', async () => {
+  it('centres the map and the pin on a GPS fix that arrives after it loaded', async () => {
     const { rerender } = await renderMap();
     await act(() => map().props.onDidFinishLoadingMap());
-    await regionChanged([-4.4102, 36.7301], true);
 
-    await rerender(<BaseMap gpsFix={FIX} onPinChange={onPinChange} unavailableHint={HINT} />);
+    await rerender(mapWith(FIX));
 
     expect(cameraMethods.easeTo).toHaveBeenCalledWith(
       expect.objectContaining({ center: [-4.4214, 36.7213] }),
@@ -194,14 +307,44 @@ describe('BaseMap', () => {
     });
   });
 
-  it('centres the map again on a new fix at the same place', async () => {
+  it('keeps the pin where the citizen moved it when a fix they did not ask for arrives', async () => {
+    const { rerender } = await renderMap();
+    await act(() => map().props.onDidFinishLoadingMap());
+    await regionChanged([-4.4102, 36.7301], true);
+
+    await rerender(mapWith(FIX));
+
+    expect(cameraMethods.easeTo).not.toHaveBeenCalled();
+    expect(onPinChange).toHaveBeenLastCalledWith({
+      latitude: 36.7301,
+      longitude: -4.4102,
+      source: 'citizen',
+    });
+  });
+
+  it('puts the pin back on the fix the citizen asks for with "Use my position"', async () => {
+    const { rerender } = await renderMap();
+    await act(() => map().props.onDidFinishLoadingMap());
+    await regionChanged([-4.4102, 36.7301], true);
+
+    await rerender(mapWith(FIX, 1));
+
+    expect(cameraMethods.easeTo).toHaveBeenCalledWith(
+      expect.objectContaining({ center: [-4.4214, 36.7213] }),
+    );
+    expect(onPinChange).toHaveBeenLastCalledWith({
+      latitude: 36.7213,
+      longitude: -4.4214,
+      source: 'gpsFix',
+    });
+  });
+
+  it('centres the map again on a fix asked for at the same place', async () => {
     const { rerender } = await renderMap(FIX);
     await act(() => map().props.onDidFinishLoadingMap());
     await regionChanged([-4.4102, 36.7301], true);
 
-    await rerender(
-      <BaseMap gpsFix={{ ...FIX }} onPinChange={onPinChange} unavailableHint={HINT} />,
-    );
+    await rerender(mapWith({ ...FIX }, 1));
 
     expect(cameraMethods.easeTo).toHaveBeenCalledTimes(1);
     expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'gpsFix' }));
@@ -245,15 +388,31 @@ describe('BaseMap', () => {
     };
     const searchPlaces = jest.fn<Promise<ApiResult<Place[]>>, [string]>();
 
-    function renderWithSearch(gpsFix: GpsFix | null = null) {
-      return render(
+    function mapWithSearch(
+      gpsFix: GpsFix | null,
+      gpsFixRequest: number | null = null,
+      locationRequest = gpsFixRequest ?? 0,
+    ) {
+      return (
         <BaseMap
           gpsFix={gpsFix}
+          gpsFixRequest={gpsFixRequest}
+          locationRequest={locationRequest}
           onPinChange={onPinChange}
           unavailableHint={HINT}
           searchPlaces={searchPlaces}
-        />,
+        />
       );
+    }
+
+    function renderWithSearch(gpsFix: GpsFix | null = null) {
+      return render(mapWithSearch(gpsFix));
+    }
+
+    async function choose(place: Place) {
+      await act(() => fireEvent.changeText(screen.getByLabelText(ADDRESS_LABEL), 'Alameda'));
+      await act(() => fireEvent.press(screen.getByRole('button', { name: SEARCH })));
+      await act(() => fireEvent.press(screen.getByRole('button', { name: place.displayName })));
     }
 
     beforeEach(() => {
@@ -275,9 +434,7 @@ describe('BaseMap', () => {
       await act(() => map().props.onDidFinishLoadingMap());
       cameraMethods.easeTo.mockReset();
 
-      await act(() => fireEvent.changeText(screen.getByLabelText(ADDRESS_LABEL), 'Alameda'));
-      await act(() => fireEvent.press(screen.getByRole('button', { name: SEARCH })));
-      await act(() => fireEvent.press(screen.getByRole('button', { name: ALAMEDA.displayName })));
+      await choose(ALAMEDA);
 
       expect(cameraMethods.easeTo).toHaveBeenCalledWith(
         expect.objectContaining({ center: [-4.4237, 36.7179], zoom: 16 }),
@@ -287,10 +444,90 @@ describe('BaseMap', () => {
         longitude: -4.4237,
         source: 'citizen',
       });
+      expect(announce).toHaveBeenLastCalledWith(
+        'Pin placed on Alameda Principal, Centro, Málaga, 29001, España.',
+      );
 
       // The camera then stops on its own; the position stays the citizen's.
       await regionChanged([-4.4237, 36.7179], false);
       expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'citizen' }));
+    });
+
+    it('jumps to the chosen place when the phone asks for less motion', async () => {
+      reduceMotion(true);
+      await renderWithSearch();
+      await act(() => map().props.onDidFinishLoadingMap());
+
+      await choose(ALAMEDA);
+
+      expect(cameraMethods.easeTo).not.toHaveBeenCalled();
+      expect(cameraMethods.jumpTo).toHaveBeenLastCalledWith({
+        center: [-4.4237, 36.7179],
+        zoom: 16,
+      });
+    });
+
+    it('keeps the chosen place when the first GPS fix arrives later (#434)', async () => {
+      const { rerender } = await renderWithSearch();
+      await act(() => map().props.onDidFinishLoadingMap());
+      await choose(ALAMEDA);
+      cameraMethods.easeTo.mockReset();
+
+      await rerender(mapWithSearch(FIX));
+
+      expect(cameraMethods.easeTo).not.toHaveBeenCalled();
+      expect(onPinChange).toHaveBeenLastCalledWith({
+        latitude: 36.7179,
+        longitude: -4.4237,
+        source: 'citizen',
+      });
+    });
+
+    it('leaves the chosen place for the fix of "Use my position"', async () => {
+      const { rerender } = await renderWithSearch(FIX);
+      await act(() => map().props.onDidFinishLoadingMap());
+      await choose(ALAMEDA);
+      cameraMethods.easeTo.mockReset();
+
+      await rerender(mapWithSearch({ ...FIX }, 1));
+
+      expect(cameraMethods.easeTo).toHaveBeenCalledWith(
+        expect.objectContaining({ center: [-4.4214, 36.7213] }),
+      );
+      expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'gpsFix' }));
+    });
+
+    it('keeps a place chosen while the fix of "Use my position" was on its way', async () => {
+      const { rerender } = await renderWithSearch(FIX);
+      await act(() => map().props.onDidFinishLoadingMap());
+      // The citizen taps "Use my position" and, while it reads, chooses a place.
+      await rerender(mapWithSearch(FIX, null, 1));
+      await choose(ALAMEDA);
+      cameraMethods.easeTo.mockReset();
+
+      await rerender(mapWithSearch({ ...FIX }, 1));
+
+      expect(cameraMethods.easeTo).not.toHaveBeenCalled();
+      expect(onPinChange).toHaveBeenLastCalledWith({
+        latitude: 36.7179,
+        longitude: -4.4237,
+        source: 'citizen',
+      });
+    });
+
+    it('keeps a pan made after choosing a place when a fix arrives', async () => {
+      const { rerender } = await renderWithSearch();
+      await act(() => map().props.onDidFinishLoadingMap());
+      await choose(ALAMEDA);
+      await regionChanged([-4.4102, 36.7301], true);
+
+      await rerender(mapWithSearch(FIX));
+
+      expect(onPinChange).toHaveBeenLastCalledWith({
+        latitude: 36.7301,
+        longitude: -4.4102,
+        source: 'citizen',
+      });
     });
 
     it('hides the search with the map when the tiles cannot be reached', async () => {

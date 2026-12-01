@@ -50,13 +50,16 @@ public class PushTokenService {
      *     missing, revoked or expired; nothing is stored then
      */
     public void register(AuthenticatedUser citizen, String token) {
-        users.findLockedById(citizen.id())
-                .orElseThrow(
-                        () -> new InsufficientAuthenticationException("The user does not exist"));
+        var user =
+                users.findLockedByPublicId(citizen.id())
+                        .orElseThrow(
+                                () ->
+                                        new InsufficientAuthenticationException(
+                                                "The user does not exist"));
         var now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         var active =
                 refreshTokens
-                        .findShareLockedById(citizen.sessionId())
+                        .findShareLockedByPublicId(citizen.sessionId())
                         .filter(
                                 session ->
                                         session.getRevokedAt() == null
@@ -65,7 +68,7 @@ public class PushTokenService {
         if (!active) {
             throw new InsufficientAuthenticationException("The session has ended");
         }
-        pushTokens.register(citizen.id(), token, now);
+        pushTokens.register(user.getId(), token, now);
     }
 
     /** Deletes the token by its value, whoever holds it; an unknown token changes nothing. */

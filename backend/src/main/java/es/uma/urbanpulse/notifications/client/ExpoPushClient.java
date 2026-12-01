@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -65,8 +64,8 @@ class ExpoPushClient implements NotificationSender, PushReceiptSource {
      * notifications, so the tickets of one notification come from a single answer.
      */
     @Override
-    public Map<UUID, DeliveryOutcome> send(List<OutgoingNotification> batch) {
-        var outcomes = new LinkedHashMap<UUID, DeliveryOutcome>();
+    public Map<Long, DeliveryOutcome> send(List<OutgoingNotification> batch) {
+        var outcomes = new LinkedHashMap<Long, DeliveryOutcome>();
         var request = new ArrayList<OutgoingNotification>();
         var messages = 0;
         for (var notification : batch) {
@@ -122,8 +121,8 @@ class ExpoPushClient implements NotificationSender, PushReceiptSource {
      *     reached or answered something that cannot be used, {@code FAILED} if it refused the
      *     request, and otherwise the outcome of their tickets
      */
-    private Map<UUID, DeliveryOutcome> sendRequest(List<OutgoingNotification> request) {
-        var outcomes = new LinkedHashMap<UUID, DeliveryOutcome>();
+    private Map<Long, DeliveryOutcome> sendRequest(List<OutgoingNotification> request) {
+        var outcomes = new LinkedHashMap<Long, DeliveryOutcome>();
         var tokens = new ArrayList<String>();
         var messages = new ArrayList<Map<String, Object>>();
         for (var notification : request) {
@@ -233,7 +232,7 @@ class ExpoPushClient implements NotificationSender, PushReceiptSource {
                 "body",
                 shortened(notification.message()),
                 "data",
-                Map.of("incidentId", notification.incidentId().toString()));
+                Map.of("incidentId", notification.incidentPublicId().toString()));
     }
 
     // shortcut: a citizen with more than 100 devices gets the message on the first 100 only;
@@ -257,7 +256,7 @@ class ExpoPushClient implements NotificationSender, PushReceiptSource {
         return text.substring(0, end) + ELLIPSIS;
     }
 
-    private static List<UUID> idsOf(List<OutgoingNotification> request) {
+    private static List<Long> idsOf(List<OutgoingNotification> request) {
         return request.stream().map(OutgoingNotification::id).toList();
     }
 

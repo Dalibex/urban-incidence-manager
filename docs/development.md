@@ -152,6 +152,13 @@ From the IDE or the terminal, the backend listens on port 8080 of every interfac
 your local network can reach it. To run it as a container instead, with the same image as the CI,
 see *Run the Backend in Docker* in the [deployment guide](deployment.md).
 
+From the IDE or the terminal the log is plain text, easier to read. In a container it is one JSON
+object per line ([ADR-0030](adr/0030-structured-logs.md)); to see that format here, run with
+`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`. Never log a password, a token, a request or response body,
+an email, a name, an address or a position: a user appears only by their id. Lines written while a
+request or a job works on one incident carry its `incidentId`; a new job does that with
+`IncidentLogContext.about(incidentId)`.
+
 Run the tests with `./mvnw verify` ([testing guide](testing.md)). Java code is formatted on commit
 by the pre-commit hook; `./mvnw spotless:apply` formats it by hand ([CI guide](ci.md)).
 
@@ -205,8 +212,8 @@ Every user signs in with the password `urbanpulse-dev`:
 password before it signs in. Once changed, it keeps the new one until `R__dev_data.sql` changes or
 the database is reset.
 
-When `R__dev_data.sql` changes, its users and urban assets are updated in place by their fixed ids;
-incidents are deleted and inserted again (see *When the data reloads* in the
+When `R__dev_data.sql` changes, its users are updated in place by their fixed public ids and its
+urban assets are replaced, found by their external id; incidents are deleted and inserted again (see *When the data reloads* in the
 [database guide](database.md)).
 
 ## 📱 Client Workspace
@@ -333,7 +340,7 @@ pnpm dev:web --host
 
 Without `EXPO_PUBLIC_MAP_STYLE_URL`, or with the web app stopped, the report form shows a notice
 instead of the map. The citizen can still report with the GPS position, but without it the form
-waits for the map: *Submit* stays disabled until the location is allowed, or until the map loads
+waits for the map: *Send report* stays disabled until the location is allowed, or until the map loads
 and the citizen moves the pin to the incident.
 
 #### Build, install and run

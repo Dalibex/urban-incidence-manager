@@ -5,9 +5,9 @@ import java.util.UUID;
 
 /** A {@code PENDING} notification that is due, with what the delivery job needs to send it. */
 public record PendingNotification(
-        UUID id,
-        UUID incidentId,
-        UUID recipientId,
+        Long id,
+        UUID incidentPublicId,
+        Long recipientId,
         String recipientEmail,
         NotificationChannel channel,
         short attempts,

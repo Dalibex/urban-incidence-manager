@@ -32,22 +32,22 @@ final class IncidentReadAccess {
     }
 
     static Specification<Incident> withId(UUID incidentId) {
-        return (incident, query, cb) -> cb.equal(incident.get("id"), incidentId);
+        return (incident, query, cb) -> cb.equal(incident.get("publicId"), incidentId);
     }
 
     private static Specification<Incident> reportedBy(UUID userId) {
-        return (incident, query, cb) -> cb.equal(incident.get("reporter").get("id"), userId);
+        return (incident, query, cb) -> cb.equal(incident.get("reporter").get("publicId"), userId);
     }
 
     private static Specification<Incident> activelyAssignedTo(UUID technicianId) {
         return (incident, query, cb) -> {
-            var subquery = query.subquery(UUID.class);
+            var subquery = query.subquery(Long.class);
             var assignment = subquery.from(Assignment.class);
             subquery.select(assignment.get("id"))
                     .where(
                             cb.equal(assignment.get("incident"), incident),
                             cb.isTrue(assignment.get("isActive")),
-                            cb.equal(assignment.get("technician").get("id"), technicianId));
+                            cb.equal(assignment.get("technician").get("publicId"), technicianId));
             return cb.exists(subquery);
         };
     }

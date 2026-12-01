@@ -180,7 +180,7 @@ class AccountSessionsIT {
                                             transaction -> {
                                                 jdbc.queryForObject(
                                                         "SELECT id FROM users WHERE id = ? FOR UPDATE",
-                                                        UUID.class,
+                                                        Long.class,
                                                         userId);
                                                 jdbc.update(
                                                         "INSERT INTO refresh_token (user_id, token_hash,"
@@ -383,8 +383,8 @@ class AccountSessionsIT {
                 == 1;
     }
 
-    private UUID userId() {
-        return jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, email);
+    private Long userId() {
+        return jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
     }
 
     private int activeSessions() {

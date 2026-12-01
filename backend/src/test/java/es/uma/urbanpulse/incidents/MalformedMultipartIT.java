@@ -83,14 +83,15 @@ class MalformedMultipartIT {
         citizen =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES ('Test', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING id",
+                                + " VALUES ('Test', ?, '{bcrypt}not-used', 'CITIZEN') RETURNING public_id",
                         UUID.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
         incident =
                 jdbc.queryForObject(
-                        "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
-                                + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.',"
-                                + " 'REPORTED', ?, ?) RETURNING id",
+                        "INSERT INTO incident (reporter_id, title, description, status,"
+                                + " reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', 'REPORTED', ?, ?) RETURNING public_id",
                         UUID.class,
                         citizen,
                         Timestamp.from(Instant.parse("2026-11-02T09:00:00Z")),
@@ -99,9 +100,11 @@ class MalformedMultipartIT {
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
-        jdbc.update("DELETE FROM attachment WHERE incident_id = ?", incident);
-        jdbc.update("DELETE FROM incident WHERE id = ?", incident);
-        jdbc.update("DELETE FROM users WHERE id = ?", citizen);
+        jdbc.update(
+                "DELETE FROM attachment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                incident);
+        jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
+        jdbc.update("DELETE FROM users WHERE public_id = ?", citizen);
     }
 
     @Test
@@ -195,7 +198,7 @@ class MalformedMultipartIT {
     private int attachmentRows() {
         Integer count =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM attachment WHERE incident_id = ?",
+                        "SELECT count(*) FROM attachment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                         Integer.class,
                         incident);
         return count == null ? 0 : count;

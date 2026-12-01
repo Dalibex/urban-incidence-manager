@@ -8,7 +8,6 @@ import es.uma.urbanpulse.notifications.service.OutgoingNotification;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatusCode;
@@ -49,8 +48,8 @@ class BrevoEmailClient implements NotificationSender {
     }
 
     @Override
-    public Map<UUID, DeliveryOutcome> send(List<OutgoingNotification> batch) {
-        var outcomes = new LinkedHashMap<UUID, DeliveryOutcome>();
+    public Map<Long, DeliveryOutcome> send(List<OutgoingNotification> batch) {
+        var outcomes = new LinkedHashMap<Long, DeliveryOutcome>();
         for (var notification : batch) {
             outcomes.put(notification.id(), send(notification));
         }
@@ -84,7 +83,7 @@ class BrevoEmailClient implements NotificationSender {
         }
     }
 
-    private static DeliveryOutcome outcomeOf(UUID notification, HttpStatusCode status) {
+    private static DeliveryOutcome outcomeOf(Long notification, HttpStatusCode status) {
         if (status.is2xxSuccessful()) {
             return DeliveryOutcome.delivered();
         }

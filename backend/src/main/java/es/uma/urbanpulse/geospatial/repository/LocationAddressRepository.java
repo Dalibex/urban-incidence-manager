@@ -4,7 +4,6 @@ import es.uma.urbanpulse.incidents.entity.AddressStatus;
 import es.uma.urbanpulse.incidents.entity.Location;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -16,13 +15,13 @@ import org.springframework.data.repository.query.Param;
  * row only if its address is still {@code PENDING}: with two runs or two replicas, one write wins
  * and the other changes nothing. The incident itself is never touched.
  */
-public interface LocationAddressRepository extends Repository<Location, UUID> {
+public interface LocationAddressRepository extends Repository<Location, Long> {
 
     /** The oldest reports first. */
     @Query(
             """
             SELECT new es.uma.urbanpulse.geospatial.repository.PendingAddress(
-                l.id, l.coordinates, i.reportedAt)
+                l.id, l.coordinates, i.reportedAt, i.publicId)
             FROM Location l JOIN l.incident i
             WHERE l.addressStatus = es.uma.urbanpulse.incidents.entity.AddressStatus.PENDING
             ORDER BY i.reportedAt, l.id
@@ -58,7 +57,7 @@ public interface LocationAddressRepository extends Repository<Location, UUID> {
               AND l.addressStatus = es.uma.urbanpulse.incidents.entity.AddressStatus.PENDING
             """)
     int resolveIfPending(
-            @Param("id") UUID id,
+            @Param("id") Long id,
             @Param("address") String address,
             @Param("source") String source,
             @Param("resolvedAt") OffsetDateTime resolvedAt);
@@ -76,5 +75,5 @@ public interface LocationAddressRepository extends Repository<Location, UUID> {
             WHERE l.id = :id
               AND l.addressStatus = es.uma.urbanpulse.incidents.entity.AddressStatus.PENDING
             """)
-    int endIfPending(@Param("id") UUID id, @Param("status") AddressStatus status);
+    int endIfPending(@Param("id") Long id, @Param("status") AddressStatus status);
 }

@@ -2,7 +2,6 @@ package es.uma.urbanpulse.notifications;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -28,8 +27,8 @@ class NotificationMigrationIT {
                     DockerImageName.parse("postgis/postgis:18-3.6")
                             .asCompatibleSubstituteFor("postgres"));
 
-    /** The last migration before the notification channels of V23. */
-    private static final String BEFORE_THE_CHANNELS = "22";
+    /** The last migration before the notification channels of V27. */
+    private static final String BEFORE_THE_CHANNELS = "26";
 
     private static JdbcTemplate jdbc;
 
@@ -54,12 +53,12 @@ class NotificationMigrationIT {
     void anExistingUserGetsEmailOnAndPushOff() {
         // Arrange
         flyway(BEFORE_THE_CHANNELS).migrate();
-        UUID citizen =
+        Long citizen =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test citizen', 'citizen@example.com',"
                                 + " '{bcrypt}not-used', 'CITIZEN') RETURNING id",
-                        UUID.class);
+                        Long.class);
 
         // Act
         flyway(null).migrate();

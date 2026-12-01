@@ -1,6 +1,7 @@
 package es.uma.urbanpulse.incidents.service;
 
 import es.uma.urbanpulse.incidents.entity.Incident;
+import es.uma.urbanpulse.incidents.repository.BoundingBoxOverlapFunction;
 import es.uma.urbanpulse.shared.web.MalformedRequestException;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -21,6 +22,7 @@ public record BoundingBox(
 
     private static final double MAX_LATITUDE = 90;
     private static final double MAX_LONGITUDE = 180;
+    private static final int WGS84 = 4326;
 
     /**
      * @throws MalformedRequestException if a limit is out of range or not a number, or a minimum is
@@ -66,18 +68,30 @@ public record BoundingBox(
     /**
      * The incidents whose position is inside the box. The geography is read as geometry, so the
      * edges are the parallels and meridians of the limits, not great circles.
+     *
+     * <p>The bounding box of the position overlaps the envelope ({@link
+     * BoundingBoxOverlapFunction}), and not a range on {@code ST_X} and {@code ST_Y}, so PostgreSQL
+     * can use the index of V26 on {@code geometry(coordinates)}: the range read every location for
+     * each page and its count (#360, {@code docs/datasets.md}). The box of a point is the point, so
+     * it overlaps the envelope also on its edges, as the API documents.
      */
     Specification<Incident> specification() {
         return (incident, query, cb) -> {
             var position =
                     cb.function(
                             "geometry", Object.class, incident.get("location").get("coordinates"));
-            // ST_X is the longitude and ST_Y the latitude.
-            var longitude = cb.function("ST_X", Double.class, position);
-            var latitude = cb.function("ST_Y", Double.class, position);
-            return cb.and(
-                    cb.between(latitude, minLatitude, maxLatitude),
-                    cb.between(longitude, minLongitude, maxLongitude));
+            // ST_MakeEnvelope takes the longitude first, as x.
+            var box =
+                    cb.function(
+                            "ST_MakeEnvelope",
+                            Object.class,
+                            cb.literal(minLongitude),
+                            cb.literal(minLatitude),
+                            cb.literal(maxLongitude),
+                            cb.literal(maxLatitude),
+                            cb.literal(WGS84));
+            return cb.isTrue(
+                    cb.function(BoundingBoxOverlapFunction.NAME, Boolean.class, position, box));
         };
     }
 

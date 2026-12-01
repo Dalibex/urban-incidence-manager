@@ -1,8 +1,8 @@
 import type { RefObject } from 'react';
 
+import { Button } from '../components/Button';
 import { DayField } from '../incidents/filters/IncidentFilterBar';
 import barStyles from '../incidents/filters/IncidentFilterBar.module.css';
-import incidentStyles from '../incidents/Incidents.module.css';
 import { actionsFrom, hasFilters, withoutEmpty, type AuditFilters } from './audit-filters';
 import { ACTION_LABELS, AUDIT_ACTIONS } from './audit-labels';
 import styles from './AuditLog.module.css';
@@ -72,15 +72,12 @@ export function AuditFilterBar({
         </div>
       </fieldset>
 
-      <DayField label="From" day={filters.from} max={filters.to} onChange={setFrom} />
-      <DayField label="To" day={filters.to} min={filters.from} onChange={setTo} />
-
       {filters.actorId && (
         <div className={barStyles.field}>
           <span className={barStyles.label}>Actor</span>
           <button
             type="button"
-            className={`${incidentStyles.button} ${styles.chip}`}
+            className={styles.chip}
             onClick={() => set({ actorId: undefined })}
             aria-label={`Remove the actor filter: ${actorName ?? 'the chosen user'}`}
           >
@@ -90,19 +87,19 @@ export function AuditFilterBar({
         </div>
       )}
 
-      <button
-        type="button"
-        className={`${incidentStyles.button} ${barStyles.clear}`}
-        onClick={() => {
+      <DayField label="From" day={filters.from} max={filters.to} onChange={setFrom} />
+      <DayField label="To" day={filters.to} min={filters.from} onChange={setTo} />
+
+      <Button
+        variant="secondary"
+        label="Clear filters"
+        disabled={!hasFilters(filters)}
+        onPress={() => {
           onChange({});
-          // The button becomes disabled, which sends the focus to the page; the first filter keeps
-          // a keyboard user in the bar.
+          // With nothing left to clear, the next filter to set is the first one.
           firstFilterRef.current?.focus();
         }}
-        disabled={!hasFilters(filters)}
-      >
-        Clear filters
-      </button>
+      />
     </form>
   );
 }

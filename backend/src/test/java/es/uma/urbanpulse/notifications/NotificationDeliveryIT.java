@@ -136,13 +136,14 @@ class NotificationDeliveryIT {
         clock.reset();
         category =
                 jdbc.queryForObject(
-                        "INSERT INTO category (name) VALUES (?) RETURNING id",
+                        "INSERT INTO category (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         "Lighting " + UUID.randomUUID());
         operator = user(Role.MUNICIPAL_OPERATOR);
         citizen = user(Role.CITIZEN);
         citizenEmail =
-                jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, citizen);
+                jdbc.queryForObject(
+                        "SELECT email FROM users WHERE public_id = ?", String.class, citizen);
         incident = incidentOf(citizen);
     }
 
@@ -150,17 +151,22 @@ class NotificationDeliveryIT {
     void deleteTheRowsOfTheTest() {
         clock.reset();
         for (UUID created : createdIncidents) {
-            TestHistories.delete(jdbc, "incident_id = ?", created);
-            jdbc.update("DELETE FROM location WHERE incident_id = ?", created);
-            jdbc.update("DELETE FROM incident WHERE id = ?", created);
+            TestHistories.delete(
+                    jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", created);
+            jdbc.update(
+                    "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    created);
+            jdbc.update("DELETE FROM incident WHERE public_id = ?", created);
         }
-        jdbc.update("DELETE FROM category WHERE id = ?", category);
+        jdbc.update("DELETE FROM category WHERE public_id = ?", category);
         for (UUID user : createdUsers) {
-            jdbc.update("DELETE FROM push_token WHERE user_id = ?", user);
+            jdbc.update(
+                    "DELETE FROM push_token WHERE user_id = (SELECT id FROM users WHERE public_id = ?)",
+                    user);
             // The audit trail is append-only and references its actor: a user who acted in it
             // stays, with a random email, so it cannot clash with another test.
             jdbc.update(
-                    "DELETE FROM users u WHERE u.id = ?"
+                    "DELETE FROM users u WHERE u.public_id = ?"
                             + " AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.actor_id = u.id)",
                     user);
         }
@@ -229,7 +235,7 @@ class NotificationDeliveryIT {
         void theFirstRunCountsOneAttemptAndRetriesInOneMinute(
                 String channel, String failure, ProviderAnswer answer) {
             // Arrange
-            UUID notification = pendingNotificationWithItsChannel(channel);
+            Long notification = pendingNotificationWithItsChannel(channel);
             failEveryCall(channel, answer);
             Instant before = now();
 
@@ -253,7 +259,7 @@ class NotificationDeliveryIT {
         void theThirdFailedRunEndsTheRowFailed(
                 String channel, String failure, ProviderAnswer answer) {
             // Arrange
-            UUID notification = pendingNotificationWithItsChannel(channel);
+            Long notification = pendingNotificationWithItsChannel(channel);
             failEveryCall(channel, answer);
             twoRunsThenDueForTheThird();
             Instant before = now();
@@ -273,7 +279,7 @@ class NotificationDeliveryIT {
         void aRowIsNotTakenAgainBeforeItsNextAttempt() {
             // Arrange
             device(citizen);
-            UUID notification = pendingNotification(incident, citizen, "PUSH");
+            Long notification = pendingNotification(incident, citizen, "PUSH");
             EXPO.answerEverySend(httpStatus(503));
             worker.deliverPending();
             clock.advance(FIRST_RETRY.minusSeconds(1));
@@ -291,7 +297,7 @@ class NotificationDeliveryIT {
         void theSecondAttemptLeavesTheThirdDueFiveMinutesLater() {
             // Arrange
             device(citizen);
-            UUID notification = pendingNotification(incident, citizen, "PUSH");
+            Long notification = pendingNotification(incident, citizen, "PUSH");
             EXPO.answerEverySend(httpStatus(503));
             worker.deliverPending();
             clock.advance(FIRST_RETRY);
@@ -321,7 +327,7 @@ class NotificationDeliveryIT {
         @DisplayName("the row is FAILED at once, after one attempt")
         void theRowIsFailedAtOnce(String channel, int status) {
             // Arrange
-            UUID notification = pendingNotificationWithItsChannel(channel);
+            Long notification = pendingNotificationWithItsChannel(channel);
             failEveryCall(channel, httpStatus(status));
             Instant before = now();
 
@@ -382,7 +388,7 @@ class NotificationDeliveryIT {
             // Arrange
             String phone = device(citizen);
             String tablet = device(citizen);
-            UUID notification = pendingNotification(incident, citizen, "PUSH");
+            Long notification = pendingNotification(incident, citizen, "PUSH");
             Instant before = now();
 
             // Act
@@ -412,7 +418,7 @@ class NotificationDeliveryIT {
             // Arrange
             String phone = device(citizen);
             String oldPhone = device(citizen);
-            UUID notification = pendingNotification(incident, citizen, "PUSH");
+            Long notification = pendingNotification(incident, citizen, "PUSH");
             EXPO.failTicketOf(oldPhone, "DeviceNotRegistered");
 
             // Act
@@ -433,7 +439,7 @@ class NotificationDeliveryIT {
             // Arrange
             String phone = device(citizen);
             String tablet = device(citizen);
-            UUID notification = pendingNotification(incident, citizen, "PUSH");
+            Long notification = pendingNotification(incident, citizen, "PUSH");
             EXPO.failTicketOf(phone, "MessageTooBig");
             EXPO.failTicketOf(tablet, "MessageTooBig");
 
@@ -451,7 +457,7 @@ class NotificationDeliveryIT {
         @DisplayName("a citizen with no device left at send time: FAILED, and nothing is sent")
         void aCitizenWithNoDeviceLeftFails() {
             // Arrange: the device that made the row is gone before the run.
-            UUID notification = pendingNotification(incident, citizen, "PUSH");
+            Long notification = pendingNotification(incident, citizen, "PUSH");
 
             // Act
             worker.deliverPending();
@@ -496,7 +502,7 @@ class NotificationDeliveryIT {
             // Arrange
             device(citizen);
             device(citizen);
-            UUID notification = pendingNotification(incident, citizen, "PUSH");
+            Long notification = pendingNotification(incident, citizen, "PUSH");
             EXPO.answerEverySend(okWith(body));
 
             // Act
@@ -516,7 +522,7 @@ class NotificationDeliveryIT {
             // Arrange
             device(citizen);
             device(citizen);
-            UUID notification = pendingNotification(incident, citizen, "PUSH");
+            Long notification = pendingNotification(incident, citizen, "PUSH");
             EXPO.answerEverySend(okWith(body));
             twoRunsThenDueForTheThird();
 
@@ -534,11 +540,11 @@ class NotificationDeliveryIT {
         void theQueueIsNotStuck() {
             // Arrange
             device(citizen);
-            UUID unreadable = pendingNotification(incident, citizen, "PUSH");
+            Long unreadable = pendingNotification(incident, citizen, "PUSH");
             EXPO.answerNextSend(okWith("{not json"));
             worker.deliverPending();
             clock.advance(FIRST_RETRY);
-            UUID newer = pendingNotification(incident, citizen, "PUSH");
+            Long newer = pendingNotification(incident, citizen, "PUSH");
 
             // Act
             worker.deliverPending();
@@ -590,7 +596,7 @@ class NotificationDeliveryIT {
         @DisplayName("Brevo's 201 ends the row DELIVERED, with its final instant")
         void createdEndsTheRowDelivered() {
             // Arrange
-            UUID notification = pendingNotification(incident, citizen, "EMAIL");
+            Long notification = pendingNotification(incident, citizen, "EMAIL");
             Instant before = now();
 
             // Act
@@ -717,7 +723,7 @@ class NotificationDeliveryIT {
     }
 
     /** A pending row of the citizen on {@code channel}; a push row gets a device to go to. */
-    private UUID pendingNotificationWithItsChannel(String channel) {
+    private Long pendingNotificationWithItsChannel(String channel) {
         if (channel.equals("PUSH")) {
             device(citizen);
         }
@@ -736,27 +742,31 @@ class NotificationDeliveryIT {
      * A notification as a status change leaves it: pending, never attempted and due now, for a new
      * entry of the incident's history.
      */
-    private UUID pendingNotification(UUID ofIncident, UUID recipient, String channel) {
+    private Long pendingNotification(UUID ofIncident, UUID recipient, String channel) {
         return pendingNotification(ofIncident, recipient, channel, MESSAGE);
     }
 
-    private UUID pendingNotification(
+    private Long pendingNotification(
             UUID ofIncident, UUID recipient, String channel, String message) {
         Instant due = clock.instant().minusSeconds(1);
-        UUID change =
+        Long change =
                 jdbc.queryForObject(
                         "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
                                 + " new_status, visible_to_citizen)"
-                                + " VALUES (?, ?, ?, 'REPORTED', 'VALIDATED', true) RETURNING id",
-                        UUID.class,
+                                + " VALUES ((SELECT id FROM incident WHERE public_id = ?),"
+                                + " (SELECT id FROM users WHERE public_id = ?), ?,"
+                                + " 'REPORTED', 'VALIDATED', true) RETURNING id",
+                        Long.class,
                         ofIncident,
                         operator,
                         Timestamp.from(due));
         return jdbc.queryForObject(
                 "INSERT INTO notification (incident_id, recipient_id, status_change_id, message,"
                         + " channel, delivery_status, attempts, next_attempt_at, created_at)"
-                        + " VALUES (?, ?, ?, ?, ?, 'PENDING', 0, ?, ?) RETURNING id",
-                UUID.class,
+                        + " VALUES ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?, ?, 'PENDING', 0, ?, ?)"
+                        + " RETURNING id",
+                Long.class,
                 ofIncident,
                 recipient,
                 change,
@@ -772,8 +782,11 @@ class NotificationDeliveryIT {
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, category_id, title, description, status,"
                                 + " priority, priority_reason, priority_source, reported_at, updated_at)"
-                                + " VALUES (?, ?, 'Broken streetlight', 'The lamp is off.', 'REPORTED',"
-                                + " 'HIGH', 'Dark crossing near a school', 'MANUAL', ?, ?) RETURNING id",
+                                + " VALUES ((SELECT id FROM users WHERE public_id = ?),"
+                                + " (SELECT id FROM category WHERE public_id = ?),"
+                                + " 'Broken streetlight', 'The lamp is off.', 'REPORTED',"
+                                + " 'HIGH', 'Dark crossing near a school', 'MANUAL', ?, ?)"
+                                + " RETURNING public_id",
                         UUID.class,
                         reporter,
                         category,
@@ -782,11 +795,13 @@ class NotificationDeliveryIT {
         createdIncidents.add(created);
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?), ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 created);
         jdbc.update(
                 "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
-                        + " new_status, visible_to_citizen) VALUES (?, ?, ?, NULL, 'REPORTED', true)",
+                        + " new_status, visible_to_citizen)"
+                        + " VALUES ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, NULL, 'REPORTED', true)",
                 created,
                 reporter,
                 Timestamp.from(REPORTED_AT));
@@ -797,7 +812,7 @@ class NotificationDeliveryIT {
         UUID user =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                                + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                         UUID.class,
                         "Test " + role,
                         role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -808,7 +823,7 @@ class NotificationDeliveryIT {
 
     private void channels(UUID user, boolean push, boolean email) {
         jdbc.update(
-                "UPDATE users SET notify_by_push = ?, notify_by_email = ? WHERE id = ?",
+                "UPDATE users SET notify_by_push = ?, notify_by_email = ? WHERE public_id = ?",
                 push,
                 email,
                 user);
@@ -819,7 +834,7 @@ class NotificationDeliveryIT {
         String token = "ExponentPushToken[" + UUID.randomUUID() + "]";
         jdbc.update(
                 "INSERT INTO push_token (user_id, token, created_at, last_registered_at)"
-                        + " VALUES (?, ?, ?, ?)",
+                        + " VALUES ((SELECT id FROM users WHERE public_id = ?), ?, ?, ?)",
                 user,
                 token,
                 Timestamp.from(REPORTED_AT),
@@ -833,7 +848,7 @@ class NotificationDeliveryIT {
         return registered;
     }
 
-    private Map<String, Object> notification(UUID id) {
+    private Map<String, Object> notification(Long id) {
         return jdbc.queryForMap(
                 "SELECT delivery_status, attempts, next_attempt_at, sent_at FROM notification"
                         + " WHERE id = ?",
@@ -842,19 +857,20 @@ class NotificationDeliveryIT {
 
     private List<Map<String, Object>> notificationsOf(UUID ofIncident) {
         return jdbc.queryForList(
-                "SELECT channel, delivery_status FROM notification WHERE incident_id = ?"
+                "SELECT channel, delivery_status FROM notification"
+                        + " WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)"
                         + " ORDER BY channel",
                 ofIncident);
     }
 
-    private List<Map<String, Object>> deliveriesOf(UUID notification) {
+    private List<Map<String, Object>> deliveriesOf(Long notification) {
         return jdbc.queryForList(
                 "SELECT token, ticket_id, status, error, sent_at FROM push_delivery"
                         + " WHERE notification_id = ?",
                 notification);
     }
 
-    private Map<String, Object> deliveryTo(UUID notification, String token) {
+    private Map<String, Object> deliveryTo(Long notification, String token) {
         return jdbc.queryForMap(
                 "SELECT ticket_id, status, error FROM push_delivery"
                         + " WHERE notification_id = ? AND token = ?",
@@ -864,7 +880,9 @@ class NotificationDeliveryIT {
 
     private List<String> tokensOf(UUID user) {
         return jdbc.queryForList(
-                "SELECT token FROM push_token WHERE user_id = ?", String.class, user);
+                "SELECT token FROM push_token WHERE user_id = (SELECT id FROM users WHERE public_id = ?)",
+                String.class,
+                user);
     }
 
     /** The clock's instant, in the precision PostgreSQL keeps. */

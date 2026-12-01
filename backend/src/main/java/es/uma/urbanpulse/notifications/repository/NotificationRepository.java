@@ -4,14 +4,13 @@ import es.uma.urbanpulse.notifications.entity.DeliveryStatus;
 import es.uma.urbanpulse.notifications.entity.Notification;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface NotificationRepository extends JpaRepository<Notification, UUID> {
+public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
     /**
      * Stores a pending notification, due at {@code now}, unless the change already has one for that
@@ -33,9 +32,9 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
                     """,
             nativeQuery = true)
     int createPendingUnlessExists(
-            @Param("incidentId") UUID incidentId,
-            @Param("recipientId") UUID recipientId,
-            @Param("statusChangeId") UUID statusChangeId,
+            @Param("incidentId") Long incidentId,
+            @Param("recipientId") Long recipientId,
+            @Param("statusChangeId") Long statusChangeId,
             @Param("message") String message,
             @Param("channel") String channel,
             @Param("now") OffsetDateTime now);
@@ -44,7 +43,7 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     @Query(
             """
             SELECT new es.uma.urbanpulse.notifications.repository.PendingNotification(
-                n.id, n.incident.id, n.recipient.id, n.recipient.email, n.channel, n.attempts,
+                n.id, n.incident.publicId, n.recipient.id, n.recipient.email, n.channel, n.attempts,
                 n.message)
             FROM Notification n
             WHERE n.deliveryStatus = es.uma.urbanpulse.notifications.entity.DeliveryStatus.PENDING
@@ -67,7 +66,7 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
               AND n.deliveryStatus = es.uma.urbanpulse.notifications.entity.DeliveryStatus.PENDING
             """)
     int endIfPending(
-            @Param("id") UUID id,
+            @Param("id") Long id,
             @Param("status") DeliveryStatus status,
             @Param("attempts") short attempts,
             @Param("sentAt") OffsetDateTime sentAt);
@@ -86,7 +85,7 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
               AND n.deliveryStatus = es.uma.urbanpulse.notifications.entity.DeliveryStatus.PENDING
             """)
     int retryLaterIfPending(
-            @Param("id") UUID id,
+            @Param("id") Long id,
             @Param("attempts") short attempts,
             @Param("nextAttemptAt") OffsetDateTime nextAttemptAt);
 }

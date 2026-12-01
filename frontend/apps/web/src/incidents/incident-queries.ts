@@ -17,6 +17,7 @@ import {
   listIncidents,
   listIncidentStatusChanges,
   listTechnicians,
+  readPages,
   rejectIncident,
   reopenIncident,
   requestIncidentInformation,
@@ -27,9 +28,12 @@ import {
   type ApiResult,
   type components,
   type FormResult,
+  type PageOf,
 } from '@urbanpulse/api-client';
 import {
+  hashKey,
   keepPreviousData,
+  useIsFetching,
   useMutation,
   useQuery,
   useQueryClient,
@@ -47,6 +51,21 @@ export const INBOX_PAGE_SIZE = 20;
 /** How often the map reads the positions again, so a new incident appears without a reload. */
 export const MAP_REFRESH_INTERVAL_MS = 15_000;
 
+/**
+ * The most pages of positions the map reads for one view: the 1,000 newest incidents, which the
+ * map clusters well. With more in the view, the map says so and asks to zoom in instead of sending
+ * a request per hundred incidents of the whole city (#360).
+ */
+export const MAP_MAX_PAGES = 10;
+
+/** The part of the map on screen, as the bounding box of `listIncidentLocations` (WGS 84). */
+export interface MapArea {
+  minLatitude: number;
+  minLongitude: number;
+  maxLatitude: number;
+  maxLongitude: number;
+}
+
 type Incident = components['schemas']['IncidentResponse'];
 type UpdateIncidentRequest = components['schemas']['UpdateIncidentRequest'];
 type IncidentActionRequest = components['schemas']['IncidentActionRequest'];
@@ -55,7 +74,8 @@ type CreateAssignmentRequest = components['schemas']['CreateAssignmentRequest'];
 
 const incidentKeys = {
   page: (page: number, filters: IncidentFilters) => ['incidents', 'page', page, filters] as const,
-  locations: (filters: IncidentFilters) => ['incidents', 'locations', filters] as const,
+  locations: (filters: IncidentFilters, area: MapArea | undefined) =>
+    ['incidents', 'locations', filters, area ?? null] as const,
   statistics: (filters: IncidentFilters) => ['incidents', 'statistics', filters] as const,
   latest: (filters: IncidentFilters) => ['incidents', 'latest', filters] as const,
   detail: (incidentId: string) => ['incidents', incidentId] as const,
@@ -86,20 +106,42 @@ export function useIncidentPage(page: number, filters: IncidentFilters) {
 }
 
 /**
- * The positions of the incidents the user may see that match `filters`, for the map (#196): the
- * most relevant first, at most the API's cap. They are read again every
- * {@link MAP_REFRESH_INTERVAL_MS}; a failed refresh keeps the last positions (`data`) next to the
- * error, and the next interval tries again.
+ * The positions of the incidents the user may see that match `filters` inside `area`, for the map
+ * (#196, #360): every page of the area, newest first, up to {@link MAP_MAX_PAGES}, with
+ * `totalElements` telling how many match in all. Nothing is read until the map reports its area, so
+ * opening the map does not read the whole city first and then the part on screen.
+ *
+ * The pages are not a snapshot: an incident reported or changed between two pages can repeat a
+ * position, which is dropped by its id, so the map draws one marker per incident and counts it once.
+ *
+ * They are read again every {@link MAP_REFRESH_INTERVAL_MS}. A page that fails, the first or one in
+ * the middle, fails the whole read: the last complete positions (`data`) stay next to the error, so
+ * the map never draws half of an area as if it were all of it.
  */
-export function useIncidentLocations(filters: IncidentFilters) {
+export function useIncidentLocations(filters: IncidentFilters, area: MapArea | undefined) {
   const { api } = useSession();
   return useQuery({
-    queryKey: incidentKeys.locations(filters),
-    queryFn: () => dataOf(listIncidentLocations(api, toListQuery(filters))),
+    queryKey: incidentKeys.locations(filters, area),
+    queryFn: async () => {
+      const read = await dataOf(
+        readPages(
+          (page) => listIncidentLocations(api, { ...toListQuery(filters), ...area, ...page }),
+          MAP_MAX_PAGES,
+        ),
+      );
+      return { ...read, items: withoutRepeats(read.items) };
+    },
+    enabled: area !== undefined,
     refetchInterval: MAP_REFRESH_INTERVAL_MS,
-    // The markers stay on the map while other filters load, instead of the map emptying.
+    // The markers stay on the map while other filters or another area load, instead of emptying.
     placeholderData: keepPreviousData,
   });
+}
+
+/** The items in their order, each id only the first time it comes. */
+function withoutRepeats<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => !seen.has(item.id) && seen.add(item.id));
 }
 
 /**
@@ -137,23 +179,108 @@ export function useLatestIncidents(filters: IncidentFilters) {
 }
 
 /**
- * @param refetchInterval how often to read it again while it is shown, in ms; the map's summary
- *   reads it with the markers, so it never shows an older status than its marker (#287)
+ * The queries the map screen reads together for `filters`, to read them again as one: the
+ * positions of `area`, the counts and the latest incidents. A part the screen does not show (a hidden panel)
+ * has no observer and is left alone, so it does not start asking; one already being read is not
+ * restarted.
+ */
+export function useMapQueries(filters: IncidentFilters, area?: MapArea) {
+  const queryClient = useQueryClient();
+  const keys = {
+    locations: incidentKeys.locations(filters, area),
+    statistics: incidentKeys.statistics(filters),
+    latest: incidentKeys.latest(filters),
+  };
+  const refetch = (...queryKeys: (readonly unknown[])[]) =>
+    Promise.all(
+      queryKeys.map((queryKey) =>
+        queryClient.refetchQueries(
+          { queryKey, exact: true, type: 'active' },
+          { cancelRefetch: false },
+        ),
+      ),
+    );
+  const hashes = new Set(Object.values(keys).map((key) => hashKey(key)));
+  // Whether any of the three is being read, whoever asked.
+  const isFetching = useIsFetching({ predicate: (query) => hashes.has(query.queryHash) }) > 0;
+
+  return {
+    isFetching,
+    refetchAll: () => refetch(keys.locations, keys.statistics, keys.latest),
+    refetchSummary: () => refetch(keys.statistics, keys.latest),
+    /** When the oldest of the parts on screen was read: what the page shows is not newer. */
+    oldestReadAt: () =>
+      Math.min(
+        ...Object.values(keys)
+          .map((queryKey) => queryClient.getQueryCache().find({ queryKey, exact: true }))
+          .filter(
+            (query) => query && query.getObserversCount() > 0 && query.state.dataUpdatedAt > 0,
+          )
+          .map((query) => query!.state.dataUpdatedAt),
+      ),
+  };
+}
+
+/**
+ * One incident. While its address is `PENDING`, it is read again every 15 s, up to two minutes, so
+ * the address the worker resolves after the report replaces *Looking up the address…* (#436); then
+ * {@link useIncidentDetail} tells the page that it stopped.
+ *
+ * @param refetchInterval how often to read it again while it is shown, in ms, whatever its address;
+ *   the map's summary reads it with the markers, so it never shows an older status than its marker
+ *   (#287)
  */
 export function useIncident(incidentId: string, refetchInterval?: number) {
   const { api } = useSession();
   return useQuery({
     queryKey: incidentKeys.detail(incidentId),
     queryFn: () => dataOf(getIncident(api, incidentId)),
-    refetchInterval,
+    refetchInterval:
+      refetchInterval ??
+      ((query) =>
+        waitingFor(query, addressPending) === 'polling' ? PENDING_POLL_INTERVAL_MS : false),
   });
 }
 
-/** How often a pending weather is read again: the backend's worker runs every 30 s (ADR-0018). */
-export const PENDING_CONTEXT_INTERVAL_MS = 15_000;
+/**
+ * The incident of its detail page, and whether the page stopped reading it on its own while its
+ * address is still `PENDING`: after the last check, or after a failed read. The page then says the
+ * address has not arrived yet and offers to check again, instead of a progress it no longer
+ * follows (#436).
+ */
+export function useIncidentDetail(incidentId: string) {
+  const queryClient = useQueryClient();
+  const incident = useIncident(incidentId);
+  // Read again on every answer and every failure (each changes one of the two), so the count and
+  // the status are current.
+  const query =
+    incident.dataUpdatedAt > 0 || incident.errorUpdatedAt > 0
+      ? queryClient
+          .getQueryCache()
+          .find<Incident>({ queryKey: incidentKeys.detail(incidentId), exact: true })
+      : undefined;
+  return { incident, addressWaitEnded: query ? addressWaitEnded(query) : false };
+}
 
-/** Reads of a pending weather before the section stops on its own: two minutes in all. */
-export const PENDING_CONTEXT_CHECKS = 8;
+function addressPending(incident: Incident): boolean {
+  return incident.location.addressStatus === 'PENDING';
+}
+
+function addressWaitEnded(query: CachedQuery<Incident>): boolean {
+  const { data } = query.state;
+  return (
+    data !== undefined && addressPending(data) && waitingFor(query, addressPending) !== 'polling'
+  );
+}
+
+/**
+ * How often a pending weather or address is read again: the backend's workers run every 30 s
+ * (ADR-0018, #375).
+ */
+export const PENDING_POLL_INTERVAL_MS = 15_000;
+
+/** Reads of a pending weather or address before the screen stops on its own: two minutes in all. */
+export const PENDING_POLL_CHECKS = 8;
 
 /**
  * The urban context of an incident. While it is `PENDING`, it is read again every 15 s, up to two
@@ -167,58 +294,69 @@ export function useIncidentUrbanContext(incidentId: string) {
     queryKey,
     queryFn: () => dataOf(getIncidentUrbanContext(api, incidentId)),
     refetchInterval: (query) =>
-      waitingForWeather(query.state) === 'polling' ? PENDING_CONTEXT_INTERVAL_MS : false,
+      waitingFor(query, weatherPending) === 'polling' ? PENDING_POLL_INTERVAL_MS : false,
   });
   // Read again on every answer (dataUpdatedAt changes with each one), so the count is current.
-  const state =
+  const query =
     context.dataUpdatedAt > 0
-      ? queryClient.getQueryState<components['schemas']['UrbanContextResponse']>(queryKey)
+      ? queryClient
+          .getQueryCache()
+          .find<components['schemas']['UrbanContextResponse']>({ queryKey, exact: true })
       : undefined;
-  return { context, stoppedWaiting: state ? waitingForWeather(state) === 'stopped' : false };
+  return {
+    context,
+    stoppedWaiting: query ? waitingFor(query, weatherPending) === 'stopped' : false,
+  };
+}
+
+function weatherPending(context: components['schemas']['UrbanContextResponse']): boolean {
+  return context.status === 'PENDING';
 }
 
 /**
- * Whether a pending weather is still read on its own. Only successful reads count, and a failed
- * read stops it too: the section then shows the failure with *Try again*, never a poll that keeps
- * failing. The count belongs to the cached query, so it survives a navigation while it is kept.
+ * Whether data a worker has still to fill in is read again on its own. Only successful reads
+ * count, not the answers of the operator's actions, and a failed read stops it too: the screen
+ * then shows the failure with *Try again*, never a poll that keeps failing. The count belongs to
+ * the cached query, so it survives a navigation while it is kept.
  */
-function waitingForWeather(
-  state: QueryState<components['schemas']['UrbanContextResponse']>,
+function waitingFor<T>(
+  query: CachedQuery<T>,
+  pending: (data: T) => boolean,
 ): 'polling' | 'stopped' | 'no' {
-  if (state.status !== 'success' || state.data?.status !== 'PENDING') {
+  const { state } = query;
+  if (state.status !== 'success' || state.data === undefined || !pending(state.data)) {
     return 'no';
   }
-  return state.dataUpdateCount <= PENDING_CONTEXT_CHECKS ? 'polling' : 'stopped';
+  const reads = state.dataUpdateCount - (actionAnswers.get(query) ?? 0);
+  return reads <= PENDING_POLL_CHECKS ? 'polling' : 'stopped';
 }
 
+/**
+ * How many answers of an action {@link afterIncidentChange} put in each cached incident. They
+ * raise `dataUpdateCount` as a read does, but they are not one of the reads of a pending address.
+ * Kept per query, so the entry goes when the cache drops the query.
+ */
+const actionAnswers = new WeakMap<object, number>();
+
+/** A query of the cache: its state, and its identity, which keys {@link actionAnswers}. */
+interface CachedQuery<T> {
+  readonly state: QueryState<T>;
+}
+
+/** Every status change of the incident, oldest first, read page after page (#360). */
 export function useIncidentHistory(incidentId: string) {
   const { api } = useSession();
   return useQuery({
     queryKey: incidentKeys.history(incidentId),
-    queryFn: () => dataOf(listIncidentStatusChanges(api, incidentId)),
+    queryFn: () => readAllPages((query) => listIncidentStatusChanges(api, incidentId, query)),
   });
-}
-
-/** The most the API returns in one page (docs/api.md, "Listings"). */
-const MAX_PAGE_SIZE = 100;
-
-interface Page<T> {
-  content: T[];
-  page: { totalPages: number };
 }
 
 /** Every item of a paged listing, read page after page until the last one. */
 async function readAllPages<T>(
-  readPage: (query: { page: number; size: number }) => Promise<ApiResult<Page<T>>>,
+  readPage: (query: { page: number; size: number }) => Promise<ApiResult<PageOf<T>>>,
 ): Promise<T[]> {
-  const items: T[] = [];
-  for (let page = 0; ; page++) {
-    const result = await dataOf(readPage({ page, size: MAX_PAGE_SIZE }));
-    items.push(...result.content);
-    if (page + 1 >= result.page.totalPages) {
-      return items;
-    }
-  }
+  return (await dataOf(readPages(readPage))).items;
 }
 
 /** Every classification change of the incident, oldest first, for the timeline of staff (#169). */
@@ -282,12 +420,15 @@ export function useDepartments() {
   });
 }
 
-/** The active technicians, ordered by name: the options of the assignment form (#185). */
+/**
+ * Every active technician, ordered by name: the options of the assignment form (#185), read page
+ * after page (#360).
+ */
 export function useTechnicians() {
   const { api } = useSession();
   return useQuery({
     queryKey: ['technicians'],
-    queryFn: () => dataOf(listTechnicians(api)),
+    queryFn: () => readAllPages((query) => listTechnicians(api, query)),
   });
 }
 
@@ -310,6 +451,11 @@ export async function afterIncidentChange(
 ): Promise<void> {
   const detail = incidentKeys.detail(incident.id);
   await queryClient.cancelQueries({ queryKey: detail, exact: true });
+  // Counted before it is set: setting it already decides whether the address is read again.
+  const query = queryClient
+    .getQueryCache()
+    .build(queryClient, queryClient.defaultQueryOptions({ queryKey: detail }));
+  actionAnswers.set(query, (actionAnswers.get(query) ?? 0) + 1);
   queryClient.setQueryData(detail, incident);
   await queryClient.invalidateQueries({
     predicate: ({ queryKey }) =>

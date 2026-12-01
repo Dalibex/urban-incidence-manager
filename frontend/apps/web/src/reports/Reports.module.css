@@ -1,16 +1,57 @@
-/* Reports screen. It reuses the inbox table and the filter bar; this file only adds what a table of
-   figures needs (dense-app-ui: numbers right, tabular figures, one line per cell). */
+/* Reports screen. It reuses the page frame of Incidents.module.css; this file has the period form
+   and the table of figures, which looks like the staff lists (lists/Table.module.css) but keeps its
+   own rules: its rows are not links, its figures are never cut and it scrolls sideways when the
+   seven columns do not fit. The group-by select composes the field styles of the shared TextField
+   (components/TextField.module.css), so there is one rule for the controls. Every value is a token
+   (theme.ts) except the dimming of a busy table and the width of the container query, which CSS
+   cannot read from a variable. */
 
-.submit {
-  align-self: end;
-  min-height: 2.5rem;
+.period {
+  container-type: inline-size;
+  margin-bottom: var(--space-lg);
+  padding: var(--space-md);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
 }
 
-.fieldError {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--color-danger);
-  font-weight: 600;
+/* The fields align at the top, so an error under *To* grows downwards without moving the other
+   controls. The button has no label: it starts one label line (and its gap) lower, beside them. */
+.periodFields {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+}
+
+.submit {
+  padding-block-start: calc(1lh + var(--space-xs));
+}
+
+/* Where the four controls do not fit in a row (about 39rem with the longest grouping) they stack,
+   each on its own line, instead of wrapping into a row with the button alone under an empty label
+   line. */
+@container (width < 42rem) {
+  .periodFields {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .submit {
+    padding-block-start: 0;
+  }
+}
+
+/* The select is the shared TextField (components/TextField.module.css), which only renders an
+   input: it composes its field, label and control rules instead of copying them. */
+.selectField {
+  composes: field from '../components/TextField.module.css';
+}
+
+.selectLabel {
+  composes: label from '../components/TextField.module.css';
+}
+
+.select {
+  composes: input from '../components/TextField.module.css';
 }
 
 .toolbar {
@@ -19,38 +60,88 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  margin-bottom: var(--space-sm);
+  margin-bottom: var(--space-xs);
 }
 
 .toolbar p {
   margin: 0;
 }
 
-.downloadError {
-  margin: 0 0 var(--space-sm);
-  color: var(--color-danger);
-  font-weight: 600;
+/* One line is kept for the error of a download, so the table does not move when one shows. */
+.downloadMessage {
+  min-block-size: 1lh;
+  margin-bottom: var(--space-sm);
 }
 
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
+/* Positioned, so the visually hidden caption (absolute) stays inside it when it scrolls. */
+.tableBox {
+  position: relative;
+  overflow-x: auto;
+}
+
+/* The box scrolls, so it takes the keyboard focus (WCAG 2.1.1). Its overflow would clip the global
+   ring drawn outside it: the ring is drawn inside the box instead. */
+.tableBox:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-focus-ring));
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+/* The current rows stay while another period loads, dimmed. */
+.table[aria-busy='true'] tbody {
+  opacity: 0.6;
+}
+
+.table th,
+.table td {
+  height: var(--control-height);
+  padding: var(--space-xs) var(--space-md);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  border-bottom: var(--border-width-hairline) solid var(--color-line);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.table tbody tr + tr > * {
+  border-top: var(--border-width-hairline) solid var(--color-line);
+}
+
+/* A figure is never cut or wrapped; its heading may wrap, so the group names keep their room. */
 .table .number {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.table td.number {
   white-space: nowrap;
 }
 
-/* The group names the row: one line, the full name on hover in its title. It stays in view while
-   the figures scroll sideways on a narrow screen. */
+/* The group names the row, so it wraps between words rather than being cut: a long district or
+   category name is read whole, with the keyboard too. It stays in view while the figures scroll
+   sideways on a narrow screen. */
 .table .group,
 .table thead th:first-child {
   position: sticky;
   left: 0;
+  background: var(--color-background);
 }
 
 .table .group {
-  background: var(--color-background);
-  max-width: 28ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
+  overflow-wrap: break-word;
+  font-weight: var(--font-weight-semibold);
 }

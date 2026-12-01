@@ -85,7 +85,7 @@ workspace "UrbanPulse" "C4 Model" {
                 incidents = component "incidents" "The incident as the central entity: reporting, location, categories, priority, lifecycle with allowed transitions, audited status history, assignments, comments and evidence metadata." "Spring Web / Spring Data JPA" {
                     tags "Incidents"
                 }
-                urbancontext = component "urbancontext" "External data: adapters for Open Data Málaga, OpenStreetMap and Open-Meteo (ADR-0018), and TomTom if ADR-0024 is accepted; loading of reference data, geocoding, and a scheduled worker that fills the weather of the pending contexts after the report, with timeouts and graceful degradation." "Spring Service / Spring Data JPA" {
+                urbancontext = component "urbancontext" "External data: adapters for Open Data Málaga, OpenStreetMap and Open-Meteo (ADR-0018, ADR-0028), and TomTom if ADR-0024 is accepted; the weekly load of the district and neighbourhood polygons, geocoding, a scheduled job that takes the weather of a grid over Málaga every 30 minutes, and a worker that fills the pending contexts from it after the report, with timeouts and graceful degradation." "Spring Service / Spring Data JPA" {
                     tags "UrbanContext"
                     url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0009-urban-data-source.md
                 }
@@ -95,7 +95,7 @@ workspace "UrbanPulse" "C4 Model" {
                 }
                 notifications = component "notifications" "Notifications created on incident status changes and their delivery status; email (Brevo) and push (Expo push service) adapters behind one sender interface per channel." "Spring Service / Spring Data JPA" {
                     tags "Notifications"
-                    url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0019-notification-delivery-providers.md
+                    url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0031-push-and-email-notifications.md
                 }
                 analytics = component "analytics" "Read-only indicators, zone analysis and reports; owns no tables." "Spring Service" {
                     tags "Analytics"
@@ -141,10 +141,10 @@ workspace "UrbanPulse" "C4 Model" {
                 url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0017-reverse-proxy.md
             }
 
-            ### 7. CONTAINER: EVIDENCE STORAGE (ADR-0013, ACCEPTED)
-            evidence_storage = container "Evidence Storage" "Evidence binaries outside PostgreSQL in the evidence_data volume mounted in the backend, accessed only through StorageService with server-generated keys; S3-compatible storage later." "Docker named volume (LocalFsStorage)" {
+            ### 7. CONTAINER: EVIDENCE STORAGE (ADR-0027, ACCEPTED; THE LOCAL PROVIDER)
+            evidence_storage = container "Evidence Storage" "Evidence binaries outside PostgreSQL in the evidence_data volume mounted in the backend, accessed only through StorageService with server-generated keys. The provider of development and the tests, and of the deployment while STORAGE_PROVIDER=local; with cloudinary the photos live in Cloudinary under the same keys (ADR-0027)." "Docker named volume (LocalFsStorage)" {
                 tags "Storage"
-                url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0013-evidence-storage.md
+                url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0027-evidence-in-an-external-image-service.md
             }
 
             ### 8. CONTAINER: BASE MAP TILES BUILDER (ADR-0016, ACCEPTED)
@@ -165,12 +165,12 @@ workspace "UrbanPulse" "C4 Model" {
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0016-self-hosted-osm-base-map.md
         }
 
-        opendata = softwareSystem "Open Data Málaga" "Primary source of districts, neighborhoods and urban facilities (datos.malaga.eu)." {
+        opendata = softwareSystem "Open Data Málaga" "Primary source of districts, neighborhoods and urban facilities (datosabiertos.malaga.eu); the district and neighbourhood polygons are checked weekly (ADR-0028)." {
             tags "ExternalAPI"
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0009-urban-data-source.md
         }
 
-        openmeteo = softwareSystem "Open-Meteo" "Current weather by coordinates (WMO weather code, wind, precipitation). No API key." {
+        openmeteo = softwareSystem "Open-Meteo" "Weather by coordinates (WMO weather code, wind, precipitation) of a grid of 20 points over Málaga, every 30 minutes (ADR-0028). No API key." {
             tags "ExternalAPI"
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0018-weather-and-traffic-providers.md
         }
@@ -181,13 +181,18 @@ workspace "UrbanPulse" "C4 Model" {
         }
 
         brevo = softwareSystem "Brevo" "Transactional email API (EU-based provider)." {
-            tags "ExternalAPI,Proposed"
-            url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0019-notification-delivery-providers.md
+            tags "ExternalAPI"
+            url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0031-push-and-email-notifications.md
         }
 
         expoPush = softwareSystem "Expo push service" "Push notifications to the citizen app; delivers on Android through Firebase Cloud Messaging." {
-            tags "ExternalAPI,Proposed"
+            tags "ExternalAPI"
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0031-push-and-email-notifications.md
+        }
+
+        cloudinary = softwareSystem "Cloudinary" "Stores the evidence photos as authenticated assets when STORAGE_PROVIDER=cloudinary; only the backend reads them, through a signed URL it never returns, so no provider URL reaches a client (ADR-0027)." {
+            tags "ExternalAPI"
+            url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0027-evidence-in-an-external-image-service.md
         }
 
         llm = softwareSystem "LLM Provider" "External model for classification, summarization, and RAG (to be decided; no module yet)." {
@@ -203,10 +208,11 @@ workspace "UrbanPulse" "C4 Model" {
         urbanpulse -> openstreet "Geocoding and assets" "HTTPS"
         urbanpulse -> geofabrik "Downloads the OSM extract for the base map" "HTTPS"
         urbanpulse -> opendata "Authoritative urban data" "HTTPS"
-        urbanpulse -> openmeteo "Current weather" "HTTPS"
+        urbanpulse -> openmeteo "Weather of a grid over Málaga" "HTTPS"
         urbanpulse -> tomtom "Current traffic flow" "HTTPS"
         urbanpulse -> brevo "Sends notification emails" "HTTPS"
         urbanpulse -> expoPush "Sends push notifications" "HTTPS"
+        urbanpulse -> cloudinary "Stores and reads the evidence photos" "HTTPS"
         urbanpulse -> llm "Intelligent assistance" "HTTPS" {
             tags "Future"
         }
@@ -230,10 +236,11 @@ workspace "UrbanPulse" "C4 Model" {
         urbanpulse.backend -> urbanpulse.evidence_storage "Stores and reads evidence binaries" "File system (volume mount)"
         urbanpulse.backend -> openstreet "Geocoding and assets" "HTTPS"
         urbanpulse.backend -> opendata "Authoritative urban data" "HTTPS"
-        urbanpulse.backend -> openmeteo "Current weather" "HTTPS"
+        urbanpulse.backend -> openmeteo "Weather of a grid over Málaga" "HTTPS"
         urbanpulse.backend -> tomtom "Current traffic flow" "HTTPS"
         urbanpulse.backend -> brevo "Sends notification emails" "HTTPS (REST API)"
         urbanpulse.backend -> expoPush "Sends push notifications" "HTTPS (REST API)"
+        urbanpulse.backend -> cloudinary "Stores and reads the evidence photos" "HTTPS (REST API)"
         urbanpulse.backend -> llm "Intelligent assistance" "HTTPS" {
             tags "Future"
         }
@@ -257,13 +264,14 @@ workspace "UrbanPulse" "C4 Model" {
         urbanpulse.backend.analytics -> urbanpulse.redis "Caches dashboard aggregates (TTL), only when a measurement asks for it (ADR-0022)"
         urbanpulse.backend.identity -> urbanpulse.redis "Shares the sign-in and sign-up rate-limit counters, only with a second backend replica (ADR-0022)"
         urbanpulse.backend.incidents -> urbanpulse.evidence_storage "Stores and reads evidence binaries through StorageService"
-        urbanpulse.backend.urbancontext -> opendata "Queries authoritative data" "HTTPS"
+        urbanpulse.backend.urbancontext -> opendata "Downloads the district and neighbourhood polygons when they change" "HTTPS"
         urbanpulse.backend.urbancontext -> openstreet "Geocoding and asset fallback" "HTTPS"
-        urbanpulse.backend.urbancontext -> openmeteo "Current weather at the incident" "HTTPS"
+        urbanpulse.backend.urbancontext -> openmeteo "Weather of a grid over Málaga, every 30 minutes" "HTTPS"
         urbanpulse.backend.geospatial -> openstreet "Address of the incident by reverse geocoding (Nominatim), after the report; places of Málaga that match the address search a citizen submits (Nominatim)" "HTTPS"
         urbanpulse.backend.urbancontext -> tomtom "Traffic flow near the incident" "HTTPS"
         urbanpulse.backend.notifications -> brevo "Sends transactional email" "HTTPS (REST API)"
         urbanpulse.backend.notifications -> expoPush "Sends push notifications" "HTTPS (REST API)"
+        urbanpulse.backend.incidents -> cloudinary "Stores and reads the evidence photos through StorageService (CloudinaryStorage)" "HTTPS (REST API)"
 
         ### Level 3: database components
         urbanpulse.backend -> urbanpulse.postgres.db_relational "Each module reads and writes its own tables; analytics only reads" "JPA/JDBC"
@@ -306,7 +314,9 @@ workspace "UrbanPulse" "C4 Model" {
                     postgres_volume = infrastructureNode "postgres-data" "Mounted in postgres at /var/lib/postgresql" "Docker named volume"
                     sources_volume = infrastructureNode "tiles-sources" "The OpenStreetMap downloads, reused between runs" "Docker named volume"
                     prometheus_service = infrastructureNode "prometheus" "Profile observability, published on 127.0.0.1:9090. Stores the k6 results and the backend's metrics (ADR-0023)" "prom/prometheus"
-                    grafana_service = infrastructureNode "grafana" "Profile observability, published on 127.0.0.1:3000. Two provisioned dashboards: k6 and the backend (ADR-0023)" "grafana/grafana"
+                    grafana_service = infrastructureNode "grafana" "Profile observability, published on 127.0.0.1:3000. Provisioned dashboards: k6, the backend and its logs (ADR-0023, ADR-0030)" "grafana/grafana"
+                    loki_service = infrastructureNode "loki" "Profile observability, not published. Keeps the backend's structured logs for 7 days (ADR-0030)" "grafana/loki"
+                    alloy_service = infrastructureNode "alloy" "Profile observability, not published. Reads the backend container's stdout through the Docker socket (ADR-0030)" "grafana/alloy"
                 }
                 k6 = infrastructureNode "k6" "The load tests of backend/load-tests, run from the developer's terminal (ADR-0023)" "k6"
                 vite = infrastructureNode "Vite development server" "pnpm dev:web on port 5173 (--host to reach it from a phone). Serves the SPA and frontend/apps/web/public/tiles, and proxies /api to the backend (API_PROXY_TARGET)." "Vite on Node.js"
@@ -329,6 +339,9 @@ workspace "UrbanPulse" "C4 Model" {
             developer_machine.k6 -> developer_machine.compose.prometheus_service "Sends its results by remote write" "HTTP"
             developer_machine.compose.prometheus_service -> developer_machine.compose.backend_service.backend_instance "Scrapes /actuator/prometheus every 5 seconds" "HTTP"
             developer_machine.compose.grafana_service -> developer_machine.compose.prometheus_service "Queries the k6 results and the backend's metrics" "HTTP"
+            developer_machine.compose.alloy_service -> developer_machine.compose.backend_service.backend_instance "Reads its stdout, one JSON object per line" "Docker socket"
+            developer_machine.compose.alloy_service -> developer_machine.compose.loki_service "Pushes the log lines" "HTTP"
+            developer_machine.compose.grafana_service -> developer_machine.compose.loki_service "Queries the logs by requestId and incidentId" "HTTP"
         }
 
         # The deployed system decided by ADR-0011 and ADR-0017: docker-compose.yaml at the
@@ -339,10 +352,10 @@ workspace "UrbanPulse" "C4 Model" {
                     web_service = deploymentNode "web" "The only published port, HTTP_PORT (8000 by default). HTTP only: HTTPS is not set up yet (docs/deployment.md)" "Image built from frontend/Dockerfile (unprivileged nginx)" {
                         nginx_instance = containerInstance urbanpulse.nginx
                     }
-                    backend_service = deploymentNode "backend" "No published port and no route to the internet: internal network only; it reaches Open-Meteo and Nominatim through egress-proxy (ADR-0011)" "Image built from backend/Dockerfile" {
+                    backend_service = deploymentNode "backend" "No published port and no route to the internet: internal network only; it reaches Open-Meteo, Nominatim and Cloudinary through egress-proxy (ADR-0011). Its one-off processes copy-evidence and clean-evidence run the same image (ADR-0027)" "Image built from backend/Dockerfile" {
                         backend_instance = containerInstance urbanpulse.backend
                     }
-                    egress_proxy = infrastructureNode "egress-proxy" "The backend's only way out to the internet: lets it open an HTTPS tunnel to api.open-meteo.com and nominatim.openstreetmap.org and refuses everything else (ADR-0011, ADR-0018, ADR-0002)" "Squid, image built from egress-proxy/Dockerfile"
+                    egress_proxy = infrastructureNode "egress-proxy" "The backend's only way out to the internet: lets the backend and its evidence processes open an HTTPS tunnel to api.open-meteo.com, nominatim.openstreetmap.org, api.cloudinary.com and res.cloudinary.com and refuses everything else (ADR-0011, ADR-0018, ADR-0002, ADR-0027)" "Squid, image built from egress-proxy/Dockerfile"
                     evidence_volume = deploymentNode "evidence_data" "Mounted in backend at /app/storage" "Docker named volume" {
                         evidence_instance = containerInstance urbanpulse.evidence_storage
                     }
@@ -363,7 +376,7 @@ workspace "UrbanPulse" "C4 Model" {
             phone = deploymentNode "Phone" "Runs the citizen app; release builds allow HTTPS only" "Android or iOS" {
                 mobile_instance = containerInstance urbanpulse.frontend_mobile
             }
-            server.compose.backend_service.backend_instance -> server.compose.egress_proxy "Calls Open-Meteo and Nominatim through it" "HTTPS tunnel (CONNECT)"
+            server.compose.backend_service.backend_instance -> server.compose.egress_proxy "Calls Open-Meteo, Nominatim and Cloudinary through it" "HTTPS tunnel (CONNECT)"
 
             server.compose.db_service.postgres_instance -> server.compose.postgres_volume "Stores the database files" "Volume mount"
             server.compose.tiles_service.tiles_instance -> server.compose.tiles_volume "Writes malaga.pmtiles, the style, fonts and sprites" "Volume mount"
@@ -452,13 +465,14 @@ workspace "UrbanPulse" "C4 Model" {
 
         dynamic urbanpulse.backend "Dynamic_ReportIncident" {
             title "Reporting an incident from the mobile app"
-            description "RF03 and RF26: the report saves only a PENDING urban context and a PENDING address, so no external source can block it. The scheduled workers of urbancontext and geospatial fill the weather from Open-Meteo (ADR-0018) and the address from Nominatim (ADR-0002) afterwards, and are not shown."
+            description "RF03 and RF26: the report saves only a PENDING urban context and a PENDING address, so no external source can block it. The district and neighbourhood come from the local polygons in the same transaction (ADR-0028). The scheduled workers of urbancontext and geospatial fill the weather from the Open-Meteo grid (ADR-0028) and the address from Nominatim (ADR-0002) afterwards, and are not shown."
             citizen -> urbanpulse.frontend_mobile "Writes a title and description, picks an optional category and confirms the position"
             urbanpulse.frontend_mobile -> urbanpulse.nginx "POST /api/v1/incidents with the access token"
             urbanpulse.nginx -> urbanpulse.backend.incidents "Proxies the request; shared.security validates the token"
             urbanpulse.backend.incidents -> urbanpulse.backend.identity "Loads the reporter"
+            urbanpulse.backend.incidents -> urbanpulse.backend.geospatial "Resolves the district and neighbourhood from the local polygons"
             urbanpulse.backend.incidents -> urbanpulse.backend.urbancontext "Creates the PENDING urban context of the incident"
-            urbanpulse.backend.incidents -> urbanpulse.postgres "In one transaction: the incident, its location, the REPORTED status change and, through urbancontext, the PENDING context"
+            urbanpulse.backend.incidents -> urbanpulse.postgres "In one transaction: the incident, its location with its district, the REPORTED status change and, through urbancontext, the PENDING context"
             urbanpulse.backend.incidents -> urbanpulse.nginx "201: the new incident"
             urbanpulse.nginx -> urbanpulse.frontend_mobile "Returns the incident, which appears in My reports"
             autoLayout lr

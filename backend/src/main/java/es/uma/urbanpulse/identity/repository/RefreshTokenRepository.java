@@ -11,10 +11,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
+public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long> {
 
     @Query("SELECT t.user.id FROM RefreshToken t WHERE t.tokenHash = :tokenHash")
-    Optional<UUID> findUserIdByTokenHash(@Param("tokenHash") String tokenHash);
+    Optional<Long> findUserIdByTokenHash(@Param("tokenHash") String tokenHash);
 
     /**
      * Locks the row until the transaction ends ({@code SELECT ... FOR UPDATE}), so a sign-out of
@@ -27,10 +27,10 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
     /**
      * Reads the session with a shared lock until the transaction ends ({@code SELECT ... FOR
      * SHARE}), so a sign-out or the end of every session waits for that transaction. Lock its user
-     * first ({@link UserRepository#findLockedById}).
+     * first ({@link UserRepository#findLockedByPublicId}).
      */
     @Lock(LockModeType.PESSIMISTIC_READ)
-    Optional<RefreshToken> findShareLockedById(UUID id);
+    Optional<RefreshToken> findShareLockedByPublicId(UUID publicId);
 
     @Modifying
     @Query("DELETE FROM RefreshToken t WHERE t.expiresAt < :cutoff")
@@ -46,8 +46,8 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
     @Modifying(flushAutomatically = true)
     @Query(
             "UPDATE RefreshToken t SET t.revokedAt = :now"
-                    + " WHERE t.id = :id AND t.revokedAt IS NULL")
-    int revokeIfActive(@Param("id") UUID id, @Param("now") OffsetDateTime now);
+                    + " WHERE t.publicId = :sessionId AND t.revokedAt IS NULL")
+    int revokeIfActive(@Param("sessionId") UUID sessionId, @Param("now") OffsetDateTime now);
 
     /**
      * Ends every token of the user that has not expired: revokes it, keeping the instant of an
@@ -61,5 +61,5 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
             "UPDATE RefreshToken t SET t.revokedAt = COALESCE(t.revokedAt, :now),"
                     + " t.expiresAt = :now"
                     + " WHERE t.user.id = :userId AND t.expiresAt > :now")
-    int endAll(@Param("userId") UUID userId, @Param("now") OffsetDateTime now);
+    int endAll(@Param("userId") Long userId, @Param("now") OffsetDateTime now);
 }

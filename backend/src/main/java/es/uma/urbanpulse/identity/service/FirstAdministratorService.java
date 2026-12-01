@@ -96,9 +96,9 @@ public class FirstAdministratorService {
         var saved = users.save(user);
 
         audit.record(
-                saved.getId(),
+                saved.getPublicId(),
                 AuditAction.CREATE_USER,
-                AuditTarget.user(saved.getId()),
+                AuditTarget.user(saved.getPublicId()),
                 Map.of(),
                 Map.of("role", Role.ADMINISTRATOR, "origin", AUDIT_ORIGIN));
         return Outcome.CREATED;

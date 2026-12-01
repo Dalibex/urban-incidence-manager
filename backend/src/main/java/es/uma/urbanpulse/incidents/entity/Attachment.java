@@ -15,6 +15,7 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.UuidGenerator;
 
 @Entity
 @Table(name = "attachment")
@@ -24,8 +25,12 @@ import lombok.Setter;
 public class Attachment {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    @Column(name = "public_id", nullable = false, updatable = false, unique = true)
+    private UUID publicId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "incident_id", nullable = false)
@@ -50,6 +55,10 @@ public class Attachment {
 
     @Column(name = "storage_key", nullable = false)
     private String storageKey;
+
+    /** The key of the small version of the photo (#423), or {@code null} when it has none. */
+    @Column(name = "thumbnail_storage_key")
+    private String thumbnailStorageKey;
 
     @Column(name = "content_hash", nullable = false)
     private String contentHash;

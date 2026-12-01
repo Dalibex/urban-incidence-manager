@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Attachment = components['schemas']['AttachmentResponse'];
 type Answer = () => Response;
@@ -57,7 +57,7 @@ const SERVER_ERROR = () => json(500, { status: 500, code: 'INTERNAL_ERROR' });
 function detailApi(list: Answer, content: Record<string, Answer> = {}) {
   return fakeApi({
     [`GET /incidents/${INCIDENT.id}`]: () => json(200, INCIDENT),
-    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${INCIDENT.id}/classification-changes`]: () =>
       json(200, { content: [], page: { number: 0, size: 100, totalElements: 0, totalPages: 0 } }),
     [`GET /incidents/${INCIDENT.id}/comments`]: () =>
@@ -103,7 +103,9 @@ describe('photo gallery in the incident detail (#194)', () => {
     const fetch = detailApi(() => json(200, [LAMP]), { [LAMP.id]: photo });
     renderApp(incidentPath(INCIDENT.id), { role: 'MUNICIPAL_OPERATOR', fetch });
 
-    const image = await screen.findByRole<HTMLImageElement>('img', { name: LAMP.fileName });
+    const image = await screen.findByRole<HTMLImageElement>('img', {
+      name: 'Photo 1 of 1 from the report',
+    });
 
     expect(image.src).toBe('blob:photo-1');
     expect(fetch.mock.calls.map(([request]) => new URL(request.url).pathname)).toContain(
@@ -120,6 +122,32 @@ describe('photo gallery in the incident detail (#194)', () => {
     expect(await screen.findByText('No photos were attached.')).toBeTruthy();
   });
 
+  it('explains the empty gallery and offers no photo to enlarge (#383)', async () => {
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'ADMINISTRATOR',
+      fetch: detailApi(() => json(200, [])),
+    });
+
+    const panel = within(await findPhotosPanel());
+
+    expect(await panel.findByText('No photos were attached.')).toBeTruthy();
+    expect(panel.getByText('The citizen did not add any photo to this report.')).toBeTruthy();
+    expect(panel.queryByRole('button')).toBeNull();
+    expect(panel.queryByRole('img')).toBeNull();
+  });
+
+  it('says it is loading the photos while the list has not answered (#383)', async () => {
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'ADMINISTRATOR',
+      fetch: detailApi(() => new Promise<Response>(() => {}) as never),
+    });
+
+    const panel = within(await findPhotosPanel());
+
+    expect(await panel.findByText('Loading the photos…')).toBeTruthy();
+    expect(panel.queryByText('No photos were attached.')).toBeNull();
+  });
+
   // T18: one photo fails to load.
   it('keeps the other photos when one fails, and loads it again on retry', async () => {
     let poleFails = true;
@@ -129,7 +157,7 @@ describe('photo gallery in the incident detail (#194)', () => {
     });
     renderApp(incidentPath(INCIDENT.id), { role: 'MUNICIPAL_OPERATOR', fetch });
 
-    await screen.findByRole('img', { name: LAMP.fileName });
+    await screen.findByRole('img', { name: 'Photo 1 of 2 from the report' });
     const pole = figureOf(POLE.fileName);
     expect((await within(pole).findByRole('alert')).textContent).toContain(
       'This photo could not be loaded.',
@@ -139,8 +167,10 @@ describe('photo gallery in the incident detail (#194)', () => {
     poleFails = false;
     await userEvent.click(within(pole).getByRole('button', { name: 'Try again' }));
 
-    expect(await within(pole).findByRole('img', { name: POLE.fileName })).toBeTruthy();
-    expect(screen.getByRole('img', { name: LAMP.fileName })).toBeTruthy();
+    expect(
+      await within(pole).findByRole('img', { name: 'Photo 2 of 2 from the report' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Photo 1 of 2 from the report' })).toBeTruthy();
   });
 
   // T18: `5xx` on the list.
@@ -160,6 +190,6 @@ describe('photo gallery in the incident detail (#194)', () => {
     listFails = false;
     await userEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByRole('img', { name: LAMP.fileName })).toBeTruthy();
+    expect(await screen.findByRole('img', { name: 'Photo 1 of 1 from the report' })).toBeTruthy();
   });
 });

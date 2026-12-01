@@ -41,9 +41,9 @@ class NotificationSchemaIT {
 
     @Autowired private JdbcTemplate jdbc;
 
-    private UUID citizen;
-    private UUID incident;
-    private UUID change;
+    private Long citizen;
+    private Long incident;
+    private Long change;
 
     @BeforeEach
     void createAStatusChange() {
@@ -51,21 +51,21 @@ class NotificationSchemaIT {
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role) VALUES ('Ana', ?,"
                                 + " '{bcrypt}not-used', 'CITIZEN') RETURNING id",
-                        UUID.class,
+                        Long.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
         incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
                                 + " updated_at) VALUES (?, 'Pothole', 'Deep pothole', 'VALIDATED',"
                                 + " now(), now()) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         citizen);
         change =
                 jdbc.queryForObject(
                         "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
                                 + " new_status, visible_to_citizen)"
                                 + " VALUES (?, ?, now(), 'REPORTED', 'VALIDATED', true) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         incident,
                         citizen);
     }

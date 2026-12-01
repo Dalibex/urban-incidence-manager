@@ -1,28 +1,30 @@
 import type { components } from '@urbanpulse/api-client';
 import { addressText, formatInstant, NOT_AVAILABLE } from '@urbanpulse/ui';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 
-import { incidentListOf, listReturnPath, type IncidentList } from '../routing/access';
+import { Button } from '../components/Button';
+import { detailBack, type DetailOrigin } from '../routing/access';
 import { useSession } from '../session/SessionContext';
-import { useIncident } from './incident-queries';
+import { useIncidentDetail } from './incident-queries';
 import { ACTIONS_TITLE, IncidentActions } from './IncidentActions';
 import { IncidentTimeline } from './IncidentTimeline';
-import styles from './Incidents.module.css';
-import { LoadFailure, RefreshFailure } from './LoadFailure';
+import styles from './IncidentDetail.module.css';
+import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
 import { isNotFound } from './not-found';
 import { PRIORITY_LABELS } from './labels';
 import { PhotoGallery } from './PhotoGallery';
-import { LoadingSkeleton, SkeletonLine, SkeletonText } from './Skeleton';
-import { StatusBadge } from './StatusBadge';
+import { LoadingSkeleton, SkeletonLine, SkeletonText } from '../components/LoadingSkeleton';
+import { StatusBadge } from '../components/StatusBadge';
 import { UrbanContextPanel } from './UrbanContextPanel';
 
 type Incident = components['schemas']['IncidentResponse'];
 type IncidentLocation = components['schemas']['IncidentLocation'];
 
-const BACK_LABELS: Record<IncidentList, string> = {
+const BACK_LABELS: Record<DetailOrigin, string> = {
   inbox: 'Back to the inbox',
   workQueue: 'Back to the work queue',
+  map: 'Back to the map',
 };
 
 /** The titles of the panels that come with the incident, shared by the skeleton. */
@@ -30,51 +32,59 @@ const PANEL_TITLES = { report: 'Report', location: 'Location' } as const;
 
 /**
  * The facts every incident has in each panel, drawn while it loads: never a count the user reads.
- * Report: category, priority, reported and last change. Location: the five of {@link LocationPanel}.
+ * Report: the category. Location: the five of {@link LocationPanel}.
  */
-const SKELETON_FACTS = { report: 4, location: 5 } as const;
+const SKELETON_FACTS = { report: 1, location: 5 } as const;
 
 /**
  * Everything about one incident, and the place where the lifecycle actions are added (#46). An
- * operator opens it from the inbox and a technician from the work queue (#187), and it leads back
- * to that list.
+ * operator opens it from the inbox, a technician from the work queue (#187), and both from the map,
+ * and it leads back to that screen with its filters (#264).
  */
 export function IncidentDetailPage() {
   const { incidentId = '' } = useParams();
-  const incident = useIncident(incidentId);
+  const { incident, addressWaitEnded } = useIncidentDetail(incidentId);
   const { state } = useLocation();
-  const list = incidentListOf(useSession().user?.role);
+  const back = detailBack(state, useSession().user);
+  const notFound = incident.isError && isNotFound(incident.error);
+  // Not found, also on a reload: the incident may have been reassigned, so the user can no longer
+  // see it.
+  const loaded =
+    incident.isPending || notFound || incident.isLoadingError ? undefined : incident.data;
 
   return (
     <article className={styles.page} aria-labelledby="page-title">
-      <Link className={styles.backLink} to={listReturnPath(state, list)}>
-        {BACK_LABELS[list]}
+      <Link className={styles.backLink} to={back.path}>
+        {BACK_LABELS[back.to]}
       </Link>
+      {/* One heading in one place for every state, so a focus on it survives the data arriving. The
+          layout focuses it while it still says "Incident", and a screen reader does not read a new
+          text in the focused element: the heading announces it, politely, when it changes. */}
+      <header className={loaded || notFound ? styles.detailHeader : undefined}>
+        <h1
+          id="page-title"
+          className={loaded || notFound ? styles.title : styles.visuallyHidden}
+          aria-live="polite"
+        >
+          {loaded ? loaded.title : notFound ? 'Incident not found' : 'Incident'}
+        </h1>
+        {loaded && <IncidentMeta incident={loaded} />}
+      </header>
       {incident.isPending ? (
-        <>
-          <PendingTitle />
-          <LoadingSkeleton what="the incident">
-            <IncidentDetailSkeleton />
-          </LoadingSkeleton>
-        </>
-      ) : incident.isError && isNotFound(incident.error) ? (
-        // On a reload too: the incident may have been reassigned, so the user can no longer see it.
+        <LoadingSkeleton what="the incident">
+          <IncidentDetailSkeleton />
+        </LoadingSkeleton>
+      ) : notFound ? (
         <div className={styles.state}>
-          <h1 id="page-title" className={styles.title}>
-            Incident not found
-          </h1>
           <p>It does not exist, or you cannot see it.</p>
         </div>
       ) : incident.isLoadingError ? (
-        <>
-          <PendingTitle />
-          <LoadFailure
-            what="The incident"
-            error={incident.error}
-            retrying={incident.isFetching}
-            onRetry={() => void incident.refetch()}
-          />
-        </>
+        <LoadFailure
+          what="The incident"
+          error={incident.error}
+          retrying={incident.isFetching}
+          onRetry={() => void incident.refetch()}
+        />
       ) : (
         <>
           {/* A failed reload keeps the incident and the forms open on it, with what was typed
@@ -88,28 +98,65 @@ export function IncidentDetailPage() {
               onRetry={() => void incident.refetch()}
             />
           )}
-          <IncidentDetail incident={incident.data} />
+          <IncidentDetail
+            incident={incident.data}
+            addressCheck={{
+              waitEnded: addressWaitEnded,
+              checking: incident.isFetching,
+              // After a failed read, *Try again* of the notice already reads it again.
+              onCheck: incident.isRefetchError ? undefined : () => void incident.refetch(),
+            }}
+          />
         </>
       )}
     </article>
   );
 }
 
-function IncidentDetail({ incident }: { incident: Incident }) {
+/**
+ * What the address offers once the page stopped waiting for it on its own (#436). Without
+ * `onCheck`, it only says the address has not arrived: the notice of a failed read offers the
+ * same read with *Try again*.
+ */
+interface AddressCheck {
+  waitEnded: boolean;
+  checking: boolean;
+  onCheck?: () => void;
+}
+
+/** What staff look for first, under the title. */
+function IncidentMeta({ incident }: { incident: Incident }) {
+  return (
+    <p className={styles.meta}>
+      <StatusBadge status={incident.status} />
+      <span className={styles.muted}>
+        {incident.priority ? `Priority: ${PRIORITY_LABELS[incident.priority]}` : 'Priority not set'}
+      </span>
+      <span className={styles.muted}>
+        Reported <Instant value={incident.reportedAt} />
+      </span>
+      <span className={styles.muted}>
+        Last change <Instant value={incident.updatedAt} />
+      </span>
+    </p>
+  );
+}
+
+function IncidentDetail({
+  incident,
+  addressCheck,
+}: {
+  incident: Incident;
+  addressCheck: AddressCheck;
+}) {
   return (
     <>
-      <header className={styles.detailHeader}>
-        <h1 id="page-title" className={styles.title}>
-          {incident.title}
-        </h1>
-        <StatusBadge status={incident.status} />
-      </header>
       <div className={styles.detail}>
         <IncidentActions incident={incident} />
         <div>
           <ReportPanel incident={incident} />
           <PhotoGallery incidentId={incident.id} />
-          <LocationPanel location={incident.location} />
+          <LocationPanel location={incident.location} addressCheck={addressCheck} />
           <UrbanContextPanel incidentId={incident.id} />
           <IncidentTimeline incidentId={incident.id} />
         </div>
@@ -123,25 +170,12 @@ function IncidentDetail({ incident }: { incident: Incident }) {
  * and status, the actions, the report and the location. The photos and the history load on their
  * own once the incident is there, each with its own loading state.
  */
-/**
- * The heading of the page while the incident has no title to show, loading or after it failed to
- * load: the article is labelled by `page-title`, so it always needs one, and screen readers still
- * find the page by its headings.
- */
-function PendingTitle() {
-  return (
-    <h1 id="page-title" className={styles.visuallyHidden}>
-      Incident
-    </h1>
-  );
-}
-
 function IncidentDetailSkeleton() {
   return (
     <>
       <div className={styles.detailHeader}>
-        <SkeletonLine width="60%" height="var(--font-size-title)" />
-        <SkeletonLine width="6em" />
+        <SkeletonLine width="60%" height="var(--font-size-page-title)" />
+        <SkeletonLine width="24em" />
       </div>
       <div className={styles.detail}>
         <div className={`${styles.panel} ${styles.actions}`}>
@@ -194,22 +228,9 @@ function ReportPanel({ incident }: { incident: Incident }) {
         <Fact label="Category">
           {incident.category?.name ?? <span className={styles.muted}>Not classified</span>}
         </Fact>
-        <Fact label="Priority">
-          {incident.priority ? (
-            PRIORITY_LABELS[incident.priority]
-          ) : (
-            <span className={styles.muted}>Not set</span>
-          )}
-        </Fact>
         {incident.priorityReason && (
           <Fact label="Why this priority">{incident.priorityReason}</Fact>
         )}
-        <Fact label="Reported">
-          <Instant value={incident.reportedAt} />
-        </Fact>
-        <Fact label="Last change">
-          <Instant value={incident.updatedAt} />
-        </Fact>
         {incident.closedAt && (
           <Fact label="Closed">
             <Instant value={incident.closedAt} />
@@ -227,15 +248,52 @@ const COORDINATE = new Intl.NumberFormat('en-GB', {
 
 const METRES = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
 
-function LocationPanel({ location }: { location: IncidentLocation }) {
+function LocationPanel({
+  location,
+  addressCheck,
+}: {
+  location: IncidentLocation;
+  addressCheck: AddressCheck;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const checkedByUser = useRef(false);
+  const notArrived = location.addressStatus === 'PENDING' && addressCheck.waitEnded;
+  const { onCheck } = addressCheck;
+  const showsCheck = notArrived && onCheck !== undefined;
+
+  // *Check again* disappears when the address arrives, or when the read fails and the notice
+  // offers *Try again*: keep the keyboard on the section.
+  useEffect(() => {
+    if (!checkedByUser.current || addressCheck.checking) {
+      return;
+    }
+    checkedByUser.current = false;
+    if (!showsCheck) {
+      heading.current?.focus();
+    }
+  }, [showsCheck, addressCheck.checking]);
+
   return (
     <section className={styles.panel} aria-labelledby="location-title">
-      <h2 id="location-title" className={styles.panelTitle}>
+      <h2 id="location-title" ref={heading} tabIndex={-1} className={styles.panelTitle}>
         {PANEL_TITLES.location}
       </h2>
       <dl className={styles.facts}>
         <Fact label="Address">
-          <Address location={location} />
+          {notArrived ? (
+            <AddressNotArrived
+              checking={addressCheck.checking}
+              onCheck={
+                onCheck &&
+                (() => {
+                  checkedByUser.current = true;
+                  onCheck();
+                })
+              }
+            />
+          ) : (
+            <Address location={location} />
+          )}
         </Fact>
         <Fact label="Neighbourhood">
           <Known value={location.neighborhood} />
@@ -287,6 +345,31 @@ function Address({ location }: { location: IncidentLocation }) {
             <span className={styles.visuallyHidden}> (opens in a new tab)</span>
           </a>
         </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * A `PENDING` address the page no longer reads on its own: it says so instead of a progress it does
+ * not follow, and, given `onCheck`, checks once more on request, as the weather of the *Context*
+ * section does.
+ */
+function AddressNotArrived({ checking, onCheck }: { checking: boolean; onCheck?: () => void }) {
+  return (
+    <>
+      <span className={styles.muted}>The address has not arrived yet.</span>
+      {onCheck && (
+        <>
+          {' '}
+          <Button
+            variant="secondary"
+            label="Check again"
+            loading={checking}
+            loadingLabel="Checking…"
+            onPress={onCheck}
+          />
+        </>
       )}
     </>
   );

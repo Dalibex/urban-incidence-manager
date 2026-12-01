@@ -43,9 +43,9 @@ class CitizenNotificationTextIT {
     @Autowired private TransactionTemplate transaction;
     @Autowired private JdbcTemplate jdbc;
 
-    private UUID citizen;
-    private UUID operator;
-    private UUID incident;
+    private Long citizen;
+    private Long operator;
+    private Long incident;
 
     @BeforeEach
     void createAnIncidentOfACitizen() {
@@ -56,7 +56,7 @@ class CitizenNotificationTextIT {
                         "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
                                 + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.',"
                                 + " 'REPORTED', ?, ?) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         citizen,
                         Timestamp.from(REPORTED_AT),
                         Timestamp.from(REPORTED_AT));
@@ -87,7 +87,7 @@ class CitizenNotificationTextIT {
     void namesTheStatusOrAsksForInformation(
             String previous, String next, String reason, String expected) {
         // Arrange
-        UUID change = statusChange(previous, next, reason);
+        Long change = statusChange(previous, next, reason);
 
         // Act
         transaction.executeWithoutResult(
@@ -98,12 +98,12 @@ class CitizenNotificationTextIT {
         assertThat(messageOf(change)).isEqualTo(expected);
     }
 
-    private UUID statusChange(String previous, String next, String reason) {
+    private Long statusChange(String previous, String next, String reason) {
         return jdbc.queryForObject(
                 "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
                         + " new_status, reason, visible_to_citizen)"
                         + " VALUES (?, ?, ?, ?, ?, ?, true) RETURNING id",
-                UUID.class,
+                Long.class,
                 incident,
                 operator,
                 Timestamp.from(CHANGED_AT),
@@ -112,18 +112,18 @@ class CitizenNotificationTextIT {
                 reason);
     }
 
-    private String messageOf(UUID change) {
+    private String messageOf(Long change) {
         return jdbc.queryForObject(
                 "SELECT message FROM notification WHERE status_change_id = ? AND channel = 'EMAIL'",
                 String.class,
                 change);
     }
 
-    private UUID user(String role) {
+    private Long user(String role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
                         + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
-                UUID.class,
+                Long.class,
                 "Test " + role,
                 role.toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
                 role);

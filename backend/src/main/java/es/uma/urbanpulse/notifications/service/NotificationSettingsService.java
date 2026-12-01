@@ -51,7 +51,7 @@ public class NotificationSettingsService {
         }
         // Locked, so two concurrent updates of one user's channels do not lose a change.
         var user =
-                users.findLockedById(userId)
+                users.findLockedByPublicId(userId)
                         .orElseThrow(
                                 () ->
                                         new InsufficientAuthenticationException(
@@ -67,7 +67,7 @@ public class NotificationSettingsService {
 
     private User user(UUID userId) {
         // A valid token of a user that no longer exists: answered as 401, like getCurrentUser.
-        return users.findById(userId)
+        return users.findByPublicId(userId)
                 .orElseThrow(
                         () -> new InsufficientAuthenticationException("The user does not exist"));
     }

@@ -88,12 +88,12 @@ class CitizenNotificationApiIT {
         otherTechnician = user(Role.TECHNICIAN, "Otro Técnico");
         category =
                 jdbc.queryForObject(
-                        "INSERT INTO category (name) VALUES (?) RETURNING id",
+                        "INSERT INTO category (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         "Lighting " + UUID.randomUUID());
         department =
                 jdbc.queryForObject(
-                        "INSERT INTO department (name) VALUES (?) RETURNING id",
+                        "INSERT INTO department (name) VALUES (?) RETURNING public_id",
                         UUID.class,
                         DEPARTMENT_NAME + " " + UUID.randomUUID());
     }
@@ -101,19 +101,26 @@ class CitizenNotificationApiIT {
     @AfterEach
     void deleteTheRowsOfTheTest() {
         for (UUID incident : createdIncidents) {
-            TestHistories.delete(jdbc, "incident_id = ?", incident);
-            jdbc.update("DELETE FROM assignment WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM location WHERE incident_id = ?", incident);
-            jdbc.update("DELETE FROM incident WHERE id = ?", incident);
+            TestHistories.delete(
+                    jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
+            jdbc.update(
+                    "DELETE FROM assignment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update(
+                    "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                    incident);
+            jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
         }
-        jdbc.update("DELETE FROM category WHERE id = ?", category);
-        jdbc.update("DELETE FROM department WHERE id = ?", department);
+        jdbc.update("DELETE FROM category WHERE public_id = ?", category);
+        jdbc.update("DELETE FROM department WHERE public_id = ?", department);
         for (UUID user : createdUsers) {
-            jdbc.update("DELETE FROM push_token WHERE user_id = ?", user);
+            jdbc.update(
+                    "DELETE FROM push_token WHERE user_id = (SELECT id FROM users WHERE public_id = ?)",
+                    user);
             // The audit trail is append-only and references its actor: a user who acted in it
             // stays, with a random email, so it cannot clash with another test.
             jdbc.update(
-                    "DELETE FROM users u WHERE u.id = ?"
+                    "DELETE FROM users u WHERE u.public_id = ?"
                             + " AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.actor_id = u.id)",
                     user);
         }
@@ -217,7 +224,7 @@ class CitizenNotificationApiIT {
             // Arrange
             channels(citizen, true, true);
             registeredDevice(citizen);
-            jdbc.update("UPDATE users SET enabled = false WHERE id = ?", citizen);
+            jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", citizen);
             UUID incident = incident("REPORTED");
 
             // Act
@@ -381,8 +388,11 @@ class CitizenNotificationApiIT {
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, category_id, title, description, status,"
                                 + " priority, priority_reason, priority_source, reported_at, updated_at)"
-                                + " VALUES (?, ?, ?, 'The lamp is off.', ?, 'HIGH',"
-                                + " 'Dark crossing near a school', 'MANUAL', ?, ?) RETURNING id",
+                                + " VALUES ((SELECT id FROM users WHERE public_id = ?),"
+                                + " (SELECT id FROM category WHERE public_id = ?), ?,"
+                                + " 'The lamp is off.', ?, 'HIGH',"
+                                + " 'Dark crossing near a school', 'MANUAL', ?, ?)"
+                                + " RETURNING public_id",
                         UUID.class,
                         citizen,
                         category,
@@ -393,7 +403,7 @@ class CitizenNotificationApiIT {
         createdIncidents.add(incident);
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?), ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
         history(incident, citizen, REPORTED_AT, null, "REPORTED");
         return incident;
@@ -404,7 +414,9 @@ class CitizenNotificationApiIT {
         UUID incident = incident(status);
         jdbc.update(
                 "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at,"
-                        + " is_active) VALUES (?, ?, ?, ?, true)",
+                        + " is_active) VALUES ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, true)",
                 incident,
                 department,
                 assignee,
@@ -416,7 +428,9 @@ class CitizenNotificationApiIT {
     private void history(UUID incident, UUID actor, Instant instant, String previous, String next) {
         jdbc.update(
                 "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
-                        + " new_status, visible_to_citizen) VALUES (?, ?, ?, ?, ?, true)",
+                        + " new_status, visible_to_citizen)"
+                        + " VALUES ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?, ?, true)",
                 incident,
                 actor,
                 Timestamp.from(instant),
@@ -428,7 +442,7 @@ class CitizenNotificationApiIT {
         UUID user =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                                + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                         UUID.class,
                         name,
                         role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -439,7 +453,7 @@ class CitizenNotificationApiIT {
 
     private void channels(UUID user, boolean push, boolean email) {
         jdbc.update(
-                "UPDATE users SET notify_by_push = ?, notify_by_email = ? WHERE id = ?",
+                "UPDATE users SET notify_by_push = ?, notify_by_email = ? WHERE public_id = ?",
                 push,
                 email,
                 user);
@@ -448,7 +462,7 @@ class CitizenNotificationApiIT {
     private void registeredDevice(UUID user) {
         jdbc.update(
                 "INSERT INTO push_token (user_id, token, created_at, last_registered_at)"
-                        + " VALUES (?, ?, ?, ?)",
+                        + " VALUES ((SELECT id FROM users WHERE public_id = ?), ?, ?, ?)",
                 user,
                 "ExponentPushToken[" + UUID.randomUUID() + "]",
                 Timestamp.from(REPORTED_AT),
@@ -457,9 +471,12 @@ class CitizenNotificationApiIT {
 
     private List<Map<String, Object>> notificationsOf(UUID incident) {
         return jdbc.queryForList(
-                "SELECT channel, recipient_id, status_change_id, delivery_status, attempts,"
+                "SELECT channel, (SELECT public_id FROM users WHERE id = recipient_id) AS recipient_id,"
+                        + " (SELECT public_id FROM status_change WHERE id = status_change_id)"
+                        + " AS status_change_id, delivery_status, attempts,"
                         + " next_attempt_at, sent_at, message FROM notification"
-                        + " WHERE incident_id = ? ORDER BY channel",
+                        + " WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)"
+                        + " ORDER BY channel",
                 incident);
     }
 
@@ -473,7 +490,9 @@ class CitizenNotificationApiIT {
     /** The id of the newest history entry that leads to {@code newStatus}. */
     private UUID lastChange(UUID incident, String newStatus) {
         return jdbc.queryForObject(
-                "SELECT id FROM status_change WHERE incident_id = ? AND new_status = ?"
+                "SELECT public_id FROM status_change"
+                        + " WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)"
+                        + " AND new_status = ?"
                         + " ORDER BY instant DESC LIMIT 1",
                 UUID.class,
                 incident,
@@ -491,7 +510,8 @@ class CitizenNotificationApiIT {
 
     private Role roleOf(UUID user) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, user));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, user));
     }
 
     /** The body of a lifecycle action; a null reason is left out. */

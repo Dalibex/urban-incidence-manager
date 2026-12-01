@@ -104,7 +104,7 @@ class NotificationSettingsApiIT {
                 throws Exception {
             // Arrange
             jdbc.update(
-                    "UPDATE users SET notify_by_push = ?, notify_by_email = ? WHERE id = ?",
+                    "UPDATE users SET notify_by_push = ?, notify_by_email = ? WHERE public_id = ?",
                     pushBefore,
                     emailBefore,
                     citizen);
@@ -224,13 +224,13 @@ class NotificationSettingsApiIT {
 
     private Map<String, Object> storedChannels(UUID user) {
         return jdbc.queryForMap(
-                "SELECT notify_by_push, notify_by_email FROM users WHERE id = ?", user);
+                "SELECT notify_by_push, notify_by_email FROM users WHERE public_id = ?", user);
     }
 
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
-                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",

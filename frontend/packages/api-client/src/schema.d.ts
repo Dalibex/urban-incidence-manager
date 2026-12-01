@@ -237,6 +237,14 @@ export interface paths {
          *     `TOO_MANY_ATTEMPTS` with `Retry-After`, even for a right code (*Rate limits* in
          *     `docs/security.md`).
          *
+         *     Consecutive wrong codes are also counted per account in the database, across challenges and
+         *     windows, and only a valid code or `createUserMfaReset` sets the count back to zero. The
+         *     wrong code that reaches 100 (`urbanpulse.security.mfa.max-consecutive-wrong-codes`) is
+         *     still answered `INVALID_MFA_CODE` and records a `LOCK_MFA` audit entry, with the account as
+         *     its own actor; from then on every code, right or wrong, gets `403` `MFA_LOCKED` and spends
+         *     its challenge (or `429` while the limit per window above still lasts), until an
+         *     administrator resets the second factor.
+         *
          *     The account is checked again here: if it was disabled after the password step, or its role
          *     no longer needs the second factor, the answer is `403` `ACCOUNT_DISABLED` or `401`
          *     `INVALID_MFA_CHALLENGE`, and no token is issued. Of two verifications at once of the same
@@ -437,9 +445,12 @@ export interface paths {
          *
          *     Administrators cannot change their own role or disable themselves: it returns `422`. Citizen
          *     and staff accounts are created in different ways (citizens sign up, staff accounts must change
-         *     the initial password), so a role change from or to `CITIZEN` returns `422` too. A body that
-         *     changes nothing answers `200` and records no entry. Of two changes at once, both apply one
-         *     after the other.
+         *     the initial password), so a role change from or to `CITIZEN` returns `422` too. A technician
+         *     with incidents `IN_PROGRESS` cannot be disabled or change role, because only they can resolve
+         *     them (ADR-0020): it returns `422` on `enabled` or `role`, with a message that lists the first
+         *     five titles, and nothing changes. Incidents only `ASSIGNED` do not stop it, since the operator
+         *     can reassign them. A body that changes nothing answers `200` and records no entry. Of two
+         *     changes at once, both apply one after the other.
          *
          *     Roles: `ADMINISTRATOR`.
          */
@@ -462,11 +473,15 @@ export interface paths {
          *     entry with the actor, the instant, the user (`target`) and the `reason` the administrator
          *     gives, in one transaction, as ADR-0021 asks. The user enrols again on their next sign-in.
          *
+         *     It also sets the count of consecutive wrong codes back to zero, so it is how an account
+         *     whose code step answers `MFA_LOCKED` is unlocked (`createMfaVerification`). An account still
+         *     enrolling, with no secret yet but with wrong codes, is reset and recorded the same way.
+         *
          *     A reset is a resource with a body, not a `DELETE`, because the audit needs that reason and a
          *     `DELETE` has no body.
          *
-         *     A user without a second factor also gets `204`, and then nothing changes and nothing is
-         *     recorded.
+         *     A user without a second factor and without wrong codes also gets `204`, and then nothing
+         *     changes and nothing is recorded.
          *
          *     Roles: `ADMINISTRATOR`.
          */
@@ -486,9 +501,11 @@ export interface paths {
         };
         /**
          * List the active technicians
-         * @description Enabled technicians, ordered by name and then by id, for the assignment form. It is not
-         *     paginated yet, although the list has no upper bound. Planned: #360. It returns only what the
-         *     form needs, without emails.
+         * @description One page of the enabled technicians, for the assignment form (#360). It returns only what
+         *     the form needs, without emails.
+         *
+         *     Ordered by name and then by id; there is no `sort`, which returns `400` like any parameter
+         *     the operation does not declare.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
          */
@@ -799,7 +816,9 @@ export interface paths {
         /**
          * Accept an assigned incident
          * @description `ASSIGNED` to `IN_PROGRESS`. The citizen sees the status. A technician who is not the one of
-         *     the active assignment gets `404`, also after a reassignment.
+         *     the active assignment gets `404`, also after a reassignment. The technician of the active
+         *     assignment whose account is disabled, while their access token has not expired yet, gets
+         *     `409` with the code `INVALID_TRANSITION` (#274).
          *
          *     Roles: `TECHNICIAN` (actively assigned).
          */
@@ -823,7 +842,8 @@ export interface paths {
          * Resolve an incident in progress
          * @description `IN_PROGRESS` to `RESOLVED`. `reason` holds the resolution notes and is required. The citizen
          *     sees the status, not the notes. A technician who is not the one of the active assignment
-         *     gets `404`.
+         *     gets `404`. The technician of the active assignment whose account is disabled, while their
+         *     access token has not expired yet, gets `409` with the code `INVALID_TRANSITION` (#274).
          *
          *     Roles: `TECHNICIAN` (actively assigned).
          */
@@ -925,7 +945,8 @@ export interface paths {
          * List the photos of an incident
          * @description Metadata of the photos, oldest first. The limit of files per incident bounds it, so it is not
          *     paginated. It never holds a storage key or a public URL: the file is read with
-         *     `getAttachmentContent`, after authorisation.
+         *     `getAttachmentContent`, and its small version with `getAttachmentThumbnail`, after
+         *     authorisation.
          *
          *     Roles: `CITIZEN` (own incidents, and only the photos they uploaded themselves: a photo added
          *     by staff is never listed to them), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
@@ -939,16 +960,22 @@ export interface paths {
          *     the file name or the declared `Content-Type`. The size and the number of files per incident
          *     come from configuration (`EVIDENCE_MAX_FILE_SIZE`, `EVIDENCE_MAX_FILES_PER_INCIDENT`).
          *
-         *     A file over the size limit returns `413`. Another type, or too many files, returns `422`.
-         *     A body that is not valid `multipart/form-data` returns `400`.
+         *     A file over the size limit returns `413`. Another type, an image over 25 megapixels
+         *     (its width times its height, read from the header of a JPEG, PNG or WebP, ADR-0027), or too
+         *     many files, returns `422`, before anything is stored. An image the storage refuses itself,
+         *     such as one whose header cannot be read, returns `422` too, and nothing is recorded: the
+         *     same file would be refused again. A body that is not valid `multipart/form-data` returns
+         *     `400`.
          *
          *     The same content uploaded again to the same incident, such as a retry, stores nothing new
          *     and returns `200` with the existing attachment, so a client can retry safely. For a
          *     `CITIZEN`, the existing attachment may be one uploaded by staff, with the `fileName` staff
          *     gave it, which they cannot list or download (an accepted limit, see `docs/security.md`).
          *
-         *     If the storage fails, it returns `500`, no attachment is recorded and the incident stays as
-         *     it was.
+         *     If the storage is down, too slow or limiting the calls, it returns `503` with the code
+         *     `STORAGE_UNAVAILABLE` and `Retry-After`; any other failure of the storage returns `500`. In
+         *     both cases no attachment is recorded and the incident stays as it was. The upload is never
+         *     retried by the backend: the client may send the same photo again.
          *
          *     Roles: `CITIZEN` (own incidents, only while `REPORTED`; later it returns `409` with the code
          *     `ATTACHMENT_NOT_ALLOWED`), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
@@ -975,9 +1002,51 @@ export interface paths {
          *     attachment, with the same `404` rule. A `CITIZEN` asking for a photo of their incident that
          *     they did not upload gets `404` too, as if it did not exist.
          *
+         *     The backend reads the file from the storage and sends it itself, with
+         *     `Cache-Control: no-store`: no URL of the storage provider is ever returned (ADR-0027). If
+         *     the storage is down or too slow, it returns `503` `STORAGE_UNAVAILABLE`.
+         *
+         *     Downloads of photos and thumbnails (`getAttachmentThumbnail` counts too) have two daily
+         *     budgets, so the monthly credits of the storage provider last the month: 500 MB for every
+         *     user together and 200 MB for each user, so one account cannot use up the day of everyone.
+         *     The download that crosses one is served; after it, until that day ends, it returns `429`
+         *     `TOO_MANY_ATTEMPTS` with `Retry-After`. Downloads at the same time can end a day a little
+         *     over a budget.
+         *
          *     Roles: the same as `listIncidentAttachments`.
          */
         get: operations["getAttachmentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attachments/{attachmentId}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the small version of a photo
+         * @description A JPEG of the photo whose longest side is at most 256 px, for the thumbnails of a list
+         *     (#423). The backend generates it when the photo is uploaded. A photo without one answers
+         *     the photo itself, with its own type, so the client always gets an image: a WebP, an image
+         *     over the pixel limit or one that could not be read, and a photo uploaded before the
+         *     thumbnails until the one-off process of the deployment generates it.
+         *
+         *     It reveals nothing the photo does not: the same rules, the same `404` and the same headers
+         *     as `getAttachmentContent`. A `CITIZEN` asking for the thumbnail of a photo of their incident
+         *     that they did not upload gets `404`. It counts against the same daily download budgets, with
+         *     the same `429`.
+         *
+         *     Roles: the same as `listIncidentAttachments`.
+         */
+        get: operations["getAttachmentThumbnail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1019,11 +1088,16 @@ export interface paths {
         /**
          * List the positions of incidents for the map
          * @description A lightweight list for the map, with the same filters and the same scope as `listIncidents`
-         *     and an optional bounding box (#195). It is not paginated yet (Planned: #360): the server
-         *     returns at most 1,000 items for the whole view, puts the most relevant first
-         *     (priority from `HIGH` to none, then newest) and sets `truncated` when it left some out. An
-         *     empty result is `200`. An unknown parameter, or one without a value, returns `400`, like
-         *     `listIncidents`.
+         *     and an optional bounding box (#195), one page at a time (#360). An empty result is `200`. An
+         *     unknown parameter, or one without a value, returns `400`, like `listIncidents`.
+         *
+         *     The pages are ordered by the incident's internal key only, descending: the newest reported
+         *     first, whatever their priority or status; there is no `sort`, which returns `400`. A client
+         *     that stops before the last page keeps the newest incidents. The pages are not a snapshot: an
+         *     incident reported while a client reads them moves the rest one place, so the last position of
+         *     a page comes again first on the next, and an incident whose status or priority changes
+         *     between two pages can leave or join the filters, so one position is skipped or repeated. A
+         *     client that reads several pages drops the repeats by `id`.
          *
          *     The bounding box takes all four parameters or none, and its edges are included. It uses named
          *     limits instead of a list of four numbers, so its order cannot be mistaken. A minimum over its
@@ -1056,8 +1130,8 @@ export interface paths {
          * @description The indicators of the staff dashboard (#177), shown beside the map: how many incidents
          *     match, and how they split by status, priority, category and department. It takes the same
          *     filters and the same scope as `listIncidentLocations`, without the bounding box, so it
-         *     counts the incidents the map draws, also while the text search `q` narrows
-         *     them. Unlike the map it has no cap: it counts every one.
+         *     counts the incidents that match the filters of the map, also while the text search `q`
+         *     narrows them. It is not paginated: it counts every one in one answer.
          *     An unknown parameter, or one without a value, returns `400`, like `listIncidents`.
          *
          *     Every group of a dimension adds up to `total`: they are read from one snapshot, so an
@@ -1199,12 +1273,15 @@ export interface paths {
         };
         /**
          * Get the status history of an incident
-         * @description Every status change of the incident, oldest first. It is not paginated yet, although the
-         *     history has no upper bound: information requests, reassignments and reopening can repeat.
-         *     Planned: #360.
+         * @description One page of the status changes of the incident, oldest first and then by id (#360): the
+         *     history has no upper bound, because information requests, reassignments and reopening can
+         *     repeat. There is no `sort`, which returns `400`.
          *
          *     A citizen only gets the entries visible to them, with the reason only where ADR-0020 says
          *     the citizen sees it, and without the staff-only properties. Staff get every entry.
+         *
+         *     A citizen's pages and `totalElements` only count the entries visible to them, so none of
+         *     their pages is short.
          *
          *     Roles: the same as `getIncident`, with the same `404` rule.
          */
@@ -1510,6 +1587,11 @@ export interface components {
              */
             enabled?: boolean;
         };
+        /** @description One page of the enabled technicians. */
+        TechnicianPageResponse: {
+            content: components["schemas"]["TechnicianSummary"][];
+            page: components["schemas"]["PageMetadata"];
+        };
         /** @description An enabled technician, as the assignment form shows it. */
         TechnicianSummary: {
             /**
@@ -1569,7 +1651,7 @@ export interface components {
          * @example CHANGE_ROLE
          * @enum {string}
          */
-        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA";
+        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA" | "LOCK_MFA";
         /**
          * @description The kind of record an audit entry is about.
          * @example USER
@@ -1805,7 +1887,7 @@ export interface components {
             updatedAt: string;
             /**
              * Format: uuid
-             * @description Citizen only. The first photo the citizen uploaded to the incident, oldest first, to download with `getAttachmentContent`; `null` when they uploaded none. It is never a photo added by staff.
+             * @description Citizen only. The first photo the citizen uploaded to the incident, oldest first, to download with `getAttachmentThumbnail` (or `getAttachmentContent` for the whole photo); `null` when they uploaded none. It is never a photo added by staff.
              * @example 7c0e5d3a-2b9f-4e61-8a14-3d5f6e7a8b9c
              */
             thumbnailAttachmentId?: string | null;
@@ -1940,6 +2022,11 @@ export interface components {
             actor: components["schemas"]["AuditActor"];
             before: components["schemas"]["ClassificationValues"];
             after: components["schemas"]["ClassificationValues"];
+        };
+        /** @description One page of the status history of an incident. */
+        StatusChangePageResponse: {
+            content: components["schemas"]["StatusChangeResponse"][];
+            page: components["schemas"]["PageMetadata"];
         };
         /** @description One page of classification changes. */
         ClassificationChangePageResponse: {
@@ -2117,14 +2204,10 @@ export interface components {
              */
             longitude: number;
         };
-        /** @description The positions for the map, at most 1,000. */
-        IncidentLocationListResponse: {
+        /** @description One page of the positions for the map. */
+        IncidentPositionPageResponse: {
             content: components["schemas"]["IncidentPosition"][];
-            /**
-             * @description `true` when more incidents match than the cap allows, so some are left out.
-             * @example false
-             */
-            truncated: boolean;
+            page: components["schemas"]["PageMetadata"];
         };
         /** @description The counts of the staff dashboard. Each list adds up to `total`. It is not paginated: the groups are few by nature. */
         IncidentStatisticsResponse: {
@@ -2490,6 +2573,28 @@ export interface components {
                  *           "message": "must be between -90 and 90"
                  *         }
                  *       ]
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The storage of the photos is down, too slow or limiting the calls. Code: `STORAGE_UNAVAILABLE`. Nothing was stored and no attachment was recorded; the client may try again after `Retry-After`. Creating a report never depends on it. */
+        StorageUnavailable: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "STORAGE_UNAVAILABLE",
+                 *       "detail": "The photos are not available now. Try again in a few minutes.",
+                 *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e/attachments",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
                  *     }
                  */
                 "application/problem+json": components["schemas"]["Problem"];
@@ -2927,23 +3032,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The account was disabled after the password step. Code: `ACCOUNT_DISABLED`. No token is issued. */
+            /** @description The account was disabled after the password step, code `ACCOUNT_DISABLED`. Or it reached its limit of consecutive wrong codes, code `MFA_LOCKED`: no code is checked until an administrator resets its second factor. No token is issued. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "type": "about:blank",
-                     *       "title": "Forbidden",
-                     *       "status": 403,
-                     *       "code": "ACCOUNT_DISABLED",
-                     *       "detail": "This account is disabled.",
-                     *       "instance": "/api/v1/mfa-verifications",
-                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-                     *     }
-                     */
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
@@ -3262,22 +3356,28 @@ export interface operations {
     };
     listTechnicians: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The enabled technicians. */
+            /** @description One page of the enabled technicians. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TechnicianSummary"][];
+                    "application/json": components["schemas"]["TechnicianPageResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
@@ -3292,9 +3392,9 @@ export interface operations {
                 size?: components["parameters"]["Size"];
                 /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
                 sort?: components["parameters"]["Sort"];
-                /** @description Only entries at or after this instant (UTC, included). Together with `to` it must be earlier than `to`, or the request returns `400`. */
+                /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
                 from?: string;
-                /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. */
+                /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
                 to?: string;
                 /** @description Only entries made by this user. */
                 actorId?: string;
@@ -3943,6 +4043,7 @@ export interface operations {
             413: components["responses"]["ContentTooLarge"];
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
         };
     };
     getAttachmentContent: {
@@ -3972,7 +4073,41 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    getAttachmentThumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the attachment. */
+                attachmentId: components["parameters"]["AttachmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thumbnail, or the photo itself when it has none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
         };
     };
     listDepartments: {
@@ -4017,6 +4152,10 @@ export interface operations {
                 district?: components["parameters"]["DistrictFilter"];
                 /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
                 q?: components["parameters"]["TextSearch"];
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
                 /** @description South limit of the bounding box, WGS 84 latitude in decimal degrees. */
                 minLatitude?: number;
                 /** @description West limit of the bounding box, WGS 84 longitude in decimal degrees. */
@@ -4032,13 +4171,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The positions, the most relevant first. */
+            /** @description One page of the positions, the newest reported first. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IncidentLocationListResponse"];
+                    "application/json": components["schemas"]["IncidentPositionPageResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -4202,7 +4341,12 @@ export interface operations {
     };
     listIncidentStatusChanges: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
             header?: never;
             path: {
                 /** @description Identifier of the incident. */
@@ -4212,13 +4356,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The status history. */
+            /** @description One page of the status history. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StatusChangeResponse"][];
+                    "application/json": components["schemas"]["StatusChangePageResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

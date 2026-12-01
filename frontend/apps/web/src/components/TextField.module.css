@@ -1,0 +1,51 @@
+/* The shared text field (#380). Every value is a token (theme.ts). The focus ring is global. */
+
+.field {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.labelRow {
+  display: flex;
+  align-items: baseline;
+}
+
+.label {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The mark is a character, so it does not rely on its color. */
+.mark {
+  margin-inline-start: var(--space-xs);
+  color: var(--color-danger);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.input {
+  min-height: var(--control-height);
+  padding-inline: var(--space-sm);
+  border: var(--border-width-control) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  color: var(--color-text);
+  transition: border-color var(--duration-hover) var(--ease-out);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+/* Never `display: none` while empty: a live region has to stay in the page to read what is inserted.
+   Its first line is always reserved, so nothing below the field jumps when an error appears. */
+.error {
+  min-height: calc(var(--font-size-small) * var(--line-height-body));
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-body);
+}

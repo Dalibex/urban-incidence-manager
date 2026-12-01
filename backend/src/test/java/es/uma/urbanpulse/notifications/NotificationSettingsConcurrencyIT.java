@@ -66,7 +66,7 @@ class NotificationSettingsConcurrencyIT {
                                             transaction -> {
                                                 jdbc.update(
                                                         "UPDATE users SET enabled = false"
-                                                                + " WHERE id = ?",
+                                                                + " WHERE public_id = ?",
                                                         citizen);
                                                 disabledUncommitted.countDown();
                                                 awaitUninterruptibly(release);
@@ -102,13 +102,14 @@ class NotificationSettingsConcurrencyIT {
     }
 
     private Map<String, Object> stored(UUID user) {
-        return jdbc.queryForMap("SELECT enabled, notify_by_push FROM users WHERE id = ?", user);
+        return jdbc.queryForMap(
+                "SELECT enabled, notify_by_push FROM users WHERE public_id = ?", user);
     }
 
     private UUID citizen() {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
-                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                 UUID.class,
                 "Test citizen",
                 "citizen-" + UUID.randomUUID() + "@example.com",

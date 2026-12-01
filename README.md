@@ -29,14 +29,14 @@ What each role can do today:
 | Citizen | Mobile | Sign up, report an incident by placing it on the map or searching its address, add photos, and follow their reports, their photos, their address and what the city answers |
 | Municipal operator | Web | Review new reports in an inbox with filters or on a live map with a dashboard and a text search, with the street address of each one, and see in its detail the weather when it was reported; classify, validate, reject or ask for more information; assign to a department and a technician; close or reopen the result |
 | Technician | Web | Accept the incidents assigned to them, find them by their street address, see the weather when each one was reported, and resolve them with their notes |
-| Administrator | Web | Everything an operator does, plus managing the staff accounts, resetting the second factor of a lost phone, and reading the audit log |
+| Administrator | Web | Everything an operator does, plus managing the staff accounts, resetting the second factor of a lost phone or of an account locked by too many wrong codes, and reading the audit log |
 | Analyst | Web | Operational reports for a period, on screen or as CSV |
 
 Staff confirm each sign-in on the web with a code from an authenticator app ([ADR-0021](docs/adr/0021-multi-factor-authentication.md)).
 
 Every incident follows a fixed lifecycle ([ADR-0020](docs/adr/0020-incident-lifecycle-transitions.md)). Each change keeps who made it, when and why, and the citizen never sees the internal notes.
 
-Also built: the weather of each new incident, taken from Open-Meteo after the report without ever delaying it ([ADR-0018](docs/adr/0018-weather-and-traffic-providers.md)), and its normalized address, taken from Nominatim the same way ([ADR-0002](docs/adr/0002-open-street-map.md)); the citizen's notifications of the status changes of their incidents, by push through Expo and by email through Brevo, with the channels they choose ([ADR-0031](docs/adr/0031-push-and-email-notifications.md)); the deployment of the whole system behind nginx, sample data for development, the demo and the measurements ([datasets](docs/datasets.md)), load tests with k6 seen in Grafana next to the backend's metrics ([load tests](backend/load-tests/practice/README.md)), the base map, and the CI pipeline. What is not built yet says `Planned: #N` in the [requirements](docs/requirements.md).
+Also built: the weather of each new incident, taken from Open-Meteo after the report without ever delaying it ([ADR-0018](docs/adr/0018-weather-and-traffic-providers.md)), and its normalized address, taken from Nominatim the same way ([ADR-0002](docs/adr/0002-open-street-map.md)); a small version of each photo for the thumbnails of the citizen's reports, with a one-off process that generates the missing ones ([deployment guide](docs/deployment.md#-generate-the-missing-thumbnails)); the photos stored in Cloudinary or in a local volume, chosen by configuration, always served by the backend after its permission check, with one-off processes that copy them between both and clean the files left without a row ([ADR-0027](docs/adr/0027-evidence-in-an-external-image-service.md), [deployment guide](docs/deployment.md#-move-the-photos-to-cloudinary)); the citizen's notifications of the status changes of their incidents, by push through Expo and by email through Brevo, with the channels they choose ([ADR-0031](docs/adr/0031-push-and-email-notifications.md)); the deployment of the whole system behind nginx, sample data for development, the demo and the measurements ([datasets](docs/datasets.md)), load tests with k6 seen in Grafana next to the backend's metrics ([load tests](backend/load-tests/practice/README.md)), the base map, and the CI pipeline. What is not built yet says `Planned: #N` in the [requirements](docs/requirements.md).
 
 ## 🔄 How It Works
 
@@ -46,7 +46,7 @@ The life of one incident, from the citizen's phone to its closure:
    a pin on the map of Málaga. Then they can add photos.
 2. 🌐 **nginx receives the request**, the only entry point of the system, and passes it to the API.
 3. ☕ **The API checks who is asking and what they may do,** saves the incident in PostgreSQL and
-   its photos in a volume, and records the change in its history.
+   its photos in Cloudinary or in a volume, and records the change in its history.
 4. 💻 **An operator reviews it** on the web app, in the inbox or on the live map: classifies it,
    validates it (or rejects it, or asks the citizen for more information) and assigns it to a
    department and a technician.
@@ -142,6 +142,7 @@ Every document of the project, grouped by what you want to do.
 ### 🛠 Build and run it
 
 - **[Development guide](docs/development.md)**: run and develop the backend and the apps, and fix what usually goes wrong.
+- **[Design system](frontend/DESIGN.md)**: change a screen of the web or the mobile app so it looks and behaves like the rest.
 - **[Testing guide](docs/testing.md)**: run the tests and know what each kind checks.
 - **[CI guide](docs/ci.md)**: know what the CI checks, and fix a red job.
 - **[Deployment guide](docs/deployment.md)**: deploy on a server, configure it, back it up and update it.

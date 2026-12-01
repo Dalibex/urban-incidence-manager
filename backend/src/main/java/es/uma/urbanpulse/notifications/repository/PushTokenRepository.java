@@ -4,7 +4,6 @@ import es.uma.urbanpulse.notifications.entity.PushToken;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -12,7 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface PushTokenRepository extends JpaRepository<PushToken, Long> {
 
-    boolean existsByUserId(UUID userId);
+    boolean existsByUserId(Long userId);
 
     /** The tokens of these users, in the order they were first registered. */
     @Query(
@@ -22,7 +21,7 @@ public interface PushTokenRepository extends JpaRepository<PushToken, Long> {
             WHERE t.user.id IN :userIds
             ORDER BY t.id
             """)
-    List<RecipientToken> findTokensOf(@Param("userIds") Collection<UUID> userIds);
+    List<RecipientToken> findTokensOf(@Param("userIds") Collection<Long> userIds);
 
     /**
      * Stores the token for the user, or, if it is already stored, moves it to the user and renews
@@ -39,7 +38,7 @@ public interface PushTokenRepository extends JpaRepository<PushToken, Long> {
                     """,
             nativeQuery = true)
     void register(
-            @Param("userId") UUID userId,
+            @Param("userId") Long userId,
             @Param("token") String token,
             @Param("now") OffsetDateTime now);
 
@@ -48,7 +47,7 @@ public interface PushTokenRepository extends JpaRepository<PushToken, Long> {
      */
     @Modifying
     @Query("DELETE FROM PushToken t WHERE t.user.id = :userId")
-    int deleteAllOf(@Param("userId") UUID userId);
+    int deleteAllOf(@Param("userId") Long userId);
 
     /**
      * @return how many it deleted, 0 or 1

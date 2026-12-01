@@ -1,5 +1,5 @@
 import type { components } from '@urbanpulse/api-client';
-import { colors, STATUS_LABELS, statusColor } from '@urbanpulse/ui';
+import { colors, spacing, STATUS_LABELS, statusColor } from '@urbanpulse/ui';
 
 import { PRIORITY_LABELS } from '../incidents/labels';
 import { iconKeyOf, type IconKey } from './category-icons';
@@ -49,9 +49,9 @@ export interface PriorityFigure {
 }
 
 // A category or a department is not a status: one hue for all of them, as one ranked series, and
-// the group without a value in gray, so it never reads as one more category.
+// the group without a value in a lighter gray, so it never reads as one more category.
 const GROUP_COLOR = colors.primary;
-const NO_VALUE_COLOR = colors.textMuted;
+const NO_VALUE_COLOR = colors.neutral;
 
 /** The priorities the API counted, in its order: `HIGH` to `LOW`, then without priority. */
 export function priorityFigures(statistics: Statistics): PriorityFigure[] {
@@ -103,19 +103,27 @@ function groupBar(name: string | null, noValue: string, count: number): ChartBar
     : { label: name, count, color: GROUP_COLOR };
 }
 
-/** The chart in words, for a screen reader: "Incidents by status: Reported 3, Validated 0." */
-export function chartDescription({ title, bars }: DashboardChart): string {
-  const values = bars.map(({ label, count }) => `${label} ${formatCount(count).full}`).join(', ');
-  return `Incidents ${title.toLowerCase()}: ${values}.`;
-}
+/** What each chart names its groups in the column header of its table: "Status", "Category". */
+export const GROUP_HEADINGS: Record<DashboardChart['id'], string> = {
+  status: 'Status',
+  category: 'Category',
+  department: 'Department',
+};
 
-/** Room for each bar and for the margins around them, in pixels. */
-const BAR_BAND_PX = 20;
-const MARGINS_PX = 16;
+/**
+ * The room of a bar: 24 px of bar (the most a bar is, so a short list does not draw slabs) and the
+ * 2 px of page colour that separates it from the next one. The names are 14 px and fit in it.
+ */
+export const BAR_THICKNESS_PX = 24;
+export const BAR_GAP_PX = 2;
+export const BAR_BAND_PX = BAR_THICKNESS_PX + BAR_GAP_PX;
+
+/** Top and bottom margin of the plot; the column of names beside it keeps the same. */
+export const CHART_MARGIN_PX = spacing.xs;
 
 /** The height of a chart, so its placeholder takes the same room while Plotly loads. */
 export function chartHeight(barCount: number): number {
-  return MARGINS_PX + barCount * BAR_BAND_PX;
+  return 2 * CHART_MARGIN_PX + barCount * BAR_BAND_PX;
 }
 
 /** From this count on, a figure is written short (`12.3K`); below it, every digit counts. */

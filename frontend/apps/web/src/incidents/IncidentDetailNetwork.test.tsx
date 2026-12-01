@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createQueryClient } from '../query-client';
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 
@@ -66,7 +66,7 @@ function api(server: Server) {
   return fakeApi({
     'GET /categories': () => json(200, [REPORTED.category]),
     [`GET /incidents/${REPORTED.id}`]: () => server.detail?.() ?? json(200, REPORTED),
-    [`GET /incidents/${REPORTED.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${REPORTED.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${REPORTED.id}/attachments`]: () => json(200, []),
     // The weather of the Context section (#308); these tests do not look at it.
     [`GET /incidents/${REPORTED.id}/urban-context`]: () =>
@@ -103,13 +103,16 @@ describe('incident detail without network (#276 A)', () => {
     const reject = await rejectForm();
     goOffline();
 
-    await userEvent.type(reject.getByLabelText('Reason for the citizen'), REASON);
+    await userEvent.type(reject.getByLabelText(/^Reason for the citizen/), REASON);
     await userEvent.click(reject.getByRole('button', { name: 'Reject the incident' }));
+    // Rejecting asks first.
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reject this incident?' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Reject the incident' }));
 
-    expect((await reject.findByRole('alert')).textContent).toContain(
+    expect((await reject.findByRole('status')).textContent).toContain(
       'The server cannot be reached. Check your connection and try again.',
     );
-    expect(reject.getByLabelText('Reason for the citizen')).toHaveProperty('value', REASON);
+    expect(reject.getByLabelText(/^Reason for the citizen/)).toHaveProperty('value', REASON);
     expect(server.rejections).toBe(1);
 
     // Rejecting is final: an attempt the operator gave up on must not be sent by itself.
@@ -157,7 +160,7 @@ describe('incident detail after a failed reload in the background (#276 B)', () 
       queryClient,
     });
     const reject = await rejectForm();
-    await userEvent.type(reject.getByLabelText('Reason for the citizen'), REASON);
+    await userEvent.type(reject.getByLabelText(/^Reason for the citizen/), REASON);
 
     // As when the operator comes back to the tab after 30 s and the backend is down.
     server.detail = () => json(503, { status: 503 });
@@ -166,13 +169,13 @@ describe('incident detail after a failed reload in the background (#276 B)', () 
     const notice = await screen.findByRole('alert');
     expect(notice.textContent).toContain('The incident could not be refreshed.');
     expect(screen.getByRole('heading', { name: REPORTED.title })).toBeDefined();
-    expect(reject.getByLabelText('Reason for the citizen')).toHaveProperty('value', REASON);
+    expect(reject.getByLabelText(/^Reason for the citizen/)).toHaveProperty('value', REASON);
 
     server.detail = undefined;
     await userEvent.click(within(notice).getByRole('button', { name: 'Try again' }));
 
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(reject.getByLabelText('Reason for the citizen')).toHaveProperty('value', REASON);
+    expect(reject.getByLabelText(/^Reason for the citizen/)).toHaveProperty('value', REASON);
   });
 
   it('says the server cannot be reached when the reload fails without network', async () => {

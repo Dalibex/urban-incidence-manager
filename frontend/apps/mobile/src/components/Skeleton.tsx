@@ -3,6 +3,7 @@ import {
   SKELETON_DELAY_MS,
   SLOW_LOADING_MS,
   spacing,
+  type LoadingSkeletonProps,
   type LoadingStage,
 } from '@urbanpulse/ui';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -16,13 +17,7 @@ import {
 } from 'react-native';
 
 import { screenStyles } from '../screens/styles';
-
-interface LoadingSkeletonProps {
-  /** What is loading, as in "Loading your reports". */
-  what: string;
-  /** The shape of the part that is loading, drawn with {@link SkeletonBlock}. */
-  children: ReactNode;
-}
+import { useReducedMotion } from './useReducedMotion';
 
 /** One pulse, from full to faded and back, in ms. */
 const PULSE_MS = 800;
@@ -38,7 +33,7 @@ const BLOCK_OPACITY = 0.22;
  * and a slow one says so. Each screen draws its own shape: the map, the timeline and the photos
  * use it in theirs.
  */
-export function LoadingSkeleton({ what, children }: LoadingSkeletonProps) {
+export function LoadingSkeleton({ what, children }: LoadingSkeletonProps<ReactNode>) {
   const stage = useLoadingStage();
   const opacity = usePulse();
   const slow = stage === 'slow';
@@ -92,7 +87,7 @@ function useLoadingStage(): LoadingStage {
 /** The opacity of a slow pulse, which stays still when the phone asks for less motion. */
 function usePulse(): Animated.Value {
   const [opacity] = useState(() => new Animated.Value(1));
-  const reduceMotion = useReduceMotion();
+  const reduceMotion = useReducedMotion(true);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -116,25 +111,6 @@ function usePulse(): Animated.Value {
   }, [opacity, reduceMotion]);
 
   return opacity;
-}
-
-/** Whether the phone asks for less motion; until it answers, the pulse waits, so it never flashes. */
-function useReduceMotion(): boolean {
-  const [reduceMotion, setReduceMotion] = useState(true);
-  useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) {
-        setReduceMotion(enabled);
-      }
-    });
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
-  }, []);
-  return reduceMotion;
 }
 
 const styles = StyleSheet.create({

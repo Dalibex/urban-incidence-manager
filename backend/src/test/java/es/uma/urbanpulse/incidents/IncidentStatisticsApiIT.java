@@ -8,7 +8,6 @@ import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
-import es.uma.urbanpulse.incidents.service.IncidentQueryService;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -44,6 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Import({TestcontainersConfiguration.class, TestTokens.class, ApiContract.EveryResponse.class})
 @Transactional
 class IncidentStatisticsApiIT {
+
+    // The largest size a page may have (docs/api.md, "Listings").
+    private static final int LARGEST_PAGE = 100;
 
     private static final String STATISTICS = "/api/v1/incident-statistics";
     private static final String INCIDENTS = "/api/v1/incidents";
@@ -342,15 +344,16 @@ class IncidentStatisticsApiIT {
         assertThat((List<?>) statistics.get("byDepartment")).isEmpty();
     }
 
-    // T20: the map stops at 1,000 incidents, the statistics count every one.
+    // T20: the map reads its positions page by page, the statistics count every one in one answer.
     @Test
-    void moreIncidentsThanTheMapCapAreAllCounted() throws Exception {
-        int count = IncidentQueryService.MAX_LOCATIONS + 1;
+    void moreIncidentsThanTheLargestPageAreAllCounted() throws Exception {
+        int count = LARGEST_PAGE + 1;
         jdbc.update(
                 "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
                         + " updated_at)"
                         // A parameter in a SELECT has no type to infer, so each one is cast.
-                        + " SELECT CAST(? AS uuid), 'Broken streetlight', 'The lamp is off.',"
+                        + " SELECT (SELECT id FROM users WHERE public_id = CAST(? AS uuid)),"
+                        + " 'Broken streetlight', 'The lamp is off.',"
                         + " 'REPORTED', CAST(? AS timestamptz), CAST(? AS timestamptz)"
                         + " FROM generate_series(1, CAST(? AS integer))",
                 citizen,
@@ -370,7 +373,7 @@ class IncidentStatisticsApiIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
-                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
+                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -381,14 +384,14 @@ class IncidentStatisticsApiIT {
         String name = prefix + " " + UUID.randomUUID();
         names.put(prefix, name);
         return jdbc.queryForObject(
-                "INSERT INTO category (name) VALUES (?) RETURNING id", UUID.class, name);
+                "INSERT INTO category (name) VALUES (?) RETURNING public_id", UUID.class, name);
     }
 
     private UUID department(String prefix) {
         String name = prefix + " " + UUID.randomUUID();
         names.put(prefix, name);
         return jdbc.queryForObject(
-                "INSERT INTO department (name) VALUES (?) RETURNING id", UUID.class, name);
+                "INSERT INTO department (name) VALUES (?) RETURNING public_id", UUID.class, name);
     }
 
     private String name(String prefix) {
@@ -398,10 +401,11 @@ class IncidentStatisticsApiIT {
     /** An incident in the window of the test; {@code priority} and {@code category} may be null. */
     private UUID incident(String status, String priority, UUID category) {
         return jdbc.queryForObject(
-                "INSERT INTO incident (reporter_id, category_id, title, description, status,"
-                        + " priority, priority_reason, priority_source, reported_at, updated_at)"
-                        + " VALUES (?, ?, 'Broken streetlight', 'The lamp is off.', ?, ?, ?, ?, ?, ?)"
-                        + " RETURNING id",
+                "INSERT INTO incident (reporter_id, category_id, title, description,"
+                        + " status, priority, priority_reason, priority_source, reported_at,"
+                        + " updated_at) VALUES ((SELECT id FROM users WHERE public_id = ?),"
+                        + " (SELECT id FROM category WHERE public_id = ?), 'Broken streetlight',"
+                        + " 'The lamp is off.', ?, ?, ?, ?, ?, ?) RETURNING public_id",
                 UUID.class,
                 citizen,
                 category,
@@ -415,8 +419,11 @@ class IncidentStatisticsApiIT {
 
     private void assign(UUID incident, UUID department, UUID assignedTechnician, boolean active) {
         jdbc.update(
-                "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at, is_active)"
-                        + " VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO assignment (incident_id, department_id, technician_id,"
+                        + " assigned_at, is_active) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?)",
                 incident,
                 department,
                 assignedTechnician,
@@ -426,7 +433,8 @@ class IncidentStatisticsApiIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     /** The reporting window of the test followed by more query parameters. */

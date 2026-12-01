@@ -139,7 +139,7 @@ jobs:
           fail() { echo "::error file=docker-compose.yaml,title=Egress::$1"; exit 1; }
           # Every service of every profile and its networks. Changing this list is a decision about
           # who reaches what: update docs/deployment.md (Networks) in the same pull request.
-          expected='backend:internal bootstrap-admin:internal egress-proxy:egress,internal postgres:internal tiles-builder:edge web:edge,internal'
+          expected='backend:internal bootstrap-admin:internal clean-evidence:internal copy-evidence:internal egress-proxy:egress,internal generate-thumbnails:internal postgres:internal tiles-builder:edge web:edge,internal'
           # A network listed without options is null in the JSON, hence // {} and keys.
           actual=$(echo "$config" | jq -r '.services | to_entries[] | "\(.key):\((.value.networks // {}) | keys | sort | join(","))"' | LC_ALL=C sort | paste -sd ' ')
           [ "$actual" = "$expected" ] || fail "The networks of the services changed. Expected: $expected. Found: $actual."
@@ -151,6 +151,21 @@ jobs:
           backend_ip=$(echo "$config" | jq -r '.services.backend.networks.internal.ipv4_address')
           grep -qE "^acl backend src ${backend_ip//./\\.}/32$" egress-proxy/squid.conf \
             || fail "egress-proxy/squid.conf must allow exactly the backend's address ($backend_ip/32)."
+          # The one-off processes that read or write the photos reach Cloudinary from their own fixed
+          # addresses (ADR-0027), through egress-proxy.
+          for process in generate-thumbnails copy-evidence clean-evidence; do
+            process_ip=$(echo "$config" | jq -r ".services[\"$process\"].networks.internal.ipv4_address")
+            grep -qE "^acl evidence_processes src ${process_ip//./\\.}/32$" egress-proxy/squid.conf \
+              || fail "egress-proxy/squid.conf must allow the address of $process ($process_ip/32) as evidence_processes."
+          done
+          for service in backend generate-thumbnails copy-evidence clean-evidence; do
+            cloudinary_proxy=$(echo "$config" | jq -r ".services[\"$service\"].environment.CLOUDINARY_PROXY")
+            [ "$cloudinary_proxy" = "http://egress-proxy:3128" ] || fail "CLOUDINARY_PROXY of $service must be http://egress-proxy:3128, not '$cloudinary_proxy'."
+          done
+          # The Cloudinary secret reaches only the services that read or write the photos.
+          with_secret=$(echo "$config" | jq -r '.services | to_entries[] | select(.value.environment.CLOUDINARY_API_SECRET != null) | .key' | LC_ALL=C sort | paste -sd ' ')
+          [ "$with_secret" = "backend clean-evidence copy-evidence generate-thumbnails" ] \
+            || fail "Only backend, generate-thumbnails, copy-evidence and clean-evidence may get CLOUDINARY_API_SECRET, not: $with_secret."
           proxy=$(echo "$config" | jq -r '.services.backend.environment.OPEN_METEO_PROXY')
           [ "$proxy" = "http://egress-proxy:3128" ] || fail "OPEN_METEO_PROXY of the backend must be http://egress-proxy:3128, not '$proxy'."
           meteo_host=$(echo "$config" | jq -r '.services.backend.environment.OPEN_METEO_BASE_URL' | sed -E 's#^https?://([^/:]+).*#\1#')

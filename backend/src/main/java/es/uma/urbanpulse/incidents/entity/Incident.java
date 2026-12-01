@@ -34,6 +34,7 @@ import java.util.function.Supplier;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.UuidGenerator;
 
 /**
  * An incident and its lifecycle (ADR-0020). The status only changes through {@link #report} and
@@ -63,8 +64,12 @@ public class Incident {
     private static final String NULL_CHARACTER = "The %s cannot contain the null character.";
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
+    @Column(name = "public_id", nullable = false, updatable = false, unique = true)
+    private UUID publicId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reporter_id", nullable = false)
@@ -113,7 +118,7 @@ public class Incident {
 
     @Getter(AccessLevel.NONE)
     @OneToMany(mappedBy = "incident", cascade = CascadeType.PERSIST)
-    // The order of the timeline (StatusChangeRepository.findHistory): the id breaks ties between
+    // The order of the timeline (IncidentQueryService.HISTORY_ORDER): the id breaks ties between
     // entries of the same instant, so the order does not depend on how the database reads them.
     @OrderBy("instant ASC, id ASC")
     private List<StatusChange> statusChanges = new ArrayList<>();
@@ -342,8 +347,11 @@ public class Incident {
         if (!transition.performer().hasRole(actor.getRole())) {
             return false;
         }
+        // A disabled technician keeps a valid access token for some minutes, but no longer acts on
+        // the assignment: an incident accepted after the account was disabled would stay
+        // IN_PROGRESS with nobody to resolve it (#274).
         return transition.performer() != IncidentTransition.Performer.ASSIGNED_TECHNICIAN
-                || isAssignedTo(actor);
+                || (Boolean.TRUE.equals(actor.getEnabled()) && isAssignedTo(actor));
     }
 
     private void requireData(IncidentTransition transition, TransitionDetails details) {
@@ -470,11 +478,11 @@ public class Incident {
             case ASSIGNMENT -> {
                 var data =
                         new StringBuilder("{\"departmentId\": \"")
-                                .append(details.department().getId())
+                                .append(details.department().getPublicId())
                                 .append('"');
                 if (details.technician() != null) {
                     data.append(", \"technicianId\": \"")
-                            .append(details.technician().getId())
+                            .append(details.technician().getPublicId())
                             .append('"');
                 }
                 if (details.team() != null) {

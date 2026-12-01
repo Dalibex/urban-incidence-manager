@@ -11,7 +11,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -33,7 +32,7 @@ final class DatasetHistories {
             Instant instant,
             IncidentStatus previous,
             IncidentStatus next,
-            UUID actor,
+            Long actor,
             Role actorRole,
             String reason) {}
 
@@ -45,7 +44,7 @@ final class DatasetHistories {
         assertThat(incidents).isNotEmpty();
 
         for (var incident : incidents) {
-            var id = (UUID) incident.get("id");
+            var id = (Long) incident.get("id");
             var history = history(id);
             var first = history.getFirst();
             assertThat(first.previous()).as("%s first entry", id).isNull();
@@ -84,7 +83,7 @@ final class DatasetHistories {
     }
 
     /** The table says who may make the transition (ADR-0020, "Who"). */
-    private void assertMayPerform(UUID incident, Entry entry, IncidentTransition transition) {
+    private void assertMayPerform(Long incident, Entry entry, IncidentTransition transition) {
         switch (transition.performer()) {
             case OPERATOR ->
                     assertThat(entry.actorRole())
@@ -95,7 +94,7 @@ final class DatasetHistories {
                         jdbc.queryForList(
                                 "SELECT technician_id FROM assignment WHERE incident_id = ?"
                                         + " AND assigned_at <= ? ORDER BY assigned_at DESC LIMIT 1",
-                                UUID.class,
+                                Long.class,
                                 incident,
                                 Timestamp.from(entry.instant()));
                 assertThat(assignee)
@@ -106,7 +105,7 @@ final class DatasetHistories {
     }
 
     /** One assignment per ASSIGNMENT entry, and only the last one is active. */
-    private void assertAssignmentsFollowTheHistory(UUID incident, List<Entry> history) {
+    private void assertAssignmentsFollowTheHistory(Long incident, List<Entry> history) {
         var assignedAt =
                 history.stream()
                         .filter(entry -> entry.next() == IncidentStatus.ASSIGNED)
@@ -126,7 +125,7 @@ final class DatasetHistories {
                 .isEqualTo(assignedAt.stream().map(at -> at.equals(assignedAt.getLast())).toList());
     }
 
-    private List<Entry> history(UUID incident) {
+    private List<Entry> history(Long incident) {
         return jdbc.query(
                 "SELECT s.instant, s.previous_status, s.new_status, s.actor_id, u.role, s.reason"
                         + " FROM status_change s JOIN users u ON u.id = s.actor_id"
@@ -141,7 +140,7 @@ final class DatasetHistories {
                 row.getTimestamp("instant").toInstant(),
                 previous == null ? null : IncidentStatus.valueOf(previous),
                 IncidentStatus.valueOf(row.getString("new_status")),
-                row.getObject("actor_id", UUID.class),
+                row.getObject("actor_id", Long.class),
                 Role.valueOf(row.getString("role")),
                 row.getString("reason"));
     }

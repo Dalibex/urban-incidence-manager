@@ -18,9 +18,10 @@ import {
   useIncidentComments,
   useIncidentHistory,
 } from './incident-queries';
-import styles from './Incidents.module.css';
-import { LoadFailure } from './LoadFailure';
+import styles from './IncidentDetail.module.css';
+import { LoadFailure } from '../components/LoadFailure';
 import { PRIORITY_LABELS } from './labels';
+import { LoadingSkeleton, SkeletonLine } from '../components/LoadingSkeleton';
 
 type Priority = components['schemas']['Priority'];
 
@@ -39,10 +40,16 @@ export function IncidentTimeline({ incidentId }: { incidentId: string }) {
       <h2 id="history-title" className={styles.panelTitle}>
         History
       </h2>
+      <p className={styles.historyNote}>
+        Entries marked Internal are only for staff. The citizen sees the others, and only the reason
+        of a rejection or of a request for information.
+      </p>
       {history.isPending ? (
-        <p className={styles.muted} role="status">
-          Loading the history…
-        </p>
+        <LoadingSkeleton what="the history">
+          <EntrySkeleton />
+          <EntrySkeleton />
+          <EntrySkeleton />
+        </LoadingSkeleton>
       ) : history.isError ? (
         <LoadFailure
           what="The history"
@@ -71,9 +78,9 @@ export function IncidentTimeline({ incidentId }: { incidentId: string }) {
 function PartState({ query, what }: { query: UseQueryResult<unknown>; what: string }) {
   if (query.isPending) {
     return (
-      <p className={styles.muted} role="status">
-        Loading the {what}…
-      </p>
+      <LoadingSkeleton what={`the ${what}`}>
+        <EntrySkeleton />
+      </LoadingSkeleton>
     );
   }
   if (query.isError) {
@@ -87,6 +94,16 @@ function PartState({ query, what }: { query: UseQueryResult<unknown>; what: stri
     );
   }
   return null;
+}
+
+/** The shape of one entry: its event and date, who made it and what they wrote. */
+function EntrySkeleton() {
+  return (
+    <div className={styles.entrySkeleton}>
+      <SkeletonLine width="50%" />
+      <SkeletonLine width="30%" />
+    </div>
+  );
 }
 
 function Entry({ entry }: { entry: TimelineEntry }) {

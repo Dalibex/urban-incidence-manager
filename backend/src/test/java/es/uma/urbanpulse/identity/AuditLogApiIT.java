@@ -121,8 +121,8 @@ class AuditLogApiIT {
         entry(administrator, "CHANGE_ROLE", MONDAY, technician);
         var gone = UUID.randomUUID();
         entry(administrator, "DISABLE_USER", TUESDAY, gone);
-        jdbc.update("UPDATE users SET name = 'Isabel Romero' WHERE id = ?", administrator);
-        jdbc.update("UPDATE users SET name = 'Sergio Molina' WHERE id = ?", technician);
+        jdbc.update("UPDATE users SET name = 'Isabel Romero' WHERE public_id = ?", administrator);
+        jdbc.update("UPDATE users SET name = 'Sergio Molina' WHERE public_id = ?", technician);
 
         list("actorId", administrator.toString())
                 .andExpect(status().isOk())
@@ -233,7 +233,9 @@ class AuditLogApiIT {
 
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT action FROM audit_log WHERE id = ?", String.class, id))
+                                "SELECT action FROM audit_log WHERE public_id = ?",
+                                String.class,
+                                id))
                 .isEqualTo("CHANGE_ROLE");
         assertThat(ids()).containsExactly(id);
     }
@@ -250,6 +252,31 @@ class AuditLogApiIT {
     void aDateTimeWithoutOffsetIsABadRequest() throws Exception {
         expectBadRequest(list("from", "2026-11-01T00:00:00"));
         expectBadRequest(list("to", "2026-11-01"));
+    }
+
+    // #432: a date outside the years the database holds is a 400 that names the parameter, as on
+    // the other listings, and the first one when both are; the last year still works.
+    @Test
+    void aDateOutsideTheStorableYearsIsABadRequestAndYear9999Works() throws Exception {
+        expectInvalidValue(list("from", "+300000-01-01T00:00:00Z"), "from");
+        expectInvalidValue(list("to", "+300000-01-01T00:00:00Z"), "to");
+        expectInvalidValue(list("from", "-0001-01-01T00:00:00Z"), "from");
+        expectInvalidValue(
+                list("from", "+300000-01-01T00:00:00Z", "to", "+300001-01-01T00:00:00Z"), "from");
+
+        list("from", "9999-12-31T00:00:00Z").andExpect(status().isOk());
+    }
+
+    // #432, #406: the token and the role are checked before the dates.
+    @Test
+    void noTokenOrAnotherRoleComesBeforeAnUnstorableDate() throws Exception {
+        mvc.perform(get(AUDIT_ENTRIES).param("from", "+300000-01-01T00:00:00Z"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(
+                        get(AUDIT_ENTRIES)
+                                .param("from", "+300000-01-01T00:00:00Z")
+                                .header(HttpHeaders.AUTHORIZATION, tokens.bearer(Role.ANALYST)))
+                .andExpect(status().isForbidden());
     }
 
     // T7: an unknown action, an actor that is not a UUID, a page size out of range, an unknown or
@@ -327,7 +354,7 @@ class AuditLogApiIT {
         var citizen = user("Ana Citizen", Role.CITIZEN);
         var category =
                 jdbc.queryForObject(
-                        "INSERT INTO category (name, is_active) VALUES (?, true) RETURNING id",
+                        "INSERT INTO category (name, is_active) VALUES (?, true) RETURNING public_id",
                         UUID.class,
                         "Lighting " + UUID.randomUUID());
         var incident = incident(citizen);
@@ -429,14 +456,23 @@ class AuditLogApiIT {
                 .andExpect(jsonPath("$.content").doesNotExist());
     }
 
+    private static void expectInvalidValue(ResultActions result, String parameter)
+            throws Exception {
+        expectBadRequest(result);
+        result.andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
+                .andExpect(
+                        jsonPath("$.detail")
+                                .value("Invalid value of the parameter " + parameter + "."));
+    }
+
     /** An entry about a user, as the services write it: the role before and after. */
     private UUID entry(UUID actor, String action, Instant instant, UUID targetUser) {
         return jdbc.queryForObject(
                 "INSERT INTO audit_log (actor_id, instant, action, target_id, target_type, details)"
-                        + " VALUES (?, ?, ?, ?, 'USER',"
+                        + " VALUES ((SELECT id FROM users WHERE public_id = ?), ?, ?, ?, 'USER',"
                         + " '{\"before\": {\"role\": \"TECHNICIAN\"},"
                         + " \"after\": {\"role\": \"MUNICIPAL_OPERATOR\"}}'::jsonb)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 actor,
                 Timestamp.from(instant),
@@ -447,7 +483,7 @@ class AuditLogApiIT {
     private UUID user(String name, Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 name,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -456,12 +492,13 @@ class AuditLogApiIT {
     }
 
     private String emailOf(UUID user) {
-        return jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, user);
+        return jdbc.queryForObject(
+                "SELECT email FROM users WHERE public_id = ?", String.class, user);
     }
 
     private String passwordHashOf(UUID user) {
         return jdbc.queryForObject(
-                "SELECT password_hash FROM users WHERE id = ?", String.class, user);
+                "SELECT password_hash FROM users WHERE public_id = ?", String.class, user);
     }
 
     private UUID incident(UUID reporter) {
@@ -469,15 +506,17 @@ class AuditLogApiIT {
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status,"
                                 + " reported_at, updated_at)"
-                                + " VALUES (?, 'Broken bench', 'Two slats are missing.', 'REPORTED',"
-                                + " ?, ?) RETURNING id",
+                                + " VALUES ((SELECT id FROM users WHERE public_id = ?), 'Broken bench',"
+                                + " 'Two slats are missing.', 'REPORTED',"
+                                + " ?, ?) RETURNING public_id",
                         UUID.class,
                         reporter,
                         Timestamp.from(MONDAY),
                         Timestamp.from(MONDAY));
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.42, 36.7196), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.42, 36.7196), 4326)::geography)",
                 incident);
         return incident;
     }

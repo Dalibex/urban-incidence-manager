@@ -6,11 +6,12 @@ import { screenStyles } from './styles';
 
 interface QuickSignInProps {
   onSignIn: (credentials: { email: string; password: string }) => void;
+  loading: boolean;
   disabled: boolean;
 }
 
 /** Signs in as the demo citizen with one tap, for the demo. Nothing renders with the flag off. */
-export function QuickSignIn({ onSignIn, disabled }: QuickSignInProps) {
+export function QuickSignIn({ onSignIn, loading, disabled }: QuickSignInProps) {
   const config = quickSignInConfig();
   if (config.state === 'off') {
     return null;
@@ -25,6 +26,8 @@ export function QuickSignIn({ onSignIn, disabled }: QuickSignInProps) {
         <Button
           label="Quick sign-in as the demo citizen"
           variant="secondary"
+          loading={loading}
+          loadingLabel="Signing in…"
           disabled={disabled}
           onPress={() =>
             onSignIn({ email: QUICK_SIGN_IN_CITIZEN_EMAIL, password: config.password })

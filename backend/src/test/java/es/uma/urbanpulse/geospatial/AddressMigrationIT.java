@@ -60,13 +60,15 @@ class AddressMigrationIT {
         UUID withAnAddress = storedIncident(citizen, "Calle Larios, 5");
         UUID withoutAnAddress = storedIncident(citizen, null);
 
+        // From V25 (#369) the keys are numbers, and these ids are the public ones.
         flyway(null).migrate();
 
         for (UUID incident : new UUID[] {withAnAddress, withoutAnAddress}) {
             Map<String, Object> row =
                     jdbc.queryForMap(
                             "SELECT address, address_status, address_source, address_resolved_at"
-                                    + " FROM location WHERE incident_id = ?",
+                                    + " FROM location l JOIN incident i ON i.id = l.incident_id"
+                                    + " WHERE i.public_id = ?",
                             incident);
             // An address written before there was a source to say where it came from is not
             // shown as current.
@@ -77,7 +79,18 @@ class AddressMigrationIT {
                     .containsEntry("address_resolved_at", null);
         }
         // A location stored after the migration waits for the worker.
-        UUID newIncident = storedIncident(citizen, null);
+        Long newIncident =
+                jdbc.queryForObject(
+                        "INSERT INTO incident (reporter_id, title, description, status,"
+                                + " reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', 'REPORTED', now(), now()) RETURNING id",
+                        Long.class,
+                        citizen);
+        jdbc.update(
+                "INSERT INTO location (incident_id, coordinates) VALUES"
+                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                newIncident);
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT address_status FROM location WHERE incident_id = ?",
@@ -86,6 +99,7 @@ class AddressMigrationIT {
                 .isEqualTo("PENDING");
     }
 
+    /** An incident stored before V25, when its id was a UUID. */
     private static UUID storedIncident(UUID reporter, String address) {
         UUID incident =
                 jdbc.queryForObject(

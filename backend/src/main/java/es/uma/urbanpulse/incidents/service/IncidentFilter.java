@@ -77,7 +77,8 @@ public record IncidentFilter(
         }
         if (!categoryIds.isEmpty()) {
             conditions.add(
-                    (incident, query, cb) -> incident.get("category").get("id").in(categoryIds));
+                    (incident, query, cb) ->
+                            incident.get("category").get("publicId").in(categoryIds));
         }
         if (!priorities.isEmpty()) {
             conditions.add((incident, query, cb) -> incident.get("priority").in(priorities));
@@ -109,13 +110,13 @@ public record IncidentFilter(
     // belongs to the first one.
     private static Specification<Incident> activelyAssignedToOneOf(Set<UUID> departmentIds) {
         return (incident, query, cb) -> {
-            var subquery = query.subquery(UUID.class);
+            var subquery = query.subquery(Long.class);
             var assignment = subquery.from(Assignment.class);
             subquery.select(assignment.get("id"))
                     .where(
                             cb.equal(assignment.get("incident"), incident),
                             cb.isTrue(assignment.get("isActive")),
-                            assignment.get("department").get("id").in(departmentIds));
+                            assignment.get("department").get("publicId").in(departmentIds));
             return cb.exists(subquery);
         };
     }

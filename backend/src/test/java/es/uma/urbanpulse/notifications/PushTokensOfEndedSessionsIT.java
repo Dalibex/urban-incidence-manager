@@ -84,7 +84,12 @@ class PushTokensOfEndedSessionsIT {
 
     @AfterEach
     void deleteThePushTokensOfTheTest() {
-        createdUsers.forEach(user -> jdbc.update("DELETE FROM push_token WHERE user_id = ?", user));
+        createdUsers.forEach(
+                user ->
+                        jdbc.update(
+                                "DELETE FROM push_token WHERE user_id ="
+                                        + " (SELECT id FROM users WHERE public_id = ?)",
+                                user));
     }
 
     @Nested
@@ -137,7 +142,8 @@ class PushTokensOfEndedSessionsIT {
         void resettingTheSecondFactorDeletesTheTokens() throws Exception {
             // Arrange
             signIn(citizen);
-            jdbc.update("UPDATE users SET mfa_secret = 'enrolled' WHERE id = ?", citizen.id());
+            jdbc.update(
+                    "UPDATE users SET mfa_secret = 'enrolled' WHERE public_id = ?", citizen.id());
             storedToken(citizen.id());
             storedToken(citizen.id());
             UUID administrator = account(Role.ADMINISTRATOR).id();
@@ -164,7 +170,7 @@ class PushTokensOfEndedSessionsIT {
             Session phone = signIn(citizen);
             storedToken(citizen.id());
             storedToken(citizen.id());
-            jdbc.update("UPDATE users SET enabled = false WHERE id = ?", citizen.id());
+            jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", citizen.id());
 
             // Act
             ResultActions answer = refresh(phone.refreshToken());
@@ -345,7 +351,7 @@ class PushTokensOfEndedSessionsIT {
         UUID id =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES (?, ?, ?, ?) RETURNING id",
+                                + " VALUES (?, ?, ?, ?) RETURNING public_id",
                         UUID.class,
                         "Test " + role,
                         email,
@@ -366,7 +372,7 @@ class PushTokensOfEndedSessionsIT {
         Timestamp now = Timestamp.from(Instant.now());
         jdbc.update(
                 "INSERT INTO push_token (user_id, token, created_at, last_registered_at)"
-                        + " VALUES (?, ?, ?, ?)",
+                        + " VALUES ((SELECT id FROM users WHERE public_id = ?), ?, ?, ?)",
                 user,
                 token,
                 now,
@@ -376,7 +382,10 @@ class PushTokensOfEndedSessionsIT {
     private List<String> tokensOf(UUID... users) {
         String placeholders = String.join(", ", Collections.nCopies(users.length, "?"));
         return jdbc.queryForList(
-                "SELECT token FROM push_token WHERE user_id IN (" + placeholders + ")",
+                "SELECT token FROM push_token WHERE user_id IN"
+                        + " (SELECT id FROM users WHERE public_id IN ("
+                        + placeholders
+                        + "))",
                 String.class,
                 (Object[]) users);
     }

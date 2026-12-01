@@ -8,14 +8,13 @@ export const NEW_PASSWORD_MIN_LENGTH = 8;
 const NEW_PASSWORD_MAX_BYTES = 72;
 
 /**
- * Why the new password cannot be sent, or `null` when it can. The API checks the same rules; this
- * only saves a request and says which rule failed.
+ * Why the new password cannot be sent, if anything, shown under its field. The API checks the same
+ * rules; this only saves a request and says which rule failed.
  */
 export function newPasswordProblem(
   currentPassword: string,
   newPassword: string,
-  repeated: string,
-): string | null {
+): string | undefined {
   if (newPassword.length < NEW_PASSWORD_MIN_LENGTH) {
     return `The new password must have at least ${NEW_PASSWORD_MIN_LENGTH} characters.`;
   }
@@ -26,10 +25,20 @@ export function newPasswordProblem(
   if (newPassword === currentPassword) {
     return 'The new password must be different from the one you were given.';
   }
-  if (newPassword !== repeated) {
-    return 'The two new passwords do not match.';
+  return undefined;
+}
+
+/** What the repeated password says when it is sent empty. */
+export const REPEAT_THE_PASSWORD = 'Repeat the new password.';
+
+/** Why the repeated password cannot be sent, if anything, shown under its field. */
+export function repeatedPasswordProblem(newPassword: string, repeated: string): string | undefined {
+  if (repeated === '') {
+    return REPEAT_THE_PASSWORD;
   }
-  return null;
+  return newPassword === repeated
+    ? undefined
+    : 'The two new passwords do not match. Type the same one in both fields.';
 }
 
 /** Message for a failed change, chosen from the problem `code` and status, never its text. */

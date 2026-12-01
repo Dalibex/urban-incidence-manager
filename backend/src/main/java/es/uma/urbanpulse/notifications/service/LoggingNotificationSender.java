@@ -4,7 +4,6 @@ import es.uma.urbanpulse.notifications.entity.NotificationChannel;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,8 +31,8 @@ final class LoggingNotificationSender implements NotificationSender {
     }
 
     @Override
-    public Map<UUID, DeliveryOutcome> send(List<OutgoingNotification> batch) {
-        var outcomes = new LinkedHashMap<UUID, DeliveryOutcome>();
+    public Map<Long, DeliveryOutcome> send(List<OutgoingNotification> batch) {
+        var outcomes = new LinkedHashMap<Long, DeliveryOutcome>();
         for (var notification : batch) {
             log.info("{} is off: notification {} only logged", channel, notification.id());
             outcomes.put(notification.id(), DeliveryOutcome.delivered());

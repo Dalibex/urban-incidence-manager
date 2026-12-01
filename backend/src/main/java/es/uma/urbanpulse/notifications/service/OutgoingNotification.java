@@ -9,7 +9,7 @@ import java.util.UUID;
  * @param pushTokens the devices of the recipient at send time; empty for an email
  */
 public record OutgoingNotification(
-        UUID id, UUID incidentId, String message, String email, List<String> pushTokens) {
+        Long id, UUID incidentPublicId, String message, String email, List<String> pushTokens) {
 
     public OutgoingNotification {
         pushTokens = List.copyOf(pushTokens);

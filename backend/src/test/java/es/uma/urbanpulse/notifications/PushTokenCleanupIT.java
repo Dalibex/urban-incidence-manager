@@ -48,7 +48,7 @@ class PushTokenCleanupIT {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PushTokenCleanup cleanup;
 
-    private UUID citizen;
+    private Long citizen;
 
     @BeforeEach
     void createCitizen() {
@@ -57,7 +57,7 @@ class PushTokenCleanupIT {
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
                                 + " RETURNING id",
-                        UUID.class,
+                        Long.class,
                         "citizen-" + UUID.randomUUID() + "@example.com");
     }
 

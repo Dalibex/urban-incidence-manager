@@ -49,6 +49,15 @@
     </Match>
 
     <!--
+      The same for AttachmentRepository (setThumbnailIfAbsent, #423): the services keep the
+      singleton that Spring injects.
+    -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2" />
+        <Field type="es.uma.urbanpulse.incidents.repository.AttachmentRepository" />
+    </Match>
+
+    <!--
       The same for StorageService (put, delete): the services keep the singleton that Spring
       injects (ADR-0013).
     -->

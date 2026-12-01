@@ -1,0 +1,11 @@
+# One-off process that lists, or deletes with --delete, the files of a storage that no row
+# references and are older than an hour (ADR-0027, docs/deployment.md): --storage=<storage>
+# [--delete] [--max-deletions=<n>]. It is not a data profile: include it next to the data profile of
+# the database (--spring.profiles.include), never instead of it. It starts no web server and, as a
+# one-off process, no scheduled job (shared.SchedulingConfig); the process ends when the runner
+# returns (incidents.controller.EvidenceCleanupCommand).
+spring:
+  main:
+    web-application-type: none
+urbanpulse:
+  one-off-process: true

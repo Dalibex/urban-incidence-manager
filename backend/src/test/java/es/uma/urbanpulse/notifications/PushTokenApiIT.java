@@ -111,7 +111,12 @@ class PushTokenApiIT {
 
     @AfterEach
     void deleteThePushTokensOfTheTest() {
-        createdUsers.forEach(user -> jdbc.update("DELETE FROM push_token WHERE user_id = ?", user));
+        createdUsers.forEach(
+                user ->
+                        jdbc.update(
+                                "DELETE FROM push_token WHERE user_id ="
+                                        + " (SELECT id FROM users WHERE public_id = ?)",
+                                user));
     }
 
     @Nested
@@ -250,7 +255,9 @@ class PushTokenApiIT {
         void aSessionEndedWithEveryOtherIsUnauthorized() throws Exception {
             // Arrange
             String token = deviceToken();
-            sessions.revokeAllSessions(citizen.id());
+            sessions.revokeAllSessions(
+                    jdbc.queryForObject(
+                            "SELECT id FROM users WHERE public_id = ?", Long.class, citizen.id()));
 
             // Act
             ResultActions answer = register(session, token);
@@ -521,7 +528,7 @@ class PushTokenApiIT {
         UUID id =
                 jdbc.queryForObject(
                         "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES (?, ?, ?, ?) RETURNING id",
+                                + " VALUES (?, ?, ?, ?) RETURNING public_id",
                         UUID.class,
                         "Test " + role,
                         email,
@@ -537,7 +544,7 @@ class PushTokenApiIT {
         Timestamp now = Timestamp.from(clock.instant());
         jdbc.update(
                 "INSERT INTO push_token (user_id, token, created_at, last_registered_at)"
-                        + " VALUES (?, ?, ?, ?)",
+                        + " VALUES ((SELECT id FROM users WHERE public_id = ?), ?, ?, ?)",
                 user,
                 token,
                 now,
@@ -547,12 +554,18 @@ class PushTokenApiIT {
 
     private List<UUID> holdersOf(String token) {
         return jdbc.queryForList(
-                "SELECT user_id FROM push_token WHERE token = ?", UUID.class, token);
+                "SELECT u.public_id FROM push_token t JOIN users u ON u.id = t.user_id"
+                        + " WHERE t.token = ?",
+                UUID.class,
+                token);
     }
 
     private int tokensOf(UUID user) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM push_token WHERE user_id = ?", Integer.class, user);
+                "SELECT count(*) FROM push_token"
+                        + " WHERE user_id = (SELECT id FROM users WHERE public_id = ?)",
+                Integer.class,
+                user);
     }
 
     private Instant lastRegisteredAt(String token) {

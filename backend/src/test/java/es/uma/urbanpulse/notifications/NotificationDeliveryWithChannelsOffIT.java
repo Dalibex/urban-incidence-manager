@@ -53,10 +53,10 @@ class NotificationDeliveryWithChannelsOffIT {
     @Autowired private NotificationDeliveryWorker worker;
     @Autowired private Clock clock;
 
-    private UUID citizen;
+    private Long citizen;
     private String citizenEmail;
     private String token;
-    private UUID incident;
+    private Long incident;
 
     @BeforeEach
     void createACitizenWithADeviceAndAnIncident() {
@@ -66,7 +66,7 @@ class NotificationDeliveryWithChannelsOffIT {
                         "INSERT INTO users (name, email, password_hash, role)"
                                 + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
                                 + " RETURNING id",
-                        UUID.class,
+                        Long.class,
                         citizenEmail);
         token = "ExponentPushToken[" + UUID.randomUUID() + "]";
         jdbc.update(
@@ -81,7 +81,7 @@ class NotificationDeliveryWithChannelsOffIT {
                         "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
                                 + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.',"
                                 + " 'VALIDATED', ?, ?) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         citizen,
                         Timestamp.from(REPORTED_AT),
                         Timestamp.from(REPORTED_AT));
@@ -104,7 +104,7 @@ class NotificationDeliveryWithChannelsOffIT {
         @DisplayName("ends a row of a channel that is off DELIVERED, without calling its provider")
         void endsTheRowDeliveredWithoutCallingTheProvider(String channel) {
             // Arrange
-            UUID notification = pendingNotification(channel);
+            Long notification = pendingNotification(channel);
 
             // Act
             worker.deliverPending();
@@ -120,7 +120,7 @@ class NotificationDeliveryWithChannelsOffIT {
         @DisplayName("logs the channel and the notification id, never the text, address or token")
         void logsOnlyTheChannelAndTheId(String channel, CapturedOutput output) {
             // Arrange
-            UUID notification = pendingNotification(channel);
+            Long notification = pendingNotification(channel);
 
             // Act
             worker.deliverPending();
@@ -158,8 +158,8 @@ class NotificationDeliveryWithChannelsOffIT {
         @DisplayName("the other rows of the batch still end DELIVERED")
         void theOtherRowsStillEndDelivered() {
             // Arrange
-            UUID refused = pendingNotification("EMAIL", 3);
-            List<UUID> others =
+            Long refused = pendingNotification("EMAIL", 3);
+            List<Long> others =
                     List.of(pendingNotification("EMAIL", 2), pendingNotification("EMAIL", 1));
             refuseTheWriteOf(refused);
 
@@ -177,7 +177,7 @@ class NotificationDeliveryWithChannelsOffIT {
         @DisplayName("the refused row ends FAILED after one attempt, so no run sends it again")
         void theRefusedRowEndsFailed() {
             // Arrange
-            UUID refused = pendingNotification("EMAIL", 3);
+            Long refused = pendingNotification("EMAIL", 3);
             pendingNotification("EMAIL", 2);
             refuseTheWriteOf(refused);
 
@@ -190,7 +190,7 @@ class NotificationDeliveryWithChannelsOffIT {
             assertThat(row.get("sent_at")).isNotNull();
         }
 
-        private void refuseTheWriteOf(UUID notification) {
+        private void refuseTheWriteOf(Long notification) {
             jdbc.execute(
                     """
                     CREATE FUNCTION test_refuse_write() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -217,7 +217,7 @@ class NotificationDeliveryWithChannelsOffIT {
         @DisplayName("a due PENDING row is still PENDING after several intervals")
         void aDueRowStaysPending() throws InterruptedException {
             // Arrange
-            UUID notification = pendingNotification("EMAIL");
+            Long notification = pendingNotification("EMAIL");
 
             // Act
             Thread.sleep(PAST_SEVERAL_INTERVALS.toMillis());
@@ -230,19 +230,19 @@ class NotificationDeliveryWithChannelsOffIT {
     }
 
     /** A notification as a status change leaves it: pending, never attempted and due now. */
-    private UUID pendingNotification(String channel) {
+    private Long pendingNotification(String channel) {
         return pendingNotification(channel, 1);
     }
 
     /** The same, due {@code secondsAgo} seconds ago: the worker takes the longest waiting first. */
-    private UUID pendingNotification(String channel, int secondsAgo) {
+    private Long pendingNotification(String channel, int secondsAgo) {
         Instant due = clock.instant().minusSeconds(secondsAgo);
-        UUID change =
+        Long change =
                 jdbc.queryForObject(
                         "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
                                 + " new_status, visible_to_citizen)"
                                 + " VALUES (?, ?, ?, 'REPORTED', 'VALIDATED', true) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         incident,
                         citizen,
                         Timestamp.from(due));
@@ -250,7 +250,7 @@ class NotificationDeliveryWithChannelsOffIT {
                 "INSERT INTO notification (incident_id, recipient_id, status_change_id, message,"
                         + " channel, delivery_status, attempts, next_attempt_at, created_at)"
                         + " VALUES (?, ?, ?, ?, ?, 'PENDING', 0, ?, ?) RETURNING id",
-                UUID.class,
+                Long.class,
                 incident,
                 citizen,
                 change,
@@ -260,7 +260,7 @@ class NotificationDeliveryWithChannelsOffIT {
                 Timestamp.from(due));
     }
 
-    private Map<String, Object> notification(UUID id) {
+    private Map<String, Object> notification(Long id) {
         return jdbc.queryForMap(
                 "SELECT delivery_status, attempts, sent_at FROM notification WHERE id = ?", id);
     }

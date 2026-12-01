@@ -42,7 +42,18 @@ const mockedRegister = jest.mocked(registerPushToken);
 const mockedDelete = jest.mocked(deletePushToken);
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  // Only this file's mocks: resetting every mock would also empty React Native's own (the native
+  // switch, AccessibilityInfo), which the shared components of the screen need.
+  const push = jest.requireMock<Record<string, jest.Mock>>('../notifications/push');
+  for (const mock of [
+    mockedGet,
+    mockedUpdate,
+    mockedRegister,
+    mockedDelete,
+    ...Object.values(push),
+  ]) {
+    mock.mockReset();
+  }
   jest.mocked(askPushPermission).mockResolvedValue('granted');
   jest.mocked(readPushToken).mockResolvedValue(DEVICE_TOKEN);
   mockedRegister.mockResolvedValue(ok(undefined));

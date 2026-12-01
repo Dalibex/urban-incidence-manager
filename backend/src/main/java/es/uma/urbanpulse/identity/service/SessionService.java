@@ -125,8 +125,8 @@ public class SessionService {
             log.warn(
                     "Revoked refresh token of session {} presented again: revoking every session"
                             + " of user {}",
-                    token.getId(),
-                    user.getId());
+                    token.getPublicId(),
+                    user.getPublicId());
             endEverySession(user.getId(), now);
             throw new InvalidRefreshTokenException();
         }
@@ -137,8 +137,8 @@ public class SessionService {
             log.warn(
                     "Refresh of session {} of user {} opened without the second factor: ending"
                             + " that session",
-                    token.getId(),
-                    user.getId());
+                    token.getPublicId(),
+                    user.getPublicId());
             // Revoked and expired, like endAll does, so presenting it again is only refused and
             // never taken for a reuse that ends every session (#275).
             token.setRevokedAt(now);
@@ -161,7 +161,7 @@ public class SessionService {
      * tokens already issued keep working until they expire (about 15 minutes, ADR-0004).
      */
     @Transactional
-    public void revokeAllSessions(UUID userId) {
+    public void revokeAllSessions(Long userId) {
         endEverySession(userId, now());
     }
 
@@ -172,7 +172,7 @@ public class SessionService {
      * here, so none can forget the tokens. After the sessions, so a registration that holds its
      * session {@code FOR SHARE} commits first and its token is deleted too.
      */
-    void endEverySession(UUID userId, OffsetDateTime now) {
+    void endEverySession(Long userId, OffsetDateTime now) {
         refreshTokens.endAll(userId, now);
         pushTokens.deleteAllOf(userId);
     }
@@ -207,7 +207,8 @@ public class SessionService {
         refreshToken.setSecondFactor(secondFactor);
         var saved = refreshTokens.save(refreshToken);
 
-        var accessToken = accessTokens.issue(user.getId(), user.getRole(), saved.getId());
+        var accessToken =
+                accessTokens.issue(user.getPublicId(), user.getRole(), saved.getPublicId());
         return new SessionResponse(
                 accessToken.value(),
                 accessToken.expiresAt(),

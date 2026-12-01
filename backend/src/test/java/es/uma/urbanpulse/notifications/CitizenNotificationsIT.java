@@ -43,10 +43,10 @@ class CitizenNotificationsIT {
     @Autowired private TransactionTemplate transaction;
     @Autowired private JdbcTemplate jdbc;
 
-    private UUID citizen;
-    private UUID operator;
-    private UUID incident;
-    private UUID validation;
+    private Long citizen;
+    private Long operator;
+    private Long incident;
+    private Long validation;
 
     @BeforeEach
     void validateAnIncidentOfACitizenWithBothChannels() {
@@ -67,7 +67,7 @@ class CitizenNotificationsIT {
                         "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
                                 + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.',"
                                 + " 'VALIDATED', ?, ?) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         citizen,
                         Timestamp.from(REPORTED_AT),
                         Timestamp.from(VALIDATED_AT));
@@ -82,7 +82,7 @@ class CitizenNotificationsIT {
                         "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
                                 + " new_status, visible_to_citizen)"
                                 + " VALUES (?, ?, ?, 'REPORTED', 'VALIDATED', true) RETURNING id",
-                        UUID.class,
+                        Long.class,
                         incident,
                         operator,
                         Timestamp.from(VALIDATED_AT));
@@ -148,11 +148,11 @@ class CitizenNotificationsIT {
                 validation);
     }
 
-    private UUID user(String role) {
+    private Long user(String role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role)"
                         + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
-                UUID.class,
+                Long.class,
                 "Test " + role,
                 role.toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
                 role);

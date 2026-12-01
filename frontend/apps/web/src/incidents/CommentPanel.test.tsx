@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 type Role = components['schemas']['Role'];
@@ -69,7 +69,7 @@ function api(
   return fakeApi({
     'GET /categories': () => json(200, []),
     [`GET /incidents/${incident.id}`]: () => json(200, incident),
-    [`GET /incidents/${incident.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${incident.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${incident.id}/classification-changes`]: () => pageOf([]),
     [`GET /incidents/${incident.id}/attachments`]: () => json(200, []),
     // The weather of the Context section (#308); these tests do not look at it.
@@ -104,11 +104,11 @@ describe('comment form of the staff detail (#50)', () => {
       const sent: unknown[] = [];
       const form = await commentForm(role, INCIDENT, sent);
 
-      await userEvent.type(form.getByLabelText('Comment text'), TEXT);
+      await userEvent.type(form.getByLabelText(/^Comment text/), TEXT);
       await userEvent.click(form.getByRole('button', { name: 'Add comment' }));
 
       expect(await form.findByText('Comment added.')).toBeDefined();
-      expect(form.getByLabelText<HTMLTextAreaElement>('Comment text').value).toBe('');
+      expect(form.getByLabelText<HTMLTextAreaElement>(/^Comment text/).value).toBe('');
       expect(sent).toEqual([{ text: TEXT }]);
     },
   );
@@ -117,7 +117,7 @@ describe('comment form of the staff detail (#50)', () => {
     const form = await commentForm('TECHNICIAN', INCIDENT, []);
     const history = within(await screen.findByRole('region', { name: 'History' }));
 
-    await userEvent.type(form.getByLabelText('Comment text'), TEXT);
+    await userEvent.type(form.getByLabelText(/^Comment text/), TEXT);
     await userEvent.click(form.getByRole('button', { name: 'Add comment' }));
 
     await waitFor(() => expect(history.getByRole('list').textContent).toContain(TEXT));
@@ -135,7 +135,7 @@ describe('comment form of the staff detail (#50)', () => {
     const sent: unknown[] = [];
     const form = await commentForm('TECHNICIAN', INCIDENT, sent);
 
-    await userEvent.type(form.getByLabelText('Comment text'), '   ');
+    await userEvent.type(form.getByLabelText(/^Comment text/), '   ');
     await userEvent.click(form.getByRole('button', { name: 'Add comment' }));
 
     expect(await form.findByText('Write the comment.')).toBeDefined();
@@ -148,12 +148,12 @@ describe('comment form of the staff detail (#50)', () => {
     const form = await commentForm('TECHNICIAN', INCIDENT, sent);
     const tooLong = 'a'.repeat(2001);
 
-    await userEvent.click(form.getByLabelText('Comment text'));
+    await userEvent.click(form.getByLabelText(/^Comment text/));
     await userEvent.paste(tooLong);
     await userEvent.click(form.getByRole('button', { name: 'Add comment' }));
 
     expect(await form.findByText('The comment can have at most 2000 characters.')).toBeDefined();
-    expect(form.getByLabelText('Comment text')).toHaveProperty('value', tooLong);
+    expect(form.getByLabelText(/^Comment text/)).toHaveProperty('value', tooLong);
     expect(sent).toEqual([]);
   });
 
@@ -163,7 +163,7 @@ describe('comment form of the staff detail (#50)', () => {
     // 2000 characters, 4000 UTF-16 units.
     const emojis = '🌳'.repeat(2000);
 
-    await userEvent.click(form.getByLabelText('Comment text'));
+    await userEvent.click(form.getByLabelText(/^Comment text/));
     await userEvent.paste(emojis);
     await userEvent.click(form.getByRole('button', { name: 'Add comment' }));
 
@@ -181,11 +181,11 @@ describe('comment form of the staff detail (#50)', () => {
       }),
     );
 
-    await userEvent.type(form.getByLabelText('Comment text'), TEXT);
+    await userEvent.type(form.getByLabelText(/^Comment text/), TEXT);
     await userEvent.click(form.getByRole('button', { name: 'Add comment' }));
 
     expect(await form.findByText(message)).toBeDefined();
-    expect(form.getByLabelText('Comment text').getAttribute('aria-invalid')).toBe('true');
+    expect(form.getByLabelText(/^Comment text/).getAttribute('aria-invalid')).toBe('true');
   });
 
   it('offers to reload when the incident is no longer theirs (404)', async () => {
@@ -193,14 +193,14 @@ describe('comment form of the staff detail (#50)', () => {
       json(404, { status: 404, code: 'NOT_FOUND', title: 'Not Found' }),
     );
 
-    await userEvent.type(form.getByLabelText('Comment text'), TEXT);
+    await userEvent.type(form.getByLabelText(/^Comment text/), TEXT);
     await userEvent.click(form.getByRole('button', { name: 'Add comment' }));
 
     expect(
       await form.findByText('You can no longer see this incident. Reload it to check.'),
     ).toBeDefined();
     expect(form.getByRole('button', { name: 'Reload the incident' })).toBeDefined();
-    expect(form.getByLabelText('Comment text')).toHaveProperty('value', TEXT);
+    expect(form.getByLabelText(/^Comment text/)).toHaveProperty('value', TEXT);
   });
 
   // T10: a double click sends one comment, and nothing says it was added before the answer.
@@ -214,9 +214,13 @@ describe('comment form of the staff detail (#50)', () => {
       () => new Promise<Response>((resolve) => (respond = resolve)),
     );
 
-    await userEvent.type(form.getByLabelText('Comment text'), TEXT);
+    await userEvent.type(form.getByLabelText(/^Comment text/), TEXT);
     await userEvent.dblClick(form.getByRole('button', { name: 'Add comment' }));
-    expect(await form.findByRole('button', { name: 'Saving…' })).toHaveProperty('disabled', true);
+    await waitFor(() =>
+      expect(form.getByRole('button', { name: 'Add comment' }).getAttribute('aria-busy')).toBe(
+        'true',
+      ),
+    );
     expect(form.queryByText('Comment added.')).toBeNull();
 
     respond(json(201, CREATED));
@@ -237,17 +241,32 @@ describe('comment form of the staff detail (#50)', () => {
     const form = await commentForm('TECHNICIAN', INCIDENT, sent, () => answers.shift()!());
     const add = form.getByRole('button', { name: 'Add comment' });
 
-    await userEvent.type(form.getByLabelText('Comment text'), TEXT);
+    await userEvent.type(form.getByLabelText(/^Comment text/), TEXT);
     await userEvent.click(add);
-    expect((await form.findByRole('alert')).textContent).toContain('The server cannot be reached');
-    expect(form.getByLabelText('Comment text')).toHaveProperty('value', TEXT);
+    expect((await form.findByRole('status')).textContent).toContain('The server cannot be reached');
+    expect(form.getByLabelText(/^Comment text/)).toHaveProperty('value', TEXT);
 
     await userEvent.click(add);
-    expect((await form.findByRole('alert')).textContent).toContain('could not be saved');
-    expect(form.getByLabelText('Comment text')).toHaveProperty('value', TEXT);
+    expect((await form.findByRole('status')).textContent).toContain('could not be saved');
+    expect(form.getByLabelText(/^Comment text/)).toHaveProperty('value', TEXT);
 
     await userEvent.click(add);
     expect(await form.findByText('Comment added.')).toBeDefined();
     await waitFor(() => expect(sent).toEqual([{ text: TEXT }, { text: TEXT }, { text: TEXT }]));
+  });
+
+  it.each([
+    [403, 'You cannot make this change on this incident.'],
+    [429, 'Too many changes in a short time. Wait a minute and try again.'],
+  ])('says so on a %i and keeps the text to send it again', async (status, message) => {
+    const sent: unknown[] = [];
+    const form = await commentForm('TECHNICIAN', INCIDENT, sent, () => json(status, { status }));
+
+    await userEvent.type(form.getByLabelText(/^Comment text/), TEXT);
+    await userEvent.click(form.getByRole('button', { name: 'Add comment' }));
+
+    expect(await form.findByText(message)).toBeDefined();
+    expect(form.getByLabelText(/^Comment text/)).toHaveProperty('value', TEXT);
+    expect(form.queryByText('Comment added.')).toBeNull();
   });
 });

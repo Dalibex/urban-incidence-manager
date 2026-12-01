@@ -19,9 +19,12 @@ import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
+import es.uma.urbanpulse.incidents.entity.ImageHeaders;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import es.uma.urbanpulse.shared.storage.StorageException;
+import es.uma.urbanpulse.shared.storage.StorageRefusedContentException;
 import es.uma.urbanpulse.shared.storage.StorageService;
+import es.uma.urbanpulse.shared.storage.StorageUnavailableException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.Timestamp;
@@ -57,9 +60,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Acceptance tests of #67 for the evidence endpoints of #192: {@code listIncidentAttachments},
  * {@code createIncidentAttachment} and {@code getAttachmentContent} (ADR-0013). They cover T4 to
- * T7, T9 to T13 and T17; T8 is the contract, checked on every response by {@link ApiContract}. T1
- * (a restart) is manual; its storage side is in {@code LocalFsStorageTest}. {@link
- * PhotosUploadedByStaff} covers #284: a citizen only lists and downloads the photos they uploaded.
+ * T7, T9 to T13 and T17, and the outage and pixel limit of #344; T8 is the contract, checked on
+ * every response by {@link ApiContract}. T1 (a restart) is manual; its storage side is in {@code
+ * LocalFsStorageTest}. {@link PhotosUploadedByStaff} covers #284: a citizen only lists and
+ * downloads the photos they uploaded.
  *
  * <p>They are written from the issues, the contract ({@code docs/api/openapi.yml}) and ADR-0013,
  * not from the implementation: users and incidents are inserted with SQL, every check of behaviour
@@ -124,7 +128,7 @@ class EvidenceApiIT {
         analyst = user(Role.ANALYST);
         department =
                 jdbc.queryForObject(
-                        "INSERT INTO department (name) VALUES ('Street lighting') RETURNING id",
+                        "INSERT INTO department (name) VALUES ('Street lighting') RETURNING public_id",
                         UUID.class);
     }
 
@@ -147,8 +151,10 @@ class EvidenceApiIT {
                 .endsWith(API + "/attachments/" + id + "/content");
         Map<String, Object> stored =
                 jdbc.queryForMap(
-                        "SELECT incident_id, uploader_id, file_name, file_type, file_size,"
-                                + " content_hash FROM attachment WHERE id = ?",
+                        "SELECT (SELECT public_id FROM incident WHERE id = incident_id) AS incident_id,"
+                                + " (SELECT public_id FROM users WHERE id = uploader_id) AS uploader_id,"
+                                + " file_name, file_type, file_size,"
+                                + " content_hash FROM attachment WHERE public_id = ?",
                         id);
         assertThat(stored.get("incident_id")).isEqualTo(incident);
         assertThat(stored.get("uploader_id")).isEqualTo(citizen);
@@ -280,7 +286,7 @@ class EvidenceApiIT {
         UUID id = idOf(created);
         String storageKey =
                 jdbc.queryForObject(
-                        "SELECT storage_key FROM attachment WHERE id = ?", String.class, id);
+                        "SELECT storage_key FROM attachment WHERE public_id = ?", String.class, id);
 
         String uploadBody = created.andReturn().getResponse().getContentAsString();
         String location = created.andReturn().getResponse().getHeader(HttpHeaders.LOCATION);
@@ -317,7 +323,7 @@ class EvidenceApiIT {
     void technicianNotActivelyAssignedGetsNotFound() throws Exception {
         UUID incident = incident(citizen, "REPORTED");
         UUID id = idOf(upload(citizen, incident, JPEG, "street-light.jpg", "image/jpeg"));
-        jdbc.update("UPDATE incident SET status = 'ASSIGNED' WHERE id = ?", incident);
+        jdbc.update("UPDATE incident SET status = 'ASSIGNED' WHERE public_id = ?", incident);
         assign(incident, technician, false);
 
         for (UUID caller : new UUID[] {technician, otherTechnician}) {
@@ -351,7 +357,8 @@ class EvidenceApiIT {
     void storageFailureAnswers500AndLeavesTheIncidentAsItWas() throws Exception {
         UUID incident = incident(citizen, "REPORTED");
         Map<String, Object> before =
-                jdbc.queryForMap("SELECT status, updated_at FROM incident WHERE id = ?", incident);
+                jdbc.queryForMap(
+                        "SELECT status, updated_at FROM incident WHERE public_id = ?", incident);
         doThrow(new StorageException("The disk is full")).when(storage).put(any(byte[].class));
 
         upload(citizen, incident, JPEG, "street-light.jpg", "image/jpeg")
@@ -363,8 +370,96 @@ class EvidenceApiIT {
         assertThat(attachmentRowsOf(incident)).isZero();
         assertThat(
                         jdbc.queryForMap(
-                                "SELECT status, updated_at FROM incident WHERE id = ?", incident))
+                                "SELECT status, updated_at FROM incident WHERE public_id = ?",
+                                incident))
                 .isEqualTo(before);
+    }
+
+    // #344: the provider is down, slow or limiting. The upload is refused with 503 and a code the
+    // client can act on, and, as in T12, no row is left behind.
+    @Test
+    void storageOutageAnswers503WithItsCodeAndLeavesNoRow() throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+        doThrow(new StorageUnavailableException("Cloudinary answered 503 to store a key"))
+                .when(storage)
+                .put(any(byte[].class));
+
+        upload(citizen, incident, JPEG, "street-light.jpg", "image/jpeg")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"))
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"))
+                .andExpect(jsonPath("$.detail").value(not(containsString("Cloudinary"))));
+
+        assertThat(attachmentRowsOf(incident)).isZero();
+    }
+
+    // #344: the same outage while downloading.
+    @Test
+    void storageOutageWhileDownloadingAnswers503() throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+        UUID attachment = storedAttachment(incident, "street-light.jpg", "image/jpeg", MONDAY);
+        doThrow(new StorageUnavailableException("Cloudinary did not answer in time"))
+                .when(storage)
+                .get(any(String.class));
+
+        mvc.perform(as(citizen, get(API + "/attachments/" + attachment + "/content")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"))
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"));
+    }
+
+    // #344: content the provider refuses, such as an image whose header cannot be read here, is
+    // invalid data, not a 500 the mobile app would retry; no row is left behind.
+    @Test
+    void contentTheStorageRefusesAnswers422AndLeavesNoRow() throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+        doThrow(new StorageRefusedContentException("Cloudinary refused the content to store a key"))
+                .when(storage)
+                .put(any(byte[].class));
+
+        var result = upload(citizen, incident, JPEG, "street-light.jpg", "image/jpeg");
+
+        expectInvalidFile(result);
+        result.andExpect(jsonPath("$.detail").value(not(containsString("Cloudinary"))));
+
+        assertThat(attachmentRowsOf(incident)).isZero();
+    }
+
+    // #344: an image over 25 megapixels is refused before anything is stored, whatever its type,
+    // although it is far under the size limit.
+    @ParameterizedTest
+    @EnumSource(OversizedImage.class)
+    void anImageOverTheMegapixelLimitIsRefusedBeforeAnythingIsStored(OversizedImage image)
+            throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+
+        expectInvalidFile(upload(citizen, incident, image.bytes, "huge", "image/jpeg"));
+
+        assertNothingStored(incident);
+    }
+
+    // #344: 25 megapixels exactly is still accepted.
+    @Test
+    void anImageOfExactlyTheMegapixelLimitIsAccepted() throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+
+        upload(citizen, incident, ImageHeaders.png(5000, 5000), "limit.png", "image/png")
+                .andExpect(status().isCreated());
+    }
+
+    enum OversizedImage {
+        JPEG(ImageHeaders.jpeg(6000, 5000)),
+        PNG(ImageHeaders.png(5001, 5000)),
+        WEBP(ImageHeaders.webpExtended(6000, 5000)),
+        // 0xFFFFFFFF a side: the product does not fit in a long.
+        PNG_TOO_LARGE_TO_MULTIPLY(ImageHeaders.png(-1, -1));
+
+        final byte[] bytes;
+
+        OversizedImage(byte[] bytes) {
+            this.bytes = bytes;
+        }
     }
 
     // T13: a retry with the same content stores nothing and answers with the first attachment,
@@ -435,7 +530,9 @@ class EvidenceApiIT {
         for (UUID id : List.of(unixName, windowsName)) {
             String key =
                     jdbc.queryForObject(
-                            "SELECT storage_key FROM attachment WHERE id = ?", String.class, id);
+                            "SELECT storage_key FROM attachment WHERE public_id = ?",
+                            String.class,
+                            id);
             assertThat(key).doesNotContain("..").doesNotContain("/").doesNotContain("\\");
             assertThat(storageFolder.resolve(key)).isRegularFile();
         }
@@ -688,7 +785,8 @@ class EvidenceApiIT {
                 incident = incident(citizen, "REPORTED");
                 byReporter =
                         idOf(upload(citizen, incident, JPEG, "street-light.jpg", "image/jpeg"));
-                jdbc.update("UPDATE incident SET status = 'IN_PROGRESS' WHERE id = ?", incident);
+                jdbc.update(
+                        "UPDATE incident SET status = 'IN_PROGRESS' WHERE public_id = ?", incident);
                 assign(incident, technician, true);
                 byTechnician = idOf(upload(technician, incident, PNG, "repair.png", "image/png"));
             }
@@ -832,7 +930,7 @@ class EvidenceApiIT {
     private int attachmentRowsOf(UUID incident) {
         Integer count =
                 jdbc.queryForObject(
-                        "SELECT count(*) FROM attachment WHERE incident_id = ?",
+                        "SELECT count(*) FROM attachment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                         Integer.class,
                         incident);
         return count == null ? 0 : count;
@@ -840,7 +938,9 @@ class EvidenceApiIT {
 
     private UUID uploaderOf(UUID attachment) {
         return jdbc.queryForObject(
-                "SELECT uploader_id FROM attachment WHERE id = ?", UUID.class, attachment);
+                "SELECT (SELECT public_id FROM users WHERE id = uploader_id) AS uploader_id FROM attachment WHERE public_id = ?",
+                UUID.class,
+                attachment);
     }
 
     /** A row whose file is in the storage, inserted with SQL to control {@code uploaded_at}. */
@@ -853,9 +953,11 @@ class EvidenceApiIT {
             UUID incident, UUID uploader, String fileName, String contentType, Instant uploadedAt) {
         String key = storage.put(JPEG);
         return jdbc.queryForObject(
-                "INSERT INTO attachment (incident_id, uploader_id, file_name, file_type, file_size,"
-                        + " storage_key, content_hash, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-                        + " RETURNING id",
+                "INSERT INTO attachment (incident_id, uploader_id, file_name,"
+                        + " file_type, file_size, storage_key, content_hash, uploaded_at) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?, ?, ?, ?, ?)"
+                        + " RETURNING public_id",
                 UUID.class,
                 incident,
                 uploader,
@@ -871,7 +973,7 @@ class EvidenceApiIT {
     private UUID user(Role role) {
         return jdbc.queryForObject(
                 "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '{bcrypt}not-used', ?)"
-                        + " RETURNING id",
+                        + " RETURNING public_id",
                 UUID.class,
                 "Test " + role,
                 role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
@@ -880,16 +982,17 @@ class EvidenceApiIT {
 
     private Role roleOf(UUID userId) {
         return Role.valueOf(
-                jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId));
+                jdbc.queryForObject(
+                        "SELECT role FROM users WHERE public_id = ?", String.class, userId));
     }
 
     private UUID incident(UUID reporter, String status) {
         UUID incident =
                 jdbc.queryForObject(
                         "INSERT INTO incident (reporter_id, title, description, status,"
-                                + " reported_at, updated_at)"
-                                + " VALUES (?, 'Broken streetlight', 'The lamp is off.', ?, ?, ?)"
-                                + " RETURNING id",
+                                + " reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?), 'Broken streetlight',"
+                                + " 'The lamp is off.', ?, ?, ?) RETURNING public_id",
                         UUID.class,
                         reporter,
                         status,
@@ -897,15 +1000,19 @@ class EvidenceApiIT {
                         Timestamp.from(MONDAY));
         jdbc.update(
                 "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
         return incident;
     }
 
     private void assign(UUID incident, UUID assignedTechnician, boolean active) {
         jdbc.update(
-                "INSERT INTO assignment (incident_id, department_id, technician_id, assigned_at, is_active)"
-                        + " VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO assignment (incident_id, department_id, technician_id,"
+                        + " assigned_at, is_active) VALUES"
+                        + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        + " (SELECT id FROM department WHERE public_id = ?),"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?)",
                 incident,
                 department,
                 assignedTechnician,

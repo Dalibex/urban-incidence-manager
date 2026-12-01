@@ -1,40 +1,94 @@
-.shell {
-  min-height: 100vh;
-}
-
 /*
- * A screen that must fill the height under the navbar, whatever it measures (the map, #177), marks
- * itself with `data-fill-height`. Only then the frame becomes a column, so the other screens keep
- * their normal flow.
+ * The frame: an ink side panel and the screen beside it. The panel folds to its icons and, on a
+ * narrow window, becomes a bar above the screen. The breakpoint is `breakpoints.narrow`; a media
+ * query cannot read a variable, so a test checks the number written here (AppLayout.test.tsx).
  */
-.shell:has([data-fill-height]) {
-  display: flex;
-  flex-direction: column;
+.shell {
+  --side-panel-width: var(--width-side-panel);
+
+  display: grid;
+  grid-template-columns: var(--side-panel-width) minmax(0, 1fr);
   min-height: 100dvh;
 }
 
+.shell[data-collapsed] {
+  --side-panel-width: var(--width-side-panel-folded);
+}
+
+/*
+ * A screen that must fill the height beside the panel, whatever it measures (the map, #177), marks
+ * itself with `data-fill-height`. Only then the content becomes a column, so the other screens keep
+ * their normal flow; the grid row already gives it the height of the window.
+ */
 .shell:has([data-fill-height]) .content {
   display: flex;
-  flex: 1 0 auto;
   flex-direction: column;
 }
 
-.navbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm) var(--space-lg);
+/* Over the white screen, beside the panel, where the ring in `primary` keeps its contrast. */
+.skip {
+  position: fixed;
+  top: var(--space-sm);
+  left: calc(var(--side-panel-width) + var(--space-sm));
+  z-index: 2;
   padding: var(--space-sm) var(--space-md);
-  border-bottom: 1px solid color-mix(in srgb, var(--color-text-muted) 30%, transparent);
-  background: var(--color-surface);
+  border: var(--border-width-control) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
+}
+
+/* Hidden until a keyboard user reaches it. */
+.skip:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  /* Above the screen beside it, which contains its own painting: the tooltips of the folded panel
+     would otherwise go under the map. */
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  height: 100dvh;
+  padding: var(--space-md) var(--space-sm);
+  overflow: hidden auto;
+  background: var(--color-nav-background);
+  color: var(--color-nav-text);
+  scrollbar-color: var(--color-nav-text) transparent;
+}
+
+.sidebar :focus-visible {
+  outline-color: var(--color-nav-focus);
 }
 
 .brand {
-  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: var(--control-height);
+  padding: 0 var(--space-sm);
+  color: var(--color-nav-text-strong);
+}
+
+.wordmark {
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
 }
 
 .links {
   display: flex;
+  flex-direction: column;
   gap: var(--space-xs);
   margin: 0;
   padding: 0;
@@ -42,61 +96,266 @@
 }
 
 .link,
-.activeLink {
-  display: inline-block;
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: 6px;
-  color: var(--color-text);
+.signOut,
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-nav-text);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  text-align: left;
   text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.link:hover {
-  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+/*
+ * Only the pointer arriving fades, a colour change: a transition runs with the style after the
+ * change, so leaving the hover, and a section that stops being current, change at once. Staff move
+ * through the menu dozens of times a day.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .link:hover,
+  .signOut:hover,
+  .toggle:hover {
+    background: color-mix(in srgb, var(--color-nav-text-strong) 15%, transparent);
+    transition:
+      background-color var(--duration-hover) var(--ease-out),
+      color var(--duration-hover) var(--ease-out);
+  }
 }
 
-.activeLink {
-  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-  color: var(--color-primary);
-  font-weight: 600;
+/* The current section, the open screen (`page`) or the origin of an open detail (`true`): a white
+   plate with ink text, the strongest contrast of the panel. It never
+   fades, not even when it becomes current under the pointer, which would otherwise get the
+   transition of the hover. */
+.link[aria-current] {
+  background: var(--color-background);
+  color: var(--color-text);
+  transition: none;
+}
+
+/* Windows high contrast drops the colours, so the current section is told apart by an outline. */
+@media (forced-colors: active) {
+  .link[aria-current]:not(:focus-visible) {
+    outline: var(--border-width-control) solid CanvasText;
+  }
 }
 
 .account {
   display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  margin-left: auto;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: auto;
+  padding-top: var(--space-md);
+  border-top: var(--border-width-hairline) solid
+    color-mix(in srgb, var(--color-nav-text-strong) 15%, transparent);
 }
 
+/* Top-aligned: a long name wraps to more lines than the avatar is tall. */
 .user {
   display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-  text-align: right;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  /* In the bar it shares a row with Sign out, so it must be able to get narrower than its name. */
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 var(--space-sm);
 }
 
+.initials {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-nav-text-strong) 15%, transparent);
+  color: var(--color-nav-text-strong);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-bold);
+}
+
+.user .label {
+  display: flex;
+  flex-direction: column;
+  line-height: var(--line-height-tight);
+}
+
+/* A long name of one word, or an email as the name, wraps instead of running out of the panel. */
 .userName {
-  font-weight: 600;
+  color: var(--color-nav-text-strong);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 .userRole {
-  color: var(--color-text-muted);
-  font-size: 14px;
+  font-size: var(--font-size-small);
 }
 
-.signOut {
-  padding: var(--space-xs) var(--space-md);
-  border: 1px solid color-mix(in srgb, var(--color-text-muted) 50%, transparent);
-  border-radius: 6px;
-  background: var(--color-background);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.signOut:hover {
-  border-color: var(--color-text);
+.toggle {
+  margin-top: var(--space-sm);
 }
 
+/* The screen beside the panel: its width, not the window's, decides the layout inside it. */
 .content {
-  padding: var(--space-lg) var(--space-md);
+  container: content / inline-size;
+  min-width: 0;
+  padding: var(--space-xl);
+}
+
+.content:focus {
+  outline: none;
+}
+
+/* The heading takes the focus after a navigation; it is not a control, so it gets no ring. */
+.content h1[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+/*
+ * Folded: only the icons, the mark and the initials. The names stay in the page for assistive
+ * technology and, on hover or keyboard focus, show beside the panel as a tooltip. Escape hides it
+ * (WCAG 1.4.13) through `data-tooltips-dismissed`, until the pointer or the focus reaches another
+ * control. The tooltip belongs to its control, so the pointer can move onto it without losing the
+ * hover. On a narrow window the panel is a bar and is never folded.
+ */
+@media (width > 640px) {
+  .shell[data-collapsed] .wordmark {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .shell[data-collapsed] :is(.link, .signOut, .toggle, .brand, .user) {
+    justify-content: center;
+    padding: 0;
+  }
+
+  /*
+   * Fixed, so the scroll of the panel does not clip it. Centred on the middle of its control, which
+   * the panel writes in `--tooltip-top` when the control gets the pointer or the focus, and again
+   * when the panel folds or scrolls. Clipped to nothing until a control shows it.
+   */
+  .shell[data-collapsed] .label {
+    position: fixed;
+    top: var(--tooltip-top);
+    left: calc(var(--side-panel-width) + var(--space-sm));
+    translate: 0 -50%;
+    width: 1px;
+    height: 1px;
+    padding: var(--space-xs) var(--space-sm);
+    overflow: hidden;
+    border: var(--border-width-control) solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-background);
+    clip-path: inset(50%);
+    color: var(--color-text);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .shell[data-collapsed] .label :is(.userName, .userRole) {
+    color: var(--color-text);
+  }
+
+  /* Covers the gap between the panel and the tooltip, so the pointer can reach it. */
+  .shell[data-collapsed] .label::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 100%;
+    bottom: 0;
+    width: calc(var(--space-sm) * 2);
+  }
+
+  .shell[data-collapsed]
+    .sidebar:not([data-tooltips-dismissed])
+    :is(.link, .signOut, .toggle):focus-visible
+    .label {
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .shell[data-collapsed]
+      .sidebar:not([data-tooltips-dismissed])
+      :is(.link, .signOut, .toggle, .user):hover
+      .label {
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
+    }
+  }
+}
+
+@media (width <= 640px) {
+  .shell,
+  .shell[data-collapsed] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  /* The bar spans the top of the window, so the link shows over ink: `primary` is 1.9:1 there. */
+  .skip {
+    left: var(--space-sm);
+  }
+
+  .skip:focus-visible {
+    outline-color: var(--color-nav-focus);
+  }
+
+  .sidebar {
+    position: static;
+    height: auto;
+    gap: var(--space-sm);
+    overflow: visible;
+  }
+
+  .links {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .link {
+    width: auto;
+  }
+
+  .account {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 0;
+  }
+
+  .signOut {
+    width: auto;
+  }
+
+  /* A bar has nothing to fold. */
+  .toggle {
+    display: none;
+  }
+
+  .content {
+    padding: var(--space-md);
+  }
 }

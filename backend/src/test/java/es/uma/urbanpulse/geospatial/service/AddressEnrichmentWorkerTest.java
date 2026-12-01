@@ -13,17 +13,21 @@ import static org.mockito.Mockito.when;
 import es.uma.urbanpulse.geospatial.repository.LocationAddressRepository;
 import es.uma.urbanpulse.geospatial.repository.PendingAddress;
 import es.uma.urbanpulse.incidents.entity.AddressStatus;
+import es.uma.urbanpulse.shared.logging.IncidentLogContext;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
+import org.slf4j.MDC;
 import org.springframework.data.domain.Limit;
 
 /** The outcomes of one run of the address worker, with its collaborators replaced. */
@@ -62,11 +66,14 @@ class AddressEnrichmentWorkerTest {
                 properties, provider, locations, writer, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
+    private static final AtomicLong NEXT_ID = new AtomicLong();
+
     private static PendingAddress pending(long secondsAgo) {
         return new PendingAddress(
-                UUID.randomUUID(),
+                NEXT_ID.incrementAndGet(),
                 GEOMETRY.createPoint(new Coordinate(-4.4214, 36.7213)),
-                NOW.minusSeconds(secondsAgo).atOffset(ZoneOffset.UTC));
+                NOW.minusSeconds(secondsAgo).atOffset(ZoneOffset.UTC),
+                UUID.randomUUID());
     }
 
     private void givenPending(PendingAddress... pending) {
@@ -83,6 +90,27 @@ class AddressEnrichmentWorkerTest {
         worker.resolvePending();
 
         verify(writer).resolve(location.locationId(), "Calle Larios, 5, 29005 Málaga", SOURCE, NOW);
+    }
+
+    // #365: the lines written while resolving an address say which incident it belongs to.
+    @Test
+    void eachLookUpRunsWithItsIncidentInTheLogContextAndLeavesNoneBehind() {
+        var first = pending(60);
+        var second = pending(30);
+        givenPending(first, second);
+        var incidentsSeen = new ArrayList<String>();
+        when(provider.lookUp(anyDouble(), anyDouble()))
+                .thenAnswer(
+                        call -> {
+                            incidentsSeen.add(MDC.get(IncidentLogContext.MDC_KEY));
+                            return new AddressLookup.NoStreet();
+                        });
+
+        worker.resolvePending();
+
+        assertThat(incidentsSeen)
+                .containsExactly(first.incidentId().toString(), second.incidentId().toString());
+        assertThat(MDC.get(IncidentLogContext.MDC_KEY)).isNull();
     }
 
     @Test

@@ -25,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -57,7 +58,7 @@ class AuditTrailIT {
     void commitsTheEntryWithTheChange() {
         var start = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
-        transaction.executeWithoutResult(status -> changeTechnicianRole(admin.getId()));
+        transaction.executeWithoutResult(status -> changeTechnicianRole(admin.getPublicId()));
 
         assertThat(roleOf(technician)).isEqualTo("MUNICIPAL_OPERATOR");
         assertThat(entriesAbout(technician)).isEqualTo(1);
@@ -67,7 +68,7 @@ class AuditTrailIT {
                                 + " details -> 'before' ->> 'role' AS before_role,"
                                 + " details -> 'after' ->> 'role' AS after_role"
                                 + " FROM audit_log WHERE target_id = ?",
-                        technician.getId());
+                        technician.getPublicId());
         assertThat(entry)
                 .containsEntry("actor_id", admin.getId())
                 .containsEntry("action", "CHANGE_ROLE")
@@ -83,7 +84,7 @@ class AuditTrailIT {
                         () ->
                                 transaction.executeWithoutResult(
                                         status -> {
-                                            changeTechnicianRole(admin.getId());
+                                            changeTechnicianRole(admin.getPublicId());
                                             throw new IllegalStateException("change failed");
                                         }))
                 .hasMessage("change failed");
@@ -100,7 +101,7 @@ class AuditTrailIT {
                         () ->
                                 transaction.executeWithoutResult(
                                         status -> changeTechnicianRole(unknownActor)))
-                .isInstanceOf(DataAccessException.class);
+                .isInstanceOf(InsufficientAuthenticationException.class);
 
         assertThat(roleOf(technician)).isEqualTo("TECHNICIAN");
         assertThat(entriesAbout(technician)).isZero();
@@ -111,9 +112,9 @@ class AuditTrailIT {
         assertThatThrownBy(
                         () ->
                                 audit.record(
-                                        admin.getId(),
+                                        admin.getPublicId(),
                                         AuditAction.DISABLE_USER,
-                                        AuditTarget.user(technician.getId()),
+                                        AuditTarget.user(technician.getPublicId()),
                                         Map.of("enabled", true),
                                         Map.of("enabled", false)))
                 .isInstanceOf(IllegalTransactionStateException.class);
@@ -130,7 +131,7 @@ class AuditTrailIT {
         transaction.executeWithoutResult(
                 status ->
                         audit.record(
-                                admin.getId(),
+                                admin.getPublicId(),
                                 AuditAction.CLASSIFY_INCIDENT,
                                 AuditTarget.incident(incidentId),
                                 before,
@@ -152,7 +153,7 @@ class AuditTrailIT {
         transaction.executeWithoutResult(
                 status ->
                         audit.record(
-                                admin.getId(),
+                                admin.getPublicId(),
                                 AuditAction.CLASSIFY_INCIDENT,
                                 AuditTarget.incident(incidentId),
                                 Map.of("dueAt", Instant.parse("2026-11-01T10:00:00Z")),
@@ -181,7 +182,7 @@ class AuditTrailIT {
                                                 audit.record(
                                                         null,
                                                         AuditAction.DISABLE_USER,
-                                                        AuditTarget.user(technician.getId()),
+                                                        AuditTarget.user(technician.getPublicId()),
                                                         Map.of("enabled", true),
                                                         Map.of("enabled", false))))
                 .isInstanceOf(NullPointerException.class)
@@ -197,9 +198,9 @@ class AuditTrailIT {
                                 transaction.executeWithoutResult(
                                         status ->
                                                 audit.record(
-                                                        admin.getId(),
+                                                        admin.getPublicId(),
                                                         AuditAction.CREATE_USER,
-                                                        AuditTarget.user(technician.getId()),
+                                                        AuditTarget.user(technician.getPublicId()),
                                                         Map.of(),
                                                         Map.of("user", technician))))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -210,21 +211,21 @@ class AuditTrailIT {
 
     @Test
     void theDatabaseRejectsUpdatingDeletingOrTruncatingEntries() {
-        transaction.executeWithoutResult(status -> changeTechnicianRole(admin.getId()));
+        transaction.executeWithoutResult(status -> changeTechnicianRole(admin.getPublicId()));
 
         assertThatThrownBy(
                         () ->
                                 jdbc.update(
                                         "UPDATE audit_log SET action = 'CREATE_USER'"
                                                 + " WHERE target_id = ?",
-                                        technician.getId()))
+                                        technician.getPublicId()))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("audit_log is append-only: UPDATE");
         assertThatThrownBy(
                         () ->
                                 jdbc.update(
                                         "DELETE FROM audit_log WHERE target_id = ?",
-                                        technician.getId()))
+                                        technician.getPublicId()))
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("audit_log is append-only: DELETE");
         assertThatThrownBy(() -> jdbc.execute("TRUNCATE audit_log"))
@@ -245,7 +246,7 @@ class AuditTrailIT {
         audit.record(
                 actorId,
                 AuditAction.CHANGE_ROLE,
-                AuditTarget.user(user.getId()),
+                AuditTarget.user(user.getPublicId()),
                 Map.of("role", before.name()),
                 Map.of("role", user.getRole().name()));
     }
@@ -257,7 +258,9 @@ class AuditTrailIT {
 
     private int entriesAbout(User user) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM audit_log WHERE target_id = ?", Integer.class, user.getId());
+                "SELECT count(*) FROM audit_log WHERE target_id = ?",
+                Integer.class,
+                user.getPublicId());
     }
 
     private static User user(Role role) {
