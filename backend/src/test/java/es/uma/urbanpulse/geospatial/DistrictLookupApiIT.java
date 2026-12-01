@@ -105,6 +105,11 @@ class DistrictLookupApiIT {
                 .isEqualTo(CENTRO_HISTORICO);
         assertThat((String) JsonPath.read(body, "$.location.districtStatus"))
                 .isEqualTo("AVAILABLE");
+        // The licence of the boundaries asks for this credit wherever they are shown (ADR-0028).
+        assertThat((String) JsonPath.read(body, "$.location.districtSource.attribution"))
+                .isEqualTo("Ayuntamiento de Málaga, datosabiertos.malaga.eu");
+        assertThat((String) JsonPath.read(body, "$.location.districtSource.url"))
+                .isEqualTo("https://datosabiertos.malaga.eu/");
         assertThat(stored(id(body)))
                 .containsEntry("district_status", "AVAILABLE")
                 .containsEntry("district", CENTRO)
@@ -134,6 +139,7 @@ class DistrictLookupApiIT {
         assertThat((Object) JsonPath.read(body, "$.location.neighborhood")).isNull();
         assertThat((String) JsonPath.read(body, "$.location.districtStatus"))
                 .isEqualTo("OUTSIDE_AREA");
+        assertThat((Object) JsonPath.read(body, "$.location.districtSource")).isNull();
         assertThat(stored(id(body)))
                 .containsEntry("district_status", "OUTSIDE_AREA")
                 .containsEntry("district", null)
@@ -216,6 +222,7 @@ class DistrictLookupApiIT {
         assertThat((Object) JsonPath.read(body, "$.location.district")).isNull();
         assertThat((Object) JsonPath.read(body, "$.location.neighborhood")).isNull();
         assertThat((String) JsonPath.read(body, "$.location.districtStatus")).isEqualTo("PENDING");
+        assertThat((Object) JsonPath.read(body, "$.location.districtSource")).isNull();
     }
 
     // Without the neighbourhoods a district would be resolved without its neighbourhood for ever.

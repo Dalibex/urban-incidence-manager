@@ -3190,6 +3190,7 @@ components:
           neighborhood,
           district,
           districtStatus,
+          districtSource,
         ]
       properties:
         latitude:
@@ -3244,6 +3245,14 @@ components:
           examples: [CENTRO]
         districtStatus:
           $ref: "#/components/schemas/DistrictStatus"
+        districtSource:
+          description: >-
+            Where the district and the neighbourhood come from, with the attribution its licence
+            asks for: a client that shows either shows the attribution next to it. `null` while
+            there is no district.
+          oneOf:
+            - $ref: "#/components/schemas/ContextSource"
+            - type: "null"
 
     IncidentSummaryResponse:
       type: object
@@ -3957,8 +3966,8 @@ components:
 
         - `PENDING`: the backend had not loaded the boundaries yet when the incident was
           reported; it resolves it once they are loaded, within an hour.
-        - `AVAILABLE`: `district` is set, and `neighborhood` when a neighbourhood covers the
-          position.
+        - `AVAILABLE`: `district` and `districtSource` are set, and `neighborhood` when a
+          neighbourhood covers the position.
         - `OUTSIDE_AREA`: no district of Málaga covers the position, so there is no district or
           neighbourhood to give.
 

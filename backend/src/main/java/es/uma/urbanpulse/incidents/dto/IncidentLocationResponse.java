@@ -9,7 +9,8 @@ import es.uma.urbanpulse.urbancontext.dto.ContextSource;
  * {@code IncidentLocation}: WGS 84 position in decimal degrees and what is known about the place.
  * {@code null} means "not available", never "none". {@code addressStatus} says why there is no
  * {@code address}, and {@code addressSource} comes only with an address (#375); {@code
- * districtStatus} says why there is no {@code district} or {@code neighborhood} (#59).
+ * districtStatus} says why there is no {@code district} or {@code neighborhood}, and {@code
+ * districtSource} comes only with a district (#59).
  */
 public record IncidentLocationResponse(
         double latitude,
@@ -20,7 +21,8 @@ public record IncidentLocationResponse(
         ContextSource addressSource,
         String neighborhood,
         String district,
-        DistrictStatus districtStatus) {
+        DistrictStatus districtStatus,
+        ContextSource districtSource) {
 
     static IncidentLocationResponse of(Location location) {
         // A JTS point keeps x = longitude, y = latitude.
@@ -38,7 +40,9 @@ public record IncidentLocationResponse(
                 address.source(),
                 districtAvailable ? location.getNeighborhood() : null,
                 districtAvailable ? location.getDistrict() : null,
-                location.getDistrictStatus());
+                location.getDistrictStatus(),
+                // The boundaries have a single source, so the row does not store it.
+                districtAvailable ? ContextSource.OPEN_DATA_MALAGA : null);
     }
 
     /**
