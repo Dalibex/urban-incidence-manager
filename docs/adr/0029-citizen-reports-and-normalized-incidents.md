@@ -164,8 +164,11 @@ Once this ADR is accepted, the table of ADR-0020 gets one row, and `MERGED` join
 
 The `CHECK` constraints of `incident.status`, `status_change.previous_status` and
 `status_change.new_status` get `MERGED`; `IncidentStatus`, `IncidentTransition`, the contract and
-`INCIDENT_TRANSITIONS` get the status and the transition. The web derives `FINAL_STATUSES` from
-that table, so a merged incident leaves the inbox and the map by itself.
+`INCIDENT_TRANSITIONS` get the status and the transition. The web derives `FINAL_STATUSES` and
+`OPEN_STATUSES` from that table, so a merged incident leaves the map by itself: its default filters
+are the open statuses. Any list whose filters include `MERGED` still shows it, such as the inbox
+after *Clear filters*, which lists every incident; #338 decides how the web shows a merged incident
+there.
 
 ### What each person sees
 
