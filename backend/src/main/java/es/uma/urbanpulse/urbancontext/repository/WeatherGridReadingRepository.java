@@ -42,6 +42,8 @@ public interface WeatherGridReadingRepository extends JpaRepository<WeatherGridR
             @Param("precipitationMm") Double precipitationMm,
             @Param("storedAt") Instant storedAt);
 
+    Optional<WeatherGridReading> findByPointIdAndStep(Long pointId, Instant step);
+
     /** The newest stored step not after {@code to}; a step stored in the future is ignored. */
     @Query("select max(r.step) from WeatherGridReading r where r.step <= :to")
     Optional<Instant> findLatestStep(@Param("to") Instant to);

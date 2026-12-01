@@ -51,10 +51,8 @@ class OpenMeteoClient implements WeatherProvider {
     private static final long QUARTER_HOUR_SECONDS = 15 * 60;
     private static final DateTimeFormatter STEP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
     private static final int TOO_MANY_REQUESTS = 429;
-    // The limits keep a hostile or misrouted answer from filling the memory of the backend. A
-    // current answer is well under 1 KiB; the grid answer, 20 points of up to 25 steps, is a few
-    // hundred KiB at most.
-    private static final int MAX_CURRENT_BODY_BYTES = 64 * 1024;
+    // The limit keeps a hostile or misrouted answer from filling the memory of the backend. The
+    // grid answer, 20 points of up to 25 steps, is a few hundred KiB at most.
     private static final int MAX_GRID_BODY_BYTES = 1024 * 1024;
 
     private final RestClient http;
@@ -100,20 +98,6 @@ class OpenMeteoClient implements WeatherProvider {
     }
 
     @Override
-    public WeatherReading currentWeather(double latitude, double longitude) {
-        return call(
-                uri ->
-                        uri.path("/v1/forecast")
-                                .queryParam("latitude", plain(latitude))
-                                .queryParam("longitude", plain(longitude))
-                                .queryParam("current", VALUES)
-                                .queryParam("timezone", "GMT")
-                                .build(),
-                MAX_CURRENT_BODY_BYTES,
-                this::read);
-    }
-
-    @Override
     public List<GridWeather> gridWeather(List<WeatherGridPoint> points, Instant from, Instant to) {
         return call(
                 uri ->
@@ -125,14 +109,12 @@ class OpenMeteoClient implements WeatherProvider {
                                 .queryParam("start_minutely_15", step(from))
                                 .queryParam("end_minutely_15", step(to))
                                 .build(),
-                MAX_GRID_BODY_BYTES,
                 body -> readGrid(body, points));
     }
 
     // One HTTP call, counted once by its outcome. A 200 with a body that cannot be used is
-    // rejected,
-    // not answered.
-    private <T> T call(Function<UriBuilder, URI> uri, int maxBodyBytes, Function<String, T> read) {
+    // rejected, not answered.
+    private <T> T call(Function<UriBuilder, URI> uri, Function<String, T> read) {
         try {
             T result =
                     http.get()
@@ -141,7 +123,8 @@ class OpenMeteoClient implements WeatherProvider {
                                     (request, response) -> {
                                         rejectErrors(response.getStatusCode());
                                         return read.apply(
-                                                boundedBody(response.getBody(), maxBodyBytes));
+                                                boundedBody(
+                                                        response.getBody(), MAX_GRID_BODY_BYTES));
                                     });
             answered.increment();
             return result;
@@ -215,23 +198,6 @@ class OpenMeteoClient implements WeatherProvider {
             return json.readTree(body);
         } catch (JacksonException e) {
             throw new WeatherAnswerRejectedException("Open-Meteo answered JSON it cannot read", e);
-        }
-    }
-
-    private WeatherReading read(String body) {
-        var current = parse(body).path("current");
-        if (!current.isObject()) {
-            throw new WeatherAnswerRejectedException("Open-Meteo answered without current values");
-        }
-        try {
-            var code = current.path("weather_code");
-            return new WeatherReading(
-                    instant(current.path("time")),
-                    weatherCode(code),
-                    measure(current.path("wind_speed_10m")),
-                    measure(current.path("precipitation")));
-        } catch (JacksonException e) {
-            throw new WeatherAnswerRejectedException("Open-Meteo answered values it cannot map", e);
         }
     }
 

@@ -98,7 +98,7 @@ urbanpulse:
     interval: ${WEATHER_ENRICHMENT_INTERVAL:PT30S}
     batch-size: ${WEATHER_ENRICHMENT_BATCH_SIZE:20}
     open-meteo-timeout: ${OPEN_METEO_TIMEOUT:PT2S}
-    max-delay: ${WEATHER_MAX_DELAY:PT1H}
+    max-delay: ${WEATHER_MAX_DELAY:PT6H}
     grid-interval: ${WEATHER_GRID_INTERVAL:PT30M}
   # The normalized address of each incident from Nominatim, after the report (#375,
   # docs/deployment.md). The public Nominatim allows one call per second and asks for a User-Agent

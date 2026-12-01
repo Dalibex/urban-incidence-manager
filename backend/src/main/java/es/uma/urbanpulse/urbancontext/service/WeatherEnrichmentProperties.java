@@ -17,8 +17,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *     deployment with no other way out (ADR-0011); null, or empty in the environment, calls
  *     Open-Meteo directly
  * @param interval time between two runs of the worker ({@code WEATHER_ENRICHMENT_INTERVAL})
- * @param batchSize contexts per run ({@code WEATHER_ENRICHMENT_BATCH_SIZE}), which also caps the
- *     rate of calls to Open-Meteo
+ * @param batchSize contexts read per run ({@code WEATHER_ENRICHMENT_BATCH_SIZE})
  * @param openMeteoTimeout connection and read timeout of each call ({@code OPEN_METEO_TIMEOUT})
  * @param maxDelay how long a context waits for its reading, and how far back a run of the grid
  *     makes up missed steps ({@code WEATHER_MAX_DELAY}); longer than {@code gridInterval} plus 7.5
