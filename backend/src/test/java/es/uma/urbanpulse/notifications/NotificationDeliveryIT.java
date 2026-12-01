@@ -637,6 +637,46 @@ class NotificationDeliveryIT {
             assertThat(EXPO.sends()).isEmpty();
             assertThat(BREVO.calls()).isEmpty();
         }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"PUSH", "EMAIL"})
+        @DisplayName("the row ends FAILED with its one attempt, never left PENDING")
+        void theRowEndsFailed(String channel) {
+            // Arrange
+            channels(citizen, true, true);
+            Long notification = pendingNotificationWithItsChannel(channel);
+            failEveryCall(channel, httpStatus(503));
+            worker.deliverPending();
+            channels(citizen, !channel.equals("PUSH"), !channel.equals("EMAIL"));
+            clock.advance(FIRST_RETRY);
+            Instant before = now();
+
+            // Act
+            worker.deliverPending();
+
+            // Assert
+            Map<String, Object> row = notification(notification);
+            assertThat(row).containsEntry("delivery_status", "FAILED").containsEntry("attempts", 1);
+            assertThat(instant(row.get("sent_at"))).isBetween(before, nowRoundedUp());
+        }
+
+        @Test
+        @DisplayName("the row of the channel still on is sent")
+        void theOtherChannelIsStillSent() {
+            // Arrange
+            channels(citizen, true, false);
+            device(citizen);
+            Long push = pendingNotification(incident, citizen, "PUSH");
+            pendingNotification(incident, citizen, "EMAIL");
+
+            // Act
+            worker.deliverPending();
+
+            // Assert
+            assertThat(EXPO.sends()).hasSize(1);
+            assertThat(BREVO.calls()).isEmpty();
+            assertThat(notification(push)).containsEntry("delivery_status", "DELIVERED");
+        }
     }
 
     // T18 of #376: the message to the citizen carries the reason or message addressed to them, up
@@ -811,8 +851,10 @@ class NotificationDeliveryIT {
     private UUID user(Role role) {
         UUID user =
                 jdbc.queryForObject(
-                        "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING public_id",
+                        // Push on as well as email: a pending row is sent only while its
+                        // channel is on (T17).
+                        "INSERT INTO users (name, email, password_hash, role, notify_by_push)"
+                                + " VALUES (?, ?, '{bcrypt}not-used', ?, true) RETURNING public_id",
                         UUID.class,
                         "Test " + role,
                         role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",

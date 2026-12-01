@@ -63,8 +63,9 @@ class NotificationDeliveryWithChannelsOffIT {
         citizenEmail = "citizen-" + UUID.randomUUID() + "@example.com";
         citizen =
                 jdbc.queryForObject(
-                        "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
+                        // Both channels on: a pending row is sent only while its channel is on.
+                        "INSERT INTO users (name, email, password_hash, role, notify_by_push)"
+                                + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN', true)"
                                 + " RETURNING id",
                         Long.class,
                         citizenEmail);

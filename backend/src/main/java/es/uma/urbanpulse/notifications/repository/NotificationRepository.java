@@ -39,7 +39,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             @Param("channel") String channel,
             @Param("now") OffsetDateTime now);
 
-    /** The {@code PENDING} notifications due at {@code now}, the longest waiting first. */
+    /**
+     * The {@code PENDING} notifications due at {@code now}, the longest waiting first, of the
+     * recipients who still have their channel on: a row created before the citizen turned it off is
+     * never sent (ADR-0031, Consent). {@link #endTurnedOff} ends those rows.
+     */
     @Query(
             """
             SELECT new es.uma.urbanpulse.notifications.repository.PendingNotification(
@@ -48,9 +52,35 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             FROM Notification n
             WHERE n.deliveryStatus = es.uma.urbanpulse.notifications.entity.DeliveryStatus.PENDING
               AND n.nextAttemptAt <= :now
+              AND ((n.channel = es.uma.urbanpulse.notifications.entity.NotificationChannel.PUSH
+                    AND n.recipient.notifyByPush = true)
+                OR (n.channel = es.uma.urbanpulse.notifications.entity.NotificationChannel.EMAIL
+                    AND n.recipient.notifyByEmail = true))
             ORDER BY n.nextAttemptAt, n.id
             """)
     List<PendingNotification> findDue(@Param("now") OffsetDateTime now, Limit limit);
+
+    /**
+     * Ends {@code FAILED}, without another attempt, every {@code PENDING} notification whose
+     * recipient turned its channel off after it was created. The attempts stay as they were, and
+     * {@code sent_at} is the instant it ended.
+     *
+     * @return the number of rows it ended
+     */
+    @Modifying
+    @Query(
+            value =
+                    """
+                    UPDATE notification n
+                    SET delivery_status = 'FAILED', sent_at = :now
+                    FROM users u
+                    WHERE u.id = n.recipient_id
+                      AND n.delivery_status = 'PENDING'
+                      AND ((n.channel = 'PUSH' AND NOT u.notify_by_push)
+                        OR (n.channel = 'EMAIL' AND NOT u.notify_by_email))
+                    """,
+            nativeQuery = true)
+    int endTurnedOff(@Param("now") OffsetDateTime now);
 
     /**
      * Ends a {@code PENDING} notification as {@code DELIVERED} or {@code FAILED}.

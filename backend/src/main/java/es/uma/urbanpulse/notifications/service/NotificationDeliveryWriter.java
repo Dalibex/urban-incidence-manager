@@ -99,6 +99,15 @@ class NotificationDeliveryWriter {
     }
 
     /**
+     * Ends {@code FAILED} the pending notifications of a channel their citizen turned off after
+     * they were created, so none waits {@code PENDING} forever and none is sent (T17 of #376).
+     */
+    @Transactional
+    int endTurnedOff(Instant now) {
+        return notifications.endTurnedOff(utc(now));
+    }
+
+    /**
      * Marks as checked the deliveries accepted before {@code cutoff}: Expo no longer keeps their
      * receipts.
      */

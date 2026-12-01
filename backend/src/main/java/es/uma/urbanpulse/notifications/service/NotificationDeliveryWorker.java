@@ -73,6 +73,10 @@ public class NotificationDeliveryWorker {
 
     /** One run of the worker. Public for the tests, which call it instead of waiting. */
     public void deliverPending() {
+        int turnedOff = writer.endTurnedOff(clock.instant());
+        if (turnedOff > 0) {
+            log.info("{} pending notifications ended FAILED: their channel is off", turnedOff);
+        }
         var now = clock.instant().atOffset(ZoneOffset.UTC);
         notifications.findDue(now, Limit.of(properties.batchSize())).stream()
                 .collect(
