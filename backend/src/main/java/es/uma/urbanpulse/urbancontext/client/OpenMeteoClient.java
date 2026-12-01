@@ -164,8 +164,8 @@ class OpenMeteoClient implements WeatherProvider {
     }
 
     // The message names the type of the cause (a timeout, a refused connection) but never the URL,
-    // which holds the position of the report: the cause itself is dropped because its message
-    // carries that URL.
+    // which holds the coordinates and the window asked for: the cause itself is dropped because its
+    // message carries that URL.
     private static WeatherSourceUnavailableException unreachable(String what, Exception e) {
         Throwable cause = e;
         while (cause.getCause() != null) {

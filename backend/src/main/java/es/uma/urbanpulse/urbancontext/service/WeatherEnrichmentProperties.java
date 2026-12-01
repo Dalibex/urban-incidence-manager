@@ -71,9 +71,9 @@ public record WeatherEnrichmentProperties(
         }
     }
 
-    // The worker sends the position of reports to this address, so a mistaken value must not send
-    // it in clear text to a remote host, to a place the URL smuggles in (user info, query) or to
-    // anything but HTTP. Plain http is only for a fake server on this machine.
+    // The grid job sends its coordinates to this address and stores what it answers, so a mistaken
+    // value must not send them in clear text to a remote host, to a place the URL smuggles in (user
+    // info, query) or to anything but HTTP. Plain http is only for a fake server on this machine.
     private static void requireSafeBaseUrl(URI url) {
         if (url == null) {
             throw new IllegalArgumentException(BASE_URL + " is required");
@@ -98,7 +98,7 @@ public record WeatherEnrichmentProperties(
     }
 
     // The proxy only tunnels the HTTPS calls with CONNECT, so TLS stays end to end with Open-Meteo
-    // and the proxy never sees the position of a report.
+    // and the proxy never sees the request.
     private static void requireProxy(URI url) {
         if (!"http".equalsIgnoreCase(url.getScheme())) {
             throw new IllegalArgumentException(PROXY + " must be http");
