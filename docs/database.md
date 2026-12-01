@@ -14,6 +14,7 @@ create gets into it ([ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geosp
 - **[Keys](#-keys)**: the numeric keys, and the public id of the rows the API shows.
 - **[Migrations](#-migrations)**: how to write a migration, and the rules that protect them.
 - **[Indexes](#-indexes)**: every index, its migration and the query it serves.
+- **[Weather Grid](#-weather-grid)**: the points of Málaga whose weather is stored, and their readings.
 - **[Reference Data](#-reference-data)**: how the initial categories and departments are added and changed.
 - **[Data Profiles](#-data-profiles)**: how the sample data of `dev`, `demo` and `perf` is loaded, reloaded and changed.
 
@@ -39,7 +40,8 @@ points to it:
   token, [ADR-0004](adr/0004-authentication-strategy.md)), `audit_log`, `category`,
   `department`, `incident`, `status_change`, `assignment`, `comment` and `attachment`. The others
   (`location`, `urban_context`, `external_observation`, `urban_asset`, `incident_asset`,
-  `data_source_config`, `notification`, `mfa_challenges`) have only the numeric key.
+  `data_source_config`, `notification`, `mfa_challenges`, `weather_grid_point`,
+  `weather_grid_reading`) have only the numeric key.
 - New public ids are UUIDv7, which grow with the time of creation; the rows that existed before
   V25 kept the UUID they had.
 - `audit_log.target_id` holds the public id of the record, the id the audit screen shows, and is
@@ -130,6 +132,29 @@ The indexes of V10 to V21 and V26, apart from the unique one, have their measure
 [datasets guide](datasets.md#query-plans-of-the-indexes). V25 (#369) built again, on the
 numeric keys, those that hold a key column, with the same name and columns; the table keeps the
 migration that added each one.
+
+## 🌦 Weather Grid
+
+V27 (#451) creates the two tables of the weather grid of Málaga
+([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)):
+
+- `weather_grid_point`: a point of the grid, `position geography(Point, 4326)`, unique
+  (`uq_weather_grid_point_position`). The migration seeds the 20 points, and the application only
+  reads them.
+- `weather_grid_reading`: the forecast of one point at one step of 15 minutes: `weather_code`,
+  `wind_speed_kmh` and `precipitation_mm`, each `NULL` when the source did not send it (unknown is
+  not zero), and `stored_at`, the instant of the run that stored it. Its `grid_point_id` is a
+  foreign key to the point (`fk_weather_grid_reading_grid_point`).
+- One reading per point and step: `uq_weather_grid_reading_point_step` is unique on
+  `(grid_point_id, step)`, so a later run replaces the values of a step instead of adding a second
+  one. Two checks keep the data sound: `step` is on a 15-minute boundary, and wind and
+  precipitation are `NULL` or not negative.
+
+The points are those of the lattice of multiples of 0.045 degrees (origin 0,0) that fall inside the
+municipality of Málaga, which is the union of the 11 polygons of the portal dataset *Distrito
+Municipal* (`da_cartografiaDistritoMunicipal-4326.geojson`, downloaded 2026-12-01). No position
+inside the municipality is farther than 5.63 km from its nearest point. Changing the grid is a new
+migration, never an edit of V27. The points have no spatial index: 20 rows do not need one.
 
 ## 📚 Reference Data
 
