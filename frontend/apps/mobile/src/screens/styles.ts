@@ -1,4 +1,4 @@
-import { colors, fontSizes, spacing } from '@urbanpulse/ui';
+import { colors, fontSizes, fontWeights, spacing } from '@urbanpulse/ui';
 import { StyleSheet } from 'react-native';
 
 /** Layout shared by the shell's screens. */
@@ -24,7 +24,7 @@ export const screenStyles = StyleSheet.create({
   title: {
     color: colors.text,
     fontSize: fontSizes.title,
-    fontWeight: 'bold',
+    fontWeight: `${fontWeights.bold}`,
   },
   body: {
     color: colors.text,

@@ -4,6 +4,7 @@ import es.uma.urbanpulse.shared.error.DomainException;
 import es.uma.urbanpulse.shared.error.FieldError;
 import es.uma.urbanpulse.shared.error.InvalidDataException;
 import es.uma.urbanpulse.shared.error.RuleViolationException;
+import es.uma.urbanpulse.shared.storage.StorageUnavailableException;
 import java.net.URI;
 import java.util.List;
 import org.apache.tomcat.util.http.fileupload.FileUploadException;
@@ -85,6 +86,18 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                                         String.valueOf(
                                                 Math.max(1, Math.ceilDiv(wait.toMillis(), 1000)))));
         return ResponseEntity.status(ex.status()).headers(headers).body(problem);
+    }
+
+    /**
+     * The storage of the photos is down, too slow or limiting the calls (ADR-0027): {@code 503}
+     * {@code STORAGE_UNAVAILABLE}, not an unexpected error. The log line has the operation and the
+     * key, never a URL of the provider ({@link StorageUnavailableException}).
+     */
+    @ExceptionHandler(StorageUnavailableException.class)
+    ResponseEntity<ProblemDetail> handleStorageUnavailable(
+            StorageUnavailableException ex, WebRequest request) {
+        log.warn("The storage is unavailable answering {}: {}", path(request), ex.getMessage());
+        return handleApiProblem(new StorageUnavailableProblem(), request);
     }
 
     /**

@@ -19,6 +19,7 @@ How the API authenticates requests and checks permissions
 - **[CSRF](#-csrf)**: why the protection is off, and when it must not be.
 - **[Browser Storage](#-browser-storage)**: what the web app keeps in the browser.
 - **[Data Sent Outside](#-data-sent-outside)**: what the external services receive, and how to turn each one off.
+- **[Evidence Storage](#-evidence-storage)**: where the photos live, how they stay private and who holds the secret of the provider.
 - **[Permission Matrix](#-permission-matrix)**: who may call each operation.
 - **[Protecting a New Endpoint](#-protecting-a-new-endpoint)**: the steps and the tests.
 - **[Security Findings](#-security-findings)**: every alert, and what was done about it.
@@ -143,6 +144,7 @@ any user and role.
 | `POST /registrations` | 10 attempts per hour | Client address |
 | `POST /mfa-verifications` | 10 wrong codes per 15 minutes, separate from the password limit; 5 wrong codes spend a challenge; and 100 consecutive wrong codes lock the code step until an administrator resets it (*Second factor*) | Account only (not the client address) |
 | `GET /places` | 10 searches a minute (`urbanpulse.places.searches-per-user`), even those answered from the cache; and one call a second to Nominatim for every user together, shared with the address worker: a search waits up to a second for its turn, and one refused because the turn is further away does not count against the user | User, and the whole backend |
+| `GET /attachments/{id}/content` and `GET /attachments/{id}/thumbnail` | Downloaded bytes, both counted together, whatever the storage: 500 MB a day for every user together (`urbanpulse.storage.evidence.downloads-of-everyone`), about 15 GB of the 25 GB a month of Cloudinary Free whatever the number of accounts, and 200 MB a day for each user (`downloads-per-user`), so one account cannot use up the day of everyone (ADR-0027). The download that crosses one is served; the next ones answer `429` until that day ends. Downloads at the same time all pass the check before they count, so a day can end a little over a budget | User, and the whole backend |
 
 Past the limit the API answers `429 TOO_MANY_ATTEMPTS` with `Retry-After` (seconds, rounded up),
 even for the right password. Each attempt is reserved before the password is checked, in one atomic
@@ -158,6 +160,9 @@ each sign-in checks a password hash.
 
 Known limits:
 
+- The download budget shared by every user trades availability for credits: three accounts that
+  each spend their 200 MB use up the 500 MB of the day, and every photo then answers `429` until
+  the day ends, instead of every photo answering `503` once the credits of the month run out.
 - The counters live in the backend process. That is correct with one replica (ADR-0011); with more,
   each replica would allow the full limit and they would have to move to a shared store such as
   Redis (ADR-0022). A restart resets them.
@@ -454,10 +459,46 @@ request.
 | Nominatim of OpenStreetMap (`nominatim.openstreetmap.org`, [ADR-0002](adr/0002-open-street-map.md), #375, #179) | The latitude and longitude of the report; the text of an address search of the report form, never who searched it; and a `User-Agent` that names the application, as its usage policy asks | The normalized address at the position; the places of Málaga that match the search | `ADDRESS_ENRICHMENT_ENABLED=false` stops both: the address of the reports, and the search, which then answers `503` without calling Nominatim. On, the search is called only by a citizen who submits it |
 
 Neither receives anything else: no title, description, photo, account, token or IP address of the
-citizen, and no identifier of the incident. A position alone can still point to a home, so the
+citizen, and no identifier of the incident. The photos go to the storage of *Evidence Storage*,
+never to these services. A position alone can still point to a home, so the
 backend never writes it to its logs: the errors of both calls name the kind of failure, never the
 URL that holds the coordinates. With a variable set to `false` the backend calls nothing, and new
 incidents keep their weather or address pending ([deployment guide](deployment.md)).
+
+## 📷 Evidence Storage
+
+The photos and their thumbnails are stored outside the database, where `STORAGE_PROVIDER` says:
+the `evidence_data` volume or Cloudinary ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md),
+[deployment guide](deployment.md#-move-the-photos-to-cloudinary)). A photo may show a face, a
+number plate or a position, so it is treated as personal data:
+
+- **No URL of the provider leaves the backend.** Cloudinary stores each photo as an
+  `authenticated` asset, which it only delivers through a URL signed with the account's secret.
+  The backend checks the permission first, in a short read-only transaction, then builds that URL
+  for one call, reads the bytes and sends them itself with `Cache-Control: no-store`. The URL is
+  never returned, stored or logged: the errors of the adapter name the operation and the key, and
+  the type of a network failure, never a URL. A photo the caller may not see answers `404` before
+  the provider is asked anything.
+- **Keys.** Every key is a random UUID generated by the server, the same in every storage, under a
+  folder of the account fixed per environment (`CLOUDINARY_PREFIX`: `urbanpulse/evidence` in the
+  deployment, `urbanpulse/development` in development, so the cleanup of one never lists the photos
+  of the other); a key in any other form is refused before
+  any call, so user input never names a file or an asset.
+- **The secret.** `CLOUDINARY_API_SECRET` signs every call and reads or deletes every photo. It
+  lives only in the host's `.env`, reaches only the backend and the processes that read or write
+  the photos (`generate-thumbnails`, `copy-evidence`, `clean-evidence`; never `bootstrap-admin`,
+  which the `lint` job checks), is never logged, and is never in a `VITE_*` or `EXPO_PUBLIC_*` variable. If it leaks, rotate it in the
+  Cloudinary console and update `.env`. The account holds only UrbanPulse and has multi-factor
+  sign-in.
+- **Where the data is.** Cloudinary Free stores the photos in the US under the terms of a free
+  plan: only test photos while it is the provider. Before any real citizen's photo, they move to
+  storage in the EU with the copy process.
+- **Limits before the provider.** The backend refuses a file over `EVIDENCE_MAX_FILE_SIZE`
+  (10,000,000 bytes, `413`), a type other than JPEG, PNG or WebP by its content, and an image over
+  25 megapixels by its header (`422`), before anything is stored; Cloudinary would refuse the last
+  two itself.
+- **The network.** In the deployment the backend reaches only `api.cloudinary.com` and
+  `res.cloudinary.com` through `egress-proxy`, like the other external services.
 
 ## 🧮 Permission Matrix
 
@@ -548,7 +589,8 @@ filter by `status` and search with `q` (#266), which only read their own reports
 answers `403`, because ignoring it would give a misleading list
 and accepting `priority` would reveal a staff-only value by trying values. A photo follows the rule
 of its incident: the id of an attachment is not a public URL, and a photo of an incident the caller
-may not see answers `404` too (ADR-0013). A `CITIZEN` only lists and downloads the photos they
+may not see answers `404` too, and the backend sends the bytes itself, so no URL of the storage
+is ever a way around this check (ADR-0027, *Evidence Storage*). A `CITIZEN` only lists and downloads the photos they
 uploaded themselves: a photo that staff add while working may show a number plate, the inside of a
 shop or a person, so it stays with the staff of the incident, and asking for it by its id answers
 `404` like any photo the caller may not see (#284). The thumbnail of each incident in the
@@ -616,5 +658,11 @@ is released: before that, a row would make it public.
 | Dependabot [#1](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/1), [#4–#14](https://github.com/Dalibex/urban-incidence-manager/security/dependabot?q=package%3Anode-forge) | Twelve `node-forge` advisories | `frontend/pnpm-lock.yaml`, through `@expo/cli` | High | Fixed, updated to 1.4.2 | Version 1.4.0 had twelve published advisories, RSA signature verification among them; 1.4.2 is past every patched version | #158 |
 | Dependabot [#2](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/2) | `zod` advisory | `frontend/pnpm-lock.yaml`, through `@expo/cli` | High | Fixed, `expo` updated to 58.0.23 | `zod` 3 can exhaust memory while validating oversized collections. Only the Expo development tooling used it, and `@expo/cli` 58.1.19 no longer depends on it | #252 |
 | Dependabot [#15](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/15), [#17](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/17) | `glob` and `minimatch` advisories | `frontend/pnpm-lock.yaml`, through Jest, ESLint and the Expo tooling | Medium | Fixed, overridden to `glob` 14 and `minimatch` 11 in `frontend/pnpm-workspace.yaml` | The fixes are only in a major version those tools do not ask for yet, so the overrides move only the vulnerable ranges up. Remove each one once Jest, ESLint and Expo require the fixed version | #252 |
+| Dependabot [#22](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/22) | `glob` advisory | `frontend/pnpm-lock.yaml`, through `@expo/cli` | Medium | Fixed, updated to 14.0.7 | `ignore` patterns lacked the brace expansion limit that `pattern` has. Only the Expo development tooling uses this version, through the override of the row above, not the apps | #478 |
 | Dependabot [#18–#21](https://github.com/Dalibex/urban-incidence-manager/security/dependabot?q=package%3Anode-forge) | Four `node-forge` advisories | `frontend/pnpm-lock.yaml`, through `@expo/cli` | Medium | Fixed, updated to 1.4.3 | Two crashes of the TLS client, a ReDoS in the header parsing of `forge.http` and an Ed25519 signature check; only the Expo development tooling uses `node-forge`, not the apps | #248 |
+| Dependabot [#27](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/27), [#28](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/28) | `ws` advisory | `frontend/pnpm-lock.yaml`, through the React Native and Expo development server and `jsdom` | High | Fixed, updated to 7.5.14 and 8.23.1 | A peer could exhaust the memory by sending pings that are all answered with pongs. Only the development server on the developer machine and the web tests use `ws`, not the apps | #483 |
+| Dependabot [#24](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/24), [#26](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/26) | Two `minimatch` advisories | `frontend/pnpm-lock.yaml`, through ESLint, `glob`, Jest and the Expo tooling | High | Fixed, updated to 11.0.9 | Long wildcard patterns compile in quadratic time, and `minimatch.escape()` can match more or less than its input. Only development tools use it, with the patterns of the repository; the override of #15 and #17 already reaches 11.0.9 | #483 |
+| Dependabot [#29](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/29) | `terser` advisory | `frontend/pnpm-lock.yaml`, through Vite and `metro-minify-terser` | Medium | Fixed, updated to 5.51.4 | The `sourcesContent` of an input source map could leak into the output. The builds minify the repository's own code, which is already public | #483 |
+| Dependabot [#30](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/30) | `node-forge` advisory | `frontend/pnpm-lock.yaml`, through `@expo/cli` | Low | Fixed, updated to 1.4.4 | RSA multi-prime private keys were read as two-prime keys, and their signatures leak a factor of the modulus. Only the Expo development tooling uses `node-forge`, not the apps | #483 |
 | Dependabot [#3](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/3) | `deepmerge` advisory | `frontend/pnpm-lock.yaml`, through `jest-config` | Low | Dismissed, tolerable risk | `mergeObject()` can poison the prototype of the object it returns. Only Jest uses it, to merge its own configuration when it runs the mobile tests on a developer machine or in CI: no app bundle and no input from users reach it. There is no patched version | #294 |
+| Dependabot [#23](https://github.com/Dalibex/urban-incidence-manager/security/dependabot/23) | `cross-spawn` advisory | `frontend/pnpm-lock.yaml`, through `@expo/spawn-async` of the Expo CLI | Critical | Fixed, updated to 7.1.2 | On Windows, the arguments of a batch file could run other commands. Only the Expo development tooling uses `cross-spawn`, not the apps; 7.1.1 also quotes every command run through `cmd.exe`, and the Expo CLI still runs `pnpm`, `npx` and `git` and starts Metro on Windows | #477 |
