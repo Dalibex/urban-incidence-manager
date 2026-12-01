@@ -18,7 +18,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param refreshInterval how old the last successful check of a file may be before it is checked
  *     again ({@code OPEN_DATA_REFRESH_INTERVAL})
  * @param timeout connection and read timeout of each download ({@code OPEN_DATA_TIMEOUT}). The read
- *     timeout applies to the wait for the answer, not to the whole body
+ *     timeout covers the whole answer, its body included: Spring closes the body when it runs out
+ *     (JdkClientHttpRequestFactory), so it bounds each download
  */
 @ConfigurationProperties("urbanpulse.open-data")
 public record OpenDataProperties(
