@@ -1,7 +1,7 @@
 package es.uma.urbanpulse.urbancontext.service;
 
 import es.uma.urbanpulse.urbancontext.repository.WeatherGridReadingRepository;
-import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,17 +15,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class WeatherGridWriter {
 
     private final WeatherGridReadingRepository readings;
-    private final Clock clock;
 
-    WeatherGridWriter(WeatherGridReadingRepository readings, Clock clock) {
+    WeatherGridWriter(WeatherGridReadingRepository readings) {
         this.readings = readings;
-        this.clock = clock;
     }
 
-    /** Stores every step of every point; a step already stored takes the new values. */
+    /**
+     * Stores every step of every point with the instant the run asked Open-Meteo; a step already
+     * stored takes the new values unless it was fetched later.
+     */
     @Transactional
-    public void store(List<GridWeather> answers) {
-        var storedAt = clock.instant();
+    public void store(List<GridWeather> answers, Instant fetchedAt) {
         for (GridWeather answer : answers) {
             long pointId = answer.point().getId();
             for (WeatherReading step : answer.steps()) {
@@ -35,7 +35,7 @@ public class WeatherGridWriter {
                         step.weatherCode(),
                         step.windSpeedKmh(),
                         step.precipitationMm(),
-                        storedAt);
+                        fetchedAt);
             }
         }
     }

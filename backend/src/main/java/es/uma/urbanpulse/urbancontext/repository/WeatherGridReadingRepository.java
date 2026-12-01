@@ -2,6 +2,7 @@ package es.uma.urbanpulse.urbancontext.repository;
 
 import es.uma.urbanpulse.urbancontext.entity.WeatherGridReading;
 import java.time.Instant;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -11,9 +12,10 @@ public interface WeatherGridReadingRepository extends JpaRepository<WeatherGridR
 
     /**
      * Inserts the reading of a point and step, or replaces the values of the one already stored:
-     * the newest run is the best forecast, so a step never has two readings.
+     * the run that asked last is the best forecast, so a step never has two readings. A run that
+     * asked earlier but commits later does not replace a reading fetched after it.
      *
-     * @return 1 when the reading was inserted or replaced
+     * @return 1 when the reading was inserted or replaced, 0 when the stored one was fetched later
      */
     @Modifying
     @Query(
@@ -29,6 +31,7 @@ public interface WeatherGridReadingRepository extends JpaRepository<WeatherGridR
                         wind_speed_kmh = EXCLUDED.wind_speed_kmh,
                         precipitation_mm = EXCLUDED.precipitation_mm,
                         stored_at = EXCLUDED.stored_at
+                    WHERE weather_grid_reading.stored_at <= EXCLUDED.stored_at
                     """,
             nativeQuery = true)
     int upsert(
@@ -38,4 +41,8 @@ public interface WeatherGridReadingRepository extends JpaRepository<WeatherGridR
             @Param("windSpeedKmh") Double windSpeedKmh,
             @Param("precipitationMm") Double precipitationMm,
             @Param("storedAt") Instant storedAt);
+
+    /** The newest stored step not after {@code to}; a step stored in the future is ignored. */
+    @Query("select max(r.step) from WeatherGridReading r where r.step <= :to")
+    Optional<Instant> findLatestStep(@Param("to") Instant to);
 }

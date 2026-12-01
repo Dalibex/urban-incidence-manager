@@ -88,7 +88,8 @@ urbanpulse:
       # Consecutive wrong codes per account, kept in the database (#435): at this many the code step
       # is refused until an administrator resets the second factor. At most 100 (NIST SP 800-63B).
       max-consecutive-wrong-codes: 100
-  # The weather of each incident from Open-Meteo, after the report (ADR-0018, docs/deployment.md).
+  # The weather of a grid of 20 points of Malaga from Open-Meteo every WEATHER_GRID_INTERVAL
+  # (ADR-0028); each incident takes its nearest point (ADR-0018, docs/deployment.md).
   weather:
     enabled: ${WEATHER_ENRICHMENT_ENABLED:true}
     open-meteo-base-url: ${OPEN_METEO_BASE_URL:https://api.open-meteo.com}
@@ -98,6 +99,7 @@ urbanpulse:
     batch-size: ${WEATHER_ENRICHMENT_BATCH_SIZE:20}
     open-meteo-timeout: ${OPEN_METEO_TIMEOUT:PT2S}
     max-delay: ${WEATHER_MAX_DELAY:PT1H}
+    grid-interval: ${WEATHER_GRID_INTERVAL:PT30M}
   # The normalized address of each incident from Nominatim, after the report (#375,
   # docs/deployment.md). The public Nominatim allows one call per second and asks for a User-Agent
   # that identifies the application.
