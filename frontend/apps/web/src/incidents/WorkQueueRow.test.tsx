@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { incidentPath, PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 
@@ -56,7 +56,7 @@ function queueApi() {
     'GET /categories': () => json(200, []),
     'GET /departments': () => json(200, []),
     [`GET /incidents/${INCIDENT.id}`]: () => json(200, INCIDENT),
-    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${INCIDENT.id}/classification-changes`]: () => json(200, NO_PAGE),
     [`GET /incidents/${INCIDENT.id}/comments`]: () => json(200, NO_PAGE),
     [`GET /incidents/${INCIDENT.id}/attachments`]: () => json(200, []),

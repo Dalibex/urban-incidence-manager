@@ -1,11 +1,15 @@
 import type { ApiResult, Place } from '@urbanpulse/api-client';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { durations } from '@urbanpulse/ui';
+import { AccessibilityInfo } from 'react-native';
 
-import type { GpsFix } from '../location/report-location';
+import { MALAGA_CENTER, toLngLat, type GpsFix } from '../location/report-location';
 import { ADDRESS_LABEL, SEARCH } from './AddressSearch';
 import {
   BaseMap,
   MAP_ATTRIBUTION,
+  MAP_LABEL,
+  MAP_LABEL_WITH_SEARCH,
   MAP_LOAD_FAILED,
   MAP_NOT_CONFIGURED,
   MOVE_THE_MAP,
@@ -52,14 +56,24 @@ function regionChanged(center: [number, number], userInteraction: boolean) {
   return act(() => map().props.onRegionDidChange({ nativeEvent: { center, userInteraction } }));
 }
 
+function reduceMotion(enabled: boolean) {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(enabled);
+}
+
+let announce: jest.SpyInstance;
+const PIN_ANNOUNCEMENT = expect.stringMatching(/^Pin placed/);
+
 beforeEach(() => {
   onPinChange.mockReset();
   cameraMethods.easeTo.mockReset();
   cameraMethods.jumpTo.mockReset();
+  reduceMotion(false);
+  announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
 });
 
 afterEach(() => {
   process.env.EXPO_PUBLIC_MAP_STYLE_URL = STYLE_URL;
+  jest.restoreAllMocks();
 });
 
 describe('BaseMap', () => {
@@ -75,6 +89,89 @@ describe('BaseMap', () => {
 
     expect(screen.getByTestId('map-pin')).toBeOnTheScreen();
     expect(screen.getByText(MOVE_THE_MAP)).toBeOnTheScreen();
+    // The pin never takes the touches meant for the map under it.
+    expect(screen.getByTestId('map-pin')).toHaveProp('pointerEvents', 'none');
+  });
+
+  it('names the map for screen readers, and points them to the search when there is one', async () => {
+    const { rerender } = await renderMap();
+    expect(map()).toHaveProp('accessibilityLabel', MAP_LABEL);
+
+    await rerender(
+      <BaseMap
+        gpsFix={null}
+        gpsFixRequest={null}
+        locationRequest={0}
+        onPinChange={onPinChange}
+        unavailableHint={HINT}
+        searchPlaces={jest.fn()}
+      />,
+    );
+
+    expect(map()).toHaveProp('accessibilityLabel', MAP_LABEL_WITH_SEARCH);
+  });
+
+  it('announces the pin once the citizen stops moving the map, not when it moves on its own', async () => {
+    await renderMap(FIX);
+    await act(() => map().props.onDidFinishLoadingMap());
+
+    await regionChanged([-4.4201, 36.7202], false);
+    expect(announce).not.toHaveBeenCalledWith(PIN_ANNOUNCEMENT);
+
+    await regionChanged([-4.4102, 36.7301], true);
+    expect(announce).toHaveBeenCalledTimes(1);
+    // Where the pin ended up: no address can be looked up from a position.
+    expect(announce).toHaveBeenCalledWith('Pin placed at 36.7301, -4.4102.');
+  });
+
+  it('does not announce a zoom that leaves the pin where it was', async () => {
+    await renderMap(FIX);
+    await act(() => map().props.onDidFinishLoadingMap());
+    await regionChanged([-4.4201, 36.7202], false);
+    announce.mockClear();
+
+    // A pinch about the centre: the camera changes, the centre does not.
+    await regionChanged([-4.4201, 36.7202], true);
+
+    expect(announce).not.toHaveBeenCalledWith(PIN_ANNOUNCEMENT);
+    expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'gpsFix' }));
+  });
+
+  it.each([
+    ['the GPS position', FIX, 'gpsFix'],
+    ['the start point', null, 'startPoint'],
+  ] as const)('does not take a first zoom about %s for a move', async (_where, fix, source) => {
+    await renderMap(fix);
+    await act(() => map().props.onDidFinishLoadingMap());
+    announce.mockClear();
+
+    await regionChanged(toLngLat(fix ?? MALAGA_CENTER), true);
+
+    expect(announce).not.toHaveBeenCalledWith(PIN_ANNOUNCEMENT);
+    expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source }));
+  });
+
+  it('centres a new fix briefly, within the overlay duration', async () => {
+    const { rerender } = await renderMap();
+    await act(() => map().props.onDidFinishLoadingMap());
+
+    await rerender(mapWith(FIX));
+
+    expect(cameraMethods.easeTo).toHaveBeenCalledWith(
+      expect.objectContaining({ duration: durations.overlay }),
+    );
+  });
+
+  it('jumps to a new fix without moving when the phone asks for less motion', async () => {
+    reduceMotion(true);
+    const { rerender } = await renderMap();
+    await act(() => map().props.onDidFinishLoadingMap());
+
+    await rerender(mapWith(FIX));
+
+    expect(cameraMethods.easeTo).not.toHaveBeenCalled();
+    expect(cameraMethods.jumpTo).toHaveBeenLastCalledWith({ center: [-4.4214, 36.7213], zoom: 16 });
+    expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'gpsFix' }));
   });
 
   it('opens on Málaga, with the longitude first, when there is no GPS fix', async () => {
@@ -347,10 +444,27 @@ describe('BaseMap', () => {
         longitude: -4.4237,
         source: 'citizen',
       });
+      expect(announce).toHaveBeenLastCalledWith(
+        'Pin placed on Alameda Principal, Centro, Málaga, 29001, España.',
+      );
 
       // The camera then stops on its own; the position stays the citizen's.
       await regionChanged([-4.4237, 36.7179], false);
       expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'citizen' }));
+    });
+
+    it('jumps to the chosen place when the phone asks for less motion', async () => {
+      reduceMotion(true);
+      await renderWithSearch();
+      await act(() => map().props.onDidFinishLoadingMap());
+
+      await choose(ALAMEDA);
+
+      expect(cameraMethods.easeTo).not.toHaveBeenCalled();
+      expect(cameraMethods.jumpTo).toHaveBeenLastCalledWith({
+        center: [-4.4237, 36.7179],
+        zoom: 16,
+      });
     });
 
     it('keeps the chosen place when the first GPS fix arrives later (#434)', async () => {

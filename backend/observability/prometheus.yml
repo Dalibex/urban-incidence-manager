@@ -4,9 +4,16 @@ global:
   scrape_interval: 5s
   evaluation_interval: 5s
 
+# The SLIs of every service (#366, DD-004), read by the "UrbanPulse SLIs" dashboard.
+rule_files:
+  - /etc/prometheus/sli-rules.yml
+
 scrape_configs:
   - job_name: urbanpulse-backend
     metrics_path: /actuator/prometheus
     static_configs:
       # The backend container of the "app" profile, on the same Compose network.
       - targets: ["backend:8080"]
+        # The service the SLIs are grouped by. Each service gets its own job and name.
+        labels:
+          application: urbanpulse

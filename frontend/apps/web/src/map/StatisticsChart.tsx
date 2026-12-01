@@ -1,10 +1,17 @@
-import { colors, fontFamilies } from '@urbanpulse/ui';
+import { colors, fontFamilies, fontSizes, spacing } from '@urbanpulse/ui';
 import Plotly, { type Config, type Data, type Layout } from 'plotly.js-basic-dist-min';
 import { useMemo, useState, type CSSProperties } from 'react';
 import createPlotlyComponent from 'react-plotly.js/factory';
 
 import { CategoryIconGlyph } from './CategoryIconGlyph';
-import { chartDescription, chartHeight, formatCount, type DashboardChart } from './dashboard-data';
+import {
+  BAR_BAND_PX,
+  BAR_GAP_PX,
+  CHART_MARGIN_PX,
+  chartHeight,
+  formatCount,
+  type DashboardChart,
+} from './dashboard-data';
 import { ChartTable } from './ChartTable';
 import styles from './Map.module.css';
 
@@ -40,38 +47,35 @@ export function StatisticsChart({ chart }: StatisticsChartProps) {
   const withIcons = hasIcons(chart);
 
   if (drawFailed) {
-    return <ChartTable chart={chart} />;
+    return <ChartTable chart={chart} visible />;
   }
   return (
-    // The bars mean nothing to a screen reader, so it reads the chart in words instead.
-    <div
-      role="img"
-      aria-label={chartDescription(chart)}
-      className={withIcons ? styles.iconChart : undefined}
-    >
-      {withIcons && (
-        <ol
-          className={styles.iconChartNames}
-          style={{ '--rows': chart.bars.length } as CSSProperties}
-          aria-hidden="true"
-        >
-          {chart.bars.map((bar) => (
-            <li key={bar.label}>
-              {bar.icon && <CategoryIconGlyph icon={bar.icon} className={styles.legendIcon} />}
-              <span title={bar.label}>{bar.label}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      <Plot
-        data={data}
-        layout={layout}
-        config={CONFIG}
-        style={style}
-        useResizeHandler
-        onError={() => setDrawFailed(true)}
-      />
-    </div>
+    <>
+      <div aria-hidden="true" className={withIcons ? styles.iconChart : undefined}>
+        {withIcons && (
+          <ol
+            className={styles.iconChartNames}
+            style={{ '--rows': chart.bars.length } as CSSProperties}
+          >
+            {chart.bars.map((bar) => (
+              <li key={bar.label}>
+                {bar.icon && <CategoryIconGlyph icon={bar.icon} className={styles.legendIcon} />}
+                <span title={bar.label}>{bar.label}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        <Plot
+          data={data}
+          layout={layout}
+          config={CONFIG}
+          style={style}
+          useResizeHandler
+          onError={() => setDrawFailed(true)}
+        />
+      </div>
+      <ChartTable chart={chart} />
+    </>
   );
 }
 
@@ -89,8 +93,8 @@ function toTraces({ bars }: DashboardChart): Data[] {
       textfont: { color: colors.text },
       // The exact count with thousands separators (12,345), whatever the axis abbreviates.
       hovertemplate: '%{y}: %{x:,}<extra></extra>',
-      // A line of the page's colour leaves a gap between neighbouring bars.
-      marker: { color: bars.map((bar) => bar.color), line: { color: colors.background, width: 1 } },
+      // No line around a bar: the gap of the page's colour between bars (`bargap`) separates them.
+      marker: { color: bars.map((bar) => bar.color) },
     },
   ];
 }
@@ -101,11 +105,19 @@ function toLayout({ bars }: DashboardChart): Partial<Layout> {
   return {
     height: chartHeight(bars.length),
     autosize: true,
-    // The left margin grows to the longest label; the right one leaves room for the counts. The
-    // same top and bottom margins as the column of names, so its rows match the bands.
-    margin: { t: CHART_MARGIN_PX, r: 36, b: CHART_MARGIN_PX, l: 8 },
-    bargap: 0.25,
-    font: { family: fontFamilies.web, size: 12, color: colors.text },
+    // The left margin grows to the longest label; the right one leaves room for a count of up to
+    // six characters (`999.9K`) at 14 px. The same top and bottom margins as the column of names,
+    // so its rows match the bands.
+    margin: { t: CHART_MARGIN_PX, r: COUNT_ROOM_PX, b: CHART_MARGIN_PX, l: spacing.sm },
+    // The gap between bars as a share of their band: a band is the bar and its gap.
+    bargap: BAR_GAP_PX / BAR_BAND_PX,
+    font: { family: fontFamilies.web, size: fontSizes.small, color: colors.text },
+    separators: '.,',
+    hoverlabel: {
+      bgcolor: colors.text,
+      bordercolor: colors.text,
+      font: { family: fontFamilies.web, size: fontSizes.small, color: colors.background },
+    },
     paper_bgcolor: colors.background,
     plot_bgcolor: colors.background,
     showlegend: false,
@@ -128,8 +140,8 @@ function toLayout({ bars }: DashboardChart): Partial<Layout> {
   };
 }
 
-/** Top and bottom margin of the plot, in pixels; the column of names keeps the same. */
-const CHART_MARGIN_PX = 4;
+/** Room at the end of the longest bar for its count, in pixels. */
+const COUNT_ROOM_PX = 56;
 
 function hasIcons({ bars }: DashboardChart): boolean {
   return bars.some((bar) => bar.icon);

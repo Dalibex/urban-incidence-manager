@@ -58,7 +58,12 @@ export const ICON_STROKE_WIDTH = 2.5;
 
 /** The drawing as SVG markup, `size` pixels wide, in one colour: Lucide draws with strokes. */
 export function iconSvg(key: IconKey, color: string, size: number): string {
-  const shapes = DRAWINGS[key]
+  return drawingSvg(DRAWINGS[key], color, size);
+}
+
+/** Any Lucide drawing as SVG markup, so category and status icons are drawn the same way. */
+export function drawingSvg(drawing: IconNode, color: string, size: number): string {
+  const shapes = drawing
     .map(
       ([tag, attributes]) =>
         `<${tag} ${Object.entries(attributes)

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createQueryClient } from '../query-client';
 import { incidentPath, PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
@@ -100,7 +100,7 @@ function api(
       server.detailReads++;
       return json(200, server.incident);
     },
-    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${INCIDENT.id}/classification-changes`]: () =>
       json(200, { content: [], page: { number: 0, size: 100, totalElements: 0, totalPages: 0 } }),
     [`GET /incidents/${INCIDENT.id}/comments`]: () =>

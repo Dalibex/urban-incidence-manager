@@ -70,21 +70,39 @@ function posts(fetch: ReturnType<typeof fakeApi>, path: string) {
   );
 }
 
+/**
+ * Checks that a message sits in a polite `role="status"` region, so it is announced, and returns
+ * the container of the outcome: the message and its *Try again* button.
+ */
+function announced(message: HTMLElement): HTMLElement {
+  const status = message.closest('[role="status"]');
+  expect(status).not.toBeNull();
+  return status!.parentElement!;
+}
+
 async function fillCreateForm() {
   await userEvent.click(await screen.findByRole('button', { name: 'New staff account' }));
-  await userEvent.type(screen.getByLabelText('Name'), 'Ana Torres');
-  await userEvent.type(screen.getByLabelText('Email'), 'ana.torres@example.com');
-  await userEvent.type(screen.getByLabelText('Initial password'), 'correct-horse');
-  await userEvent.selectOptions(screen.getByLabelText('Role'), 'Analyst');
+  await userEvent.type(screen.getByLabelText(/^Name\*?$/), 'Ana Torres');
+  await userEvent.type(screen.getByLabelText(/^Email\*?$/), 'ana.torres@example.com');
+  await userEvent.type(screen.getByLabelText(/^Initial password\*?$/), 'correct-horse');
+  await userEvent.selectOptions(screen.getByLabelText(/^Role\*?$/), 'Analyst');
+}
+
+/** Answers the confirmation dialog that opened, by its title. */
+async function answerDialog(title: string, button: string) {
+  const dialog = await screen.findByRole('dialog', { name: title });
+  await userEvent.click(within(dialog).getByRole('button', { name: button }));
 }
 
 function expectTheFormKept() {
-  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Ana Torres');
-  expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('ana.torres@example.com');
-  expect((screen.getByLabelText('Initial password') as HTMLInputElement).value).toBe(
+  expect((screen.getByLabelText(/^Name\*?$/) as HTMLInputElement).value).toBe('Ana Torres');
+  expect((screen.getByLabelText(/^Email\*?$/) as HTMLInputElement).value).toBe(
+    'ana.torres@example.com',
+  );
+  expect((screen.getByLabelText(/^Initial password\*?$/) as HTMLInputElement).value).toBe(
     'correct-horse',
   );
-  expect((screen.getByLabelText('Role') as HTMLSelectElement).value).toBe('ANALYST');
+  expect((screen.getByLabelText(/^Role\*?$/) as HTMLSelectElement).value).toBe('ANALYST');
 }
 
 describe('users screen, acceptance of #63', () => {
@@ -153,13 +171,13 @@ describe('users screen, acceptance of #63', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'The server cannot be reached. Check your connection and try again.',
+    const outcome = announced(
+      await screen.findByText('The server cannot be reached. Check your connection and try again.'),
     );
     expect(screen.queryByText(/Account created/)).toBeNull();
     expectTheFormKept();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await userEvent.click(within(outcome).getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText(/Account created/)).toBeDefined();
     // One failed attempt and one that created the account.
@@ -172,16 +190,14 @@ describe('users screen, acceptance of #63', () => {
     renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
-    const name = screen.getByLabelText('Name');
+    const name = screen.getByLabelText(/^Name\*?$/);
     await userEvent.clear(name);
     await userEvent.type(name, 'Pedro G.');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'The changes could not be saved. Try again in a moment.',
-    );
+    announced(await screen.findByText('The changes could not be saved. Try again in a moment.'));
     expect(screen.queryByText('Changes saved.')).toBeNull();
-    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Pedro G.');
+    expect((screen.getByLabelText(/^Name\*?$/) as HTMLInputElement).value).toBe('Pedro G.');
   });
 
   // #283 B: the navigation bar shows the administrator's new name without signing in again.
@@ -198,7 +214,7 @@ describe('users screen, acceptance of #63', () => {
     const navbar = within(screen.getByRole('button', { name: 'Sign out' }).closest('header')!);
 
     await userEvent.click(await screen.findByRole('button', { name: `Edit ${ME.name}` }));
-    const name = screen.getByLabelText('Name');
+    const name = screen.getByLabelText(/^Name\*?$/);
     await userEvent.clear(name);
     await userEvent.type(name, renamed.name);
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -225,8 +241,9 @@ describe('users screen, acceptance of #63', () => {
 
     await userEvent.dblClick(screen.getByRole('button', { name: 'Create account' }));
 
-    const creating = await screen.findByRole('button', { name: 'Creating…' });
-    expect((creating as HTMLButtonElement).disabled).toBe(true);
+    // Busy, not disabled: its name stays the label and it keeps the focus.
+    const creating = screen.getByRole('button', { name: 'Create account' });
+    await waitFor(() => expect(creating.getAttribute('aria-disabled')).toBe('true'));
     // No success before the answer.
     expect(screen.queryByText(/Account created/)).toBeNull();
     answer(json(201, { ...PEDRO, id: '33333333-3333-4333-8333-333333333333' }));
@@ -247,8 +264,10 @@ describe('users screen, acceptance of #63', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
     const message = await screen.findByText('An account with this email already exists.');
-    expect(screen.getByLabelText('Email').getAttribute('aria-describedby')).toContain(message.id);
-    expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText(/^Email\*?$/).getAttribute('aria-describedby')).toContain(
+      message.id,
+    );
+    expect(screen.getByLabelText(/^Email\*?$/).getAttribute('aria-invalid')).toBe('true');
     expect(screen.queryByText(/Account created/)).toBeNull();
     expectTheFormKept();
   });
@@ -265,13 +284,12 @@ describe('users screen, acceptance of #63', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
 
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('your earlier attempt may have created');
+    announced(await screen.findByText(/your earlier attempt may have created/));
     expect(screen.queryByText('An account with this email already exists.')).toBeNull();
-    expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBeNull();
+    expect(screen.getByLabelText(/^Email\*?$/).getAttribute('aria-invalid')).toBeNull();
     expect(posts(fetch, '/users')).toHaveLength(2);
 
-    await userEvent.click(within(alert).getByRole('button', { name: 'Show it in the list' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show it in the list' }));
 
     expect(screen.queryByRole('form', { name: 'New staff account' })).toBeNull();
     expect(new URLSearchParams(router.state.location.search).get('email')).toBe(
@@ -292,7 +310,7 @@ describe('users screen, acceptance of #63', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
     await screen.findByRole('button', { name: 'Try again' });
-    const email = screen.getByLabelText('Email');
+    const email = screen.getByLabelText(/^Email\*?$/);
     await userEvent.clear(email);
     await userEvent.type(email, 'ana.torres.ruiz@example.com');
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
@@ -394,10 +412,23 @@ describe('users screen, acceptance of #63', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
     await userEvent.click(screen.getByRole('button', { name: 'Deactivate account' }));
-    const confirm = screen.getByRole('group', { name: 'Confirm the deactivation' });
-    await userEvent.click(within(confirm).getByRole('button', { name: /cancel|keep|no/i }));
+    await answerDialog('Deactivate Pedro Gómez?', 'Keep it active');
 
-    expect(screen.queryByRole('group', { name: 'Confirm the deactivation' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(fetch.mock.calls.filter(([request]) => request.method === 'PATCH')).toHaveLength(0);
+  });
+
+  it('asks before changing a role, and sends nothing when cancelled', async () => {
+    const { fetch } = usersApi({ [`PATCH /users/${PEDRO.id}`]: () => json(200, PEDRO) });
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Pedro Gómez' }));
+    await userEvent.selectOptions(screen.getByLabelText(/^Role\*?$/), 'Analyst');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await answerDialog('Change the role of Pedro Gómez?', 'Cancel');
+
+    expect(fetch.mock.calls.filter(([request]) => request.method === 'PATCH')).toHaveLength(0);
+    // What was chosen stays, to confirm or to change.
+    expect((screen.getByLabelText(/^Role\*?$/) as HTMLSelectElement).value).toBe('ANALYST');
   });
 });

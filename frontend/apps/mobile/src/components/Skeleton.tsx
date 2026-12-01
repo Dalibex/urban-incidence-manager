@@ -1,5 +1,6 @@
 import {
   colors,
+  radii,
   SKELETON_DELAY_MS,
   SLOW_LOADING_MS,
   spacing,
@@ -115,7 +116,7 @@ function usePulse(): Animated.Value {
 
 const styles = StyleSheet.create({
   block: {
-    borderRadius: 4,
+    borderRadius: radii.control,
     backgroundColor: colors.textMuted,
     opacity: BLOCK_OPACITY,
   },

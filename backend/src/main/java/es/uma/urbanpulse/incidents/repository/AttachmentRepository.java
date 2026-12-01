@@ -75,6 +75,29 @@ public interface AttachmentRepository extends JpaRepository<Attachment, Long> {
     record PhotoWithoutThumbnail(Long attachmentId, String storageKey) {}
 
     /**
+     * The files of the photos whose id comes after {@code after}, by id, for the one-off processes
+     * that copy the files to another storage and clean the files no row references (ADR-0027).
+     */
+    @Query(
+            """
+            select new es.uma.urbanpulse.incidents.repository.AttachmentRepository$StoredPhoto(
+                a.id, a.storageKey, a.thumbnailStorageKey, a.contentHash)
+            from Attachment a
+            where a.id > :after
+            order by a.id asc
+            """)
+    List<StoredPhoto> findStoredPhotos(@Param("after") Long after, Limit limit);
+
+    /**
+     * The files of a photo.
+     *
+     * @param thumbnailStorageKey {@code null} when it has no thumbnail
+     * @param contentHash the SHA-256 of the photo, not of its thumbnail
+     */
+    record StoredPhoto(
+            Long attachmentId, String storageKey, String thumbnailStorageKey, String contentHash) {}
+
+    /**
      * Sets the thumbnail of a photo only if it still has none, so of two processes that generate it
      * at the same time only one key is kept (#423).
      *

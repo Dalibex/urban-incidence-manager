@@ -137,7 +137,8 @@ Three tabs: *New*, *My reports* and *Profile*.
 
 1. On the sign-in screen, tap *Create an account*.
 2. Enter your full name, your email and a password, and tap *Create account*. The form says what
-   a valid password needs.
+   a valid password needs, and a field that is empty or not valid says so under it when you leave
+   it; the account is not sent until every field is right.
 3. The app signs you in and opens *New*. If that sign-in fails, it says *Your account is ready.
    Sign in to continue.* and takes you back to sign in.
 
@@ -145,22 +146,27 @@ If the email already has an account, the app says so: sign in instead.
 
 ### Report an incident
 
-1. Open the *New* tab. The first time, the phone asks whether UrbanPulse may use your location.
-   If you allow it, the map above the form opens on your position; if you refuse it, or the phone
-   cannot read your position or find it within 15 seconds, it opens on the centre of Málaga and
-   says why. You can report either way, but without your position you have to move the map to the
-   incident first: the centre of Málaga is only where the map starts, and *Submit* stays disabled
-   until you move it. *Open settings* lets you allow the location later: when you come back to the
-   app, it reads your position.
+1. Open the *New* tab. The first time, the phone asks whether UrbanPulse may use your location,
+   and the screen says why: only to put the pin on the incident you report. If you allow it, the
+   map above the form opens on your position; if you refuse it, or the phone cannot read your
+   position or find it within 15 seconds, it opens on the centre of Málaga and says why. You can
+   report either way, but without your position you have to move the map to the incident first:
+   the centre of Málaga is only where the map starts, and *Send report*, at the bottom of the
+   screen, stays disabled and says *Move the map to put the pin on the incident.* until you move
+   it. *Open settings* lets you allow the location later: when you come back to the app, it reads
+   your position.
 2. Move the map until the pin in its centre points to the incident. The map stays inside the area
-   of Málaga it covers. Under the map, *Your GPS position* shows the accuracy the phone reported
-   (for example *Accuracy: 12 m*; outdoors it is usually a few metres, indoors much worse). Once
-   you move the map it says *Position chosen on the map*, and no accuracy is sent with the report.
-   *Use my position* reads your position again and puts the pin back on it. A position the phone
-   finds after you moved the map, which indoors can take up to 15 seconds, does not move the pin,
-   even if you had tapped *Use my position* before moving it: tap it again. If your position is
-   outside that area, the map stops at its border and says so: *Submit* stays disabled until you
-   move the map to the incident.
+   of Málaga it covers. Under the map, the app says the pin is on your GPS position and how
+   accurate the phone said it is (for example *accurate to about 12 m*; outdoors it is usually a
+   few metres, indoors much worse), or that the phone did not say. Once you move the map it says
+   *You placed the pin on the map.*, and no accuracy is sent with the report; a screen reader
+   announces where the pin is, by its coordinates (*Pin placed at 36.7196, -4.4214.*), or by the
+   name of the address you chose in the search. *Use my position* reads your position again and
+   puts the pin back on it. A position the phone finds after you moved the map, which indoors can
+   take up to 15 seconds, does not move the pin, even if you had tapped *Use my position* before
+   moving it: tap it again. If your position is outside that area, the map stops at its border and
+   says so: *Send report* stays disabled until you move the map to the incident. With *Reduce
+   Motion* on, the map jumps to your position instead of gliding there.
 
    Instead of panning, you can write the street in *Search an address in Málaga* above the map
    (for example *Calle Larios 5*) and tap *Search*, or the search key of the keyboard: it searches
@@ -169,24 +175,28 @@ If the email already has an account, the app says so: sign in instead.
    Málaga. If nothing matches, after too many searches in a minute, or when the search is not
    available, it says so: move the map by hand, the report does not need the search.
 3. Write a **title** (a short summary) and a **description** (what happens and where). Both are
-   required.
+   required: a field left empty says so when you leave it or when you send the report.
 4. Choose a **category** if one fits. It is optional: staff classify the report if you leave it
-   empty. If the categories cannot be loaded, you can still report without one.
-5. Tap *Submit*. The app confirms that the incident was reported and offers *Add photos* or
-   *My reports*.
+   as *None*. If the categories cannot be loaded, you can still report without one, or tap
+   *Try again*.
+5. Tap *Send report*. While it is sent the button says *Sending…* and a second tap does nothing.
+   Once the server has saved it, the form gives way to *Report sent.* and what happens next, with
+   *Add photos*, *See my reports* and *Report another incident*, which opens an empty form.
+   If you leave the *New* tab after sending, you find that empty form when you come back.
 
 If the map cannot load, a notice replaces it and *Try again* loads it again. Meanwhile the report
-uses your GPS position; without it, *Submit* stays disabled until your position is back, or until
-the map is back and you move it to the incident. What you wrote is kept.
+uses your GPS position; without it, *Send report* stays disabled and says
+*The report needs the map or your GPS position.* until your position is back, or until the map is
+back and you move it to the incident. What you wrote is kept.
 
 If the server cannot be reached, or does not answer (the app waits up to 30 seconds for each
-request), the app says *UrbanPulse cannot be reached. Check your connection and try again.* and
-keeps what you wrote, so you can tap *Submit* again. If the server had kept the report and only its
-answer was lost, tapping *Submit* again without changing it confirms that same report: it appears
-once in *My reports*. If you change the report before submitting it again, it is sent as a new
-report, so the first one, if it was kept, may also be in *My reports*.
+request), the app says that the report was not sent and that what you wrote is kept, so you can
+tap *Send report* again. If the server had kept the report and only its answer was lost, sending it
+again without changing it confirms that same report: it appears once in *My reports*. If you change
+the report before sending it again, it is sent as a new report, so the first one, if it was kept,
+may also be in *My reports*.
 
-The report is saved as soon as you submit it. Photos are optional, and a photo that cannot be
+The report is saved as soon as you send it. Photos are optional, and a photo that cannot be
 uploaded never loses the report.
 
 ### Add photos to a report
@@ -195,18 +205,26 @@ You can add photos while the report is waiting for review: right after sending i
 in the confirmation), or later with *Add photos* in its detail. Once the city council reviews the
 report, the button disappears.
 
+The screen says how many photos the report already has, and the buttons stay at the bottom of the
+screen.
+
 1. Tap *Take a photo* or *Choose from gallery*. The first time you take a photo, the phone asks
    whether UrbanPulse may use the camera. If you refuse, the screen offers *Open settings*; the
    gallery still works.
-2. Check the photo and tap *Upload photo*. The bar shows how much has been sent. The app makes the
-   photo smaller before sending it, so it uploads faster.
-3. Uploaded photos appear under *Uploaded photos*. Repeat for more photos, up to the limit of the
-   report.
+2. The photo uploads as soon as you choose it, in a row of its own with its thumbnail: *Waiting…*
+   while another photo uploads, then *Uploading…* with the percentage and a bar, and *Uploaded*.
+   The app makes the photo smaller before sending it, so it uploads faster. You can choose more
+   photos while one uploads: they go one after the other. If you leave the screen before they are
+   all uploaded, the app asks first: *Leave* drops the photos still waiting and lets the one being
+   uploaded go on without showing whether it worked, and *Stay* keeps the screen.
+3. When the report has as many photos as it can take, the buttons give way to
+   *This report already has the most photos it can have.*
 
 If the connection fails, the app tries again on its own a couple of times. If it still cannot
-upload the photo, it tells you that your report is saved without it, and *Try again* sends the same
-photo again; it is never stored twice. A photo that is too large, is not a JPEG, PNG or WebP image,
-or goes over the limit of the report is refused with its reason.
+upload the photo, its row says that your report is saved without it, and *Try again* sends the same
+photo again; it is never stored twice. A photo that is refused for another reason, such as being
+too large, says why and offers *Remove*. If the city council reviews the report while you add
+photos, the screen says that photos can no longer be added.
 
 The report is accepted even when the address, neighbourhood or district cannot be worked out at
 that moment. The street address is looked up from the position just after you send the report:
@@ -221,7 +239,10 @@ position is outside Málaga*, and an address that cannot be found says *Not avai
 - **Closed:** finished, either closed or rejected.
 
 A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
-a small version of it, so it loads quickly on a slow connection. Scroll down to load more. Tap a report to see:
+a small version of it, so it loads quickly on a slow connection. Scroll down to load more, and
+pull down to refresh. With no open reports, the list says so and offers *Report an incident*. If
+the list cannot be refreshed, it keeps the reports it has and says when they were loaded, and
+whether UrbanPulse could not be reached. Tap a report to see:
 
 - **Details:** its category (*Not set yet* when nobody has classified it), when it was reported,
   when it was last updated and, once closed, when it was closed.
@@ -230,8 +251,9 @@ a small version of it, so it loads quickly on a slow connection. Scroll down to 
   comes from, or why there is none: *Looking up the address…* or *outside Málaga*. While it is
   being looked up, the report checks again on its own for two minutes; then it says *The address
   has not arrived yet. Pull down to check again.*
-- **History:** a timeline of each change of status, oldest first, with its date and time. Your
-  report shows as yours (*You*) and every other change as the *City council*'s. A rejection shows
+- **History:** a timeline of each change of status, oldest first, with its date and time, each
+  marked with the icon and colour of its status, as at the top of the report. Your report shows
+  as yours (*You*) and every other change as the *City council*'s. A rejection shows
   its **reason**. When the city needs more details, the entry shows a *Message from the city
   council*.
 - **Photos:** the photos you uploaded, oldest first, after the location; a report without photos
@@ -242,12 +264,16 @@ a small version of it, so it loads quickly on a slow connection. Scroll down to 
   refresh tries the photos that failed again. Photos added by the city council's staff are not
   shown to you.
 
+A report that was removed, or that is not yours, says *This report was not found* with *Back to
+my reports*. A report that cannot be refreshed stays on screen and says when it was loaded.
+
 You only see what the city shares with you: internal notes of the staff, priorities and who made
 each change are not shown to citizens.
 
 ### Profile
 
-Your name and email, and *Sign out*.
+Your name and email, and *Sign out*. The app asks before signing you out, because a report you
+are writing in *New* and have not sent is lost.
 
 ## 📥 Municipal Operator (Web)
 
@@ -441,7 +467,8 @@ below about 280 pixels of map the page scrolls instead.
     you untick is gone, not folded, and stays gone the next time, in this browser and for your
     user. To see fewer categories or departments, use the filters instead: they narrow the map
     and the summary together.
-  - **How it counts:** all the incidents, also when the map shows only the 1,000 most relevant. A
+  - **How it counts:** all the incidents that match the filters, in the whole city, also those
+    outside the part of the map on screen or beyond the 1,000 the map draws. A
     count from 10,000 is written short (*12.3K*), with the exact number on hover. The status bars
     have the colours of the markers, and each category bar has the icon of its markers beside its
     name. *Not classified*, *Not assigned* and *No priority* count the
@@ -449,18 +476,23 @@ below about 280 pixels of map the page scrolls instead.
   - **When something fails:** if it cannot be loaded, it says so with *Try again*. If a refresh
     fails, the counts you saw stay with a warning, never as zeros, and *Latest reported* keeps the
     incidents you saw and says from when. A chart that cannot be shown gives its figures as a table.
-- **Markers:** each incident is a dot. Its colour is its status, the same as in the lists, and
-  each of the eight statuses has its own colour. Its size is its priority: the higher, the bigger,
-  and a *High* one also has a dark border. The icon inside it is its category, such as a bulb for
+  - **With a screen reader:** each chart is read as a table of its figures.
+- **Markers:** each incident is a dot. Its status is its colour and the small icon at its top
+  right, the same icon and colour as the status in the lists, such as a thumb up for *Validated*;
+  each of the eight statuses has its own. Its size is its priority: the higher, the bigger, and a
+  *High* one also has a dark border. The icon inside it is its category, such as a bulb for
   *Street lighting*; an incident without category, of a category without an icon of its own such
   as *Other*, or of a retired category, shows three dots. *Map key*, in the bottom-left corner of
-  the map, explains the three, with each category and its icon; it opens and folds, and stays as
-  you left it.
-- **Full screen:** the button under the zoom buttons shows the whole screen of the map, with its
-  filters and summary, on the whole screen; *Escape* or the same button brings the page back.
+  the map, explains the three, with each status, each category and their icons; it opens and
+  folds, and stays as you left it.
+- **Zoom and full screen:** the buttons in the top-right corner of the map zoom in, zoom out and
+  show the whole screen of the map, with its filters and summary; *Escape* or the same button
+  brings the page back. Each says its name when you point at it or reach it with *Tab*, and
+  *Escape* hides the name. The map also zooms with *+* and *-* once it has the focus.
 - **Groups:** when you zoom out, nearby incidents join into a dark circle with their number, and the
-  highest priority among them is written under it (*High*, *Medium* or *Low*; nothing when none has
-  a priority). A group shows no category icon; zoom in to see them. Click it to zoom in until it
+  highest priority among them is written beside it (*High*, *Medium* or *Low*; nothing when none has
+  a priority). Where groups are close together and there is no room, the priority is left out: zoom
+  in to read it. A group shows no category icon; zoom in to see them. Click it to zoom in until it
   splits.
 - **An incident:** click a marker to open its summary at the side, in the place of the counts:
   title, status, priority, category, when it was reported and the description. *Manage* opens its
@@ -468,18 +500,30 @@ below about 280 pixels of map the page scrolls instead.
   last refresh (a technician's incident was assigned to someone else), the summary says *Incident
   not found*, and the next refresh removes its marker. Closing an incident does not make its
   summary say *Incident not found*.
-- **Live:** the map reads the incidents again every 15 seconds, so a new report appears without
-  reloading the page. An open summary is read again at the same time, so it shows the same status
+- **Live:** the map reads the incidents again every 15 seconds, and the line above it says when,
+  for example *18 incidents on the map · Updated 10:42*. The incidents already on the map change
+  in place: a new status shows at once, and an incident that leaves the filters goes away. A new
+  report does not appear on its own, so nothing moves while you work: the line says *1 new
+  incident not on the map yet* with *Show on the map*, which adds it. The summary beside the map
+  already counts it. An open summary is read again at the same time, so it shows the same status
   as its marker. If a refresh of the summary fails, it keeps what it showed, with a warning that the
   incident could not be refreshed and *Try again*.
 - **List:** *List of the incidents on the map*, under the summary, has every incident on the map,
-  the most relevant first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter* on an
-  incident to open its summary and centre the map on it.
-- The map shows at most 1,000 incidents, the most relevant first. If more match, it says so: narrow
-  the filters to see the rest.
+  the newest reported first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter*
+  on an incident to open its summary and centre the map on it.
+- **What it draws:** the incidents in the part of the map on screen. Each time you stop moving or
+  zooming, the map reads the incidents of the new part and draws them all, without the notice of
+  new reports: they are new to the screen, not to the city. It draws at most 1,000, the newest
+  reported, whatever their priority or status; if more match there, it says how many older ones it
+  left out: zoom in or narrow the filters to see the rest.
 - When no incident matches, the page says so and offers *Clear filters*; the map stays.
-- If a refresh fails, the markers you saw stay with a warning, and the map tries again on its own.
-  If the base map cannot be loaded, the page says so; the filters and the list keep working.
+- If a refresh fails, also halfway through reading the incidents of a new part of the map, the
+  markers you saw stay with a warning, and the map tries again on its own.
+  If the server cannot be reached, one warning above the map covers the map, the summary and
+  *Latest reported*, with one *Try again* that reads the three again; the focus then goes to the
+  line that counts the incidents. If the map was read but another part cannot reach the server, or
+  fails for another reason, that part keeps its own warning. If the base map cannot be loaded, the
+  page says so; the filters and the list keep working.
 
 ### When something fails
 
@@ -583,18 +627,19 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     an email does not lose a change; the name of another account opens that one instead. Change the name or the role and select *Save changes*.
     Only what you changed is sent, so a change another administrator made to a different field at
     the same time is kept; if you both change the same field, the last save wins. A role change
-    reaches the person at the latest about 15 minutes later, when their session refreshes. Your
-    own new name shows in the menu as soon as it is saved.
+    asks you to confirm first, and reaches the person at the latest about 15 minutes later, when
+    their session refreshes. Your own new name shows in the menu as soon as it is saved.
   - *Deactivate account* asks you to confirm. The person cannot sign in any more, and their open
     sessions end within about 15 minutes. Accounts are never deleted: incidents and the audit log
     keep referring to them. *Reactivate account* lets them sign in again.
   - **Second factor:** in an opened staff account, *Reset second factor* is for a person who lost
     their phone, or whose code step is locked after 100 wrong codes in a row (the audit log shows
     *Second factor locked*; if they did not type those codes, ask them to change their password
-    too). Write the reason (it is kept in the audit log, so write no personal data) and
-    confirm. Their sessions end within about 15 minutes and they set up the second factor again at
-    their next sign-in. If you are the last administrator and lose your own phone, the maintainer
-    follows the emergency procedure of the [deployment guide](deployment.md).
+    too). Write the reason under *Reason* (it is kept in the audit log, so write no personal data),
+    press *Reset second factor* and confirm in the dialog. Their sessions end within about 15
+    minutes and they set up the second factor again at their next sign-in. If you are the last
+    administrator and lose your own phone, the maintainer follows the emergency procedure of the
+    [deployment guide](deployment.md).
   - You cannot change your own role or deactivate yourself, and a citizen account keeps its role.
   - A technician with incidents *In progress* keeps the account and the role until they resolve
     them, because nobody else can: the panel says so and names up to five of them. Incidents only
@@ -641,9 +686,11 @@ with the status they have now, and never shows who reported them or where exactl
    line in the first column: open it with *Data > From Text/CSV* instead, with a comma as the
    delimiter and a dot as the decimal separator.
 
-If the days are not valid, the message says why under the dates and nothing is asked. If the
-report or the file cannot be loaded, the page says so: *Try again* reloads the report, and
-*Download CSV* can be chosen again; no file is saved when the download fails.
+If the days are not valid, nothing is asked and a message says why under the day at fault: under
+*From* when the first day is missing, and under *To (included)* when the last day is missing, comes
+before the first one or makes the period longer than 366 days. If the report or the file cannot be
+loaded, the page says so: *Try again* reloads the report, and *Download CSV* can be chosen again; no
+file is saved when the download fails.
 
 ## 📝 Keeping This Guide Up to Date
 

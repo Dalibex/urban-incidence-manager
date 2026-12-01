@@ -4,7 +4,7 @@ import { formatInstant } from '@urbanpulse/ui';
 import { describe, expect, it } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 
@@ -43,7 +43,7 @@ function open(incident: Incident) {
     fetch: fakeApi({
       'GET /categories': () => json(200, []),
       [`GET /incidents/${incident.id}`]: () => json(200, incident),
-      [`GET /incidents/${incident.id}/status-changes`]: () => json(200, []),
+      [`GET /incidents/${incident.id}/status-changes`]: () => json(200, onePage([])),
       [`GET /incidents/${incident.id}/attachments`]: () => json(200, []),
       [`GET /incidents/${incident.id}/urban-context`]: () =>
         json(200, { status: 'UNAVAILABLE', capturedAt: null, weather: null }),

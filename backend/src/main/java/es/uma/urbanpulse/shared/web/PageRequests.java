@@ -30,6 +30,23 @@ public final class PageRequests {
      */
     public static PageRequest of(
             int page, int size, String sort, Set<String> sortable, Sort defaultSort) {
+        requireReachable(page, size);
+        return PageRequest.of(page, size, order(sort, sortable, defaultSort).and(Sort.by(ID)));
+    }
+
+    /**
+     * The page of a listing with one fixed order, which takes no {@code sort} parameter.
+     *
+     * @param order the order before {@code id}; {@link Sort#unsorted()} to order by {@code id}
+     *     alone
+     * @throws MalformedRequestException if the page starts past the last row a query can skip
+     */
+    public static PageRequest of(int page, int size, Sort order) {
+        requireReachable(page, size);
+        return PageRequest.of(page, size, order.and(Sort.by(ID)));
+    }
+
+    private static void requireReachable(int page, int size) {
         // JPA takes the first row as an int, so page × size must fit in one.
         if ((long) page * size > Integer.MAX_VALUE) {
             throw new MalformedRequestException(
@@ -37,7 +54,6 @@ public final class PageRequests {
                             + Integer.MAX_VALUE
                             + ".");
         }
-        return PageRequest.of(page, size, order(sort, sortable, defaultSort).and(Sort.by(ID)));
     }
 
     private static Sort order(String sort, Set<String> sortable, Sort defaultSort) {

@@ -843,20 +843,25 @@ paths:
       operationId: listTechnicians
       summary: List the active technicians
       description: |
-        Enabled technicians, ordered by name and then by id, for the assignment form. It is not
-        paginated yet, although the list has no upper bound. Planned: #360. It returns only what the
-        form needs, without emails.
+        One page of the enabled technicians, for the assignment form (#360). It returns only what
+        the form needs, without emails.
+
+        Ordered by name and then by id; there is no `sort`, which returns `400` like any parameter
+        the operation does not declare.
 
         Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
       responses:
         "200":
-          description: The enabled technicians.
+          description: One page of the enabled technicians.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/TechnicianSummary"
+                $ref: "#/components/schemas/TechnicianPageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1699,16 +1704,22 @@ paths:
         the file name or the declared `Content-Type`. The size and the number of files per incident
         come from configuration (`EVIDENCE_MAX_FILE_SIZE`, `EVIDENCE_MAX_FILES_PER_INCIDENT`).
 
-        A file over the size limit returns `413`. Another type, or too many files, returns `422`.
-        A body that is not valid `multipart/form-data` returns `400`.
+        A file over the size limit returns `413`. Another type, an image over 25 megapixels
+        (its width times its height, read from the header of a JPEG, PNG or WebP, ADR-0027), or too
+        many files, returns `422`, before anything is stored. An image the storage refuses itself,
+        such as one whose header cannot be read, returns `422` too, and nothing is recorded: the
+        same file would be refused again. A body that is not valid `multipart/form-data` returns
+        `400`.
 
         The same content uploaded again to the same incident, such as a retry, stores nothing new
         and returns `200` with the existing attachment, so a client can retry safely. For a
         `CITIZEN`, the existing attachment may be one uploaded by staff, with the `fileName` staff
         gave it, which they cannot list or download (an accepted limit, see `docs/security.md`).
 
-        If the storage fails, it returns `500`, no attachment is recorded and the incident stays as
-        it was.
+        If the storage is down, too slow or limiting the calls, it returns `503` with the code
+        `STORAGE_UNAVAILABLE` and `Retry-After`; any other failure of the storage returns `500`. In
+        both cases no attachment is recorded and the incident stays as it was. The upload is never
+        retried by the backend: the client may send the same photo again.
 
         Roles: `CITIZEN` (own incidents, only while `REPORTED`; later it returns `409` with the code
         `ATTACHMENT_NOT_ALLOWED`), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
@@ -1757,6 +1768,8 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
         "500":
           $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
 
   /attachments/{attachmentId}/content:
     get:
@@ -1768,6 +1781,17 @@ paths:
         authorisation: the same rules as `listIncidentAttachments` apply to the incident of the
         attachment, with the same `404` rule. A `CITIZEN` asking for a photo of their incident that
         they did not upload gets `404` too, as if it did not exist.
+
+        The backend reads the file from the storage and sends it itself, with
+        `Cache-Control: no-store`: no URL of the storage provider is ever returned (ADR-0027). If
+        the storage is down or too slow, it returns `503` `STORAGE_UNAVAILABLE`.
+
+        Downloads of photos and thumbnails (`getAttachmentThumbnail` counts too) have two daily
+        budgets, so the monthly credits of the storage provider last the month: 500 MB for every
+        user together and 200 MB for each user, so one account cannot use up the day of everyone.
+        The download that crosses one is served; after it, until that day ends, it returns `429`
+        `TOO_MANY_ATTEMPTS` with `Retry-After`. Downloads at the same time can end a day a little
+        over a budget.
 
         Roles: the same as `listIncidentAttachments`.
       parameters:
@@ -1796,8 +1820,12 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
 
   /attachments/{attachmentId}/thumbnail:
     get:
@@ -1813,7 +1841,8 @@ paths:
 
         It reveals nothing the photo does not: the same rules, the same `404` and the same headers
         as `getAttachmentContent`. A `CITIZEN` asking for the thumbnail of a photo of their incident
-        that they did not upload gets `404`.
+        that they did not upload gets `404`. It counts against the same daily download budgets, with
+        the same `429`.
 
         Roles: the same as `listIncidentAttachments`.
       parameters:
@@ -1842,8 +1871,12 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
 
   # --- incidents: reference data and map ---------------------------------------------------------
 
@@ -1880,11 +1913,16 @@ paths:
       summary: List the positions of incidents for the map
       description: |
         A lightweight list for the map, with the same filters and the same scope as `listIncidents`
-        and an optional bounding box (#195). It is not paginated yet (Planned: #360): the server
-        returns at most 1,000 items for the whole view, puts the most relevant first
-        (priority from `HIGH` to none, then newest) and sets `truncated` when it left some out. An
-        empty result is `200`. An unknown parameter, or one without a value, returns `400`, like
-        `listIncidents`.
+        and an optional bounding box (#195), one page at a time (#360). An empty result is `200`. An
+        unknown parameter, or one without a value, returns `400`, like `listIncidents`.
+
+        The pages are ordered by the incident's internal key only, descending: the newest reported
+        first, whatever their priority or status; there is no `sort`, which returns `400`. A client
+        that stops before the last page keeps the newest incidents. The pages are not a snapshot: an
+        incident reported while a client reads them moves the rest one place, so the last position of
+        a page comes again first on the next, and an incident whose status or priority changes
+        between two pages can leave or join the filters, so one position is skipped or repeated. A
+        client that reads several pages drops the repeats by `id`.
 
         The bounding box takes all four parameters or none, and its edges are included. It uses named
         limits instead of a list of four numbers, so its order cannot be mistaken. A minimum over its
@@ -1904,6 +1942,8 @@ paths:
         - $ref: "#/components/parameters/DepartmentIdFilter"
         - $ref: "#/components/parameters/DistrictFilter"
         - $ref: "#/components/parameters/TextSearch"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
         - name: minLatitude
           in: query
           description: South limit of the bounding box, WGS 84 latitude in decimal degrees.
@@ -1942,11 +1982,11 @@ paths:
             examples: [-4.34]
       responses:
         "200":
-          description: The positions, the most relevant first.
+          description: One page of the positions, the newest reported first.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/IncidentLocationListResponse"
+                $ref: "#/components/schemas/IncidentPositionPageResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1965,8 +2005,8 @@ paths:
         The indicators of the staff dashboard (#177), shown beside the map: how many incidents
         match, and how they split by status, priority, category and department. It takes the same
         filters and the same scope as `listIncidentLocations`, without the bounding box, so it
-        counts the incidents the map draws, also while the text search `q` narrows
-        them. Unlike the map it has no cap: it counts every one.
+        counts the incidents that match the filters of the map, also while the text search `q`
+        narrows them. It is not paginated: it counts every one in one answer.
         An unknown parameter, or one without a value, returns `400`, like `listIncidents`.
 
         Every group of a dimension adds up to `total`: they are read from one snapshot, so an
@@ -2212,25 +2252,28 @@ paths:
       operationId: listIncidentStatusChanges
       summary: Get the status history of an incident
       description: |
-        Every status change of the incident, oldest first. It is not paginated yet, although the
-        history has no upper bound: information requests, reassignments and reopening can repeat.
-        Planned: #360.
+        One page of the status changes of the incident, oldest first and then by id (#360): the
+        history has no upper bound, because information requests, reassignments and reopening can
+        repeat. There is no `sort`, which returns `400`.
 
         A citizen only gets the entries visible to them, with the reason only where ADR-0020 says
         the citizen sees it, and without the staff-only properties. Staff get every entry.
 
+        A citizen's pages and `totalElements` only count the entries visible to them, so none of
+        their pages is short.
+
         Roles: the same as `getIncident`, with the same `404` rule.
       parameters:
         - $ref: "#/components/parameters/IncidentId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
       responses:
         "200":
-          description: The status history.
+          description: One page of the status history.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/StatusChangeResponse"
+                $ref: "#/components/schemas/StatusChangePageResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2860,6 +2903,18 @@ components:
           description: "`false` disables the account and `true` enables it again."
           examples: [false]
 
+    TechnicianPageResponse:
+      type: object
+      description: One page of the enabled technicians.
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/TechnicianSummary"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+
     TechnicianSummary:
       type: object
       description: An enabled technician, as the assignment form shows it.
@@ -3446,6 +3501,18 @@ components:
         after:
           $ref: "#/components/schemas/ClassificationValues"
 
+    StatusChangePageResponse:
+      type: object
+      description: One page of the status history of an incident.
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusChangeResponse"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+
     ClassificationChangePageResponse:
       type: object
       description: One page of classification changes.
@@ -3683,20 +3750,17 @@ components:
           description: WGS 84 longitude in decimal degrees.
           examples: [-4.4214]
 
-    IncidentLocationListResponse:
+    IncidentPositionPageResponse:
       type: object
-      description: The positions for the map, at most 1,000.
-      required: [content, truncated]
+      description: One page of the positions for the map.
+      required: [content, page]
       properties:
         content:
           type: array
-          maxItems: 1000
           items:
             $ref: "#/components/schemas/IncidentPosition"
-        truncated:
-          type: boolean
-          description: "`true` when more incidents match than the cap allows, so some are left out."
-          examples: [false]
+        page:
+          $ref: "#/components/schemas/PageMetadata"
 
     IncidentStatisticsResponse:
       type: object
@@ -4144,6 +4208,28 @@ components:
               - field: location.latitude
                 message: must be between -90 and 90
 
+    StorageUnavailable:
+      description: >-
+        The storage of the photos is down, too slow or limiting the calls. Code:
+        `STORAGE_UNAVAILABLE`. Nothing was stored and no attachment was recorded; the client may try
+        again after `Retry-After`. Creating a report never depends on it.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            code: STORAGE_UNAVAILABLE
+            detail: The photos are not available now. Try again in a few minutes.
+            instance: /api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e/attachments
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
     TooManyRequests:
       description: Too many attempts in a short time. `Retry-After` says when to try again.
       headers:

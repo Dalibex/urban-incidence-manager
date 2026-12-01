@@ -177,7 +177,7 @@ class IncidentClosureApiIT {
                 .andExpect(jsonPath("$.status").value("CLOSED"))
                 .andExpect(jsonPath("$.closedAt").isNotEmpty());
         String history = citizenHistoryText(incident);
-        List<Map<String, Object>> entries = JsonPath.read(history, "$");
+        List<Map<String, Object>> entries = JsonPath.read(history, "$.content");
         assertThat(entries)
                 .extracting(entry -> entry.get("newStatus"))
                 .containsExactly("REPORTED", "RESOLVED", "CLOSED");
@@ -301,7 +301,7 @@ class IncidentClosureApiIT {
                 .andExpect(status().isOk());
 
         String history = citizenHistoryText(incident);
-        List<Map<String, Object>> entries = JsonPath.read(history, "$");
+        List<Map<String, Object>> entries = JsonPath.read(history, "$.content");
         assertThat(entries)
                 .extracting(entry -> entry.get("newStatus"))
                 .containsExactly("REPORTED", "RESOLVED", "REOPENED");

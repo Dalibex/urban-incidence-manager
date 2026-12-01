@@ -11,11 +11,15 @@
 on it. Today the map cannot show that:
 
 - The web map reads its data again every 15 seconds (`MAP_REFRESH_INTERVAL_MS` in
-  `frontend/apps/web/src/incidents/incident-queries.ts`, #196). Each refresh sends three requests:
-  the positions (`GET /incident-locations`, up to 1,000), the counts of the dashboard
-  (`GET /incident-statistics`, #177) and the latest five incidents (`GET /incidents`), plus the
-  detail of the selected incident when one is open. TanStack Query stops the timer while the tab
-  is hidden.
+  `frontend/apps/web/src/incidents/incident-queries.ts`, #196). Each refresh reads the positions of
+  the area on screen (`GET /incident-locations` with its bounding box) in 1 to 10 pages of 100
+  (`MAP_MAX_PAGES`, #360), the counts of the dashboard (`GET /incident-statistics`, #177) and the
+  latest five incidents (`GET /incidents`), plus the detail of the selected incident when one is
+  open. TanStack Query stops the timer while the tab is hidden.
+- The pages come newest reported first, so with more than 1,000 incidents in the area the map
+  draws the 1,000 newest and says how many it leaves out. That cap is the client's, per area; the
+  API has none. A move or a zoom is a new area, read again from its first page, and the map reads
+  nothing until it reports its area.
 - With a refresh every *T* seconds, a change waits between 0 and *T* seconds for the next one,
   plus the response time: the p95 of the delay is about 0.95 *T* plus the response. With 15
   seconds, it is about 14.5 seconds.
@@ -36,7 +40,9 @@ every incident:
 
 - A map request holds one of the 10 database connections for about 100 ms (experiment 3), and the
   counts take about 1.4 times as long (experiment 1). The first page of a list takes about 17 ms
-  (QA-1). So one refresh of one operator's map holds a connection for about 0.26 seconds.
+  (QA-1). So one refresh of one operator's map holds a connection for about 0.26 seconds. These
+  numbers are from before #360, when the map read up to 1,000 positions of the whole city in one
+  request; the paged read of the area on screen has not been measured.
 - The staff mix saturates at 125–140 requests per second, and the limit is the 10 connections of
   PostgreSQL, not the backend (experiment 2).
 - With 40 users on the map, at one map request per second each, the p95 of a citizen's report
@@ -93,13 +99,17 @@ The web map **asks every 2 seconds only for the incidents that changed** since i
 with the same filters as the map, and keeps the full refresh every 15 seconds as the source of
 truth. No new channel, connection type or index is added.
 
-- **Endpoint.** `GET /api/v1/incident-changes?since=<cursor>&<the filters of the map>`, an ordinary
-  JSON operation. It enters `docs/api/openapi.yml` first, in the pull request that builds it, with
-  its final name.
+- **Endpoint.** `GET /api/v1/incident-changes?since=<cursor>&<the filters of the map>&<its area>`,
+  an ordinary JSON operation. It enters `docs/api/openapi.yml` first, in the pull request that
+  builds it, with its final name.
+- **Only the area on screen.** The question carries the same bounding box as
+  `GET /incident-locations` (`minLatitude`, `minLongitude`, `maxLatitude`, `maxLongitude`), so it
+  never brings a marker the map does not draw. A move or a zoom is a new area: the map reads its
+  positions again and asks for the changes of the new area from the instant of that read.
 - **What changed** is read from `incident.updated_at` with its existing index, so it covers new
   reports, transitions, classifications and priorities alike. The answer has two lists:
-  - the changed incidents that match the filters, each as an `IncidentPosition` (id, status,
-    priority, position) with its `version`;
+  - the changed incidents that match the filters and the area, each as an `IncidentPosition` (id,
+    status, priority, position) with its `version` and whether it was reported since the cursor;
   - the ids of the changed incidents that no longer match, so the client removes their markers.
 
   The filters and the permissions are applied on the server, with the same code as
@@ -129,7 +139,13 @@ truth. No new channel, connection type or index is added.
   refresh nor a repeated change takes a marker back. It keeps versions only for the markers it
   shows.
 - **What the client does with an answer.** It adds or updates the markers of the first list and
-  removes those of the second, with no other request. If the incident is the one selected, it reads
+  removes those of the second, with no other request.
+- **The cap of 1,000 is kept.** When the map holds 1,000 positions, an incident reported since the
+  cursor is newer than all of them: it is added and the oldest reported position, the last in the
+  order of the read, is removed, so the map keeps the 1,000 newest of the area. A changed incident
+  that is not on the map and was reported earlier (one that starts to match the filters) waits for
+  the 15-second refresh, because the map cannot tell whether it is among the 1,000 newest. Below
+  the cap every incident of the first list is added. If the incident is the one selected, it reads
   its detail again, so the panel never shows an older status than its marker. The counts of the
   dashboard and the latest five keep the 15-second refresh, and may be up to 15 seconds behind the
   markers.
@@ -203,8 +219,9 @@ truth. No new channel, connection type or index is added.
     the last few minutes. The pull request decides whether this operation is left out of the access
     log. They count against no rate limit today (nginx limits only the sign-in operations).
   - `IncidentPosition` changes: the generated clients get a `version` field.
-  - With the map at its cap of 1,000 positions, an added marker can make it show one more than the
-    cap until the next full refresh.
+  - With the map at its cap of 1,000 positions, each new report removes one marker as well as
+    adding one, and an older incident that starts to match the filters waits for the 15-second
+    refresh.
   - A change whose transaction outlasts the overlap, or one that arrives in a truncated answer,
     waits for the 15-second refresh.
   - With more than one backend replica, the overlap must also cover the difference between their

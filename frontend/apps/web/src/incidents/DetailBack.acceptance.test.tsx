@@ -5,7 +5,7 @@ import type { Role } from '@urbanpulse/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { incidentPath, PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 
 // Tests of #433: a detail opened with no origin (a direct link, the audit log, a reload that asks
 // to sign in again) leads back to the list with the filters the user last used on it, not to its
@@ -65,7 +65,7 @@ function api(user: { id: string; role: Role } = OPERATOR) {
     'GET /categories': () => json(200, []),
     'GET /departments': () => json(200, []),
     [`GET /incidents/${INCIDENT.id}`]: () => json(200, INCIDENT),
-    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, []),
+    [`GET /incidents/${INCIDENT.id}/status-changes`]: () => json(200, onePage([])),
     [`GET /incidents/${INCIDENT.id}/classification-changes`]: () => json(200, NO_PAGE),
     [`GET /incidents/${INCIDENT.id}/comments`]: () => json(200, NO_PAGE),
     [`GET /incidents/${INCIDENT.id}/attachments`]: () => json(200, []),

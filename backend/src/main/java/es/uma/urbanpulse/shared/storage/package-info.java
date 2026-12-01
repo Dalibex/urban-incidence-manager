@@ -1,9 +1,10 @@
 /**
- * Storage of the evidence files outside the relational database (ADR-0013). The rest of the code
- * only knows {@link es.uma.urbanpulse.shared.storage.StorageService}; {@link
- * es.uma.urbanpulse.shared.storage.LocalFsStorage} keeps the files on the {@code evidence_data}
- * volume. The keys are generated here, never taken from the client, and are not public URLs.
+ * Storage of the evidence files outside the relational database (ADR-0027). The rest of the code
+ * only knows {@link es.uma.urbanpulse.shared.storage.StorageService}; {@code STORAGE_PROVIDER}
+ * chooses {@link es.uma.urbanpulse.shared.storage.LocalFsStorage}, the {@code evidence_data}
+ * volume, or {@code CloudinaryStorage}. The keys are generated here, never taken from the client,
+ * are the same in every provider and are not public URLs.
  *
- * <p>Decisions: ADR-0010, ADR-0013 ({@code docs/adr/}).
+ * <p>Decisions: ADR-0010, ADR-0027 ({@code docs/adr/}).
  */
 package es.uma.urbanpulse.shared.storage;

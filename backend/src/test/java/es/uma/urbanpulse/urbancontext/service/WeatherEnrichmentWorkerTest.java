@@ -10,6 +10,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import es.uma.urbanpulse.shared.logging.IncidentLogContext;
 import es.uma.urbanpulse.urbancontext.entity.UrbanContextStatus;
 import es.uma.urbanpulse.urbancontext.entity.Weather;
 import es.uma.urbanpulse.urbancontext.repository.PendingContext;
@@ -20,13 +21,16 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
+import org.slf4j.MDC;
 import org.springframework.data.domain.Limit;
 
 /** The outcomes of one run of the weather worker, with its collaborators replaced. */
@@ -69,7 +73,8 @@ class WeatherEnrichmentWorkerTest {
         return new PendingContext(
                 NEXT_ID.incrementAndGet(),
                 GEOMETRY.createPoint(new Coordinate(-4.42, 36.72)),
-                NOW.minusSeconds(secondsAgo).atOffset(ZoneOffset.UTC));
+                NOW.minusSeconds(secondsAgo).atOffset(ZoneOffset.UTC),
+                UUID.randomUUID());
     }
 
     private void givenPending(PendingContext... pending) {
@@ -114,6 +119,28 @@ class WeatherEnrichmentWorkerTest {
         worker.enrichPending();
 
         verify(contexts).findOldestPending(Limit.of(BATCH_SIZE));
+    }
+
+    // #365: the lines written while fetching a weather say which incident it belongs to.
+    @Test
+    void eachContextRunsWithItsIncidentInTheLogContextAndLeavesNoneBehind() {
+        var first = pending(60);
+        var second = pending(30);
+        givenPending(first, second);
+        var incidentsSeen = new ArrayList<String>();
+        when(provider.currentWeather(anyDouble(), anyDouble()))
+                .thenAnswer(
+                        call -> {
+                            incidentsSeen.add(MDC.get(IncidentLogContext.MDC_KEY));
+                            return reading(0, 1.0);
+                        });
+        when(writer.complete(any(), any(), any(), any(), any())).thenReturn(true);
+
+        worker.enrichPending();
+
+        assertThat(incidentsSeen)
+                .containsExactly(first.incidentId().toString(), second.incidentId().toString());
+        assertThat(MDC.get(IncidentLogContext.MDC_KEY)).isNull();
     }
 
     @Test

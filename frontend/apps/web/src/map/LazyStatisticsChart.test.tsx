@@ -21,10 +21,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The figures of the table a chart falls back to, as "label count". */
+/** The figures of the table a chart falls back to, as "label count", without its header. */
 function tableRows(): string[] {
   return within(screen.getByRole('table'))
     .getAllByRole('row')
+    .slice(1)
     .map((row) => row.textContent ?? '');
 }
 
@@ -40,6 +41,7 @@ describe('dashboard chart that cannot be shown', () => {
 
     render(<LazyStatisticsChart chart={CHART} />);
 
+    // While it loads, the skeleton tells a screen reader what is coming.
     expect(screen.getByText('Loading the chart…')).toBeDefined();
     expect(await screen.findByText(CHART_UNAVAILABLE)).toBeDefined();
     expect(tableRows()).toEqual(['Pavement2', 'Not classified1']);

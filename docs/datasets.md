@@ -359,6 +359,53 @@ query, the expiry inside a transaction rolled back), on PostgreSQL 18.6 with Pos
 (`postgis/postgis:18-3.6`) in Docker Desktop, limited to 4 CPUs and 8 GB, on commit `e6a8ce0` plus
 this change, on 2026-11-22.
 
+#### Map Area
+
+`V26__incidents_index_location_geometry.sql` (#360) adds `ix_location_coordinates_geometry`, a GiST
+index on `coordinates::geometry`, for the bounding box of the map positions. The web map reads up to
+ten pages of 100 positions of the part of the map on screen, each page with its count, every 15
+seconds. The box compared `ST_X` and `ST_Y` of the position with the limits, which no index serves,
+so each page and each count read every location. It now asks whether the bounding box of the
+position overlaps the envelope of the limits, `geometry(coordinates) && ST_MakeEnvelope(...)`, which
+the new index serves; `ix_location_coordinates` is on the geography, whose edges are great circles.
+JPA cannot write `&&`, so `BoundingBoxOverlapFunction` registers it as a Hibernate function. The box
+of a point is the point, so a position on an edge is inside, as the API documents.
+
+The queries are the operator's: *City* is the box of the whole city (36.62 to 36.82, -4.62 to -4.22)
+with the default filters of the map (every status but `REJECTED` and `CLOSED`, 31,532 incidents, all
+inside); *Screen* is the box the map reports at its first zoom in an 800 by 600 window (36.684 to
+36.756, -4.456 to -4.384) without filters, which holds 73,847 incidents; *District* is a box of about
+900 by 650 metres in the centre (36.717 to 36.723, -4.425 to -4.415) with the default filters, which
+holds 4,224.
+
+| Query | Before | `ST_Intersects` | `&&` |
+| --- | --- | --- | --- |
+| *City*, page 10 of 100 | 221 ms, parallel seq scan of `location`, 100,000 probes of `incident` and a sort of 31,532 rows | 17 ms, walks `incident_pkey` and checks each location | the same plan |
+| *City*, its count | 102 ms, the same seq scan | 58 ms, seq scan of `incident` and a probe of each location | 40 ms |
+| *Screen*, its count | the same seq scan | 189 ms, the exact test on each of the 73,847 points | 40 ms |
+| *District*, page 10 of 100 | the same seq scan | 16 ms, walks `incident_pkey` | the same plan |
+| *District*, its count | the same seq scan | 61 ms, bitmap scan of the new index | 10 ms |
+| The ten pages of *City* over HTTP, each with its count | 4.6 s, 411 to 486 ms a page, measured in the browser on the pull request | 0.95 s | 0.40 s, 40 ms a page |
+| The ten pages of *Screen* over HTTP | — | 2.3 s in the browser, 196 to 323 ms a page | 0.44 s; 41 to 44 ms a page in the browser |
+| The ten pages of *District* over HTTP | — | 0.58 s | 0.23 s |
+
+Conditions: the same data as *Main Queries* above, `EXPLAIN (ANALYZE)` with the cache warm, and the
+HTTP times from a script that reads the ten pages twice against the backend on the same machine,
+with the second run given, and from the browser's network timings for *Screen*; on PostgreSQL 18.6
+with PostGIS 3.6 in Docker Desktop, on commit `c42b3c6` plus this change, on 2026-11-30.
+
+What the measurements decided:
+
+- `&&` and `ST_Intersects` return the same positions for a point and an envelope (checked on the
+  100,000 locations), but `ST_Intersects` adds an exact test of each row on top of the index, which
+  costs most in the counts of large areas.
+- The page is now fast; most of each request is its count. The same pages without a box take about
+  12 ms each over HTTP.
+- The planner needs the statistics of the indexed expression: without them it takes any box for a
+  few rows, reads the new index and sorts every location again, about 350 ms a page. `ANALYZE`
+  gathers them, so V26 runs it after creating the index instead of waiting for autovacuum.
+- The index takes 4 MB with 100,000 locations.
+
 ### Quality-attribute experiments (#176)
 
 The four experiments of the quality-attribute practice, run with k6 and seen in Grafana next to the

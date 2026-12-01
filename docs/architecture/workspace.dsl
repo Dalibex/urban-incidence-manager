@@ -95,7 +95,7 @@ workspace "UrbanPulse" "C4 Model" {
                 }
                 notifications = component "notifications" "Notifications created on incident status changes and their delivery status; email (Brevo) and push (Expo push service) adapters behind one sender interface per channel." "Spring Service / Spring Data JPA" {
                     tags "Notifications"
-                    url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0019-notification-delivery-providers.md
+                    url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0031-push-and-email-notifications.md
                 }
                 analytics = component "analytics" "Read-only indicators, zone analysis and reports; owns no tables." "Spring Service" {
                     tags "Analytics"
@@ -141,10 +141,10 @@ workspace "UrbanPulse" "C4 Model" {
                 url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0017-reverse-proxy.md
             }
 
-            ### 7. CONTAINER: EVIDENCE STORAGE (ADR-0013, SUPERSEDED BY ADR-0027; THE VOLUME UNTIL #344)
-            evidence_storage = container "Evidence Storage" "Evidence binaries outside PostgreSQL in the evidence_data volume mounted in the backend, accessed only through StorageService with server-generated keys; replaced by Cloudinary when #344 is built (ADR-0027)." "Docker named volume (LocalFsStorage)" {
+            ### 7. CONTAINER: EVIDENCE STORAGE (ADR-0027, ACCEPTED; THE LOCAL PROVIDER)
+            evidence_storage = container "Evidence Storage" "Evidence binaries outside PostgreSQL in the evidence_data volume mounted in the backend, accessed only through StorageService with server-generated keys. The provider of development and the tests, and of the deployment while STORAGE_PROVIDER=local; with cloudinary the photos live in Cloudinary under the same keys (ADR-0027)." "Docker named volume (LocalFsStorage)" {
                 tags "Storage"
-                url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0013-evidence-storage.md
+                url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0027-evidence-in-an-external-image-service.md
             }
 
             ### 8. CONTAINER: BASE MAP TILES BUILDER (ADR-0016, ACCEPTED)
@@ -181,16 +181,16 @@ workspace "UrbanPulse" "C4 Model" {
         }
 
         brevo = softwareSystem "Brevo" "Transactional email API (EU-based provider)." {
-            tags "ExternalAPI,Proposed"
-            url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0019-notification-delivery-providers.md
-        }
-
-        expoPush = softwareSystem "Expo push service" "Push notifications to the citizen app; delivers on Android through Firebase Cloud Messaging." {
-            tags "ExternalAPI,Proposed"
+            tags "ExternalAPI"
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0031-push-and-email-notifications.md
         }
 
-        cloudinary = softwareSystem "Cloudinary" "Stores the evidence photos as authenticated assets; only the backend reads them, so no provider URL reaches a client. Not used until #344 is built (ADR-0027)." {
+        expoPush = softwareSystem "Expo push service" "Push notifications to the citizen app; delivers on Android through Firebase Cloud Messaging." {
+            tags "ExternalAPI"
+            url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0031-push-and-email-notifications.md
+        }
+
+        cloudinary = softwareSystem "Cloudinary" "Stores the evidence photos as authenticated assets when STORAGE_PROVIDER=cloudinary; only the backend reads them, through a signed URL it never returns, so no provider URL reaches a client (ADR-0027)." {
             tags "ExternalAPI"
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0027-evidence-in-an-external-image-service.md
         }
@@ -313,8 +313,10 @@ workspace "UrbanPulse" "C4 Model" {
                     }
                     postgres_volume = infrastructureNode "postgres-data" "Mounted in postgres at /var/lib/postgresql" "Docker named volume"
                     sources_volume = infrastructureNode "tiles-sources" "The OpenStreetMap downloads, reused between runs" "Docker named volume"
-                    prometheus_service = infrastructureNode "prometheus" "Profile observability, published on 127.0.0.1:9090. Stores the k6 results and the backend's metrics (ADR-0023)" "prom/prometheus"
-                    grafana_service = infrastructureNode "grafana" "Profile observability, published on 127.0.0.1:3000. Two provisioned dashboards: k6 and the backend (ADR-0023)" "grafana/grafana"
+                    prometheus_service = infrastructureNode "prometheus" "Profile observability, published on 127.0.0.1:9090. Stores the k6 results and the backend's metrics, and computes the SLIs of DD-004 as recording rules (ADR-0023, #366)" "prom/prometheus"
+                    grafana_service = infrastructureNode "grafana" "Profile observability, published on 127.0.0.1:3000. Provisioned dashboards: k6, the SLIs, the backend and its logs (ADR-0023, ADR-0030, #366)" "grafana/grafana"
+                    loki_service = infrastructureNode "loki" "Profile observability, not published. Keeps the backend's structured logs for 7 days (ADR-0030)" "grafana/loki"
+                    alloy_service = infrastructureNode "alloy" "Profile observability, not published. Reads the backend container's stdout through the Docker socket (ADR-0030)" "grafana/alloy"
                 }
                 k6 = infrastructureNode "k6" "The load tests of backend/load-tests, run from the developer's terminal (ADR-0023)" "k6"
                 vite = infrastructureNode "Vite development server" "pnpm dev:web on port 5173 (--host to reach it from a phone). Serves the SPA and frontend/apps/web/public/tiles, and proxies /api to the backend (API_PROXY_TARGET)." "Vite on Node.js"
@@ -336,7 +338,10 @@ workspace "UrbanPulse" "C4 Model" {
             developer_machine.k6 -> developer_machine.compose.backend_service.backend_instance "Sends the load of each experiment to /api" "HTTP"
             developer_machine.k6 -> developer_machine.compose.prometheus_service "Sends its results by remote write" "HTTP"
             developer_machine.compose.prometheus_service -> developer_machine.compose.backend_service.backend_instance "Scrapes /actuator/prometheus every 5 seconds" "HTTP"
-            developer_machine.compose.grafana_service -> developer_machine.compose.prometheus_service "Queries the k6 results and the backend's metrics" "HTTP"
+            developer_machine.compose.grafana_service -> developer_machine.compose.prometheus_service "Queries the k6 results, the backend's metrics and the SLIs" "HTTP"
+            developer_machine.compose.alloy_service -> developer_machine.compose.backend_service.backend_instance "Reads its stdout, one JSON object per line" "Docker socket"
+            developer_machine.compose.alloy_service -> developer_machine.compose.loki_service "Pushes the log lines" "HTTP"
+            developer_machine.compose.grafana_service -> developer_machine.compose.loki_service "Queries the logs by requestId and incidentId" "HTTP"
         }
 
         # The deployed system decided by ADR-0011 and ADR-0017: docker-compose.yaml at the
@@ -347,10 +352,10 @@ workspace "UrbanPulse" "C4 Model" {
                     web_service = deploymentNode "web" "The only published port, HTTP_PORT (8000 by default). HTTP only: HTTPS is not set up yet (docs/deployment.md)" "Image built from frontend/Dockerfile (unprivileged nginx)" {
                         nginx_instance = containerInstance urbanpulse.nginx
                     }
-                    backend_service = deploymentNode "backend" "No published port and no route to the internet: internal network only; it reaches Open-Meteo and Nominatim through egress-proxy (ADR-0011)" "Image built from backend/Dockerfile" {
+                    backend_service = deploymentNode "backend" "No published port and no route to the internet: internal network only; it reaches Open-Meteo, Nominatim and Cloudinary through egress-proxy (ADR-0011). Its one-off processes copy-evidence and clean-evidence run the same image (ADR-0027)" "Image built from backend/Dockerfile" {
                         backend_instance = containerInstance urbanpulse.backend
                     }
-                    egress_proxy = infrastructureNode "egress-proxy" "The backend's only way out to the internet: lets it open an HTTPS tunnel to api.open-meteo.com and nominatim.openstreetmap.org and refuses everything else (ADR-0011, ADR-0018, ADR-0002)" "Squid, image built from egress-proxy/Dockerfile"
+                    egress_proxy = infrastructureNode "egress-proxy" "The backend's only way out to the internet: lets the backend and its evidence processes open an HTTPS tunnel to api.open-meteo.com, nominatim.openstreetmap.org, api.cloudinary.com and res.cloudinary.com and refuses everything else (ADR-0011, ADR-0018, ADR-0002, ADR-0027)" "Squid, image built from egress-proxy/Dockerfile"
                     evidence_volume = deploymentNode "evidence_data" "Mounted in backend at /app/storage" "Docker named volume" {
                         evidence_instance = containerInstance urbanpulse.evidence_storage
                     }
@@ -371,7 +376,7 @@ workspace "UrbanPulse" "C4 Model" {
             phone = deploymentNode "Phone" "Runs the citizen app; release builds allow HTTPS only" "Android or iOS" {
                 mobile_instance = containerInstance urbanpulse.frontend_mobile
             }
-            server.compose.backend_service.backend_instance -> server.compose.egress_proxy "Calls Open-Meteo and Nominatim through it" "HTTPS tunnel (CONNECT)"
+            server.compose.backend_service.backend_instance -> server.compose.egress_proxy "Calls Open-Meteo, Nominatim and Cloudinary through it" "HTTPS tunnel (CONNECT)"
 
             server.compose.db_service.postgres_instance -> server.compose.postgres_volume "Stores the database files" "Volume mount"
             server.compose.tiles_service.tiles_instance -> server.compose.tiles_volume "Writes malaga.pmtiles, the style, fonts and sprites" "Volume mount"

@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 
 import { GENERIC_ICON } from './category-icons';
 import {
-  chartDescription,
+  BAR_BAND_PX,
+  BAR_GAP_PX,
+  CHART_MARGIN_PX,
+  chartHeight,
   dashboardCharts,
   formatCount,
   NO_PRIORITY,
@@ -131,10 +134,14 @@ describe('reportedAgo', () => {
   });
 });
 
-describe('chartDescription', () => {
-  it('says the whole chart in words, for a screen reader', () => {
-    expect(chartDescription(dashboardCharts(STATISTICS)[0]!)).toBe(
-      'Incidents by status: Reported 3, Validated 0, Assigned 2.',
-    );
+describe('chartHeight', () => {
+  it('is the band of each bar and the margins around them', () => {
+    expect(chartHeight(0)).toBe(2 * CHART_MARGIN_PX);
+    expect(chartHeight(3)).toBe(2 * CHART_MARGIN_PX + 3 * BAR_BAND_PX);
+  });
+
+  it('keeps a bar at 24 px with a 2 px gap between neighbours', () => {
+    expect(BAR_BAND_PX - BAR_GAP_PX).toBe(24);
+    expect(BAR_GAP_PX).toBe(2);
   });
 });

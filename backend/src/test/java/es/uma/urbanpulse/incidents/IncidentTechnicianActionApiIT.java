@@ -372,7 +372,7 @@ class IncidentTechnicianActionApiIT {
                         .andReturn()
                         .getResponse()
                         .getContentAsString();
-        List<Map<String, Object>> entries = JsonPath.read(history, "$");
+        List<Map<String, Object>> entries = JsonPath.read(history, "$.content");
         assertThat(entries)
                 .extracting(entry -> entry.get("newStatus"))
                 .containsExactly("REPORTED", "ASSIGNED", "IN_PROGRESS", "RESOLVED");

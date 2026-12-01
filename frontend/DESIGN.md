@@ -35,8 +35,7 @@ worded, and the *UI done* checklist a pull request ticks.
 
 **Supported widths.** The web app is designed for windows of 1024 px or more. At 640 px or
 narrower (`breakpoints.narrow`) the side panel becomes a bar above the page, and nothing breaks
-down to 320 px (WCAG 1.4.10, reflow). One exception remains: the notice of the map when its base
-map fails runs under the zoom controls at narrow widths (Planned: #384).
+down to 320 px (WCAG 1.4.10, reflow).
 
 Both are in English, show dates and times in the time zone of Málaga, and are light mode only.
 
@@ -109,7 +108,8 @@ above the account mix 15 % of `navTextStrong` into the ink.
 
 **Status colours** live in [`status-color.ts`](packages/ui/src/status-color.ts), one per status,
 also told apart under colour blindness. Each reaches at least **4.5:1** on both page colours
-([`status-color.test.ts`](packages/ui/src/status-color.test.ts)), and it is a mark beside the status
+([`status-color.test.ts`](packages/ui/src/status-color.test.ts)), and it colours the icon of the
+status (one per status, [`status-icon.ts`](packages/ui/src/status-icon.ts)) beside the status
 name, which is written in `text`.
 
 | Status | On `background` | On `surface` |
@@ -130,8 +130,7 @@ name, which is written in `text`.
   are drawn to be told apart. The mobile app keeps the font of its system.
 - **Scale** (`fontSizes`): `small` 14, `body` 16, `heading` 20, `title` 24, `pageTitle` 32. On the
   web a page has one `pageTitle` and its panels a `heading`; the mobile app titles with `title`.
-  Nothing is smaller than `small`, which is for labels, table headers and metadata. The charts of
-  the web dashboard and the names beside them still use 12 px (Planned: #384).
+  Nothing is smaller than `small`, which is for labels, table headers and metadata.
 - **Line height** (`lineHeights`): `body` 1.5 for text, `tight` 1.25 for titles and one-line
   controls. **Weight** (`fontWeights`): `regular`, `semibold` for labels and buttons, `bold` for
   titles.
@@ -152,8 +151,9 @@ name, which is written in `text`.
   a gallery. The photo viewer of the incident detail is the one layer wider than `dialog`: it takes
   90% of the window, and the photo up to 60% of the window's height, leaving room for its caption and
   buttons, because a photo needs the room.
-- **Icon size** (`iconSizes.small`): 20, the icon beside a name in the side panel
-  (`--icon-size-small`). The web draws its icons with Lucide.
+- **Icon size** (`iconSizes`): `small` 20, the icon beside a name in the side panel
+  (`--icon-size-small`); `inline` 16 (`--icon-size-inline`), an icon beside text, such as the one of
+  a status badge. The web draws its icons with Lucide.
 - **Breakpoints** (`breakpoints`): `narrow` 640, below which the side panel becomes a bar; `wide`
   900, from which the incident detail shows its actions in a second column. They are not CSS
   variables, because a media query cannot read one: the stylesheet writes the number and a test
@@ -195,9 +195,13 @@ apps is checked in review. An app may add what only its platform has, never rena
   (not part of the field's name) and, under the field, the `error` and then an optional `hint`. On
   the web the line of the error is always reserved, one line of `small` text, so nothing below
   jumps when an error appears. It validates when the field is left, not on every key, clears the
-  message as soon as the value is right, and announces the error.
-- **`StatusBadge`**: a dot in the status colour and the status name. The dot becomes an icon or a
-  shape per status, the same as the map markers (Planned: #384).
+  message as soon as it no longer applies (the value is right, or wrong in another way, whose
+  message waits for the field to be left), and announces the error. The mobile app has no required
+  state for screen readers, so there the name says it, as in *Email, required*: a hint would be
+  lost to anyone who turns hints off, and the mark itself is never read.
+- **`StatusBadge`**: the icon of the status in its colour, and the status name. The icons are in
+  [`status-icon.ts`](packages/ui/src/status-icon.ts), one per status, and the map markers carry
+  the same one.
 - **`LoadingSkeleton`**: the shape of what is loading, the size of what replaces it; screen readers
   hear what is loading, and a slow answer says so.
 - **`LoadFailure`**: what could not be loaded and *Try again*.
@@ -208,6 +212,11 @@ apps is checked in review. An app may add what only its platform has, never rena
   on the web and the system alert on the mobile app: the focus stays inside and returns to where
   it was, Escape, the back button or a click outside cancels, and the first focus is on *Cancel*
   when the action is destructive. The screen keeps it mounted and opens it with `open`.
+- **`Tooltip`** (web only, `apps/web/src/components/Tooltip.tsx`): a short text beside a control,
+  for the pointer after a short wait and at once on keyboard focus; Escape, leaving or blurring
+  closes it (WCAG 1.4.13). It never holds the only name of the control: when it repeats the name
+  (`repeatsName`) it is hidden from screen readers, otherwise the control points to it with
+  `aria-describedby`. The mobile app has no hover, so it has no tooltip.
 
 On the web, `StatusBadge`, `LoadingSkeleton` and `LoadFailure` live in `src/components` with the
 other shared components; the staff lists share their table, count and pagination in `src/lists`.

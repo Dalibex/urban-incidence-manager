@@ -6,7 +6,7 @@ import {
   type IncidentListQuery,
 } from '@urbanpulse/api-client';
 import { FINAL_STATUSES, OPEN_STATUSES } from '@urbanpulse/domain';
-import { SKELETON_DELAY_MS } from '@urbanpulse/ui';
+import { formatInstant, SKELETON_DELAY_MS } from '@urbanpulse/ui';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 
@@ -26,7 +26,7 @@ jest.mock('../session/SessionContext', () => ({ useSession: () => ({ api: {} }) 
 // Rendered without a navigator: coming back into focus is not part of these tests.
 jest.mock('@react-navigation/native', () => ({ useFocusEffect: jest.fn() }));
 // The iOS chevron would load its font, which Jest cannot.
-jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@expo/vector-icons', () => ({ Feather: () => null, Ionicons: () => null }));
 
 type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
 type Navigation = ComponentProps<typeof MyReportsScreen>['navigation'];
@@ -154,10 +154,21 @@ describe('MyReportsScreen', () => {
     serve([]);
     const { navigation } = await renderScreen();
 
-    expect(await screen.findByText('You have no open reports.')).toBeOnTheScreen();
+    expect(await screen.findByText('You have no open reports')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Report an incident' }));
 
     expect(navigation.navigate).toHaveBeenCalledWith('NewReport');
+  });
+
+  it('says no report is closed yet, without offering to report one', async () => {
+    serve([]);
+    await renderScreen();
+    await screen.findByText('You have no open reports');
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Closed' }));
+
+    expect(await screen.findByText('None of your reports is closed yet')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Report an incident' })).not.toBeOnTheScreen();
   });
 
   // #174
@@ -251,18 +262,37 @@ describe('MyReportsScreen', () => {
     );
   });
 
-  it('keeps the loaded reports when a refresh fails, and says so', async () => {
-    serve([[summary('a', 'Street light off', 'REPORTED')]]);
-    const { queryClient } = await renderScreen();
-    await screen.findByText('Street light off');
-    mockedListIncidents.mockResolvedValue(
-      failed({ kind: 'problem', status: 500, code: undefined }),
-    );
+  describe('when a refresh fails with the reports on screen', () => {
+    const LOADED_AT = Date.parse('2026-11-02T09:00:00Z');
 
-    await queryClient.invalidateQueries();
+    afterEach(() => jest.restoreAllMocks());
 
-    expect(await screen.findByText(/could not be refreshed/)).toBeOnTheScreen();
-    expect(screen.getByText('Street light off')).toBeOnTheScreen();
+    it.each([
+      [
+        'the network is down',
+        failed<never>({ kind: 'network' }),
+        'UrbanPulse cannot be reached. These are your reports as loaded on',
+      ],
+      [
+        'the server fails',
+        failed<never>({ kind: 'problem', status: 500, code: undefined }),
+        'Your reports could not be refreshed. These are the ones loaded on',
+      ],
+    ])('keeps the rows and says when they were loaded if %s', async (_case, failure, start) => {
+      jest.spyOn(Date, 'now').mockReturnValue(LOADED_AT);
+      serve([[summary('a', 'Street light off', 'REPORTED')]]);
+      const { queryClient } = await renderScreen();
+      await screen.findByText('Street light off');
+      // The refresh happens a day later: the notice must give the time of the rows, not now.
+      jest.spyOn(Date, 'now').mockReturnValue(LOADED_AT + 24 * 60 * 60 * 1000);
+      mockedListIncidents.mockResolvedValue(failure);
+
+      await queryClient.invalidateQueries();
+
+      const when = formatInstant(new Date(LOADED_AT).toISOString());
+      expect(await screen.findByText(`${start} ${when}.`)).toBeOnTheScreen();
+      expect(screen.getByText('Street light off')).toBeOnTheScreen();
+    });
   });
 
   // #279, T4: the app uses the id the API gives and never lists the attachments of a row.
