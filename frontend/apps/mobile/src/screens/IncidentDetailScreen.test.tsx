@@ -143,7 +143,7 @@ describe('IncidentDetailScreen', () => {
   });
 
   // The same mark as the status above, so a status looks alike wherever it is shown.
-  it('marks each entry with the icon and colour of its status, hidden from screen readers', async () => {
+  it('marks each entry with the icon and colour of its status, hidden from screen readers and scaled with the text', async () => {
     mockedListStatusChanges.mockResolvedValue(
       ok(onePage([change('1', null, 'REPORTED'), change('2', 'REPORTED', 'VALIDATED')])),
     );
@@ -160,6 +160,8 @@ describe('IncidentDetailScreen', () => {
     for (const icon of [reported, validated]) {
       expect(icon).toHaveProp('accessible', false);
       expect(icon).toHaveProp('importantForAccessibility', 'no');
+      // Icons do not follow the system text size by default; this one stays the size of its title.
+      expect(icon).toHaveProp('allowFontScaling', true);
     }
   });
 
