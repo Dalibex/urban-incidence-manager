@@ -573,7 +573,7 @@ class IncidentOperatorActionApiIT {
 
     /** The history as the reporter reads it. */
     private List<Map<String, Object>> citizenHistory(UUID incident) throws Exception {
-        return JsonPath.read(citizenHistoryText(incident), "$");
+        return JsonPath.read(citizenHistoryText(incident), "$.content");
     }
 
     private String citizenHistoryText(UUID incident) throws Exception {

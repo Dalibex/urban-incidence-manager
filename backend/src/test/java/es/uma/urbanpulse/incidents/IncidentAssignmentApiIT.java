@@ -463,7 +463,7 @@ class IncidentAssignmentApiIT {
         String history = asCitizen(INCIDENTS + "/" + incident + "/status-changes");
         String detail = asCitizen(INCIDENTS + "/" + incident);
 
-        List<String> statuses = JsonPath.read(history, "$[*].newStatus");
+        List<String> statuses = JsonPath.read(history, "$.content[*].newStatus");
         assertThat(statuses).endsWith("ASSIGNED");
         assertThat(JsonPath.<Map<String, Object>>read(detail, "$")).doesNotContainKey("assignment");
         for (String body : List.of(history, detail)) {

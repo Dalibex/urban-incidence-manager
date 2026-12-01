@@ -1,4 +1,4 @@
-import type { components } from '@urbanpulse/api-client';
+import type { components, ReadPages } from '@urbanpulse/api-client';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { MapRef } from 'react-map-gl/maplibre';
@@ -22,6 +22,7 @@ import {
   useDepartments,
   useIncidentLocations,
   useMapQueries,
+  type MapArea,
 } from '../incidents/incident-queries';
 import incidentStyles from '../incidents/Incidents.module.css';
 import { PRIORITY_LABELS } from '../incidents/labels';
@@ -56,8 +57,9 @@ const incidents = (count: number) => (count === 1 ? 'incident' : 'incidents');
 /**
  * The live map of incidents (#53, #196): the incidents the user may see that match the filters, the
  * same filters as the lists, kept in the address. The API decides which ones the user may see: an
- * operator gets every incident, a technician their active assignments. The positions are read again
- * on an interval, so new incidents appear without reloading. Beside the map, the summary of the
+ * operator gets every incident, a technician their active assignments. The positions are those of
+ * the part of the map on screen, read in pages up to a limit (#360), and read again on an interval
+ * and after each move, so new incidents appear without reloading. Beside the map, the summary of the
  * same incidents (#177), or the incident selected on it. Every incident is also in a list under
  * the summary, which opens the same panel from the keyboard.
  *
@@ -76,7 +78,9 @@ export function MapPage() {
   useRememberFilters('map', listFilters);
   const search = searchFrom(searchParams);
   const filters: IncidentFilters = { ...listFilters, ...(search && { q: search }) };
-  const locations = useIncidentLocations(filters);
+  // The part of the map on screen, once the map has drawn: the positions are read for it (#360).
+  const [area, setArea] = useState<MapArea>();
+  const locations = useIncidentLocations(filters, area);
   const categories = useCategories();
   const departments = useDepartments();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -93,22 +97,58 @@ export function MapPage() {
   // Where the focus goes back when the panel closes: the button that opened it. The dashboard stays
   // mounted while the panel is open, only hidden, so a button inside it is still there.
   const opener = useRef<HTMLElement | null>(null);
-  // What the API sent for the filters on screen, and what of it the user has been shown (#384).
+  // The last complete read, kept when the read of another area or other filters fails: the
+  // query of the new key has no data then, and the map must keep what it had (#360).
+  const [lastRead, setLastRead] = useState<{
+    positions: ReadPages<IncidentPosition>;
+    readAt: number;
+  }>();
+  if (
+    locations.data &&
+    !locations.isPlaceholderData &&
+    locations.dataUpdatedAt !== lastRead?.readAt
+  ) {
+    setLastRead({ positions: locations.data, readAt: locations.dataUpdatedAt });
+  }
+  const read = locations.data ?? lastRead?.positions;
+  const readAt = lastRead?.readAt ?? locations.dataUpdatedAt;
+  // The last failed refresh, kept until a later read succeeds, not only while its query is the
+  // current one. On a wide screen the notice makes the map shorter, the map reports a new area
+  // and a new query starts; if the notice went away with it, the map would grow back, report the
+  // first area again and loop between the two, sending a read every few seconds (#360).
+  const [failure, setFailure] = useState<{ error: unknown; at: number }>();
+  if (locations.isError && locations.errorUpdatedAt !== failure?.at) {
+    setFailure({ error: locations.error, at: locations.errorUpdatedAt });
+  }
+  if (
+    failure &&
+    locations.data &&
+    !locations.isPlaceholderData &&
+    locations.dataUpdatedAt > failure.at
+  ) {
+    setFailure(undefined);
+  }
+  // What the API sent for the filters and the area on screen, and what of it the user has been
+  // shown (#384). Another area is a new map, not a refresh: its incidents are all shown, or every
+  // move would hold them behind the notice instead of drawing them.
   const {
     shown: positions,
     newCount,
     showNew,
     showOne,
   } = useHeldPositions(
-    locations.data?.content ?? NO_POSITIONS,
-    JSON.stringify(filters),
+    read?.items ?? NO_POSITIONS,
+    JSON.stringify({ filters, area }),
     locations.data !== undefined && !locations.isPlaceholderData,
   );
+  // More incidents in the view than the map reads (MAP_MAX_PAGES): it shows the newest.
+  const readCount = read?.items.length ?? 0;
+  const leftOut = (read?.totalElements ?? 0) - readCount;
   // One cause, one notice: when the refresh of the map fails because the server cannot be reached,
   // the summary and the latest list say nothing of their own and this one reads the three again.
   const serverUnreachable =
-    locations.isError && locations.data !== undefined && isUnreachable(locations.error);
-  const mapQueries = useMapQueries(filters);
+    failure !== undefined && read !== undefined && isUnreachable(failure.error);
+  const mapQueries = useMapQueries(filters, area);
   // When the map is read again, the summary and the latest list may still hold the same failure
   // from their own timers. Until they are read too, their notice stays hidden, so the page never
   // says "cannot be reached" a second time as the server comes back.
@@ -152,7 +192,7 @@ export function MapPage() {
   const selectAndShow = (incidentId: string) => {
     select(incidentId);
     showOne(incidentId);
-    const position = locations.data?.content.find((each) => each.id === incidentId);
+    const position = read?.items.find((each) => each.id === incidentId);
     const map = mapRef.current;
     if (position && map) {
       map.flyTo({
@@ -190,7 +230,7 @@ export function MapPage() {
 
   // The refresh notice goes away when the retry works, and its button had the focus, which would
   // fall to the page. It goes to the line that counts the incidents, as after Show on the map.
-  const noticeShown = locations.isError && locations.data !== undefined;
+  const noticeShown = failure !== undefined && read !== undefined;
   useLayoutEffect(() => {
     // Only when the focus really fell to the page: if the user moved on, it stays where it is.
     const fell = !document.activeElement || document.activeElement === document.body;
@@ -268,13 +308,13 @@ export function MapPage() {
       )}
 
       <div className={styles.messages}>
-        {locations.isPending ? (
+        {locations.isPending && !read ? (
           <div className={styles.countLine}>
             <LoadingSkeleton what="the incidents">
               <SkeletonLine width="14rem" />
             </LoadingSkeleton>
           </div>
-        ) : locations.isError && !locations.data ? (
+        ) : locations.isError && !read ? (
           <LoadFailure
             what="The incidents"
             error={locations.error}
@@ -285,7 +325,7 @@ export function MapPage() {
           <>
             {/* One element for both causes, so the button keeps the focus when the cause changes
                 while it retries. */}
-            {locations.isError && (
+            {failure && (
               // Follows the focus in the refresh notice, which takes it away when it goes (see
               // below). The failure of the first load is not tracked: its retry is not a refresh.
               <div
@@ -301,11 +341,9 @@ export function MapPage() {
               >
                 <RefreshFailure
                   what={serverUnreachable ? 'The map and its summary' : 'The map'}
-                  error={locations.error}
+                  error={failure.error}
                   shownSince={
-                    serverUnreachable
-                      ? Math.min(locations.dataUpdatedAt, mapQueries.oldestReadAt())
-                      : locations.dataUpdatedAt
+                    serverUnreachable ? Math.min(readAt, mapQueries.oldestReadAt()) : readAt
                   }
                   retrying={serverUnreachable ? mapQueries.isFetching : locations.isFetching}
                   onRetry={
@@ -316,10 +354,10 @@ export function MapPage() {
                 />
               </div>
             )}
-            {locations.data?.truncated && (
+            {leftOut > 0 && (
               <p className={styles.warning}>
-                The map shows the {positions.length} most relevant incidents. Narrow the filters to
-                see the rest.
+                The map shows {readCount} of the {read?.totalElements} incidents in this area. Zoom
+                in or narrow the filters to see the rest.
               </p>
             )}
             {/* A held incident has its own notice, which says what to do. */}
@@ -327,13 +365,13 @@ export function MapPage() {
               newCount === 0 &&
               (hasFilters(filters) ? (
                 <EmptyState
-                  title="No incidents match these filters."
+                  title="No incidents in this part of the map match these filters."
                   description="Change the filters, or clear them to see every incident you can see."
                   action={{ label: 'Clear filters', onPress: clearFilters }}
                 />
               ) : (
                 <EmptyState
-                  title="There are no incidents to show."
+                  title="There are no incidents in this part of the map."
                   description="New reports are announced here as they arrive."
                 />
               ))}
@@ -360,8 +398,8 @@ export function MapPage() {
                     </span>
                     <span className={`${incidentStyles.muted} ${styles.updated}`}>
                       Updated{' '}
-                      <time dateTime={new Date(locations.dataUpdatedAt).toISOString()}>
-                        {formatTimeOfDay(locations.dataUpdatedAt)}
+                      <time dateTime={new Date(readAt).toISOString()}>
+                        {formatTimeOfDay(readAt)}
                       </time>
                     </span>
                   </>
@@ -400,6 +438,7 @@ export function MapPage() {
               categories={categories.data}
               selectedId={selectedId}
               onSelect={select}
+              onAreaChange={setArea}
             />
           </Suspense>
           <MapKey
@@ -425,7 +464,7 @@ export function MapPage() {
             {/* In the column, not under the map, so opening it never takes height from the map. */}
             {positions.length > 0 && (
               <details className={styles.list}>
-                <summary>List of the incidents on the map, the most relevant first</summary>
+                <summary>List of the incidents on the map, newest first</summary>
                 <ol>
                   {positions.map((position) => (
                     <li key={position.id}>

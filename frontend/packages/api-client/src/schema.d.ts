@@ -402,9 +402,11 @@ export interface paths {
         };
         /**
          * List the active technicians
-         * @description Enabled technicians, ordered by name and then by id, for the assignment form. It is not
-         *     paginated yet, although the list has no upper bound. Planned: #360. It returns only what the
-         *     form needs, without emails.
+         * @description One page of the enabled technicians, for the assignment form (#360). It returns only what
+         *     the form needs, without emails.
+         *
+         *     Ordered by name and then by id; there is no `sort`, which returns `400` like any parameter
+         *     the operation does not declare.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
          */
@@ -977,11 +979,16 @@ export interface paths {
         /**
          * List the positions of incidents for the map
          * @description A lightweight list for the map, with the same filters and the same scope as `listIncidents`
-         *     and an optional bounding box (#195). It is not paginated yet (Planned: #360): the server
-         *     returns at most 1,000 items for the whole view, puts the most relevant first
-         *     (priority from `HIGH` to none, then newest) and sets `truncated` when it left some out. An
-         *     empty result is `200`. An unknown parameter, or one without a value, returns `400`, like
-         *     `listIncidents`.
+         *     and an optional bounding box (#195), one page at a time (#360). An empty result is `200`. An
+         *     unknown parameter, or one without a value, returns `400`, like `listIncidents`.
+         *
+         *     The pages are ordered by the incident's internal key only, descending: the newest reported
+         *     first, whatever their priority or status; there is no `sort`, which returns `400`. A client
+         *     that stops before the last page keeps the newest incidents. The pages are not a snapshot: an
+         *     incident reported while a client reads them moves the rest one place, so the last position of
+         *     a page comes again first on the next, and an incident whose status or priority changes
+         *     between two pages can leave or join the filters, so one position is skipped or repeated. A
+         *     client that reads several pages drops the repeats by `id`.
          *
          *     The bounding box takes all four parameters or none, and its edges are included. It uses named
          *     limits instead of a list of four numbers, so its order cannot be mistaken. A minimum over its
@@ -1014,8 +1021,8 @@ export interface paths {
          * @description The indicators of the staff dashboard (#177), shown beside the map: how many incidents
          *     match, and how they split by status, priority, category and department. It takes the same
          *     filters and the same scope as `listIncidentLocations`, without the bounding box, so it
-         *     counts the incidents the map draws, also while the text search `q` narrows
-         *     them. Unlike the map it has no cap: it counts every one.
+         *     counts the incidents that match the filters of the map, also while the text search `q`
+         *     narrows them. It is not paginated: it counts every one in one answer.
          *     An unknown parameter, or one without a value, returns `400`, like `listIncidents`.
          *
          *     Every group of a dimension adds up to `total`: they are read from one snapshot, so an
@@ -1157,12 +1164,15 @@ export interface paths {
         };
         /**
          * Get the status history of an incident
-         * @description Every status change of the incident, oldest first. It is not paginated yet, although the
-         *     history has no upper bound: information requests, reassignments and reopening can repeat.
-         *     Planned: #360.
+         * @description One page of the status changes of the incident, oldest first and then by id (#360): the
+         *     history has no upper bound, because information requests, reassignments and reopening can
+         *     repeat. There is no `sort`, which returns `400`.
          *
          *     A citizen only gets the entries visible to them, with the reason only where ADR-0020 says
          *     the citizen sees it, and without the staff-only properties. Staff get every entry.
+         *
+         *     A citizen's pages and `totalElements` only count the entries visible to them, so none of
+         *     their pages is short.
          *
          *     Roles: the same as `getIncident`, with the same `404` rule.
          */
@@ -1467,6 +1477,11 @@ export interface components {
              * @example false
              */
             enabled?: boolean;
+        };
+        /** @description One page of the enabled technicians. */
+        TechnicianPageResponse: {
+            content: components["schemas"]["TechnicianSummary"][];
+            page: components["schemas"]["PageMetadata"];
         };
         /** @description An enabled technician, as the assignment form shows it. */
         TechnicianSummary: {
@@ -1874,6 +1889,11 @@ export interface components {
             before: components["schemas"]["ClassificationValues"];
             after: components["schemas"]["ClassificationValues"];
         };
+        /** @description One page of the status history of an incident. */
+        StatusChangePageResponse: {
+            content: components["schemas"]["StatusChangeResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
         /** @description One page of classification changes. */
         ClassificationChangePageResponse: {
             content: components["schemas"]["ClassificationChangeResponse"][];
@@ -2050,14 +2070,10 @@ export interface components {
              */
             longitude: number;
         };
-        /** @description The positions for the map, at most 1,000. */
-        IncidentLocationListResponse: {
+        /** @description One page of the positions for the map. */
+        IncidentPositionPageResponse: {
             content: components["schemas"]["IncidentPosition"][];
-            /**
-             * @description `true` when more incidents match than the cap allows, so some are left out.
-             * @example false
-             */
-            truncated: boolean;
+            page: components["schemas"]["PageMetadata"];
         };
         /** @description The counts of the staff dashboard. Each list adds up to `total`. It is not paginated: the groups are few by nature. */
         IncidentStatisticsResponse: {
@@ -3100,22 +3116,28 @@ export interface operations {
     };
     listTechnicians: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The enabled technicians. */
+            /** @description One page of the enabled technicians. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TechnicianSummary"][];
+                    "application/json": components["schemas"]["TechnicianPageResponse"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
@@ -3888,6 +3910,10 @@ export interface operations {
                 district?: components["parameters"]["DistrictFilter"];
                 /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
                 q?: components["parameters"]["TextSearch"];
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
                 /** @description South limit of the bounding box, WGS 84 latitude in decimal degrees. */
                 minLatitude?: number;
                 /** @description West limit of the bounding box, WGS 84 longitude in decimal degrees. */
@@ -3903,13 +3929,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The positions, the most relevant first. */
+            /** @description One page of the positions, the newest reported first. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IncidentLocationListResponse"];
+                    "application/json": components["schemas"]["IncidentPositionPageResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -4073,7 +4099,12 @@ export interface operations {
     };
     listIncidentStatusChanges: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
             header?: never;
             path: {
                 /** @description Identifier of the incident. */
@@ -4083,13 +4114,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The status history. */
+            /** @description One page of the status history. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StatusChangeResponse"][];
+                    "application/json": components["schemas"]["StatusChangePageResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

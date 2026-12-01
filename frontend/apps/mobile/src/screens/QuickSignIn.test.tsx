@@ -159,8 +159,38 @@ describe('QuickSignIn', () => {
     await user.press(button);
     await user.press(button);
 
+    expect(button).toBeBusy();
     expect(button).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Signing in…' })).toBeDisabled();
+    expect(signIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns the form button off while the quick sign-in runs', async () => {
+    quickSignIn(DEMO_PASSWORD);
+    signIn.mockReturnValue(new Promise(() => undefined));
+    await renderScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: QUICK_BUTTON }));
+
+    expect(screen.getByRole('button', { name: QUICK_BUTTON })).toBeBusy();
+    const form = screen.getByRole('button', { name: 'Sign in' });
+    expect(form).toBeDisabled();
+    expect(form).not.toBeBusy();
+  });
+
+  it('turns the quick button off while the form sign-in runs, and sends one request', async () => {
+    quickSignIn(DEMO_PASSWORD);
+    signIn.mockReturnValue(new Promise(() => undefined));
+    await renderScreen();
+    await fireEvent.changeText(screen.getByLabelText('Email, required'), 'lucia@example.com');
+    await fireEvent.changeText(screen.getByLabelText('Password, required'), 'secret password');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+    await fireEvent.press(screen.getByRole('button', { name: QUICK_BUTTON }));
+
+    const quick = screen.getByRole('button', { name: QUICK_BUTTON });
+    expect(quick).toBeDisabled();
+    expect(quick).not.toBeBusy();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeBusy();
     expect(signIn).toHaveBeenCalledTimes(1);
   });
 });

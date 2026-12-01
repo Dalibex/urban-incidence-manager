@@ -5,23 +5,29 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MAP_REFRESH_INTERVAL_MS } from '../incidents/incident-queries';
 import { PATHS } from '../routing/access';
-import { fakeApi, json, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp } from '../test-utils';
 import type { IncidentMapProps } from './IncidentMap';
 
 type Incident = components['schemas']['IncidentResponse'];
 
 // MapLibre draws with WebGL, which jsdom does not have: a stand-in shows the markers as buttons.
-vi.mock('./IncidentMap', () => ({
-  IncidentMap: ({ positions, onSelect }: IncidentMapProps) => (
-    <div role="region" aria-label="Map stand-in">
-      {positions.map((position) => (
-        <button key={position.id} type="button" onClick={() => onSelect(position.id)}>
-          Marker {position.id}
-        </button>
-      ))}
-    </div>
-  ),
-}));
+vi.mock('./IncidentMap', async () => {
+  const { useReportFirstMapArea } = await import('../test-utils');
+  return {
+    IncidentMap: ({ positions, onSelect, onAreaChange }: IncidentMapProps) => {
+      useReportFirstMapArea(onAreaChange);
+      return (
+        <div role="region" aria-label="Map stand-in">
+          {positions.map((position) => (
+            <button key={position.id} type="button" onClick={() => onSelect(position.id)}>
+              Marker {position.id}
+            </button>
+          ))}
+        </div>
+      );
+    },
+  };
+});
 vi.mock('./StatisticsChart', () => ({ StatisticsChart: () => null }));
 
 const POTHOLE: Incident = {
@@ -42,8 +48,9 @@ const POTHOLE: Incident = {
 function mapApi(server: { incident: Incident; detailUnavailable?: boolean }) {
   return fakeApi({
     'GET /incident-locations': () =>
-      json(200, {
-        content: [
+      json(
+        200,
+        onePage([
           {
             id: POTHOLE.id,
             status: server.incident.status,
@@ -51,9 +58,8 @@ function mapApi(server: { incident: Incident; detailUnavailable?: boolean }) {
             latitude: 36.7213,
             longitude: -4.4214,
           },
-        ],
-        truncated: false,
-      }),
+        ]),
+      ),
     [`GET /incidents/${POTHOLE.id}`]: () =>
       server.detailUnavailable ? json(503, { status: 503 }) : json(200, server.incident),
     'GET /categories': () => json(200, []),

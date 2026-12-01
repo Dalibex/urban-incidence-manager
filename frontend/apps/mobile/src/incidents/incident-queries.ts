@@ -6,6 +6,7 @@ import {
   listIncidentAttachments,
   listIncidents,
   listIncidentStatusChanges,
+  readPages,
   type components,
 } from '@urbanpulse/api-client';
 import { FINAL_STATUSES, OPEN_STATUSES, type IncidentStatus } from '@urbanpulse/domain';
@@ -131,12 +132,17 @@ function waitingForAddress(state: QueryState<Incident>): boolean {
   );
 }
 
-/** The history the citizen may see: the API leaves out the internal entries and reasons. */
+/**
+ * The whole history the citizen may see, read page after page (#360): the API leaves out the
+ * internal entries and reasons. A page that fails fails the whole read, so the timeline is never
+ * shown with entries missing.
+ */
 export function useIncidentHistory(incidentId: string) {
   const { api } = useSession();
   return useQuery({
     queryKey: incidentKeys.history(incidentId),
-    queryFn: () => dataOf(listIncidentStatusChanges(api, incidentId)),
+    queryFn: async () =>
+      (await dataOf(readPages((query) => listIncidentStatusChanges(api, incidentId, query)))).items,
   });
 }
 

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import es.uma.urbanpulse.PersistenceTestSupport;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.identity.entity.User;
-import es.uma.urbanpulse.incidents.dto.IncidentLocationListResponse;
 import es.uma.urbanpulse.incidents.dto.IncidentPositionResponse;
 import es.uma.urbanpulse.incidents.dto.IncidentSummaryResponse;
 import es.uma.urbanpulse.incidents.entity.Category;
@@ -20,6 +19,8 @@ import es.uma.urbanpulse.incidents.entity.TransitionDetails;
 import es.uma.urbanpulse.incidents.service.BoundingBox;
 import es.uma.urbanpulse.incidents.service.IncidentFilter;
 import es.uma.urbanpulse.incidents.service.IncidentQueryService;
+import es.uma.urbanpulse.shared.web.PageRequests;
+import es.uma.urbanpulse.shared.web.PageResponse;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 /**
@@ -48,6 +50,7 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
     private static final Coordinate CATHEDRAL = new Coordinate(-4.4194, 36.7201);
     private static final Coordinate TORREMOLINOS = new Coordinate(-4.4997, 36.6219);
     private static final BoundingBox CITY_CENTRE = new BoundingBox(36.70, -4.44, 36.74, -4.40);
+    private static final Pageable PAGE_OF_100 = PageRequests.of(0, 100, Sort.unsorted());
 
     @Autowired private IncidentQueryService queries;
 
@@ -83,25 +86,19 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
     }
 
     @Test
-    void theMostRelevantComeFirstByPriorityThenNewest() {
-        var oldHigh = persistedIncident(TOWN_HALL, MONDAY, Priority.HIGH);
-        var newLow = persistedIncident(TOWN_HALL, MONDAY.plusSeconds(300), Priority.LOW);
-        var newHigh = persistedIncident(TOWN_HALL, MONDAY.plusSeconds(200), Priority.HIGH);
-        var none = persistedIncident(TOWN_HALL, MONDAY.plusSeconds(400), null);
-        var medium = persistedIncident(TOWN_HALL, MONDAY.plusSeconds(100), Priority.MEDIUM);
+    void thePagesAreNewestReportedFirstWhateverThePriorityOrTheDate() {
+        var first = persistedIncident(TOWN_HALL, MONDAY.plusSeconds(300), Priority.LOW);
+        var second = persistedIncident(TOWN_HALL, MONDAY, Priority.HIGH);
+        var third = persistedIncident(TOWN_HALL, MONDAY.plusSeconds(400), null);
         flushAndClear();
 
-        var result = operatorLocations(onlyThisTest, Optional.empty());
+        var result = operatorLocations(onlyThisTest, Optional.empty(), PAGE_OF_100);
 
         assertThat(result.content())
                 .extracting(IncidentPositionResponse::id)
-                .containsExactly(
-                        newHigh.getPublicId(),
-                        oldHigh.getPublicId(),
-                        medium.getPublicId(),
-                        newLow.getPublicId(),
-                        none.getPublicId());
-        assertThat(result.truncated()).isFalse();
+                .containsExactly(third.getPublicId(), second.getPublicId(), first.getPublicId());
+        assertThat(result.page().totalElements()).isEqualTo(3);
+        assertThat(result.page().totalPages()).isEqualTo(1);
     }
 
     @Test
@@ -141,7 +138,7 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
         var result = operatorLocations(onlyThisTest, Optional.of(CITY_CENTRE));
 
         assertThat(result.content()).isEmpty();
-        assertThat(result.truncated()).isFalse();
+        assertThat(result.page().totalElements()).isZero();
     }
 
     @Test
@@ -157,7 +154,11 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
 
         var result =
                 queries.locations(
-                        technician.getPublicId(), Role.TECHNICIAN, onlyThisTest, Optional.empty());
+                        technician.getPublicId(),
+                        Role.TECHNICIAN,
+                        onlyThisTest,
+                        Optional.empty(),
+                        PAGE_OF_100);
 
         assertThat(result.content())
                 .extracting(IncidentPositionResponse::id)
@@ -201,33 +202,43 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
     }
 
     @Test
-    void overTheCapItIsTruncatedAndKeepsTheMostRelevant() {
-        // The oldest, so only its priority puts it first.
-        var high = persistedIncident(TOWN_HALL, MONDAY, Priority.HIGH);
-        for (var i = 1; i < IncidentQueryService.MAX_LOCATIONS; i++) {
-            persistedIncident(TOWN_HALL, MONDAY.plusSeconds(i), null);
-        }
+    void anIncidentReportedBetweenTwoPagesRepeatsOneAndSkipsNone() {
+        var first = persistedIncident(TOWN_HALL, MONDAY, null);
+        var second = persistedIncident(TOWN_HALL, MONDAY, Priority.HIGH);
+        var third = persistedIncident(TOWN_HALL, MONDAY, null);
         flushAndClear();
 
-        var atTheCap = operatorLocations(onlyThisTest, Optional.empty());
-
-        assertThat(atTheCap.content()).hasSize(IncidentQueryService.MAX_LOCATIONS);
-        assertThat(atTheCap.truncated()).isFalse();
-
-        var newest = persistedIncident(TOWN_HALL, MONDAY.plusSeconds(100_000), null);
+        var firstPage =
+                operatorLocations(
+                        onlyThisTest, Optional.empty(), PageRequests.of(0, 2, Sort.unsorted()));
+        // The newest goes first and moves the rest one place: the last of the first page comes
+        // again first on the second, which the client drops by id.
+        var reportedMeanwhile =
+                persistedIncident(TOWN_HALL, MONDAY.plusSeconds(600), Priority.HIGH);
         flushAndClear();
+        var secondPage =
+                operatorLocations(
+                        onlyThisTest, Optional.empty(), PageRequests.of(1, 2, Sort.unsorted()));
 
-        var overTheCap = operatorLocations(onlyThisTest, Optional.empty());
-
-        assertThat(overTheCap.content()).hasSize(IncidentQueryService.MAX_LOCATIONS);
-        assertThat(overTheCap.truncated()).isTrue();
-        assertThat(overTheCap.content().getFirst().id()).isEqualTo(high.getPublicId());
-        assertThat(overTheCap.content().get(1).id()).isEqualTo(newest.getPublicId());
+        assertThat(firstPage.content())
+                .extracting(IncidentPositionResponse::id)
+                .containsExactly(third.getPublicId(), second.getPublicId());
+        assertThat(secondPage.content())
+                .extracting(IncidentPositionResponse::id)
+                .containsExactly(second.getPublicId(), first.getPublicId())
+                .doesNotContain(reportedMeanwhile.getPublicId());
+        assertThat(secondPage.page().totalElements()).isEqualTo(4);
     }
 
-    private IncidentLocationListResponse operatorLocations(
+    private PageResponse<IncidentPositionResponse> operatorLocations(
             IncidentFilter filter, Optional<BoundingBox> box) {
-        return queries.locations(operator.getPublicId(), Role.MUNICIPAL_OPERATOR, filter, box);
+        return operatorLocations(filter, box, PAGE_OF_100);
+    }
+
+    private PageResponse<IncidentPositionResponse> operatorLocations(
+            IncidentFilter filter, Optional<BoundingBox> box, Pageable page) {
+        return queries.locations(
+                operator.getPublicId(), Role.MUNICIPAL_OPERATOR, filter, box, page);
     }
 
     private Incident persistedIncident(Coordinate position, Instant reportedAt, Priority priority) {

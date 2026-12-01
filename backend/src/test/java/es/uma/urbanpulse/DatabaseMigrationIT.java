@@ -77,9 +77,11 @@ class DatabaseMigrationIT {
                     "Mobility");
 
     // The indexes of the main queries (#132), the staff filters (#182), the classification changes
-    // (#47) and the address worker (#375), measured in docs/database.md, "Indexes".
+    // (#47), the address worker (#375) and the map area (#360), measured in docs/database.md,
+    // "Indexes".
     private static final List<String> MAIN_QUERY_INDEXES =
             List.of(
+                    "ix_location_coordinates_geometry",
                     "ix_incident_reporter_reported_at",
                     "ix_incident_reported_at",
                     "ix_incident_status_reported_at",

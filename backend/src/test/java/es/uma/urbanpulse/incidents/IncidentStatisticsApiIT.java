@@ -8,7 +8,6 @@ import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
-import es.uma.urbanpulse.incidents.service.IncidentQueryService;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -44,6 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Import({TestcontainersConfiguration.class, TestTokens.class, ApiContract.EveryResponse.class})
 @Transactional
 class IncidentStatisticsApiIT {
+
+    // The largest size a page may have (docs/api.md, "Listings").
+    private static final int LARGEST_PAGE = 100;
 
     private static final String STATISTICS = "/api/v1/incident-statistics";
     private static final String INCIDENTS = "/api/v1/incidents";
@@ -342,10 +344,10 @@ class IncidentStatisticsApiIT {
         assertThat((List<?>) statistics.get("byDepartment")).isEmpty();
     }
 
-    // T20: the map stops at 1,000 incidents, the statistics count every one.
+    // T20: the map reads its positions page by page, the statistics count every one in one answer.
     @Test
-    void moreIncidentsThanTheMapCapAreAllCounted() throws Exception {
-        int count = IncidentQueryService.MAX_LOCATIONS + 1;
+    void moreIncidentsThanTheLargestPageAreAllCounted() throws Exception {
+        int count = LARGEST_PAGE + 1;
         jdbc.update(
                 "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
                         + " updated_at)"

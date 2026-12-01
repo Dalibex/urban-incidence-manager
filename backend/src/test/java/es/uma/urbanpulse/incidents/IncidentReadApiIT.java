@@ -237,7 +237,7 @@ class IncidentReadApiIT {
                         .getResponse()
                         .getContentAsString();
 
-        List<Map<String, Object>> entries = JsonPath.read(body, "$");
+        List<Map<String, Object>> entries = JsonPath.read(body, "$.content");
         assertThat(entries)
                 .extracting(entry -> entry.get("newStatus"))
                 .containsExactly(
@@ -277,8 +277,8 @@ class IncidentReadApiIT {
 
         mvc.perform(as(citizenA, Role.CITIZEN, get(INCIDENTS + "/" + incident + "/status-changes")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[1].newStatus").value("REJECTED"))
-                .andExpect(jsonPath("$[1].reason").value("Duplicate of an open report."));
+                .andExpect(jsonPath("$.content[1].newStatus").value("REJECTED"))
+                .andExpect(jsonPath("$.content[1].reason").value("Duplicate of an open report."));
     }
 
     // T8: the citizen's list and detail leave out the staff-only priority.
@@ -308,13 +308,78 @@ class IncidentReadApiIT {
                         .getResponse()
                         .getContentAsString();
 
-        List<Map<String, Object>> entries = JsonPath.read(body, "$");
+        List<Map<String, Object>> entries = JsonPath.read(body, "$.content");
         assertThat(entries).hasSize(8);
         assertThat(body)
                 .contains(INFORMATION_MESSAGE, RESOLUTION_NOTES, REOPENING_REASON, "internal note");
         assertThat(entries)
                 .allSatisfy(entry -> assertThat(entry).containsKeys("actor", "visibleToCitizen"));
         assertThat(entries).extracting(entry -> entry.get("visibleToCitizen")).contains(false);
+    }
+
+    // #360: the history comes in pages, oldest first; a citizen's pages count only the entries
+    // they may see, so none of their pages is short.
+    @Test
+    void theHistoryComesInPagesAndTheCitizenCountsOnlyWhatTheySee() throws Exception {
+        UUID incident = incidentWithFullHistory(citizenA);
+        String history = INCIDENTS + "/" + incident + "/status-changes";
+
+        String all =
+                mvc.perform(
+                                as(
+                                        operator,
+                                        Role.MUNICIPAL_OPERATOR,
+                                        get(history).param("size", "100")))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        List<String> everyId = JsonPath.read(all, "$.content[*].id");
+        String lastPage =
+                mvc.perform(
+                                as(
+                                        operator,
+                                        Role.MUNICIPAL_OPERATOR,
+                                        get(history).param("page", "2").param("size", "3")))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.page.totalElements").value(8))
+                        .andExpect(jsonPath("$.page.totalPages").value(3))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        List<String> lastIds = JsonPath.read(lastPage, "$.content[*].id");
+        assertThat(lastIds).containsExactlyElementsOf(everyId.subList(6, 8));
+
+        String citizenBody =
+                mvc.perform(as(citizenA, Role.CITIZEN, get(history)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.page.size").value(20))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        List<?> visible = JsonPath.read(citizenBody, "$.content");
+        assertThat(visible).hasSizeLessThan(8);
+        assertThat((Integer) JsonPath.read(citizenBody, "$.page.totalElements"))
+                .isEqualTo(visible.size());
+    }
+
+    // #360: a page or a size out of range, or a sort, which the history does not take.
+    @Test
+    void aHistoryPageOutOfRangeOrASortIsABadRequest() throws Exception {
+        UUID incident = incident(citizenA, "VALIDATED", MONDAY);
+        String history = INCIDENTS + "/" + incident + "/status-changes";
+
+        for (String[] query :
+                new String[][] {
+                    {"size", "101"}, {"size", "0"}, {"page", "-1"}, {"sort", "instant,asc"}
+                }) {
+            mvc.perform(
+                            as(
+                                    operator,
+                                    Role.MUNICIPAL_OPERATOR,
+                                    get(history).param(query[0], query[1])))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+        }
     }
 
     // T9: staff see the priority.

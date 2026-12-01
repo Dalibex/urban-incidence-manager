@@ -137,7 +137,8 @@ Three tabs: *New*, *My reports* and *Profile*.
 
 1. On the sign-in screen, tap *Create an account*.
 2. Enter your full name, your email and a password, and tap *Create account*. The form says what
-   a valid password needs.
+   a valid password needs, and a field that is empty or not valid says so under it when you leave
+   it; the account is not sent until every field is right.
 3. The app signs you in and opens *New*. If that sign-in fails, it says *Your account is ready.
    Sign in to continue.* and takes you back to sign in.
 
@@ -247,7 +248,8 @@ each change are not shown to citizens.
 
 ### Profile
 
-Your name and email, and *Sign out*.
+Your name and email, and *Sign out*. The app asks before signing you out, because a report you
+are writing in *New* and have not sent is lost.
 
 ## 📥 Municipal Operator (Web)
 
@@ -441,7 +443,8 @@ below about 280 pixels of map the page scrolls instead.
     you untick is gone, not folded, and stays gone the next time, in this browser and for your
     user. To see fewer categories or departments, use the filters instead: they narrow the map
     and the summary together.
-  - **How it counts:** all the incidents, also when the map shows only the 1,000 most relevant. A
+  - **How it counts:** all the incidents that match the filters, in the whole city, also those
+    outside the part of the map on screen or beyond the 1,000 the map draws. A
     count from 10,000 is written short (*12.3K*), with the exact number on hover. The status bars
     have the colours of the markers, and each category bar has the icon of its markers beside its
     name. *Not classified*, *Not assigned* and *No priority* count the
@@ -482,12 +485,16 @@ below about 280 pixels of map the page scrolls instead.
   as its marker. If a refresh of the summary fails, it keeps what it showed, with a warning that the
   incident could not be refreshed and *Try again*.
 - **List:** *List of the incidents on the map*, under the summary, has every incident on the map,
-  the most relevant first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter* on an
-  incident to open its summary and centre the map on it.
-- The map shows at most 1,000 incidents, the most relevant first. If more match, it says so: narrow
-  the filters to see the rest.
+  the newest reported first. With the keyboard, *Tab* to it, *Enter* to open it and *Enter*
+  on an incident to open its summary and centre the map on it.
+- **What it draws:** the incidents in the part of the map on screen. Each time you stop moving or
+  zooming, the map reads the incidents of the new part and draws them all, without the notice of
+  new reports: they are new to the screen, not to the city. It draws at most 1,000, the newest
+  reported, whatever their priority or status; if more match there, it says how many older ones it
+  left out: zoom in or narrow the filters to see the rest.
 - When no incident matches, the page says so and offers *Clear filters*; the map stays.
-- If a refresh fails, the markers you saw stay with a warning, and the map tries again on its own.
+- If a refresh fails, also halfway through reading the incidents of a new part of the map, the
+  markers you saw stay with a warning, and the map tries again on its own.
   If the server cannot be reached, one warning above the map covers the map, the summary and
   *Latest reported*, with one *Try again* that reads the three again; the focus then goes to the
   line that counts the incidents. If the map was read but another part cannot reach the server, or
@@ -596,18 +603,19 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     an email does not lose a change; the name of another account opens that one instead. Change the name or the role and select *Save changes*.
     Only what you changed is sent, so a change another administrator made to a different field at
     the same time is kept; if you both change the same field, the last save wins. A role change
-    reaches the person at the latest about 15 minutes later, when their session refreshes. Your
-    own new name shows in the menu as soon as it is saved.
+    asks you to confirm first, and reaches the person at the latest about 15 minutes later, when
+    their session refreshes. Your own new name shows in the menu as soon as it is saved.
   - *Deactivate account* asks you to confirm. The person cannot sign in any more, and their open
     sessions end within about 15 minutes. Accounts are never deleted: incidents and the audit log
     keep referring to them. *Reactivate account* lets them sign in again.
   - **Second factor:** in an opened staff account, *Reset second factor* is for a person who lost
     their phone, or whose code step is locked after 100 wrong codes in a row (the audit log shows
     *Second factor locked*; if they did not type those codes, ask them to change their password
-    too). Write the reason (it is kept in the audit log, so write no personal data) and
-    confirm. Their sessions end within about 15 minutes and they set up the second factor again at
-    their next sign-in. If you are the last administrator and lose your own phone, the maintainer
-    follows the emergency procedure of the [deployment guide](deployment.md).
+    too). Write the reason under *Reason* (it is kept in the audit log, so write no personal data),
+    press *Reset second factor* and confirm in the dialog. Their sessions end within about 15
+    minutes and they set up the second factor again at their next sign-in. If you are the last
+    administrator and lose your own phone, the maintainer follows the emergency procedure of the
+    [deployment guide](deployment.md).
   - You cannot change your own role or deactivate yourself, and a citizen account keeps its role.
   - A technician with incidents *In progress* keeps the account and the role until they resolve
     them, because nobody else can: the panel says so and names up to five of them. Incidents only
@@ -654,9 +662,11 @@ with the status they have now, and never shows who reported them or where exactl
    line in the first column: open it with *Data > From Text/CSV* instead, with a comma as the
    delimiter and a dot as the decimal separator.
 
-If the days are not valid, the message says why under the dates and nothing is asked. If the
-report or the file cannot be loaded, the page says so: *Try again* reloads the report, and
-*Download CSV* can be chosen again; no file is saved when the download fails.
+If the days are not valid, nothing is asked and a message says why under the day at fault: under
+*From* when the first day is missing, and under *To (included)* when the last day is missing, comes
+before the first one or makes the period longer than 366 days. If the report or the file cannot be
+loaded, the page says so: *Try again* reloads the report, and *Download CSV* can be chosen again; no
+file is saved when the download fails.
 
 ## 📝 Keeping This Guide Up to Date
 
