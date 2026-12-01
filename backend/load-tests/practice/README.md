@@ -38,8 +38,8 @@ the deployment Compose at the repository root does not include it. `run.sh` and 
 `BACKEND_PORT` from `.env`, so a different port only needs changing there.
 
 `-p qaobs` keeps this stack apart from the development one: its volumes are `qaobs_postgres-data`,
-`qaobs_prometheus-data`, `qaobs_grafana-data` and `qaobs_loki-data` instead of the `urbanpulse_*` of the
-[deployment guide](../../../docs/deployment.md), so `run.sh` can reset the database between
+`qaobs_prometheus-data`, `qaobs_grafana-data` and `qaobs_loki-data` instead of the `urbanpulse_*`
+of the [deployment guide](../../../docs/deployment.md), so `run.sh` can reset the database between
 repetitions without touching the development data. Remove them with
 `docker compose -p qaobs --profile app --profile observability down -v`.
 

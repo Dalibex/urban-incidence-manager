@@ -227,11 +227,12 @@ same in `ci.yml`, `pom.xml` and the two Temurin tags of the Dockerfile ([CI guid
 one JSON object in the ECS format ([ADR-0030](adr/0030-structured-logs.md),
 `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`); run from the IDE it stays plain text. Every line of a
 request carries its request id (`requestId`, from `RequestIdFilter` and `X-Request-ID`), the same as
-the `traceId` of its error body ([API guide](api.md)), and the incident it works on (`incidentId`),
-so a user's report leads to its lines. nginx writes its access and error logs to stdout and stderr
-too. Collecting them is the job of the environment, not of the application: the deployment Compose
-keeps at most three files of 10 MB per container, and the `observability` profile of the
-development Compose sends the backend's stdout to Loki with Grafana Alloy.
+the `traceId` of its error body ([API guide](api.md)), and, under `/incidents/{incidentId}` and in
+the jobs that enrich one incident, that incident (`incidentId`), so a user's report leads to its
+lines. nginx writes its access and error logs to stdout and stderr too. Collecting them is the job
+of the environment, not of the application: the deployment Compose keeps at most three files of
+10 MB per container, and the `observability` profile of the development Compose sends the backend's
+stdout to Loki with Grafana Alloy.
 
 - **It would break if:** the application wrote and rotated its own log files, or sent its lines to
   Loki itself, so a Loki outage could slow it down.
