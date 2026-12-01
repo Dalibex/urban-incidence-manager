@@ -4,7 +4,17 @@ import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { components } from '@urbanpulse/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { colors, fontSizes, formatInstant, spacing, STATUS_LABELS } from '@urbanpulse/ui';
+import {
+  borderWidths,
+  colors,
+  fontSizes,
+  fontWeights,
+  formatInstant,
+  iconSizes,
+  radii,
+  spacing,
+  STATUS_LABELS,
+} from '@urbanpulse/ui';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,6 +29,7 @@ import {
 } from 'react-native';
 
 import { Button, MIN_TOUCH_SIZE } from '../components/Button';
+import { EmptyState } from '../components/EmptyState';
 import { FormMessage } from '../components/FormMessage';
 import { LoadFailure } from '../components/LoadFailure';
 import { LoadingSkeleton, SkeletonBlock } from '../components/Skeleton';
@@ -33,6 +44,7 @@ import {
 } from '../incidents/incident-queries';
 import type { MainTabsParamList } from '../navigation/MainTabs';
 import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
+import { isUnreachable } from '../query-client';
 import { screenStyles } from './styles';
 
 type Props = CompositeScreenProps<
@@ -45,9 +57,9 @@ type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
 /** Rows drawn while the first page loads: enough to fill the screen, never a count to read. */
 const SKELETON_ROWS = 5;
 
-const GROUPS: readonly { group: ReportGroup; label: string; empty: string }[] = [
-  { group: 'open', label: 'Open', empty: 'You have no open reports.' },
-  { group: 'closed', label: 'Closed', empty: 'None of your reports is closed yet.' },
+const GROUPS: readonly { group: ReportGroup; label: string }[] = [
+  { group: 'open', label: 'Open' },
+  { group: 'closed', label: 'Closed' },
 ];
 
 /** The citizen's own reports (RF06), open or closed, newest first. */
@@ -134,22 +146,26 @@ export function MyReportsScreen({ navigation }: Props) {
           ListHeaderComponent={
             reports.isRefetchError ? (
               <View style={styles.banner}>
-                <FormMessage message="Your reports could not be refreshed. These are the last ones loaded." />
+                <FormMessage message={refetchFailedMessage(reports.error, reports.dataUpdatedAt)} />
               </View>
             ) : undefined
           }
           ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={screenStyles.body}>
-                {GROUPS.find((option) => option.group === group)?.empty}
-              </Text>
-              {group === 'open' && (
-                <Button
-                  label="Report an incident"
-                  onPress={() => navigation.navigate('NewReport')}
-                />
-              )}
-            </View>
+            group === 'open' ? (
+              <EmptyState
+                title="You have no open reports"
+                description="When you report a problem in the street, you can follow it here."
+                action={{
+                  label: 'Report an incident',
+                  onPress: () => navigation.navigate('NewReport'),
+                }}
+              />
+            ) : (
+              <EmptyState
+                title="None of your reports is closed yet"
+                description="A report moves here once the city council closes or rejects it."
+              />
+            )
           }
           ListFooterComponent={
             incidents.length === 0 ? undefined : (
@@ -163,7 +179,14 @@ export function MyReportsScreen({ navigation }: Props) {
           }
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
-          refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={pulling}
+              onRefresh={refresh}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          }
         />
       )}
     </View>
@@ -193,7 +216,7 @@ function ReportRow({ incident, onPress }: { incident: IncidentSummary; onPress: 
       </View>
       {/* iOS marks a row that opens a detail with a chevron; Android rows go without one. */}
       {Platform.OS === 'ios' && (
-        <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+        <Ionicons name="chevron-forward" size={iconSizes.small} color={colors.textMuted} />
       )}
     </Pressable>
   );
@@ -251,7 +274,7 @@ function ListFooter({ loading, failed, complete, onRetry }: ListFooterProps) {
   if (loading) {
     return (
       <View style={styles.footer}>
-        <ActivityIndicator accessibilityLabel="Loading more reports" />
+        <ActivityIndicator accessibilityLabel="Loading more reports" color={colors.primary} />
         <Text style={screenStyles.note}>Loading more…</Text>
       </View>
     );
@@ -269,6 +292,14 @@ function ListFooter({ loading, failed, complete, onRetry }: ListFooterProps) {
       <Text style={screenStyles.note}>That&apos;s all.</Text>
     </View>
   ) : null;
+}
+
+/** Says when the rows on screen were read, so a failed refresh does not pass them off as current. */
+function refetchFailedMessage(error: unknown, dataUpdatedAt: number): string {
+  const when = formatInstant(new Date(dataUpdatedAt).toISOString());
+  return isUnreachable(error)
+    ? `UrbanPulse cannot be reached. These are your reports as loaded on ${when}.`
+    : `Your reports could not be refreshed. These are the ones loaded on ${when}.`;
 }
 
 function Separator() {
@@ -294,13 +325,11 @@ function uniqueById(pages: readonly { content: IncidentSummary[] }[] | undefined
     });
 }
 
-const THUMBNAIL_SIZE = 56;
-
 const styles = StyleSheet.create({
   groups: {
     flexDirection: 'row',
     margin: spacing.md,
-    borderRadius: 8,
+    borderRadius: radii.panel,
     backgroundColor: colors.surface,
     padding: spacing.xs,
   },
@@ -309,22 +338,21 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH_SIZE,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 6,
+    borderRadius: radii.control,
   },
   // The border, not only the label, shows which group is selected: white on the surface is 1.1:1.
   groupSelected: {
     backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.textMuted,
+    borderWidth: borderWidths.control,
+    borderColor: colors.border,
   },
-  // `textMuted` on `surface` is 4.3:1, under the 4.5:1 that text of this size needs.
   groupLabel: {
     color: colors.text,
     fontSize: fontSizes.body,
   },
   groupLabelSelected: {
     color: colors.text,
-    fontWeight: '600',
+    fontWeight: `${fontWeights.semibold}`,
   },
   banner: {
     paddingHorizontal: spacing.md,
@@ -339,9 +367,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   thumbnail: {
-    width: THUMBNAIL_SIZE,
-    height: THUMBNAIL_SIZE,
-    borderRadius: 8,
+    width: MIN_TOUCH_SIZE,
+    height: MIN_TOUCH_SIZE,
+    borderRadius: radii.control,
     backgroundColor: colors.surface,
   },
   rowContent: {
@@ -354,7 +382,7 @@ const styles = StyleSheet.create({
   rowTitle: {
     color: colors.text,
     fontSize: fontSizes.body,
-    fontWeight: '600',
+    fontWeight: `${fontWeights.semibold}`,
   },
   // Wraps at the largest text sizes instead of pushing the date off the screen.
   rowMeta: {
@@ -365,18 +393,12 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   separator: {
-    height: StyleSheet.hairlineWidth,
+    height: borderWidths.hairline,
     marginLeft: spacing.md,
-    backgroundColor: colors.textMuted,
+    backgroundColor: colors.line,
   },
   emptyContainer: {
     flexGrow: 1,
-  },
-  empty: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: spacing.md,
-    gap: spacing.md,
   },
   footer: {
     alignItems: 'center',
