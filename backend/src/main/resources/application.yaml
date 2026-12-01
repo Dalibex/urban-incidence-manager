@@ -32,7 +32,8 @@ logging:
 
 # Metrics for the load tests (load-tests/practice/README.md). Prometheus reads
 # /actuator/prometheus inside the Compose network; the deployment's nginx never proxies /actuator.
-# The request histogram gives Grafana the percentiles of every endpoint, not only an average.
+# The request and repository histograms give Grafana the percentiles of every endpoint and query,
+# not only an average: the latency SLIs of the SLI dashboard (#366).
 management:
   endpoints:
     web:
@@ -42,6 +43,7 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+        spring.data.repository.invocations: true
 
 # OpenAPI documentation (ADR-0008, docs/api.md). Swagger UI renders the contract docs/api/openapi.yml,
 # copied into the jar at build time; /v3/api-docs is generated from the controllers.
