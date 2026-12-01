@@ -87,6 +87,8 @@ class NotificationDeliveryIT {
     // second, FAILED after the third.
     private static final Duration FIRST_RETRY = Duration.ofMinutes(1);
     private static final Duration SECOND_RETRY = Duration.ofMinutes(5);
+    // Small, so a test fills a batch of one channel with a few rows.
+    private static final int BATCH_SIZE = 3;
     // Expo takes up to 100 messages per request.
     private static final int DEVICES_FILLING_MORE_THAN_HALF_A_REQUEST = 60;
 
@@ -103,6 +105,7 @@ class NotificationDeliveryIT {
         registry.add("urbanpulse.notifications.brevo-api-key", () -> BREVO_API_KEY);
         registry.add("urbanpulse.notifications.mail-from", () -> MAIL_FROM);
         registry.add("urbanpulse.notifications.timeout", TIMEOUT::toString);
+        registry.add("urbanpulse.notifications.batch-size", () -> String.valueOf(BATCH_SIZE));
     }
 
     @TestConfiguration
@@ -676,6 +679,34 @@ class NotificationDeliveryIT {
             assertThat(EXPO.sends()).hasSize(1);
             assertThat(BREVO.calls()).isEmpty();
             assertThat(notification(push)).containsEntry("delivery_status", "DELIVERED");
+        }
+    }
+
+    // Each channel takes its own batch in a run (#431, review of #373).
+    @Nested
+    @DisplayName("A run with more due emails than fit in a batch")
+    class MoreEmailsThanABatch {
+
+        @Test
+        @DisplayName("still sends the push due after them, and a batch of emails")
+        void stillSendsThePush() {
+            // Arrange: the emails wait longer, so one shared batch would take only them.
+            List<Long> emails = new ArrayList<>();
+            for (int i = 0; i <= BATCH_SIZE; i++) {
+                emails.add(pendingNotification(incident, citizen, "EMAIL"));
+                clock.advance(Duration.ofSeconds(1));
+            }
+            device(citizen);
+            Long push = pendingNotification(incident, citizen, "PUSH");
+
+            // Act
+            worker.deliverPending();
+
+            // Assert
+            assertThat(EXPO.sends()).hasSize(1);
+            assertThat(notification(push)).containsEntry("delivery_status", "DELIVERED");
+            assertThat(BREVO.calls()).hasSize(BATCH_SIZE);
+            assertThat(notification(emails.getLast())).containsEntry("delivery_status", "PENDING");
         }
     }
 

@@ -2,6 +2,7 @@ package es.uma.urbanpulse.notifications.repository;
 
 import es.uma.urbanpulse.notifications.entity.DeliveryStatus;
 import es.uma.urbanpulse.notifications.entity.Notification;
+import es.uma.urbanpulse.notifications.entity.NotificationChannel;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.data.domain.Limit;
@@ -40,9 +41,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             @Param("now") OffsetDateTime now);
 
     /**
-     * The {@code PENDING} notifications due at {@code now}, the longest waiting first, of the
-     * recipients who still have their channel on: a row created before the citizen turned it off is
-     * never sent (ADR-0031, Consent). {@link #endTurnedOff} ends those rows.
+     * The {@code PENDING} notifications of {@code channel} due at {@code now}, the longest waiting
+     * first, of the recipients who still have that channel on: a row created before the citizen
+     * turned it off is never sent (ADR-0031, Consent). {@link #endTurnedOff} ends those rows.
      */
     @Query(
             """
@@ -52,13 +53,17 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             FROM Notification n
             WHERE n.deliveryStatus = es.uma.urbanpulse.notifications.entity.DeliveryStatus.PENDING
               AND n.nextAttemptAt <= :now
+              AND n.channel = :channel
               AND ((n.channel = es.uma.urbanpulse.notifications.entity.NotificationChannel.PUSH
                     AND n.recipient.notifyByPush = true)
                 OR (n.channel = es.uma.urbanpulse.notifications.entity.NotificationChannel.EMAIL
                     AND n.recipient.notifyByEmail = true))
             ORDER BY n.nextAttemptAt, n.id
             """)
-    List<PendingNotification> findDue(@Param("now") OffsetDateTime now, Limit limit);
+    List<PendingNotification> findDue(
+            @Param("channel") NotificationChannel channel,
+            @Param("now") OffsetDateTime now,
+            Limit limit);
 
     /**
      * Ends {@code FAILED}, without another attempt, every {@code PENDING} notification whose

@@ -25,7 +25,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param timeout connection and read timeout of each call
  * @param interval time between two runs of the delivery job
  * @param receiptInterval time between two runs of the receipt job
- * @param batchSize notifications per run of the delivery job
+ * @param batchSize notifications of each channel per run of the delivery job
  */
 @ConfigurationProperties("urbanpulse.notifications")
 public record NotificationProperties(

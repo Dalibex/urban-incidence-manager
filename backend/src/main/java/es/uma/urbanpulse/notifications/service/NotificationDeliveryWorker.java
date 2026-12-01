@@ -40,6 +40,14 @@ public class NotificationDeliveryWorker {
             new EnumMap<>(NotificationChannel.class);
     private final Clock clock;
 
+    /**
+     * Each channel takes its own batch, so a crowd of emails never leaves the pushes for a later
+     * run. Push goes first: Expo answers a batch in one call, and a slow Brevo then delays only the
+     * emails.
+     */
+    private static final List<NotificationChannel> CHANNELS_IN_ORDER =
+            List.of(NotificationChannel.PUSH, NotificationChannel.EMAIL);
+
     public NotificationDeliveryWorker(
             NotificationProperties properties,
             List<NotificationSender> providers,
@@ -78,13 +86,12 @@ public class NotificationDeliveryWorker {
             log.info("{} pending notifications ended FAILED: their channel is off", turnedOff);
         }
         var now = clock.instant().atOffset(ZoneOffset.UTC);
-        notifications.findDue(now, Limit.of(properties.batchSize())).stream()
-                .collect(
-                        Collectors.groupingBy(
-                                PendingNotification::channel,
-                                () -> new EnumMap<>(NotificationChannel.class),
-                                Collectors.toList()))
-                .forEach(this::deliver);
+        for (var channel : CHANNELS_IN_ORDER) {
+            var due = notifications.findDue(channel, now, Limit.of(properties.batchSize()));
+            if (!due.isEmpty()) {
+                deliver(channel, due);
+            }
+        }
     }
 
     private void deliver(NotificationChannel channel, List<PendingNotification> pending) {
