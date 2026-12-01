@@ -11,11 +11,12 @@ spring:
     locale: en
     locale-resolver: fixed
   # One thread per scheduled job: the address worker waits a second between its calls to Nominatim
-  # (#375), and with one thread that wait would delay the weather worker too.
+  # (#375), and with one thread that wait would delay the weather worker too. Four jobs: the address
+  # worker, the weather worker, the weather grid job (#451) and the refresh-token clean-up.
   task:
     scheduling:
       pool:
-        size: 3
+        size: 4
   jpa:
     open-in-view: false
     # SQL is not logged by default (it would also be logged in production). To see it locally,
