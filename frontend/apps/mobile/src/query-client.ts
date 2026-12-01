@@ -27,6 +27,11 @@ export function isNotFound(error: unknown): boolean {
   );
 }
 
+/** Whether a query failed because the API could not be reached, not because it answered. */
+export function isUnreachable(error: unknown): boolean {
+  return error instanceof ApiCallError && error.failure.kind === 'network';
+}
+
 const MAX_RETRIES = 2;
 
 interface QueryClientOptions {

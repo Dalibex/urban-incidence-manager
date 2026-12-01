@@ -239,7 +239,10 @@ position is outside Málaga*, and an address that cannot be found says *Not avai
 - **Closed:** finished, either closed or rejected.
 
 A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
-a small version of it, so it loads quickly on a slow connection. Scroll down to load more. Tap a report to see:
+a small version of it, so it loads quickly on a slow connection. Scroll down to load more, and
+pull down to refresh. With no open reports, the list says so and offers *Report an incident*. If
+the list cannot be refreshed, it keeps the reports it has and says when they were loaded, and
+whether UrbanPulse could not be reached. Tap a report to see:
 
 - **Details:** its category (*Not set yet* when nobody has classified it), when it was reported,
   when it was last updated and, once closed, when it was closed.
@@ -248,8 +251,9 @@ a small version of it, so it loads quickly on a slow connection. Scroll down to 
   comes from, or why there is none: *Looking up the address…* or *outside Málaga*. While it is
   being looked up, the report checks again on its own for two minutes; then it says *The address
   has not arrived yet. Pull down to check again.*
-- **History:** a timeline of each change of status, oldest first, with its date and time. Your
-  report shows as yours (*You*) and every other change as the *City council*'s. A rejection shows
+- **History:** a timeline of each change of status, oldest first, with its date and time, each
+  marked with the icon and colour of its status, as at the top of the report. Your report shows
+  as yours (*You*) and every other change as the *City council*'s. A rejection shows
   its **reason**. When the city needs more details, the entry shows a *Message from the city
   council*.
 - **Photos:** the photos you uploaded, oldest first, after the location; a report without photos
@@ -259,6 +263,9 @@ a small version of it, so it loads quickly on a slow connection. Scroll down to 
   *Try again*, and one that was removed says *This photo is no longer available.* Pulling down to
   refresh tries the photos that failed again. Photos added by the city council's staff are not
   shown to you.
+
+A report that was removed, or that is not yours, says *This report was not found* with *Back to
+my reports*. A report that cannot be refreshed stays on screen and says when it was loaded.
 
 You only see what the city shares with you: internal notes of the staff, priorities and who made
 each change are not shown to citizens.

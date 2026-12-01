@@ -1,14 +1,14 @@
 import type { LoadFailureProps } from '@urbanpulse/ui';
 import { View } from 'react-native';
 
-import { ApiCallError } from '../query-client';
+import { isUnreachable } from '../query-client';
 import { screenStyles } from '../screens/styles';
 import { Button } from './Button';
 import { FormMessage } from './FormMessage';
 
 /** A query that failed, with the reason the user can act on and a way to try again. */
 export function LoadFailure({ what, error, retrying, onRetry }: LoadFailureProps) {
-  const unreachable = error instanceof ApiCallError && error.failure.kind === 'network';
+  const unreachable = isUnreachable(error);
   return (
     <View style={screenStyles.actions}>
       {/* Announced to screen readers: an alert role alone says nothing in React Native. */}

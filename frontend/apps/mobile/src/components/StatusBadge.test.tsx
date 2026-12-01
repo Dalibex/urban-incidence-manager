@@ -27,6 +27,13 @@ describe('StatusBadge', () => {
     },
   );
 
+  // At a large text size the icon keeps the size of the name beside it, as in the history.
+  it('scales its icon with the text, like its label', async () => {
+    await render(<StatusBadge status="VALIDATED" />);
+
+    expect(screen.getByTestId(ICON)).toHaveProp('allowFontScaling', true);
+  });
+
   // Feather draws each icon as one glyph of its font, so a different icon is a different glyph.
   it('draws a different icon for every status', async () => {
     const glyphs: string[] = [];
