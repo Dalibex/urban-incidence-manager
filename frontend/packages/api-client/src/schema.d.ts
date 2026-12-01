@@ -312,7 +312,9 @@ export interface paths {
          * Turn the citizen's notification channels on or off
          * @description Only the properties present in the body change. Turning push off stops push for every
          *     device of the citizen; the app also deletes its own token with
-         *     `createPushTokenDeletion`. A change applies to the notifications created after it.
+         *     `createPushTokenDeletion`. Turning a channel off also stops the notifications of that
+         *     channel still waiting to be sent: they end failed and are never sent. Turning a channel on
+         *     applies to the notifications created after it.
          *
          *     Roles: citizen.
          */
@@ -335,9 +337,11 @@ export interface paths {
          *
          *     It is idempotent: registering a token the citizen already holds only updates the time it
          *     was last registered. A token held by another user moves to this citizen, so a shared
-         *     phone never shows the previous citizen's notifications. A token is tied to the device and
-         *     the user, not to the session: refreshing or letting a session expire does not touch it. A
-         *     token not registered for 60 days is deleted.
+         *     phone stops showing the previous citizen's notifications once the next citizen signs in
+         *     on it. A token is tied to the device and the user, not to the session: refreshing or
+         *     letting a session expire does not touch it, and a sign-out that does not reach the API
+         *     leaves it, so that phone keeps getting the previous citizen's notifications until someone
+         *     signs in on it. A token not registered for 60 days is deleted.
          *
          *     Unlike other operations, this one checks in the database that the session of the access
          *     token is still active (not signed out, revoked or expired), so an access token issued

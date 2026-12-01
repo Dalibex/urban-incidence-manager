@@ -44,8 +44,9 @@ added for the citizen's notifications:
 Since V25 (#369), every table has a numeric key that the database generates, and every foreign key
 points to it:
 
-- The primary key is `id bigint GENERATED ALWAYS AS IDENTITY`. It never leaves the database: the
-  API, the tokens and the audit log do not show it.
+- The primary key is `id bigint GENERATED ALWAYS AS IDENTITY`. The API, the tokens and the audit
+  log never show it; the backend's own logs may, such as the id of a notification the delivery
+  job could not send.
 - A table whose id does leave the database also has `public_id uuid`, unique (`uq_<table>_public_id`)
   and filled by the database with `uuidv7()` when the insert gives none. The API publishes it as
   `id`; a lookup by an id of the API is a lookup by `public_id`.
