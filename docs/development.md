@@ -453,9 +453,10 @@ pending, and the address search of the mobile app answers `503`. The provider pr
 
 The citizen's notifications of a status change ([ADR-0031](adr/0031-push-and-email-notifications.md))
 are sent by two scheduled jobs of `notifications`: push through Expo and email through Brevo. With
-the defaults of `backend/.env.example` both channels are off: a status change still creates its
-notification rows, and the jobs only log them, so the backend needs no key and no internet for
-this. To try a real send, set in `backend/.env` your own keys, which are secrets and never
+the defaults of `backend/.env.example` both channels are off and `NOTIFICATIONS_LOG_OFF_CHANNELS=true`:
+a status change still creates its notification rows, and the jobs only log them and end them
+`DELIVERED`, so the backend needs no key and no internet for this. That variable is only for a
+developer machine: in a deployment a channel that is off creates no rows. To try a real send, set in `backend/.env` your own keys, which are secrets and never
 committed: `NOTIFICATIONS_EMAIL_ENABLED=true` with `BREVO_API_KEY` and `MAIL_FROM` (a sender
 verified in your Brevo account, whose *Authorized IPs* must include your machine's address), and
 `NOTIFICATIONS_PUSH_ENABLED=true` with `EXPO_ACCESS_TOKEN`. The backend does not start when a
