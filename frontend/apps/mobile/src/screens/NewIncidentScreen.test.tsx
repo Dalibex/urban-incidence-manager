@@ -96,14 +96,28 @@ function deferred<T>() {
 }
 
 async function renderScreen() {
-  const navigation = { navigate: jest.fn() };
+  const blurListeners = new Set<() => void>();
+  const navigation = {
+    navigate: jest.fn(),
+    addListener: jest.fn((event: string, listener: () => void) => {
+      if (event === 'blur') {
+        blurListeners.add(listener);
+      }
+      return () => blurListeners.delete(listener);
+    }),
+  };
+  /** The citizen leaves the tab. */
+  const blur = () =>
+    act(() => {
+      blurListeners.forEach((listener) => listener());
+    });
   const queryClient = await renderWithQueries(
     <NewIncidentScreen
       navigation={navigation as unknown as Props['navigation']}
       route={{ key: 'NewReport', name: 'NewReport' }}
     />,
   );
-  return { navigation, queryClient };
+  return { navigation, queryClient, blur };
 }
 
 /** A UUID in its canonical form, as the contract asks for the `Idempotency-Key`. */
@@ -729,6 +743,32 @@ describe('NewIncidentScreen', () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Report another incident' }));
 
       expect(LOCATED.refreshLocation).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows an empty form and reads the position again when the citizen leaves the tab after sending', async () => {
+      mockedCreateIncident.mockResolvedValue(CREATED);
+      const { blur } = await renderScreen();
+      await fillIn('Street light off', 'Off for three days.');
+      await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
+      await screen.findByText(REPORT_SENT);
+      jest.mocked(LOCATED.refreshLocation).mockClear();
+
+      await blur();
+
+      expect(screen.queryByText(REPORT_SENT)).not.toBeOnTheScreen();
+      expect(screen.getByLabelText('Title, required').props.value).toBe('');
+      expect(LOCATED.refreshLocation).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps what was typed when the citizen leaves the tab without having sent', async () => {
+      const { blur } = await renderScreen();
+      await fillIn('Street light off', 'Off for three days.');
+      jest.mocked(LOCATED.refreshLocation).mockClear();
+
+      await blur();
+
+      expect(screen.getByLabelText('Title, required').props.value).toBe('Street light off');
+      expect(LOCATED.refreshLocation).not.toHaveBeenCalled();
     });
 
     it('does not ask for the position again when the location is not allowed', async () => {

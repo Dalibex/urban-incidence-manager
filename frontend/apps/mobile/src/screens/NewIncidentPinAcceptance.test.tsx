@@ -148,7 +148,7 @@ afterEach(() => {
 });
 
 async function openForm() {
-  const navigation = { navigate: jest.fn() };
+  const navigation = { navigate: jest.fn(), addListener: jest.fn(() => jest.fn()) };
   await renderWithQueries(
     <NewIncidentScreen
       navigation={navigation as unknown as Props['navigation']}

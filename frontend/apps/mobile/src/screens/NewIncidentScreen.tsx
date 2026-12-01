@@ -102,6 +102,22 @@ export function NewIncidentScreen({ navigation }: Props) {
     }
   }, [sentIncidentId]);
 
+  // The listener below calls the `reportAnother` of the latest render, not the one it subscribed
+  // with.
+  const reportAnotherRef = useRef(reportAnother);
+  useEffect(() => {
+    reportAnotherRef.current = reportAnother;
+  });
+
+  // Coming back to the tab must not show an old "Report sent.": leaving it after a send is the same
+  // as "Report another incident". Blur, not focus, so the old result never flashes.
+  useEffect(() => {
+    if (sentIncidentId === null) {
+      return undefined;
+    }
+    return navigation.addListener('blur', () => reportAnotherRef.current());
+  }, [navigation, sentIncidentId]);
+
   const reportedLocation = locationToReport(location.gpsFix, pin);
   const fromGps = location.gpsFix !== null && (pin === null || pin.source === 'gpsFix');
   const fixOutsideMap = isGpsFixOutsideMap(location.gpsFix, pin);
