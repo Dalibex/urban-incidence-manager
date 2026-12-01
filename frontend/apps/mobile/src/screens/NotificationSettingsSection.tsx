@@ -123,7 +123,7 @@ export function NotificationSettingsSection() {
         <>
           <SwitchRow
             label="Push notifications"
-            description="Updates about your reports on this phone."
+            description="Updates about your reports on your phones."
             value={settings.data.push}
             onChange={(on) => void change(on ? turnPushOn : turnPushOff)}
           />

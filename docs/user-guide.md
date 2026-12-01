@@ -272,11 +272,12 @@ you out, because a report you are writing in *New* and have not sent is lost.
 Each switch saves when you tap it and moves only after the change is saved; if it cannot be saved,
 the switch stays as it was and the screen says so.
 
-- **Push notifications:** a notification on this phone. The first time you turn it on, the phone
-  asks you to allow notifications; if you say no, the switch stays off and the screen explains how
-  to allow them in the phone's settings, with a link to open them. Tapping a notification opens
-  that report. It is off until you turn it on. Once it is on, it arrives on every phone where you
-  sign in with notifications allowed. Signing out stops it on that phone.
+- **Push notifications:** a notification on your phones. The switch is one for your account, not
+  for this phone: once it is on, it arrives on every phone where you sign in with notifications
+  allowed. The first time you turn it on, the phone asks you to allow notifications; if you say no,
+  the switch stays off and the screen explains how to allow them in the phone's settings, with a
+  link to open them. Tapping a notification opens that report. It is off until you turn it on.
+  Signing out stops it on that phone.
 - **Email:** a message to your account's email. It is on until you turn it off.
 
 A notification names your report and its new status, and gives the reason only when the city
