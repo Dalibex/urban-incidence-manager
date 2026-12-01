@@ -29,15 +29,17 @@ docker compose -p qaobs --profile app --profile observability up -d --build
 | --- | --- | --- |
 | `backend` | `http://localhost:8080` (`BACKEND_PORT`) | The API on the `perf` dataset; `/actuator/prometheus` gives its Micrometer metrics |
 | `prometheus` | `http://localhost:9090` | Scrapes the backend every 5 s and receives the k6 results by remote write |
-| `grafana` | `http://localhost:3000` | Two provisioned dashboards: *k6 load tests* and *UrbanPulse backend (Micrometer)* |
+| `grafana` | `http://localhost:3000` | Three provisioned dashboards: *k6 load tests*, *UrbanPulse backend (Micrometer)* and *UrbanPulse logs (Loki)* |
+| `loki` | — | Keeps the backend's structured logs for 7 days ([ADR-0030](../../../docs/adr/0030-structured-logs.md)) |
+| `alloy` | — | Sends the stdout of the `backend` container to Loki |
 
 Every port is published on `127.0.0.1` only. Nothing of the profile starts with a plain `up`, and
 the deployment Compose at the repository root does not include it. `run.sh` and `lib.js` read
 `BACKEND_PORT` from `.env`, so a different port only needs changing there.
 
 `-p qaobs` keeps this stack apart from the development one: its volumes are `qaobs_postgres-data`,
-`qaobs_prometheus-data` and `qaobs_grafana-data` instead of the `urbanpulse_*` of the
-[deployment guide](../../../docs/deployment.md), so `run.sh` can reset the database between
+`qaobs_prometheus-data`, `qaobs_grafana-data` and `qaobs_loki-data` instead of the `urbanpulse_*`
+of the [deployment guide](../../../docs/deployment.md), so `run.sh` can reset the database between
 repetitions without touching the development data. Remove them with
 `docker compose -p qaobs --profile app --profile observability down -v`.
 
