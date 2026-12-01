@@ -19,9 +19,12 @@ import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
+import es.uma.urbanpulse.incidents.entity.ImageHeaders;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import es.uma.urbanpulse.shared.storage.StorageException;
+import es.uma.urbanpulse.shared.storage.StorageRefusedContentException;
 import es.uma.urbanpulse.shared.storage.StorageService;
+import es.uma.urbanpulse.shared.storage.StorageUnavailableException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.Timestamp;
@@ -57,9 +60,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Acceptance tests of #67 for the evidence endpoints of #192: {@code listIncidentAttachments},
  * {@code createIncidentAttachment} and {@code getAttachmentContent} (ADR-0013). They cover T4 to
- * T7, T9 to T13 and T17; T8 is the contract, checked on every response by {@link ApiContract}. T1
- * (a restart) is manual; its storage side is in {@code LocalFsStorageTest}. {@link
- * PhotosUploadedByStaff} covers #284: a citizen only lists and downloads the photos they uploaded.
+ * T7, T9 to T13 and T17, and the outage and pixel limit of #344; T8 is the contract, checked on
+ * every response by {@link ApiContract}. T1 (a restart) is manual; its storage side is in {@code
+ * LocalFsStorageTest}. {@link PhotosUploadedByStaff} covers #284: a citizen only lists and
+ * downloads the photos they uploaded.
  *
  * <p>They are written from the issues, the contract ({@code docs/api/openapi.yml}) and ADR-0013,
  * not from the implementation: users and incidents are inserted with SQL, every check of behaviour
@@ -369,6 +373,93 @@ class EvidenceApiIT {
                                 "SELECT status, updated_at FROM incident WHERE public_id = ?",
                                 incident))
                 .isEqualTo(before);
+    }
+
+    // #344: the provider is down, slow or limiting. The upload is refused with 503 and a code the
+    // client can act on, and, as in T12, no row is left behind.
+    @Test
+    void storageOutageAnswers503WithItsCodeAndLeavesNoRow() throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+        doThrow(new StorageUnavailableException("Cloudinary answered 503 to store a key"))
+                .when(storage)
+                .put(any(byte[].class));
+
+        upload(citizen, incident, JPEG, "street-light.jpg", "image/jpeg")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"))
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"))
+                .andExpect(jsonPath("$.detail").value(not(containsString("Cloudinary"))));
+
+        assertThat(attachmentRowsOf(incident)).isZero();
+    }
+
+    // #344: the same outage while downloading.
+    @Test
+    void storageOutageWhileDownloadingAnswers503() throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+        UUID attachment = storedAttachment(incident, "street-light.jpg", "image/jpeg", MONDAY);
+        doThrow(new StorageUnavailableException("Cloudinary did not answer in time"))
+                .when(storage)
+                .get(any(String.class));
+
+        mvc.perform(as(citizen, get(API + "/attachments/" + attachment + "/content")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"))
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"));
+    }
+
+    // #344: content the provider refuses, such as an image whose header cannot be read here, is
+    // invalid data, not a 500 the mobile app would retry; no row is left behind.
+    @Test
+    void contentTheStorageRefusesAnswers422AndLeavesNoRow() throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+        doThrow(new StorageRefusedContentException("Cloudinary refused the content to store a key"))
+                .when(storage)
+                .put(any(byte[].class));
+
+        var result = upload(citizen, incident, JPEG, "street-light.jpg", "image/jpeg");
+
+        expectInvalidFile(result);
+        result.andExpect(jsonPath("$.detail").value(not(containsString("Cloudinary"))));
+
+        assertThat(attachmentRowsOf(incident)).isZero();
+    }
+
+    // #344: an image over 25 megapixels is refused before anything is stored, whatever its type,
+    // although it is far under the size limit.
+    @ParameterizedTest
+    @EnumSource(OversizedImage.class)
+    void anImageOverTheMegapixelLimitIsRefusedBeforeAnythingIsStored(OversizedImage image)
+            throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+
+        expectInvalidFile(upload(citizen, incident, image.bytes, "huge", "image/jpeg"));
+
+        assertNothingStored(incident);
+    }
+
+    // #344: 25 megapixels exactly is still accepted.
+    @Test
+    void anImageOfExactlyTheMegapixelLimitIsAccepted() throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+
+        upload(citizen, incident, ImageHeaders.png(5000, 5000), "limit.png", "image/png")
+                .andExpect(status().isCreated());
+    }
+
+    enum OversizedImage {
+        JPEG(ImageHeaders.jpeg(6000, 5000)),
+        PNG(ImageHeaders.png(5001, 5000)),
+        WEBP(ImageHeaders.webpExtended(6000, 5000)),
+        // 0xFFFFFFFF a side: the product does not fit in a long.
+        PNG_TOO_LARGE_TO_MULTIPLY(ImageHeaders.png(-1, -1));
+
+        final byte[] bytes;
+
+        OversizedImage(byte[] bytes) {
+            this.bytes = bytes;
+        }
     }
 
     // T13: a retry with the same content stores nothing and answers with the first attachment,
