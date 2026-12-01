@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Decision Makers:** Project Team
-- **Date:** 2026-11-25
+- **Date:** 2026-12-01 (proposed on 2026-11-25)
 - **Design document:** None
 - **Supersedes:** [ADR-0019](0019-notification-delivery-providers.md): it keeps its email provider
   (Brevo) and its delivery mechanism, adds the push channel, drops SMS and sets the retry and
@@ -273,7 +273,8 @@ sends one citizen's notifications to someone else's phone. Expo explains it in
 - [ADR-0010: Modular monolith](0010-modular-monolith.md) (`notifications` module)
 - [ADR-0011: Deployment and 12-factor configuration](0011-deployment-12factor.md)
 - [ADR-0020: Incident lifecycle transitions](0020-incident-lifecycle-transitions.md) (*Citizen sees*)
-- #397 (this decision), #373 (the notifications), #376 (their tests), #369 (numeric keys)
+- #428 (its acceptance), #397 (the proposal), #373 (the notifications), #376 (their tests),
+  #369 (numeric keys)
 - C4 model: external systems `Expo push service` and `Brevo`, used by the `notifications` component
 - Expo push notifications: https://docs.expo.dev/push-notifications/overview/ and
   https://docs.expo.dev/push-notifications/sending-notifications/
