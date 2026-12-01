@@ -72,18 +72,21 @@ interface TableSkeletonProps {
   columns: readonly Column[];
   /** The rows of a page, so the table does not move when they arrive. */
   rows: number;
+  /** The lines of each row: 2 for a table whose rows use `styles.twoLineRows`. */
+  rowLines?: 1 | 2;
 }
 
 /**
  * A list table while its first page loads: the same columns, a page of rows of the same height,
  * and the line of the pagination, so nothing moves when the data arrives.
  */
-export function TableSkeleton({ what, columns, rows }: TableSkeletonProps) {
+export function TableSkeleton({ what, columns, rows, rowLines = 1 }: TableSkeletonProps) {
+  const lines = rowLines === 2 ? ` ${styles.twoLineRows}` : '';
   return (
     <LoadingSkeleton what={what}>
       <div className={styles.tableBox}>
         <div className={styles.scroller}>
-          <table className={`${styles.table} ${styles.skeleton}`}>
+          <table className={`${styles.table} ${styles.skeleton}${lines}`}>
             <TableColumns columns={columns} />
             <tbody>
               {Array.from({ length: rows }, (_, row) => (

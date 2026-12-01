@@ -144,7 +144,7 @@ export function AuditLogPage() {
       <ResultCount count={listCountOf(entries)} noun={NOUN} />
 
       {entries.isPending ? (
-        <TableSkeleton what="the audit log" columns={COLUMNS} rows={AUDIT_PAGE_SIZE} />
+        <TableSkeleton what="the audit log" columns={COLUMNS} rows={AUDIT_PAGE_SIZE} rowLines={2} />
       ) : (
         <div className={tableStyles.results} {...resultsFocus}>
           {/* A failed reload keeps the entries on screen and says so (#276). */}
@@ -230,7 +230,7 @@ function AuditTable({ rows, loading, canOpenIncident, onActor, onIncident }: Aud
   return (
     <div className={tableStyles.tableBox}>
       <div className={tableStyles.scroller}>
-        <table className={tableStyles.table} aria-busy={loading}>
+        <table className={`${tableStyles.table} ${tableStyles.twoLineRows}`} aria-busy={loading}>
           <caption className={styles.visuallyHidden}>Audit entries, newest first</caption>
           <TableColumns columns={COLUMNS} />
           <tbody>
@@ -296,12 +296,14 @@ function AuditTargetCell({
   const label = target.label ?? <span className={tableStyles.muted}>No longer exists</span>;
   return (
     <td className={auditStyles.target} title={`${kind} ${target.label ?? 'No longer exists'}`}>
-      <span className={auditStyles.kind}>{kind}</span>{' '}
-      {target.type === 'INCIDENT' && target.label !== null && canOpenIncident ? (
-        <Link to={incidentPath(target.id)}>{label}</Link>
-      ) : (
-        label
-      )}
+      <span className={auditStyles.targetLine}>
+        <span className={auditStyles.kind}>{kind}</span>{' '}
+        {target.type === 'INCIDENT' && target.label !== null && canOpenIncident ? (
+          <Link to={incidentPath(target.id)}>{label}</Link>
+        ) : (
+          label
+        )}
+      </span>
       {target.type === 'INCIDENT' && (
         <button
           type="button"
