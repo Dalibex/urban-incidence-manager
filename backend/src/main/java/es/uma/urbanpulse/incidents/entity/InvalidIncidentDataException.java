@@ -45,6 +45,31 @@ public class InvalidIncidentDataException extends InvalidDataException {
                                         + " photos.")));
     }
 
+    /**
+     * The image declares more than {@link ImageDimensions#MAX_PIXELS} pixels, the limit of the
+     * evidence policy (ADR-0027).
+     */
+    public static InvalidIncidentDataException tooManyPixels() {
+        return new InvalidIncidentDataException(
+                List.of(
+                        new FieldError(
+                                "file",
+                                "The image can have at most "
+                                        + ImageDimensions.MAX_PIXELS / 1_000_000
+                                        + " megapixels.")));
+    }
+
+    /**
+     * The storage provider refused the image itself, such as one whose header cannot be read: the
+     * same file would be refused again (ADR-0027).
+     */
+    public static InvalidIncidentDataException imageRefused() {
+        return new InvalidIncidentDataException(
+                List.of(
+                        new FieldError(
+                                "file", "The image cannot be processed. Send another one.")));
+    }
+
     /** The name of the uploaded file holds U+0000, which PostgreSQL cannot store. */
     public static InvalidIncidentDataException invalidFileName() {
         return new InvalidIncidentDataException(

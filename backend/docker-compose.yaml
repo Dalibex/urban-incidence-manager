@@ -72,8 +72,17 @@ services:
       # Evidence storage policy (ADR-0013). Fixed to the mount point of evidence_data: the
       # STORAGE_BASE_PATH of .env is the folder of the backend run from the IDE (#275).
       STORAGE_BASE_PATH: /app/storage
-      EVIDENCE_MAX_FILE_SIZE: ${EVIDENCE_MAX_FILE_SIZE:-10MB}
+      EVIDENCE_MAX_FILE_SIZE: ${EVIDENCE_MAX_FILE_SIZE:-10000000B}
       EVIDENCE_MAX_FILES_PER_INCIDENT: ${EVIDENCE_MAX_FILES_PER_INCIDENT:-5}
+      # Where the photos live (ADR-0027, docs/deployment.md): local, the evidence_data volume, or
+      # cloudinary, the account of the CLOUDINARY_* secrets. In development the backend calls
+      # Cloudinary directly, without CLOUDINARY_PROXY.
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      # Never the folder of the deployment, so the cleanup from here never sees the demo's photos.
+      CLOUDINARY_PREFIX: ${CLOUDINARY_PREFIX:-urbanpulse/development}
       # Weather of each incident from Open-Meteo (ADR-0018, docs/deployment.md).
       WEATHER_ENRICHMENT_ENABLED: ${WEATHER_ENRICHMENT_ENABLED:-true}
       OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com}

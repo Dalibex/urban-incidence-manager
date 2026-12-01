@@ -141,10 +141,10 @@ workspace "UrbanPulse" "C4 Model" {
                 url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0017-reverse-proxy.md
             }
 
-            ### 7. CONTAINER: EVIDENCE STORAGE (ADR-0013, SUPERSEDED BY ADR-0027; THE VOLUME UNTIL #344)
-            evidence_storage = container "Evidence Storage" "Evidence binaries outside PostgreSQL in the evidence_data volume mounted in the backend, accessed only through StorageService with server-generated keys; replaced by Cloudinary when #344 is built (ADR-0027)." "Docker named volume (LocalFsStorage)" {
+            ### 7. CONTAINER: EVIDENCE STORAGE (ADR-0027, ACCEPTED; THE LOCAL PROVIDER)
+            evidence_storage = container "Evidence Storage" "Evidence binaries outside PostgreSQL in the evidence_data volume mounted in the backend, accessed only through StorageService with server-generated keys. The provider of development and the tests, and of the deployment while STORAGE_PROVIDER=local; with cloudinary the photos live in Cloudinary under the same keys (ADR-0027)." "Docker named volume (LocalFsStorage)" {
                 tags "Storage"
-                url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0013-evidence-storage.md
+                url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0027-evidence-in-an-external-image-service.md
             }
 
             ### 8. CONTAINER: BASE MAP TILES BUILDER (ADR-0016, ACCEPTED)
@@ -190,7 +190,7 @@ workspace "UrbanPulse" "C4 Model" {
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0031-push-and-email-notifications.md
         }
 
-        cloudinary = softwareSystem "Cloudinary" "Stores the evidence photos as authenticated assets; only the backend reads them, so no provider URL reaches a client. Not used until #344 is built (ADR-0027)." {
+        cloudinary = softwareSystem "Cloudinary" "Stores the evidence photos as authenticated assets when STORAGE_PROVIDER=cloudinary; only the backend reads them, through a signed URL it never returns, so no provider URL reaches a client (ADR-0027)." {
             tags "ExternalAPI"
             url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0027-evidence-in-an-external-image-service.md
         }
@@ -352,10 +352,10 @@ workspace "UrbanPulse" "C4 Model" {
                     web_service = deploymentNode "web" "The only published port, HTTP_PORT (8000 by default). HTTP only: HTTPS is not set up yet (docs/deployment.md)" "Image built from frontend/Dockerfile (unprivileged nginx)" {
                         nginx_instance = containerInstance urbanpulse.nginx
                     }
-                    backend_service = deploymentNode "backend" "No published port and no route to the internet: internal network only; it reaches Open-Meteo and Nominatim through egress-proxy (ADR-0011)" "Image built from backend/Dockerfile" {
+                    backend_service = deploymentNode "backend" "No published port and no route to the internet: internal network only; it reaches Open-Meteo, Nominatim and Cloudinary through egress-proxy (ADR-0011). Its one-off processes copy-evidence and clean-evidence run the same image (ADR-0027)" "Image built from backend/Dockerfile" {
                         backend_instance = containerInstance urbanpulse.backend
                     }
-                    egress_proxy = infrastructureNode "egress-proxy" "The backend's only way out to the internet: lets it open an HTTPS tunnel to api.open-meteo.com and nominatim.openstreetmap.org and refuses everything else (ADR-0011, ADR-0018, ADR-0002)" "Squid, image built from egress-proxy/Dockerfile"
+                    egress_proxy = infrastructureNode "egress-proxy" "The backend's only way out to the internet: lets the backend and its evidence processes open an HTTPS tunnel to api.open-meteo.com, nominatim.openstreetmap.org, api.cloudinary.com and res.cloudinary.com and refuses everything else (ADR-0011, ADR-0018, ADR-0002, ADR-0027)" "Squid, image built from egress-proxy/Dockerfile"
                     evidence_volume = deploymentNode "evidence_data" "Mounted in backend at /app/storage" "Docker named volume" {
                         evidence_instance = containerInstance urbanpulse.evidence_storage
                     }
@@ -376,7 +376,7 @@ workspace "UrbanPulse" "C4 Model" {
             phone = deploymentNode "Phone" "Runs the citizen app; release builds allow HTTPS only" "Android or iOS" {
                 mobile_instance = containerInstance urbanpulse.frontend_mobile
             }
-            server.compose.backend_service.backend_instance -> server.compose.egress_proxy "Calls Open-Meteo and Nominatim through it" "HTTPS tunnel (CONNECT)"
+            server.compose.backend_service.backend_instance -> server.compose.egress_proxy "Calls Open-Meteo, Nominatim and Cloudinary through it" "HTTPS tunnel (CONNECT)"
 
             server.compose.db_service.postgres_instance -> server.compose.postgres_volume "Stores the database files" "Volume mount"
             server.compose.tiles_service.tiles_instance -> server.compose.tiles_volume "Writes malaga.pmtiles, the style, fonts and sprites" "Volume mount"

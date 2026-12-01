@@ -36,7 +36,7 @@ Staff confirm each sign-in on the web with a code from an authenticator app ([AD
 
 Every incident follows a fixed lifecycle ([ADR-0020](docs/adr/0020-incident-lifecycle-transitions.md)). Each change keeps who made it, when and why, and the citizen never sees the internal notes.
 
-Also built: the weather of each new incident, taken from Open-Meteo after the report without ever delaying it ([ADR-0018](docs/adr/0018-weather-and-traffic-providers.md)), and its normalized address, taken from Nominatim the same way ([ADR-0002](docs/adr/0002-open-street-map.md)); a small version of each photo for the thumbnails of the citizen's reports, with a one-off process that generates the missing ones ([deployment guide](docs/deployment.md#-generate-the-missing-thumbnails)); the deployment of the whole system behind nginx, sample data for development, the demo and the measurements ([datasets](docs/datasets.md)), load tests with k6 seen in Grafana next to the backend's metrics ([load tests](backend/load-tests/practice/README.md)), the base map, and the CI pipeline. What is not built yet says `Planned: #N` in the [requirements](docs/requirements.md).
+Also built: the weather of each new incident, taken from Open-Meteo after the report without ever delaying it ([ADR-0018](docs/adr/0018-weather-and-traffic-providers.md)), and its normalized address, taken from Nominatim the same way ([ADR-0002](docs/adr/0002-open-street-map.md)); a small version of each photo for the thumbnails of the citizen's reports, with a one-off process that generates the missing ones ([deployment guide](docs/deployment.md#-generate-the-missing-thumbnails)); the photos stored in Cloudinary or in a local volume, chosen by configuration, always served by the backend after its permission check, with one-off processes that copy them between both and clean the files left without a row ([ADR-0027](docs/adr/0027-evidence-in-an-external-image-service.md), [deployment guide](docs/deployment.md#-move-the-photos-to-cloudinary)); the deployment of the whole system behind nginx, sample data for development, the demo and the measurements ([datasets](docs/datasets.md)), load tests with k6 seen in Grafana next to the backend's metrics ([load tests](backend/load-tests/practice/README.md)), the base map, and the CI pipeline. What is not built yet says `Planned: #N` in the [requirements](docs/requirements.md).
 
 ## 🔄 How It Works
 
@@ -46,7 +46,7 @@ The life of one incident, from the citizen's phone to its closure:
    a pin on the map of Málaga. Then they can add photos.
 2. 🌐 **nginx receives the request**, the only entry point of the system, and passes it to the API.
 3. ☕ **The API checks who is asking and what they may do,** saves the incident in PostgreSQL and
-   its photos in a volume, and records the change in its history.
+   its photos in Cloudinary or in a volume, and records the change in its history.
 4. 💻 **An operator reviews it** on the web app, in the inbox or on the live map: classifies it,
    validates it (or rejects it, or asks the citizen for more information) and assigns it to a
    department and a technician.
