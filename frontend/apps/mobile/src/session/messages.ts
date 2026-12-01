@@ -47,7 +47,7 @@ export function signUpMessage(failure: ApiFailure): string {
 /** The category is optional, so the message says the report can still be sent. */
 export function categoriesMessage(failure: ApiFailure): string {
   if (failure.kind === 'network') {
-    return NETWORK;
+    return 'UrbanPulse cannot be reached, so the categories are not loaded. You can report without one or try again.';
   }
   return 'The categories could not be loaded. You can report without one or try again.';
 }
@@ -73,19 +73,28 @@ export function placeSearchMessage(failure: ApiFailure): string {
   return ADDRESS_SEARCH_FAILED;
 }
 
-/** Only for failures without per-field errors: a `422` is shown next to the invalid fields. */
+/**
+ * Only for failures without per-field errors: a `422` is shown next to the invalid fields. The form
+ * keeps what was written after every failure, so the messages that can be retried say so.
+ */
 export function reportIncidentMessage(failure: ApiFailure): string {
   if (failure.kind === 'network') {
-    return NETWORK;
+    return 'UrbanPulse cannot be reached, so the report was not sent. What you wrote is kept: send it again when you have a connection.';
   }
-  if (failure.status === 403) {
-    return 'This account cannot report incidents.';
+  switch (failure.status) {
+    case 401:
+      return 'Your session has ended, so the report was not sent. Sign in again to report the incident.';
+    case 403:
+      return 'This account cannot report incidents. Sign in with a citizen account to report one.';
+    case 429:
+      return 'Too many attempts, so the report was not sent. What you wrote is kept: wait a few minutes and send it again.';
+    default:
+      return 'The incident could not be reported. What you wrote is kept: try again in a moment.';
   }
-  if (failure.status === 429) {
-    return TOO_MANY;
-  }
-  return 'The incident could not be reported. Try again in a moment.';
 }
+
+export const PHOTO_LIMIT_REACHED = 'This report already has the most photos it can have.';
+export const PHOTOS_NOT_ALLOWED = 'This report was reviewed, so photos can no longer be added.';
 
 /**
  * Why a photo was not uploaded. The report is saved before any upload, so a failure that may pass
@@ -96,7 +105,7 @@ export function uploadPhotoMessage(failure: ApiFailure): string {
     return 'The photo could not be uploaded. Your report is saved without it; try again when you have a better connection.';
   }
   if (failure.code === 'ATTACHMENT_NOT_ALLOWED') {
-    return 'Photos can only be added while the report is waiting for review.';
+    return PHOTOS_NOT_ALLOWED;
   }
   switch (failure.status) {
     case 403:
@@ -106,7 +115,9 @@ export function uploadPhotoMessage(failure: ApiFailure): string {
     case 413:
       return 'The photo is too large. Choose another one.';
     case 422:
-      return 'This photo cannot be added: it is not a JPEG, PNG or WebP image, or the report already has the maximum number of photos.';
+      // The app only sends a resized JPEG with a generated name (`photo-picker.ts`), so the type and
+      // name checks of a `422` cannot fail: it is the photo limit, which the API does not publish.
+      return PHOTO_LIMIT_REACHED;
     case 429:
       return TOO_MANY;
     default:
