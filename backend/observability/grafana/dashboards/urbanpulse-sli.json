@@ -529,8 +529,8 @@
     {
       "id": 12,
       "type": "timeseries",
-      "title": "Sign-in limit (429)",
-      "description": "Answers 429 per second, shown on their own: a k6 script that hits the sign-in limit is badly written, not a slow service. Empty when nothing is limited.",
+      "title": "Rate limits (429)",
+      "description": "Answers 429 per second, per operation: the limits of sign-in, sign-up, the second factor code and the address search. Shown on their own, not as errors: a k6 script that hits a limit is badly written, not a slow service. Empty when nothing is limited.",
       "gridPos": {
         "x": 12,
         "y": 30,

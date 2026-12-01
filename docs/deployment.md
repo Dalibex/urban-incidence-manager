@@ -706,7 +706,7 @@ the two never share a container or a volume on the same machine.
 | `postgres` | `postgis/postgis` | — | `127.0.0.1:5432` (`POSTGRES_PORT`) | PostgreSQL with PostGIS ([ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geospatial-data-management.md)) |
 | `backend` | built from `backend/Dockerfile` | `app` | `127.0.0.1:8080` (`BACKEND_PORT`) | The Spring Boot API |
 | `tiles-builder` | built from `tiles/Dockerfile` | `tiles` | — | One-off process that builds the base map (see *Build the Base Map*) |
-| `prometheus` | `prom/prometheus` | `observability` | `127.0.0.1:9090` (`PROMETHEUS_PORT`) | Stores the k6 results (remote write) and the backend's metrics (`/actuator/prometheus`) of the load tests ([ADR-0023](adr/0023-load-test-observability.md)) |
+| `prometheus` | `prom/prometheus` | `observability` | `127.0.0.1:9090` (`PROMETHEUS_PORT`) | Stores the k6 results (remote write) and the backend's metrics (`/actuator/prometheus`) of the load tests ([ADR-0023](adr/0023-load-test-observability.md)), and computes the SLIs with the recording rules of `backend/observability/sli-rules.yml` (#366) |
 | `grafana` | `grafana/grafana` | `observability` | `127.0.0.1:3000` (`GRAFANA_PORT`) | The dashboards of the load tests, of the SLIs and of the logs, provisioned from `backend/observability/` |
 | `loki` | `grafana/loki` | `observability` | — | Stores the backend's structured logs for 7 days ([ADR-0030](adr/0030-structured-logs.md)) |
 | `alloy` | `grafana/alloy` | `observability` | — | Sends the stdout of the `backend` container to Loki. It reads the Docker socket, so it only runs on a developer's machine |

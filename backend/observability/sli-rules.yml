@@ -3,9 +3,10 @@
 # for the HTTP ones, per operation: the `method` and `uri` of the endpoint. The window is the 1 minute
 # of the dashboard; the results of a run are read over its measured phase instead.
 #
-# An SLI with nothing to measure has no series, so Grafana shows "No data", never a zero: a
-# percentile or a ratio only exists while its operation receives requests (`> 0`), and a service
-# that is not scraped has no metrics at all. Only the availability reads 0 then, from `up`.
+# A percentile or a ratio only exists while its operation receives requests (`> 0`): with none, it
+# has no series and Grafana shows "No data", not a zero. The throughput and the requests waiting for
+# a connection read 0 then, which is their measured value. A service that is not scraped has no
+# metrics at all, so every SLI but the availability (0, from `up`) has no data.
 groups:
   - name: urbanpulse-sli-http
     rules:
