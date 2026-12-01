@@ -1713,6 +1713,8 @@ export interface components {
              */
             district: string | null;
             districtStatus: components["schemas"]["DistrictStatus"];
+            /** @description Where the district and the neighbourhood come from, with the attribution its licence asks for: a client that shows either shows the attribution next to it. `null` while there is no district. */
+            districtSource: components["schemas"]["ContextSource"] | null;
         };
         /** @description One incident in a listing. `priority`, `address` and `addressStatus` are staff-only: they are absent in the responses to a citizen. `thumbnailAttachmentId` is citizen-only: it is absent in the responses to staff. */
         IncidentSummaryResponse: {
@@ -2213,8 +2215,8 @@ export interface components {
          *
          *     - `PENDING`: the backend had not loaded the boundaries yet when the incident was
          *       reported; it resolves it once they are loaded, within an hour.
-         *     - `AVAILABLE`: `district` is set, and `neighborhood` when a neighbourhood covers the
-         *       position.
+         *     - `AVAILABLE`: `district` and `districtSource` are set, and `neighborhood` when a
+         *       neighbourhood covers the position.
          *     - `OUTSIDE_AREA`: no district of Málaga covers the position, so there is no district or
          *       neighbourhood to give.
          *

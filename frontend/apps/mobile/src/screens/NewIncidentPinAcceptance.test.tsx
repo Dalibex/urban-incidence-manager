@@ -100,6 +100,7 @@ function created(location: object): Response {
       neighborhood: null,
       district: null,
       districtStatus: 'PENDING',
+      districtSource: null,
       ...location,
     },
     reportedAt: '2026-11-12T09:58:31Z',

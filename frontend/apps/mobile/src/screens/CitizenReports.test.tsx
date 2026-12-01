@@ -64,6 +64,11 @@ const FOUNTAIN: Incident = {
     neighborhood: 'Centro Histórico',
     district: 'Centro',
     districtStatus: 'AVAILABLE',
+    districtSource: {
+      name: 'Open Data Málaga',
+      attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
+      url: 'https://datosabiertos.malaga.eu/',
+    },
   },
   reportedAt: '2026-10-20T11:00:00Z',
   updatedAt: '2026-10-23T09:15:00Z',
@@ -137,6 +142,7 @@ describe('citizen reports (#68)', () => {
           neighborhood: null,
           district: null,
           districtStatus: 'PENDING',
+          districtSource: null,
         },
       }),
     );
