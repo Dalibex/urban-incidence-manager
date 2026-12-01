@@ -1,9 +1,8 @@
 package es.uma.urbanpulse.shared.storage;
 
+import es.uma.urbanpulse.shared.web.OutboundUrls;
 import java.net.URI;
 import java.time.Duration;
-import java.util.Locale;
-import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -40,7 +39,6 @@ public record CloudinaryProperties(
         Duration readTimeout) {
 
     private static final String PROPERTIES = "urbanpulse.storage.cloudinary.";
-    private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
 
     public CloudinaryProperties {
         // An unset CLOUDINARY_PROXY reaches the binder as an empty string.
@@ -66,39 +64,44 @@ public record CloudinaryProperties(
             throw new IllegalArgumentException(
                     PROPERTIES + "prefix must be folder names of a-z, 0-9, _ and -, split by /");
         }
-        requireSafeUrl(apiBaseUrl, "api-base-url");
-        requireSafeUrl(deliveryBaseUrl, "delivery-base-url");
-        if (proxy != null && (proxy.getHost() == null || proxy.getPort() < 1)) {
-            throw new IllegalArgumentException("CLOUDINARY_PROXY must be http://host:port");
+        // The calls carry the secret's signature and the photos.
+        OutboundUrls.requireSafeBaseUrl(apiBaseUrl, PROPERTIES + "api-base-url");
+        OutboundUrls.requireSafeBaseUrl(deliveryBaseUrl, PROPERTIES + "delivery-base-url");
+        if (proxy != null) {
+            OutboundUrls.requireProxy(proxy, PROPERTIES + "proxy");
         }
+    }
+
+    /** Without the secret, so that logging the properties never leaks it. */
+    @Override
+    public String toString() {
+        return "CloudinaryProperties[cloudName="
+                + cloudName
+                + ", apiKey="
+                + apiKey
+                + ", apiSecret="
+                + (apiSecret == null || apiSecret.isEmpty() ? "" : "******")
+                + ", prefix="
+                + prefix
+                + ", apiBaseUrl="
+                + apiBaseUrl
+                + ", deliveryBaseUrl="
+                + deliveryBaseUrl
+                + ", proxy="
+                + proxy
+                + ", connectTimeout="
+                + connectTimeout
+                + ", uploadTimeout="
+                + uploadTimeout
+                + ", readTimeout="
+                + readTimeout
+                + "]";
     }
 
     private static void requireText(String value, String variable) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(
                     variable + " is required when the storage is Cloudinary");
-        }
-    }
-
-    // The calls carry the secret's signature and the photos: never in clear text to a remote host.
-    // Plain http is only for a fake server on this machine.
-    private static void requireSafeUrl(URI url, String name) {
-        if (url == null || url.getHost() == null) {
-            throw new IllegalArgumentException(PROPERTIES + name + " must have a host");
-        }
-        boolean https = "https".equalsIgnoreCase(url.getScheme());
-        boolean loopbackHttp =
-                "http".equalsIgnoreCase(url.getScheme())
-                        && LOOPBACK_HOSTS.contains(url.getHost().toLowerCase(Locale.ROOT));
-        if (!https && !loopbackHttp) {
-            throw new IllegalArgumentException(
-                    PROPERTIES + name + " must be https, or http only for localhost");
-        }
-        if (url.getRawUserInfo() != null
-                || url.getRawQuery() != null
-                || url.getRawFragment() != null) {
-            throw new IllegalArgumentException(
-                    PROPERTIES + name + " must not have user info, a query or a fragment");
         }
     }
 

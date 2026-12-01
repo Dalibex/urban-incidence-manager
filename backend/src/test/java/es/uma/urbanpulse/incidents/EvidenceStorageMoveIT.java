@@ -8,6 +8,7 @@ import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.UrbanpulseApplication;
 import es.uma.urbanpulse.incidents.repository.AttachmentRepository;
 import es.uma.urbanpulse.incidents.service.EvidenceCleanup;
+import es.uma.urbanpulse.incidents.service.EvidenceCleanup.NotTheDatabaseOfTheStorageException;
 import es.uma.urbanpulse.incidents.service.EvidenceCleanup.TooManyUnreferencedFilesException;
 import es.uma.urbanpulse.incidents.service.EvidenceCopy;
 import es.uma.urbanpulse.shared.storage.FakeCloudinary;
@@ -189,6 +190,94 @@ class EvidenceStorageMoveIT {
         assertThat(cloudinary.has(notCopied)).isTrue();
     }
 
+    /**
+     * T11 of #345: among valid photos, one the target always refuses and one missing in the source.
+     * Both runs name the same two, and the second one copies nothing.
+     */
+    @Test
+    void aFileTheTargetAlwaysRefusesAndAMissingOneAreNamedOnEveryRun() {
+        byte[] first = TestImages.jpeg(210, 210);
+        byte[] second = TestImages.jpeg(220, 220);
+        byte[] refused = TestImages.jpeg(230, 230);
+        String firstKey = local.put(first);
+        String secondKey = local.put(second);
+        String refusedKey = local.put(refused);
+        String missingKey = UUID.randomUUID().toString();
+        photo(firstKey, null, first);
+        photo(secondKey, null, second);
+        photo(refusedKey, null, refused);
+        photo(missingKey, null, TestImages.jpeg(240, 240));
+        cloudinary.refuseEveryUploadOf(refusedKey);
+
+        var run = copy.run(local, remote);
+
+        assertThat(cloudinary.has(firstKey)).isTrue();
+        assertThat(cloudinary.has(secondKey)).isTrue();
+        assertThat(cloudinary.has(refusedKey)).isFalse();
+        assertThat(keysOf(run.failed())).containsExactly(refusedKey);
+        assertThat(keysOf(run.missing())).containsExactly(missingKey);
+
+        var again = copy.run(local, remote);
+
+        assertThat(again.copied()).isZero();
+        assertThat(keysOf(again.failed())).containsExactly(refusedKey);
+        assertThat(keysOf(again.missing())).containsExactly(missingKey);
+        assertThat(again.isComplete()).isFalse();
+    }
+
+    @Test
+    void aCopyWithOtherBytesIsDeletedSoTheNextRunDoesNotCountItAsThere() {
+        byte[] content = TestImages.jpeg(250, 250);
+        String key = local.put(content);
+        photo(key, null, content);
+        cloudinary.deliverOtherBytesFor(key);
+
+        var run = copy.run(local, remote);
+
+        assertThat(keysOf(run.failed())).containsExactly(key);
+        assertThat(run.failed().getFirst().reason())
+                .contains("does not have the SHA-256")
+                .contains("deleted from the target");
+        assertThat(cloudinary.has(key)).isFalse();
+
+        var again = copy.run(local, remote);
+
+        assertThat(keysOf(again.failed())).containsExactly(key);
+        assertThat(again.isComplete()).isFalse();
+    }
+
+    @Test
+    void aCopyThatCannotBeReadBackIsDeletedAndNamed() {
+        byte[] content = TestImages.jpeg(260, 260);
+        String key = local.put(content);
+        photo(key, null, content);
+        // The listing and the upload pass; both reads of the copy find the provider down.
+        cloudinary.failNext(
+                Failure.slow(Duration.ofMillis(1)),
+                Failure.slow(Duration.ofMillis(1)),
+                Failure.status(503),
+                Failure.status(503));
+
+        var run = copy.run(local, remote);
+
+        assertThat(keysOf(run.failed())).containsExactly(key);
+        assertThat(run.failed().getFirst().reason()).contains("could not be read back");
+        assertThat(cloudinary.has(key)).isFalse();
+    }
+
+    @Test
+    void aRowWhoseKeyNoStorageGeneratesIsNamedAndTheRestIsCopied() {
+        byte[] content = TestImages.jpeg(270, 270);
+        String key = local.put(content);
+        photo(key, null, content);
+        photo("perf/" + incident, null, TestImages.jpeg(5, 5));
+
+        var run = copy.run(local, remote);
+
+        assertThat(cloudinary.has(key)).isTrue();
+        assertThat(keysOf(run.failed())).containsExactly("perf/" + incident);
+    }
+
     @Test
     void aCopyCutHalfwayIsFinishedByTheNextRun() {
         List<String> keys = new ArrayList<>();
@@ -284,6 +373,10 @@ class EvidenceStorageMoveIT {
 
     @Test
     void theCleanupFindsTheFilesWithoutARowInCloudinaryToo() {
+        byte[] content = TestImages.jpeg(15, 15);
+        String referenced = UUID.randomUUID().toString();
+        cloudinary.store(referenced, content, NOW.minus(Duration.ofDays(1)));
+        photo(referenced, null, content);
         String orphan = UUID.randomUUID().toString();
         cloudinary.store(orphan, TestImages.jpeg(10, 10), NOW.minus(Duration.ofHours(5)));
         var cleanup = new EvidenceCleanup(attachments, Clock.fixed(NOW, ZoneOffset.UTC));
@@ -292,6 +385,27 @@ class EvidenceStorageMoveIT {
 
         assertThat(run.deleted()).isEqualTo(1);
         assertThat(cloudinary.has(orphan)).isFalse();
+        assertThat(cloudinary.has(referenced)).isTrue();
+    }
+
+    /**
+     * A development database pointed at the account of the demo references none of its photos: the
+     * cleanup deletes none of them, even below the maximum of a run.
+     */
+    @Test
+    void theCleanupDeletesNothingWhenTheDatabaseReferencesNoFileOfTheStorage() {
+        String first = UUID.randomUUID().toString();
+        String second = UUID.randomUUID().toString();
+        cloudinary.store(first, TestImages.jpeg(10, 10), NOW.minus(Duration.ofDays(3)));
+        cloudinary.store(second, TestImages.jpeg(11, 11), NOW.minus(Duration.ofDays(3)));
+        var cleanup = new EvidenceCleanup(attachments, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThat(cleanup.run(remote, false, 100).unreferenced()).hasSize(2);
+        assertThatThrownBy(() -> cleanup.run(remote, true, 100))
+                .isInstanceOf(NotTheDatabaseOfTheStorageException.class);
+
+        assertThat(cloudinary.has(first)).isTrue();
+        assertThat(cloudinary.has(second)).isTrue();
     }
 
     private static Failure[] listingThenRefusal() {
@@ -349,6 +463,17 @@ class EvidenceStorageMoveIT {
                 .filter(problem -> ids.contains(problem.attachmentId()))
                 .forEach(problems::add);
         return problems;
+    }
+
+    /** The keys of the problems of this incident's rows: the database is shared. */
+    private List<String> keysOf(List<EvidenceCopy.Problem> problems) {
+        var ids =
+                jdbc.queryForList(
+                        "SELECT id FROM attachment WHERE incident_id = ?", Long.class, incident);
+        return problems.stream()
+                .filter(problem -> ids.contains(problem.attachmentId()))
+                .map(EvidenceCopy.Problem::key)
+                .toList();
     }
 
     private List<String> storageKeysOfThisIncident() {

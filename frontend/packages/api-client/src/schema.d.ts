@@ -863,8 +863,10 @@ export interface paths {
          *
          *     A file over the size limit returns `413`. Another type, an image over 25 megapixels
          *     (its width times its height, read from the header of a JPEG, PNG or WebP, ADR-0027), or too
-         *     many files, returns `422`, before anything is stored. A body that is not valid
-         *     `multipart/form-data` returns `400`.
+         *     many files, returns `422`, before anything is stored. An image the storage refuses itself,
+         *     such as one whose header cannot be read, returns `422` too, and nothing is recorded: the
+         *     same file would be refused again. A body that is not valid `multipart/form-data` returns
+         *     `400`.
          *
          *     The same content uploaded again to the same incident, such as a retry, stores nothing new
          *     and returns `200` with the existing attachment, so a client can retry safely. For a
@@ -905,6 +907,11 @@ export interface paths {
          *     `Cache-Control: no-store`: no URL of the storage provider is ever returned (ADR-0027). If
          *     the storage is down or too slow, it returns `503` `STORAGE_UNAVAILABLE`.
          *
+         *     Each user may download 2 GB of photos and thumbnails a day (`getAttachmentThumbnail`
+         *     counts too), so one account cannot spend the monthly credits of the storage provider. The
+         *     download that crosses it is served; after it, until the day of that user ends, it returns
+         *     `429` `TOO_MANY_ATTEMPTS` with `Retry-After`.
+         *
          *     Roles: the same as `listIncidentAttachments`.
          */
         get: operations["getAttachmentContent"];
@@ -933,7 +940,8 @@ export interface paths {
          *
          *     It reveals nothing the photo does not: the same rules, the same `404` and the same headers
          *     as `getAttachmentContent`. A `CITIZEN` asking for the thumbnail of a photo of their incident
-         *     that they did not upload gets `404`.
+         *     that they did not upload gets `404`. It counts against the same daily download limit, with
+         *     the same `429`.
          *
          *     Roles: the same as `listIncidentAttachments`.
          */
@@ -3833,6 +3841,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["StorageUnavailable"];
         };
@@ -3864,6 +3873,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalServerError"];
             503: components["responses"]["StorageUnavailable"];
         };

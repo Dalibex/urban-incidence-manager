@@ -2,6 +2,7 @@ package es.uma.urbanpulse.incidents.service;
 
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.identity.repository.UserRepository;
+import es.uma.urbanpulse.identity.service.TooManyAttemptsException;
 import es.uma.urbanpulse.incidents.dto.AttachmentResponse;
 import es.uma.urbanpulse.incidents.entity.Attachment;
 import es.uma.urbanpulse.incidents.entity.EvidenceContent;
@@ -12,6 +13,7 @@ import es.uma.urbanpulse.incidents.entity.InvalidIncidentDataException;
 import es.uma.urbanpulse.incidents.repository.AttachmentRepository;
 import es.uma.urbanpulse.incidents.repository.IncidentRepository;
 import es.uma.urbanpulse.shared.storage.EvidenceProperties;
+import es.uma.urbanpulse.shared.storage.StorageRefusedContentException;
 import es.uma.urbanpulse.shared.storage.StorageService;
 import es.uma.urbanpulse.shared.text.Texts;
 import es.uma.urbanpulse.shared.web.FileTooLargeException;
@@ -48,6 +50,7 @@ public class EvidenceService {
     private final UserRepository users;
     private final StorageService storage;
     private final EvidenceProperties limits;
+    private final DownloadBudget downloads;
     private final TransactionTemplate transactions;
     private final TransactionTemplate readOnlyTransactions;
     private final Clock clock;
@@ -65,6 +68,7 @@ public class EvidenceService {
         this.users = users;
         this.storage = storage;
         this.limits = limits;
+        this.downloads = new DownloadBudget(limits.downloadsPerUser(), clock);
         this.transactions = new TransactionTemplate(transactionManager);
         this.readOnlyTransactions = new TransactionTemplate(transactionManager);
         this.readOnlyTransactions.setReadOnly(true);
@@ -111,8 +115,8 @@ public class EvidenceService {
      * @throws AttachmentNotAllowedException if a citizen adds it after {@code REPORTED}
      * @throws FileTooLargeException if it is over {@code EVIDENCE_MAX_FILE_SIZE}
      * @throws InvalidIncidentDataException if the file name holds U+0000, the content is not an
-     *     accepted image or has more than 25 megapixels, or the incident already has {@code
-     *     EVIDENCE_MAX_FILES_PER_INCIDENT} photos
+     *     accepted image or has more than 25 megapixels, the incident already has {@code
+     *     EVIDENCE_MAX_FILES_PER_INCIDENT} photos, or the storage refuses the content itself
      */
     public Upload upload(UUID incidentId, UUID userId, Role role, String fileName, byte[] bytes) {
         var checked = inTransaction(() -> check(incidentId, userId, role, fileName, bytes));
@@ -123,7 +127,7 @@ public class EvidenceService {
         var content = checked.content();
         // Generated before any file is stored, so a failure while decoding leaves none behind.
         var thumbnail = PhotoThumbnail.of(content);
-        var keys = new StoredKeys(storage.put(content.bytes()), store(thumbnail, content));
+        var keys = new StoredKeys(storePhoto(content), store(thumbnail, content));
         Upload upload;
         try {
             upload = inTransaction(() -> insert(incidentId, userId, role, fileName, content, keys));
@@ -141,6 +145,19 @@ public class EvidenceService {
 
     /** The keys of a stored photo and of its thumbnail, {@code null} when it has none. */
     private record StoredKeys(String photo, String thumbnail) {}
+
+    /**
+     * Stores the photo and returns its key. Content the provider refuses, such as an image whose
+     * header could not be read here, is invalid data: the same photo would be refused again.
+     */
+    private String storePhoto(EvidenceContent content) {
+        try {
+            return storage.put(content.bytes());
+        } catch (StorageRefusedContentException e) {
+            log.warn("The storage refused the photo {}", content.sha256(), e);
+            throw InvalidIncidentDataException.imageRefused();
+        }
+    }
 
     /**
      * Stores the thumbnail of a photo and returns its key, or {@code null} when the photo cannot
@@ -187,7 +204,8 @@ public class EvidenceService {
         }
         var content = EvidenceContent.of(bytes);
         // Before anything is stored, so no provider refuses it (ADR-0027). A header that cannot be
-        // read is not refused here: the thumbnail and the provider deal with a damaged file.
+        // read is not refused here: the thumbnail and the provider deal with a damaged file, and a
+        // provider that refuses it answers 422 too (storePhoto).
         if (ImageDimensions.of(content.contentType(), bytes)
                 .filter(ImageDimensions::isOverPixelLimit)
                 .isPresent()) {
@@ -281,10 +299,12 @@ public class EvidenceService {
 
     /**
      * The permission is checked in a short read-only transaction; the file is read from the storage
-     * after it, so no connection is held while the provider answers (ADR-0027, *Access*).
+     * after it, so no connection is held while the provider answers (ADR-0027, *Access*). Its bytes
+     * count against the download limit of the user ({@code downloads-per-user}).
      *
      * @throws AttachmentNotFoundException if it does not exist, the caller may not see its
      *     incident, or the caller is a citizen who did not upload it
+     * @throws TooManyAttemptsException if the user downloaded the bytes of their limit
      */
     public Photo content(UUID attachmentId, UUID userId, Role role) {
         var file =
@@ -294,7 +314,7 @@ public class EvidenceService {
                             return new StoredPhoto(
                                     attachment.getFileType(), attachment.getStorageKey());
                         });
-        return file.read(storage);
+        return read(file, userId);
     }
 
     /**
@@ -303,6 +323,7 @@ public class EvidenceService {
      * the client always gets an image.
      *
      * @throws AttachmentNotFoundException as {@link #content}
+     * @throws TooManyAttemptsException as {@link #content}
      */
     public Photo thumbnail(UUID attachmentId, UUID userId, Role role) {
         var file =
@@ -316,15 +337,18 @@ public class EvidenceService {
                                             PhotoThumbnail.CONTENT_TYPE,
                                             attachment.getThumbnailStorageKey());
                         });
-        return file.read(storage);
+        return read(file, userId);
     }
 
     /** What the permission check found: the file to read and its type. */
-    private record StoredPhoto(String contentType, String storageKey) {
+    private record StoredPhoto(String contentType, String storageKey) {}
 
-        Photo read(StorageService storage) {
-            return new Photo(contentType, new ByteArrayResource(storage.get(storageKey)));
-        }
+    /** Reads the file outside any transaction, within the download limit of the user. */
+    private Photo read(StoredPhoto file, UUID userId) {
+        downloads.requireRoomFor(userId);
+        var bytes = storage.get(file.storageKey());
+        downloads.charge(userId, bytes.length);
+        return new Photo(file.contentType(), new ByteArrayResource(bytes));
     }
 
     private <T> T inReadOnlyTransaction(Supplier<T> work) {

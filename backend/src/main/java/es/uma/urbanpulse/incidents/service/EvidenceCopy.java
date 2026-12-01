@@ -12,7 +12,6 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,10 +26,12 @@ import org.springframework.stereotype.Service;
  *
  * <p>It lists the target once and skips every key it already has, so a second run, or a run after
  * one cut halfway, copies only what is left. Each copied photo is read back from the target and its
- * SHA-256 compared with its row. A file that cannot be copied (missing in the source, refused by
- * the target, or with another SHA-256) is named in the result and stays where it was; the copy goes
- * on with the rest, and the next run tries it again. A read, and a store the provider was
- * unavailable for, is tried once more, as ADR-0027 allows for this process.
+ * SHA-256 compared with its row; a copy that does not match, or cannot be read back, is deleted
+ * from the target, so the next run does not take it for a file already there. A file that cannot be
+ * copied (missing in the source, refused by the target, with another SHA-256, or under a key no
+ * storage generates) is named in the result and stays where it was; the copy goes on with the rest,
+ * and the next run tries it again. A store the provider was unavailable for is tried once more, as
+ * ADR-0027 allows for this process; reads are not, since the storage already retries them.
  */
 @Service
 public class EvidenceCopy {
@@ -119,7 +120,7 @@ public class EvidenceCopy {
             this.source = source;
             this.target = target;
             this.inTarget =
-                    onceMore(target::list).stream()
+                    target.list().stream()
                             .map(StoredFile::key)
                             .collect(Collectors.toCollection(HashSet::new));
         }
@@ -135,7 +136,14 @@ public class EvidenceCopy {
             }
             byte[] content;
             try {
-                content = onceMore(() -> source.get(key));
+                content = source.get(key);
+            } catch (IllegalArgumentException e) {
+                // A row the copy did not write, such as one of the perf dataset: it never stops
+                // the run.
+                failed.add(
+                        new Problem(
+                                attachmentId, file, key, "the key is not one a storage generates"));
+                return;
             } catch (StorageException e) {
                 var problem = new Problem(attachmentId, file, key, e.getMessage());
                 if (isMissingInSource(key)) {
@@ -157,22 +165,49 @@ public class EvidenceCopy {
             }
             try {
                 store(key, content);
-                if (expectedHash != null && !expectedHash.equals(sha256(target.get(key)))) {
-                    failed.add(
-                            new Problem(
-                                    attachmentId,
-                                    file,
-                                    key,
-                                    "the copy does not have the SHA-256 of its row"));
-                    return;
-                }
             } catch (StorageException e) {
                 failed.add(new Problem(attachmentId, file, key, e.getMessage()));
                 log.warn("Could not copy the {} {} to the target", file, key, e);
                 return;
             }
+            if (expectedHash != null) {
+                var unverified = verify(key, expectedHash);
+                if (unverified != null) {
+                    failed.add(new Problem(attachmentId, file, key, discard(key, unverified)));
+                    return;
+                }
+            }
             inTarget.add(key);
             copied++;
+        }
+
+        /** Why the copy under the key is not the photo of its row, or {@code null} if it is. */
+        private String verify(String key, String expectedHash) {
+            try {
+                return expectedHash.equals(sha256(target.get(key)))
+                        ? null
+                        : "the copy does not have the SHA-256 of its row";
+            } catch (StorageException e) {
+                log.warn("Could not read back the copy {} from the target", key, e);
+                return "the copy could not be read back: " + e.getMessage();
+            }
+        }
+
+        /**
+         * Deletes a copy that was not verified, so the next run copies it again instead of counting
+         * it as already there, and returns the reason to report.
+         */
+        private String discard(String key, String reason) {
+            try {
+                target.delete(key);
+                return reason + "; the copy was deleted from the target";
+            } catch (StorageException e) {
+                log.warn("Could not delete the unverified copy {} from the target", key, e);
+                return reason
+                        + "; the copy could not be deleted from the target ("
+                        + e.getMessage()
+                        + "): delete it by hand before the next run";
+            }
         }
 
         /**
@@ -201,14 +236,6 @@ public class EvidenceCopy {
 
         Result result() {
             return new Result(copied, alreadyThere, missing, failed);
-        }
-    }
-
-    private static <T> T onceMore(Supplier<T> read) {
-        try {
-            return read.get();
-        } catch (StorageUnavailableException firstFailure) {
-            return read.get();
         }
     }
 

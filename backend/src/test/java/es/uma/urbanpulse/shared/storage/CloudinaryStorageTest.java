@@ -152,11 +152,33 @@ class CloudinaryStorageTest {
 
     @Test
     void anUploadTheProviderRefusesIsAFailureNotAnOutage() {
-        cloudinary.failNext(Failure.status(400));
+        cloudinary.failNext(Failure.status(401));
 
         assertThatThrownBy(() -> storage.put(PHOTO))
                 .isInstanceOf(StorageException.class)
-                .isNotInstanceOf(StorageUnavailableException.class);
+                .isNotInstanceOf(StorageUnavailableException.class)
+                .isNotInstanceOf(StorageRefusedContentException.class);
+    }
+
+    @Test
+    void aBadRequestToAnUploadIsTheContentRefused() {
+        cloudinary.failNext(Failure.status(400));
+
+        assertThatThrownBy(() -> storage.put(PHOTO))
+                .isInstanceOf(StorageRefusedContentException.class);
+    }
+
+    @Test
+    void aChunkedAnswerOverTheLimitIsRefusedWithoutReadingItAll() {
+        // A timeout far over the time to read the limit: the limit, not the timeout, stops it.
+        var patient = cloudinary.storage(Duration.ofSeconds(20), Clock.systemUTC());
+        var key = patient.put(PHOTO);
+        cloudinary.deliverWithoutLengthFor(key, 40 * 1024 * 1024);
+
+        assertThatThrownBy(() -> patient.get(key))
+                .isInstanceOf(StorageException.class)
+                .isNotInstanceOf(StorageUnavailableException.class)
+                .hasMessageContaining("more than the limit");
     }
 
     @Test
@@ -240,6 +262,36 @@ class CloudinaryStorageTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("CLOUDINARY_CLOUD_NAME")
                 .hasMessageNotContaining(FakeCloudinary.API_SECRET);
+    }
+
+    @Test
+    void theTextOfThePropertiesNeverHoldsTheSecret() {
+        var text = cloudinary.properties(TIMEOUT).toString();
+
+        assertThat(text).doesNotContain(FakeCloudinary.API_SECRET).contains(FakeCloudinary.CLOUD);
+    }
+
+    @Test
+    void refusesAProxyThatIsNotPlainHttpWithAPort() {
+        var properties =
+                new CloudinaryProperties(
+                        FakeCloudinary.CLOUD,
+                        FakeCloudinary.API_KEY,
+                        FakeCloudinary.API_SECRET,
+                        FakeCloudinary.PREFIX,
+                        cloudinary.baseUrl(),
+                        cloudinary.baseUrl(),
+                        URI.create("http://egress-proxy:3128/path"),
+                        TIMEOUT,
+                        TIMEOUT,
+                        TIMEOUT);
+
+        assertThatThrownBy(
+                        () ->
+                                new CloudinaryStorage(
+                                        properties, JsonMapper.builder().build(), CLOCK))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("urbanpulse.storage.cloudinary.proxy");
     }
 
     @Test

@@ -144,6 +144,7 @@ any user and role.
 | `POST /registrations` | 10 attempts per hour | Client address |
 | `POST /mfa-verifications` | 10 wrong codes per 15 minutes, separate from the password limit; 5 wrong codes spend a challenge; and 100 consecutive wrong codes lock the code step until an administrator resets it (*Second factor*) | Account only (not the client address) |
 | `GET /places` | 10 searches a minute (`urbanpulse.places.searches-per-user`), even those answered from the cache; and one call a second to Nominatim for every user together, shared with the address worker: a search waits up to a second for its turn, and one refused because the turn is further away does not count against the user | User, and the whole backend |
+| `GET /attachments/{id}/content` and `GET /attachments/{id}/thumbnail` | 2 GB of downloaded bytes a day, both counted together (`urbanpulse.storage.evidence.downloads-per-user`), whatever the storage: each download from Cloudinary spends credits, and one account must not spend the 25 GB of the month (ADR-0027). The download that crosses it is served; the next ones answer `429` until that user's day ends | User |
 
 Past the limit the API answers `429 TOO_MANY_ATTEMPTS` with `Retry-After` (seconds, rounded up),
 even for the right password. Each attempt is reserved before the password is checked, in one atomic
@@ -441,8 +442,9 @@ number plate or a position, so it is treated as personal data:
   fixed folder of the account (`urbanpulse/evidence`); a key in any other form is refused before
   any call, so user input never names a file or an asset.
 - **The secret.** `CLOUDINARY_API_SECRET` signs every call and reads or deletes every photo. It
-  lives only in the host's `.env`, reaches only the backend and its evidence processes, is never
-  logged, and is never in a `VITE_*` or `EXPO_PUBLIC_*` variable. If it leaks, rotate it in the
+  lives only in the host's `.env`, reaches only the backend and the processes that read or write
+  the photos (`generate-thumbnails`, `copy-evidence`, `clean-evidence`; never `bootstrap-admin`,
+  which the `lint` job checks), is never logged, and is never in a `VITE_*` or `EXPO_PUBLIC_*` variable. If it leaks, rotate it in the
   Cloudinary console and update `.env`. The account holds only UrbanPulse and has multi-factor
   sign-in.
 - **Where the data is.** Cloudinary Free stores the photos in the US under the terms of a free

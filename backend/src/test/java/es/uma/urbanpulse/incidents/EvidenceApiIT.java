@@ -22,6 +22,7 @@ import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.incidents.entity.ImageHeaders;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import es.uma.urbanpulse.shared.storage.StorageException;
+import es.uma.urbanpulse.shared.storage.StorageRefusedContentException;
 import es.uma.urbanpulse.shared.storage.StorageService;
 import es.uma.urbanpulse.shared.storage.StorageUnavailableException;
 import java.nio.charset.StandardCharsets;
@@ -404,7 +405,25 @@ class EvidenceApiIT {
 
         mvc.perform(as(citizen, get(API + "/attachments/" + attachment + "/content")))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"));
+                .andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"))
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"));
+    }
+
+    // #344: content the provider refuses, such as an image whose header cannot be read here, is
+    // invalid data, not a 500 the mobile app would retry; no row is left behind.
+    @Test
+    void contentTheStorageRefusesAnswers422AndLeavesNoRow() throws Exception {
+        UUID incident = incident(citizen, "REPORTED");
+        doThrow(new StorageRefusedContentException("Cloudinary refused the content to store a key"))
+                .when(storage)
+                .put(any(byte[].class));
+
+        var result = upload(citizen, incident, JPEG, "street-light.jpg", "image/jpeg");
+
+        expectInvalidFile(result);
+        result.andExpect(jsonPath("$.detail").value(not(containsString("Cloudinary"))));
+
+        assertThat(attachmentRowsOf(incident)).isZero();
     }
 
     // #344: an image over 25 megapixels is refused before anything is stored, whatever its type,
@@ -432,7 +451,9 @@ class EvidenceApiIT {
     enum OversizedImage {
         JPEG(ImageHeaders.jpeg(6000, 5000)),
         PNG(ImageHeaders.png(5001, 5000)),
-        WEBP(ImageHeaders.webpExtended(6000, 5000));
+        WEBP(ImageHeaders.webpExtended(6000, 5000)),
+        // 0xFFFFFFFF a side: the product does not fit in a long.
+        PNG_TOO_LARGE_TO_MULTIPLY(ImageHeaders.png(-1, -1));
 
         final byte[] bytes;
 

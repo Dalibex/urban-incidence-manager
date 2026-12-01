@@ -25,8 +25,16 @@ public record ImageDimensions(long width, long height) {
     private static final int VP8L_SIGNATURE = 0x2F;
     private static final int FOURTEEN_BITS = 0x3FFF;
 
+    /**
+     * Width times height, or {@link Long#MAX_VALUE} when the product does not fit in a long: a PNG
+     * may declare up to 2^32 - 1 pixels a side.
+     */
     public long pixels() {
-        return width * height;
+        try {
+            return Math.multiplyExact(width, height);
+        } catch (ArithmeticException e) {
+            return Long.MAX_VALUE;
+        }
     }
 
     public boolean isOverPixelLimit() {

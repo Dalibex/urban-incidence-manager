@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -86,6 +87,31 @@ class ImageDimensionsTest {
                 .isEmpty();
         assertThat(ImageDimensions.of("image/webp", ImageHeaders.webp("VP8 ", new byte[2])))
                 .isEmpty();
+    }
+
+    @Test
+    void aMalformedJpegHasNoDimensions() {
+        // A byte that is not a marker where one must start.
+        var notAMarker = ImageHeaders.jpeg(100, 100);
+        notAMarker[2] = 0x00;
+        // A segment whose length is under the two bytes of the length itself.
+        var shortSegment = ImageHeaders.jpeg(100, 100);
+        shortSegment[5] = 1;
+        // A frame header cut before its width.
+        var truncated = Arrays.copyOf(ImageHeaders.jpeg(100, 100), 2 + 18 + 6);
+
+        assertThat(ImageDimensions.of("image/jpeg", notAMarker)).isEmpty();
+        assertThat(ImageDimensions.of("image/jpeg", shortSegment)).isEmpty();
+        assertThat(ImageDimensions.of("image/jpeg", truncated)).isEmpty();
+    }
+
+    @Test
+    void aPngDeclaringMorePixelsThanALongHoldsIsOverTheLimit() {
+        var dimensions = ImageDimensions.of("image/png", ImageHeaders.png(-1, -1)).orElseThrow();
+
+        assertThat(dimensions).isEqualTo(new ImageDimensions(0xFFFFFFFFL, 0xFFFFFFFFL));
+        assertThat(dimensions.pixels()).isEqualTo(Long.MAX_VALUE);
+        assertThat(dimensions.isOverPixelLimit()).isTrue();
     }
 
     private static byte[] encoded(String format, int width, int height) throws IOException {

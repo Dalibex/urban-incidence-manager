@@ -19,6 +19,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -33,8 +34,9 @@ import java.util.stream.Collectors;
  * CloudinaryStorage} makes, checking their signatures and credentials as Cloudinary does: upload,
  * destroy, the admin listing and lookup, and the signed delivery of {@code authenticated} assets.
  *
- * <p>A test can script the next answers ({@link #failNext}) and read every request it received
- * ({@link #requests()}).
+ * <p>A test can script the next answers ({@link #failNext}), refuse every upload of a key ({@link
+ * #refuseEveryUploadOf}), deliver other bytes than the stored ones ({@link #deliverOtherBytesFor})
+ * and read every request it received ({@link #requests()}).
  */
 public final class FakeCloudinary implements AutoCloseable {
 
@@ -65,6 +67,9 @@ public final class FakeCloudinary implements AutoCloseable {
     private final Map<String, Asset> assets = new ConcurrentHashMap<>();
     private final Queue<Failure> script = new ConcurrentLinkedQueue<>();
     private final List<Request> requests = new CopyOnWriteArrayList<>();
+    private final Set<String> refusedUploads = ConcurrentHashMap.newKeySet();
+    private final Set<String> otherBytesDelivered = ConcurrentHashMap.newKeySet();
+    private final Map<String, Integer> deliveredWithoutLength = new ConcurrentHashMap<>();
     private volatile int pageSize = 500;
     private volatile Instant now = Instant.parse("2026-11-30T10:00:00Z");
 
@@ -111,6 +116,21 @@ public final class FakeCloudinary implements AutoCloseable {
         script.addAll(List.of(failures));
     }
 
+    /** Refuses with {@code 400} every upload of the key, as Cloudinary does with a bad image. */
+    public void refuseEveryUploadOf(String key) {
+        refusedUploads.add(PREFIX + "/" + key);
+    }
+
+    /** Delivers other bytes than the stored ones for the key, as a corrupt copy would. */
+    public void deliverOtherBytesFor(String key) {
+        otherBytesDelivered.add(PREFIX + "/" + key);
+    }
+
+    /** Delivers {@code size} bytes for the key, chunked, without a {@code Content-Length}. */
+    public void deliverWithoutLengthFor(String key, int size) {
+        deliveredWithoutLength.put(PREFIX + "/" + key, size);
+    }
+
     /** How many assets a page of the listing holds, to test the pages. */
     public void pageSize(int size) {
         this.pageSize = size;
@@ -146,6 +166,9 @@ public final class FakeCloudinary implements AutoCloseable {
         assets.clear();
         script.clear();
         requests.clear();
+        refusedUploads.clear();
+        otherBytesDelivered.clear();
+        deliveredWithoutLength.clear();
         pageSize = 500;
     }
 
@@ -240,6 +263,10 @@ public final class FakeCloudinary implements AutoCloseable {
             return;
         }
         var publicId = fields.get("public_id");
+        if (refusedUploads.contains(publicId)) {
+            send(exchange, 400, "{\"error\":{\"message\":\"Invalid image file\"}}");
+            return;
+        }
         if (assets.containsKey(publicId) && "false".equals(fields.get("overwrite"))) {
             send(exchange, 200, "{\"public_id\":\"" + publicId + "\",\"existing\":true}");
             return;
@@ -304,9 +331,29 @@ public final class FakeCloudinary implements AutoCloseable {
             send(exchange, 404, "");
             return;
         }
+        var withoutLength = deliveredWithoutLength.get(publicId);
+        if (withoutLength != null) {
+            exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+            // 0: chunked, without a Content-Length.
+            exchange.sendResponseHeaders(200, 0);
+            var chunk = new byte[64 * 1024];
+            try {
+                for (int sent = 0; sent < withoutLength; sent += chunk.length) {
+                    exchange.getResponseBody().write(chunk);
+                }
+            } catch (IOException clientStoppedReading) {
+                // The storage drops the answer past its limit.
+            }
+            return;
+        }
+        var bytes = asset.bytes();
+        if (otherBytesDelivered.contains(publicId)) {
+            bytes = bytes.clone();
+            bytes[bytes.length - 1] ^= 1;
+        }
         exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
-        exchange.sendResponseHeaders(200, asset.bytes().length);
-        exchange.getResponseBody().write(asset.bytes());
+        exchange.sendResponseHeaders(200, bytes.length);
+        exchange.getResponseBody().write(bytes);
     }
 
     private static boolean validSignature(Map<String, String> fields) {

@@ -10,7 +10,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandler;
+import java.net.http.HttpResponse.BodySubscriber;
 import java.net.http.HttpResponse.BodySubscribers;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -26,7 +28,9 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
@@ -44,9 +48,10 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Failures (ADR-0027, *Failures*): every call has a connection timeout and a total timeout. No
  * network, a timeout, a {@code 5xx} or a {@code 429} is a {@link StorageUnavailableException}; any
- * other refusal is a {@link StorageException}. An upload is never retried here (the mobile app
- * retries it, and a repeated photo is answered from its SHA-256); a read is retried once, because
- * it is idempotent.
+ * other refusal is a {@link StorageException}, and a {@code 400} to an upload, the content itself
+ * refused, a {@link StorageRefusedContentException}. An upload is never retried here (the mobile
+ * app retries it, and a repeated photo is answered from its SHA-256); a read is retried once,
+ * because it is idempotent.
  *
  * <p>The upload and the deletion are signed with the API secret as Cloudinary's signature
  * specification says (SHA-1 of the sorted parameters followed by the secret); the admin API, which
@@ -58,6 +63,7 @@ class CloudinaryStorage implements StorageService {
 
     private static final String RESOURCE_TYPE = "image";
     private static final String DELIVERY_TYPE = "authenticated";
+    private static final int BAD_REQUEST = 400;
     private static final int NOT_FOUND = 404;
     private static final int TOO_MANY_REQUESTS = 429;
     // The largest file Cloudinary Free accepts is 10 MB, and the backend refuses larger photos
@@ -233,6 +239,10 @@ class CloudinaryStorage implements StorageService {
                                                 multipartOf(boundary, signed(params), content))),
                         account.uploadTimeout(),
                         what);
+        if (response.statusCode() == BAD_REQUEST) {
+            throw new StorageRefusedContentException(
+                    "Cloudinary refused the content to " + what + " with " + BAD_REQUEST);
+        }
         requireSuccess(response, what);
         if (read(response, what).path("existing").asBoolean(false)) {
             throw new StorageException("There is already content for " + key);
@@ -335,15 +345,71 @@ class CloudinaryStorage implements StorageService {
         return response;
     }
 
-    // The declared length is checked before the body is read; the total timeout bounds the rest.
+    // A declared length over the limit is refused before the body is read; an answer without one
+    // (chunked) is read up to the limit and dropped past it.
     private static BodyHandler<byte[]> boundedBody() {
         return info -> {
             long length = info.headers().firstValueAsLong("Content-Length").orElse(-1);
             if (length > MAX_BODY_BYTES) {
                 return BodySubscribers.replacing(null);
             }
-            return BodySubscribers.ofByteArray();
+            return new BoundedBody(MAX_BODY_BYTES);
         };
+    }
+
+    /**
+     * Collects a body up to a limit. Past it, it stops reading and completes with {@code null},
+     * which {@link #send} refuses.
+     */
+    private static final class BoundedBody implements BodySubscriber<byte[]> {
+
+        private final long limit;
+        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        private final CompletableFuture<byte[]> body = new CompletableFuture<>();
+        private Flow.Subscription subscription;
+
+        BoundedBody(long limit) {
+            this.limit = limit;
+        }
+
+        @Override
+        public CompletionStage<byte[]> getBody() {
+            // A view that cannot complete the body: only this subscriber does.
+            return body.minimalCompletionStage();
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            this.subscription = subscription;
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> buffers) {
+            if (body.isDone()) {
+                return;
+            }
+            for (var buffer : buffers) {
+                if (bytes.size() + (long) buffer.remaining() > limit) {
+                    subscription.cancel();
+                    body.complete(null);
+                    return;
+                }
+                var chunk = new byte[buffer.remaining()];
+                buffer.get(chunk);
+                bytes.writeBytes(chunk);
+            }
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            body.completeExceptionally(throwable);
+        }
+
+        @Override
+        public void onComplete() {
+            body.complete(bytes.toByteArray());
+        }
     }
 
     private static void requireSuccess(HttpResponse<byte[]> response, String what) {

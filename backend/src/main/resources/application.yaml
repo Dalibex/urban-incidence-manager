@@ -149,3 +149,10 @@ urbanpulse:
       # in bytes, so the backend refuses first whichever it is (ADR-0027, #344).
       max-file-size: ${EVIDENCE_MAX_FILE_SIZE:10000000B}
       max-files-per-incident: ${EVIDENCE_MAX_FILES_PER_INCIDENT:5}
+      # Bytes of photos and thumbnails each user may download in a window, whatever the storage:
+      # past it, 429 until the window ends. Each download from Cloudinary spends credits, and 2 GB
+      # a day per account keeps one account from spending the 25 GB of the month (ADR-0027). A
+      # citizen sees at most a few dozen photos of their own; staff see thumbnails of a few KB.
+      downloads-per-user:
+        max-bytes: 2GB
+        window: PT24H

@@ -59,6 +59,17 @@ public class InvalidIncidentDataException extends InvalidDataException {
                                         + " megapixels.")));
     }
 
+    /**
+     * The storage provider refused the image itself, such as one whose header cannot be read: the
+     * same file would be refused again (ADR-0027).
+     */
+    public static InvalidIncidentDataException imageRefused() {
+        return new InvalidIncidentDataException(
+                List.of(
+                        new FieldError(
+                                "file", "The image cannot be processed. Send another one.")));
+    }
+
     /** The name of the uploaded file holds U+0000, which PostgreSQL cannot store. */
     public static InvalidIncidentDataException invalidFileName() {
         return new InvalidIncidentDataException(

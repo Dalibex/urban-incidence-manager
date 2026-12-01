@@ -24,8 +24,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>Its safeguards: a file younger than {@link #MIN_AGE} is never a candidate, since its upload
  * may still be writing its row; it lists the files unless it is told to delete them; and it deletes
- * nothing when there are more than the maximum of a run, which a database that is not the storage's
- * own would cause.
+ * nothing when there are more than the maximum of a run, or when the database references none of
+ * the files of the storage. Both mean the database is not the storage's own: a development database
+ * pointed at the account of the demo, for instance, references none of its photos.
  */
 @Service
 public class EvidenceCleanup {
@@ -89,6 +90,9 @@ public class EvidenceCleanup {
         if (unreferenced.size() > maxDeletions) {
             throw new TooManyUnreferencedFilesException(unreferenced.size(), maxDeletions);
         }
+        if (stored.stream().map(StoredFile::key).noneMatch(referenced::contains)) {
+            throw new NotTheDatabaseOfTheStorageException(stored.size());
+        }
         int deleted = 0;
         var failed = new ArrayList<String>();
         for (var file : unreferenced) {
@@ -118,6 +122,19 @@ public class EvidenceCleanup {
                 return keys;
             }
             after = batch.getLast().attachmentId();
+        }
+    }
+
+    /** The database references no file of the storage, so it is not its own: none was deleted. */
+    public static class NotTheDatabaseOfTheStorageException extends IllegalStateException {
+
+        public NotTheDatabaseOfTheStorageException(int stored) {
+            super(
+                    "The database references none of the "
+                            + stored
+                            + " files of the storage, so it is not the database of this storage and"
+                            + " none was deleted. Run the cleanup with the database whose rows wrote"
+                            + " them.");
         }
     }
 
