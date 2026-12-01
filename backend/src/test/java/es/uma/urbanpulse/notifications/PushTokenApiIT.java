@@ -1,5 +1,6 @@
 package es.uma.urbanpulse.notifications;
 
+import static es.uma.urbanpulse.notifications.SignedInAccounts.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -7,11 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.identity.service.SessionService;
+import es.uma.urbanpulse.notifications.SignedInAccounts.Account;
+import es.uma.urbanpulse.notifications.SignedInAccounts.Session;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import es.uma.urbanpulse.urbancontext.MutableClock;
 import java.sql.Timestamp;
@@ -20,7 +22,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -71,7 +72,7 @@ class PushTokenApiIT {
 
     private static final String PUSH_TOKENS = "/api/v1/push-tokens";
     private static final String PUSH_TOKEN_DELETIONS = "/api/v1/push-token-deletions";
-    private static final String PASSWORD = "Correct-Horse-Battery-9";
+    private static final String PASSWORD = SignedInAccounts.PASSWORD;
 
     // PushTokenRequest: maxLength 255. "ExponentPushToken[" and "]" take 19 of them.
     private static final int MAX_LENGTH = 255;
@@ -502,42 +503,6 @@ class PushTokenApiIT {
                 .andExpect(status().isNoContent());
     }
 
-    private Session signIn(Account account) throws Exception {
-        String answer =
-                mvc.perform(
-                                post("/api/v1/sessions")
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                "{\"email\": \"%s\", \"password\": \"%s\"}"
-                                                        .formatted(account.email(), PASSWORD)))
-                        .andExpect(status().isCreated())
-                        .andReturn()
-                        .getResponse()
-                        .getContentAsString();
-        return new Session(
-                JsonPath.read(answer, "$.accessToken"), JsonPath.read(answer, "$.refreshToken"));
-    }
-
-    private static String bearer(Session caller) {
-        return "Bearer " + caller.accessToken();
-    }
-
-    private Account account(Role role) {
-        String email =
-                role.name().toLowerCase(Locale.ROOT) + "-" + UUID.randomUUID() + "@example.com";
-        UUID id =
-                jdbc.queryForObject(
-                        "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES (?, ?, ?, ?) RETURNING public_id",
-                        UUID.class,
-                        "Test " + role,
-                        email,
-                        passwordEncoder.encode(PASSWORD),
-                        role.name());
-        createdUsers.add(id);
-        return new Account(id, email);
-    }
-
     /** A token stored with SQL, as a registration leaves it. */
     private String storedToken(UUID user) {
         String token = deviceToken();
@@ -582,7 +547,13 @@ class PushTokenApiIT {
                 .toInstant();
     }
 
-    private record Account(UUID id, String email) {}
+    private Session signIn(Account account) throws Exception {
+        return SignedInAccounts.signIn(mvc, account);
+    }
 
-    private record Session(String accessToken, String refreshToken) {}
+    private Account account(Role role) {
+        Account account = SignedInAccounts.create(jdbc, passwordEncoder, role);
+        createdUsers.add(account.id());
+        return account;
+    }
 }

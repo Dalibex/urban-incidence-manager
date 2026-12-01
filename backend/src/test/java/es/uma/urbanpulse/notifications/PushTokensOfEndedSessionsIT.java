@@ -1,22 +1,23 @@
 package es.uma.urbanpulse.notifications;
 
+import static es.uma.urbanpulse.notifications.SignedInAccounts.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
+import es.uma.urbanpulse.notifications.SignedInAccounts.Account;
+import es.uma.urbanpulse.notifications.SignedInAccounts.Session;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -60,7 +61,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @DisplayName("Push tokens when the sessions of their user end")
 class PushTokensOfEndedSessionsIT {
 
-    private static final String PASSWORD = "Correct-Horse-Battery-9";
+    private static final String PASSWORD = SignedInAccounts.PASSWORD;
     private static final String NEW_PASSWORD = "Only-I-Know-This-2";
 
     @Autowired private MockMvc mvc;
@@ -258,7 +259,7 @@ class PushTokensOfEndedSessionsIT {
                                                 transaction -> {
                                                     insertToken(other.id(), token);
                                                     tokenHeld.countDown();
-                                                    awaitUninterruptibly(release);
+                                                    LockWaits.awaitUninterruptibly(release);
                                                     transaction.setRollbackOnly();
                                                 }));
                 tokenHeld.await(10, TimeUnit.SECONDS);
@@ -274,10 +275,10 @@ class PushTokensOfEndedSessionsIT {
                                                                 .header(
                                                                         HttpHeaders.AUTHORIZATION,
                                                                         bearer(phone)))));
-                waitUntilQueriesWaitForALock(1);
+                LockWaits.untilQueriesWaitForALock(jdbc, 1);
                 Future<Integer> passwordChange =
                         threads.submit(() -> statusOf(changePassword(citizen)));
-                waitUntilQueriesWaitForALock(2);
+                LockWaits.untilQueriesWaitForALock(jdbc, 2);
 
                 // Act
                 release.countDown();
@@ -307,21 +308,6 @@ class PushTokensOfEndedSessionsIT {
                         "{\"refreshToken\": \"%s\"}".formatted(refreshToken)));
     }
 
-    private Session signIn(Account account) throws Exception {
-        String answer =
-                mvc.perform(
-                                json(
-                                        post("/api/v1/sessions"),
-                                        "{\"email\": \"%s\", \"password\": \"%s\"}"
-                                                .formatted(account.email(), PASSWORD)))
-                        .andExpect(status().isCreated())
-                        .andReturn()
-                        .getResponse()
-                        .getContentAsString();
-        return new Session(
-                JsonPath.read(answer, "$.accessToken"), JsonPath.read(answer, "$.refreshToken"));
-    }
-
     private MockHttpServletRequestBuilder asAdministrator(
             UUID administrator, MockHttpServletRequestBuilder request) {
         return request.header(
@@ -333,32 +319,12 @@ class PushTokensOfEndedSessionsIT {
         return request.contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
-    private static String bearer(Session session) {
-        return "Bearer " + session.accessToken();
-    }
-
     private static int statusOf(ResultActions result) {
         return result.andReturn().getResponse().getStatus();
     }
 
     private static String deviceToken() {
         return "ExponentPushToken[" + UUID.randomUUID() + "]";
-    }
-
-    private Account account(Role role) {
-        String email =
-                role.name().toLowerCase(Locale.ROOT) + "-" + UUID.randomUUID() + "@example.com";
-        UUID id =
-                jdbc.queryForObject(
-                        "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES (?, ?, ?, ?) RETURNING public_id",
-                        UUID.class,
-                        "Test " + role,
-                        email,
-                        passwordEncoder.encode(PASSWORD),
-                        role.name());
-        createdUsers.add(id);
-        return new Account(id, email);
     }
 
     /** A token stored with SQL, as a registration leaves it. */
@@ -390,29 +356,13 @@ class PushTokensOfEndedSessionsIT {
                 (Object[]) users);
     }
 
-    /** Gives up after 5 seconds, so a request that never waits makes the test fail, not hang. */
-    private void waitUntilQueriesWaitForALock(int queries) throws InterruptedException {
-        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline
-                && jdbc.queryForObject(
-                                "SELECT count(*) FROM pg_stat_activity"
-                                        + " WHERE wait_event_type = 'Lock'"
-                                        + " AND datname = current_database()",
-                                Integer.class)
-                        < queries) {
-            Thread.sleep(20);
-        }
+    private Session signIn(Account account) throws Exception {
+        return SignedInAccounts.signIn(mvc, account);
     }
 
-    private static void awaitUninterruptibly(CountDownLatch latch) {
-        try {
-            latch.await(10, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+    private Account account(Role role) {
+        Account account = SignedInAccounts.create(jdbc, passwordEncoder, role);
+        createdUsers.add(account.id());
+        return account;
     }
-
-    private record Account(UUID id, String email) {}
-
-    private record Session(String accessToken, String refreshToken) {}
 }

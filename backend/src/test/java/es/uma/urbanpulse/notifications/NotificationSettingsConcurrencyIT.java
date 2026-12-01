@@ -69,7 +69,7 @@ class NotificationSettingsConcurrencyIT {
                                                                 + " WHERE public_id = ?",
                                                         citizen);
                                                 disabledUncommitted.countDown();
-                                                awaitUninterruptibly(release);
+                                                LockWaits.awaitUninterruptibly(release);
                                             }));
             disabledUncommitted.await(10, TimeUnit.SECONDS);
             Future<Integer> settingsChange =
@@ -86,7 +86,7 @@ class NotificationSettingsConcurrencyIT {
                                             .andReturn()
                                             .getResponse()
                                             .getStatus());
-            waitUntilQueriesWaitForALock(1);
+            LockWaits.untilQueriesWaitForALock(jdbc, 1);
 
             // Act
             release.countDown();
@@ -114,27 +114,5 @@ class NotificationSettingsConcurrencyIT {
                 "Test citizen",
                 "citizen-" + UUID.randomUUID() + "@example.com",
                 Role.CITIZEN.name());
-    }
-
-    /** Gives up after 5 seconds, so a request that never waits makes the test fail, not hang. */
-    private void waitUntilQueriesWaitForALock(int queries) throws InterruptedException {
-        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline
-                && jdbc.queryForObject(
-                                "SELECT count(*) FROM pg_stat_activity"
-                                        + " WHERE wait_event_type = 'Lock'"
-                                        + " AND datname = current_database()",
-                                Integer.class)
-                        < queries) {
-            Thread.sleep(20);
-        }
-    }
-
-    private static void awaitUninterruptibly(CountDownLatch latch) {
-        try {
-            latch.await(10, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 }

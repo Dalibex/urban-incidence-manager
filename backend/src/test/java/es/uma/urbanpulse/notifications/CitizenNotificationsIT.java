@@ -3,14 +3,10 @@ package es.uma.urbanpulse.notifications;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-import es.uma.urbanpulse.TestHistories;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.incidents.repository.StatusChangeRepository;
 import es.uma.urbanpulse.notifications.service.CitizenNotifications;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,65 +31,23 @@ import org.springframework.transaction.support.TransactionTemplate;
 @DisplayName("CitizenNotifications, processing the same change twice")
 class CitizenNotificationsIT {
 
-    private static final Instant REPORTED_AT = Instant.parse("2026-11-02T09:00:00Z");
-    private static final Instant VALIDATED_AT = Instant.parse("2026-11-02T10:00:00Z");
-
     @Autowired private CitizenNotifications notifications;
     @Autowired private StatusChangeRepository statusChanges;
     @Autowired private TransactionTemplate transaction;
     @Autowired private JdbcTemplate jdbc;
 
-    private Long citizen;
-    private Long operator;
-    private Long incident;
+    private ValidatedIncident fixture;
     private Long validation;
 
     @BeforeEach
     void validateAnIncidentOfACitizenWithBothChannels() {
-        citizen = user("CITIZEN");
-        operator = user("MUNICIPAL_OPERATOR");
-        jdbc.update(
-                "UPDATE users SET notify_by_push = true, notify_by_email = true WHERE id = ?",
-                citizen);
-        jdbc.update(
-                "INSERT INTO push_token (user_id, token, created_at, last_registered_at)"
-                        + " VALUES (?, ?, ?, ?)",
-                citizen,
-                "ExponentPushToken[" + UUID.randomUUID() + "]",
-                Timestamp.from(REPORTED_AT),
-                Timestamp.from(REPORTED_AT));
-        incident =
-                jdbc.queryForObject(
-                        "INSERT INTO incident (reporter_id, title, description, status, reported_at,"
-                                + " updated_at) VALUES (?, 'Broken streetlight', 'The lamp is off.',"
-                                + " 'VALIDATED', ?, ?) RETURNING id",
-                        Long.class,
-                        citizen,
-                        Timestamp.from(REPORTED_AT),
-                        Timestamp.from(VALIDATED_AT));
-        jdbc.update(
-                "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
-                        + " new_status, visible_to_citizen) VALUES (?, ?, ?, NULL, 'REPORTED', true)",
-                incident,
-                citizen,
-                Timestamp.from(REPORTED_AT));
-        validation =
-                jdbc.queryForObject(
-                        "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
-                                + " new_status, visible_to_citizen)"
-                                + " VALUES (?, ?, ?, 'REPORTED', 'VALIDATED', true) RETURNING id",
-                        Long.class,
-                        incident,
-                        operator,
-                        Timestamp.from(VALIDATED_AT));
+        fixture = ValidatedIncident.insert(jdbc);
+        validation = fixture.validation();
     }
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
-        TestHistories.delete(jdbc, "incident_id = ?", incident);
-        jdbc.update("DELETE FROM incident WHERE id = ?", incident);
-        jdbc.update("DELETE FROM push_token WHERE user_id = ?", citizen);
-        jdbc.update("DELETE FROM users WHERE id IN (?, ?)", citizen, operator);
+        fixture.delete(jdbc);
     }
 
     @Test
@@ -146,15 +100,5 @@ class CitizenNotificationsIT {
                 "SELECT channel FROM notification WHERE status_change_id = ? ORDER BY channel",
                 String.class,
                 validation);
-    }
-
-    private Long user(String role) {
-        return jdbc.queryForObject(
-                "INSERT INTO users (name, email, password_hash, role)"
-                        + " VALUES (?, ?, '{bcrypt}not-used', ?) RETURNING id",
-                Long.class,
-                "Test " + role,
-                role.toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
-                role);
     }
 }
