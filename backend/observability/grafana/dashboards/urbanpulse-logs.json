@@ -31,7 +31,7 @@
         "query": "ERROR,WARN,INFO,DEBUG",
         "multi": true,
         "includeAll": true,
-        "allValue": ".+",
+        "allValue": ".*",
         "current": { "text": ["All"], "value": ["$__all"] },
         "options": []
       }
@@ -44,7 +44,7 @@
       "title": "Log lines per second by service and level",
       "gridPos": { "x": 0, "y": 0, "w": 24, "h": 7 },
       "datasource": { "type": "loki", "uid": "loki" },
-      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "fieldConfig": { "defaults": { "unit": "suffix: lines/s" }, "overrides": [] },
       "options": {
         "legend": { "displayMode": "list", "placement": "bottom" },
         "tooltip": { "mode": "multi" }
