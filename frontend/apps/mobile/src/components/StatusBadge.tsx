@@ -24,6 +24,8 @@ export function StatusBadge({ status }: StatusBadgeProps) {
         name={statusIcon(status)}
         size={iconSizes.inline}
         color={statusColor(status)}
+        // Icons do not follow the system text size by default; this one grows with its label.
+        allowFontScaling
         accessible={false}
         importantForAccessibility="no"
       />
