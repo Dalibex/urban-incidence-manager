@@ -53,8 +53,7 @@ client's to accept:
 - *Lists every citizen who reported it*: the incident lists every report, each linked to its
   citizen in the database, and staff keep not seeing who the citizens are, as today.
 
-**Agreement of the product owner:** pending. It is recorded here, with its date, before this ADR
-is accepted.
+**Agreement of the product owner:** agreed on 2026-12-01 in #333, with both readings above.
 
 **Constraints** (`AGENTS.md`, section 3): a duplicate suggestion never blocks a new report; a
 duplicate is only joined by someone with permission, with a reason and history; an uncertain match
