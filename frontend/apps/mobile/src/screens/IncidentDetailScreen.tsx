@@ -278,7 +278,11 @@ function IncidentData({
           source={location.addressSource?.attribution}
         />
         <Field label="Neighbourhood" value={location.neighborhood ?? NOT_AVAILABLE} />
-        <Field label="District" value={location.district ?? NOT_AVAILABLE} />
+        <Field
+          label="District"
+          value={location.district ?? NOT_AVAILABLE}
+          source={location.districtSource?.attribution}
+        />
         <Field
           label="Coordinates (latitude, longitude)"
           value={`${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`}

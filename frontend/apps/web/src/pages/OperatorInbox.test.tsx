@@ -66,6 +66,11 @@ const STREETLIGHT: Incident = {
     neighborhood: 'Centro Histórico',
     district: 'Centro',
     districtStatus: 'AVAILABLE',
+    districtSource: {
+      name: 'Open Data Málaga',
+      attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
+      url: 'https://datosabiertos.malaga.eu/',
+    },
   },
   closedAt: null,
   version: 2,
@@ -274,6 +279,47 @@ describe('operator inbox', () => {
     expect(source.getAttribute('target')).toBe('_blank');
   });
 
+  // #59: the detail shows the district and neighbourhood with the attribution the Málaga open data
+  // asks for, and no attribution while there is no district.
+  it.each([
+    ['AVAILABLE', true],
+    ['PENDING', false],
+    ['OUTSIDE_AREA', false],
+  ] as const)(
+    'credits the source of the district only when it is there (%s)',
+    async (districtStatus, credited) => {
+      const incident: Incident =
+        districtStatus === 'AVAILABLE'
+          ? STREETLIGHT
+          : {
+              ...STREETLIGHT,
+              location: {
+                ...STREETLIGHT.location,
+                neighborhood: null,
+                district: null,
+                districtStatus,
+                districtSource: null,
+              },
+            };
+      renderApp(PATHS.inbox, {
+        role: 'MUNICIPAL_OPERATOR',
+        fetch: inboxApi(incident, STREETLIGHT_HISTORY),
+      });
+
+      await openDetail('Street light off');
+
+      const location = within(await screen.findByRole('region', { name: 'Location' }));
+      const source = location.queryByRole('link', { name: /datosabiertos\.malaga\.eu/ });
+      if (credited) {
+        expect(location.getByText('Centro')).toBeDefined();
+        expect(source?.getAttribute('href')).toBe('https://datosabiertos.malaga.eu/');
+        expect(source?.getAttribute('target')).toBe('_blank');
+      } else {
+        expect(source).toBeNull();
+      }
+    },
+  );
+
   // #378, T4: without an address the screens say why, in the list and in the detail, and never
   // show a source.
   it.each([
@@ -297,7 +343,7 @@ describe('operator inbox', () => {
 
     const location = await screen.findByRole('region', { name: 'Location' });
     expect(within(location).getAllByText(text).length).toBeGreaterThan(0);
-    expect(within(location).queryByRole('link')).toBeNull();
+    expect(within(location).queryByRole('link', { name: /OpenStreetMap/ })).toBeNull();
     expect(within(location).queryByText('Calle Larios 12')).toBeNull();
   });
 
@@ -426,6 +472,7 @@ describe('operator inbox', () => {
         neighborhood: null,
         district: null,
         districtStatus: 'PENDING',
+        districtSource: null,
       },
     };
     renderApp(PATHS.inbox, {

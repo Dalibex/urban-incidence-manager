@@ -136,8 +136,9 @@
   font-size: var(--font-size-small);
 }
 
-/* The licence of OpenStreetMap (ODbL) asks for it wherever an address it gave is shown (#375). */
-.addressSource {
+/* The attribution the licence of a source asks for, under the value it gave: the address (#375),
+   the district and neighbourhood (#59). */
+.source {
   display: block;
   margin-top: var(--space-xs);
   font-size: var(--font-size-small);
