@@ -8,12 +8,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The sender of a channel that is off ({@code NOTIFICATIONS_PUSH_ENABLED}, {@code
- * NOTIFICATIONS_EMAIL_ENABLED}): it sends nothing and ends every row {@code DELIVERED}. The log
- * names the channel and the notification, never its text, address or device.
+ * The sender of a channel that is off, in local development and tests only ({@code
+ * NOTIFICATIONS_LOG_OFF_CHANNELS}, ADR-0031: "Local and test profiles use a logging sender"): it
+ * sends nothing and ends every row {@code DELIVERED}, because there the provider is simulated. The
+ * log names the channel and the notification, never its text, address or device.
  *
- * <p>Rows still end {@code DELIVERED} because local development and tests simulate the provider:
- * nothing is sent and the log says so.
+ * <p>A deployment never uses it: there a channel that is off creates no rows, so nothing is marked
+ * delivered that nobody sent.
  */
 final class LoggingNotificationSender implements NotificationSender {
 

@@ -11,12 +11,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param enabled whether the scheduled delivery and receipt jobs run ({@code
  *     NOTIFICATIONS_ENABLED}). Off, status changes still create their {@code PENDING} rows
- * @param pushEnabled whether push goes to Expo ({@code NOTIFICATIONS_PUSH_ENABLED}); off, a push
- *     row is only logged
+ * @param pushEnabled whether push goes to Expo ({@code NOTIFICATIONS_PUSH_ENABLED}); off, no push
+ *     row is created, unless {@code logOffChannels}
  * @param expoBaseUrl where Expo answers, so the tests point to a fake server
  * @param expoAccessToken Expo's access token ({@code EXPO_ACCESS_TOKEN}), required with push on
- * @param emailEnabled whether email goes to Brevo ({@code NOTIFICATIONS_EMAIL_ENABLED}); off, an
- *     email row is only logged
+ * @param emailEnabled whether email goes to Brevo ({@code NOTIFICATIONS_EMAIL_ENABLED}); off, no
+ *     email row is created, unless {@code logOffChannels}
  * @param brevoBaseUrl where Brevo answers, so the tests point to a fake server
  * @param brevoApiKey Brevo's API key ({@code BREVO_API_KEY}), required with email on
  * @param mailFrom the sender address of the emails ({@code MAIL_FROM}), required with email on
@@ -25,6 +25,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param timeout connection and read timeout of each call
  * @param interval time between two runs of the delivery job
  * @param receiptInterval time between two runs of the receipt job
+ * @param logOffChannels local development and tests only ({@code NOTIFICATIONS_LOG_OFF_CHANNELS},
+ *     ADR-0031): a channel that is off still creates its rows, and the logging sender ends them
+ *     {@code DELIVERED} without sending them. Never on in a deployment, where it would mark as
+ *     delivered what nobody sent
  * @param batchSize notifications of each channel per run of the delivery job
  */
 @ConfigurationProperties("urbanpulse.notifications")
@@ -41,6 +45,7 @@ public record NotificationProperties(
         Duration timeout,
         Duration interval,
         Duration receiptInterval,
+        boolean logOffChannels,
         int batchSize) {
 
     public NotificationProperties {
@@ -81,6 +86,14 @@ public record NotificationProperties(
         };
     }
 
+    /**
+     * Whether a status change creates rows of {@code channel}: when it goes to its provider, or
+     * when local development and tests log it.
+     */
+    public boolean creates(NotificationChannel channel) {
+        return sends(channel) || logOffChannels;
+    }
+
     /** Keeps the token and the key out of logs and error messages that print the properties. */
     @Override
     public String toString() {
@@ -104,6 +117,8 @@ public record NotificationProperties(
                 + interval
                 + ", receiptInterval="
                 + receiptInterval
+                + ", logOffChannels="
+                + logOffChannels
                 + ", batchSize="
                 + batchSize
                 + "]";

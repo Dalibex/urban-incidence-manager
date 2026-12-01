@@ -1,6 +1,7 @@
 package es.uma.urbanpulse.notifications.service;
 
 import es.uma.urbanpulse.notifications.entity.DeliveryStatus;
+import es.uma.urbanpulse.notifications.entity.NotificationChannel;
 import es.uma.urbanpulse.notifications.entity.PushDelivery;
 import es.uma.urbanpulse.notifications.entity.PushDeliveryStatus;
 import es.uma.urbanpulse.notifications.repository.NotificationRepository;
@@ -12,6 +13,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -100,11 +102,15 @@ class NotificationDeliveryWriter {
 
     /**
      * Ends {@code FAILED} the pending notifications of a channel their citizen turned off after
-     * they were created, so none waits {@code PENDING} forever and none is sent (T17 of #376).
+     * they were created (T17 of #376), and those of the channels in {@code offInTheDeployment}, so
+     * none waits {@code PENDING} forever and none is sent.
      */
     @Transactional
-    int endTurnedOff(Instant now) {
-        return notifications.endTurnedOff(utc(now));
+    int endTurnedOff(Set<NotificationChannel> offInTheDeployment, Instant now) {
+        return notifications.endTurnedOff(
+                offInTheDeployment.contains(NotificationChannel.PUSH),
+                offInTheDeployment.contains(NotificationChannel.EMAIL),
+                utc(now));
     }
 
     /**

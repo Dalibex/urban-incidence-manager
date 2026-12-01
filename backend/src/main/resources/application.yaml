@@ -115,8 +115,8 @@ urbanpulse:
     # A pending address older than this becomes UNAVAILABLE.
     max-delay: PT24H
   # The citizen's notifications of their status changes (#373, ADR-0031, docs/deployment.md): push
-  # through Expo and email through Brevo. A channel that is off only logs its rows. Off, the
-  # scheduled delivery and receipt jobs do not run, and status changes still create their rows.
+  # through Expo and email through Brevo. A channel that is off creates no rows. Off, the scheduled
+  # delivery and receipt jobs do not run, and status changes still create their rows.
   notifications:
     enabled: ${NOTIFICATIONS_ENABLED:true}
     push-enabled: ${NOTIFICATIONS_PUSH_ENABLED:false}
@@ -133,6 +133,10 @@ urbanpulse:
     timeout: PT5S
     interval: PT30S
     receipt-interval: PT5M
+    # Local development and tests only: a channel that is off still creates its rows, which are
+    # only logged and end DELIVERED. Never true in a deployment.
+    log-off-channels: ${NOTIFICATIONS_LOG_OFF_CHANNELS:false}
+    # Per channel and run.
     batch-size: 50
   # The address search of the report form (#179). Its calls to Nominatim share request-spacing with
   # the address worker. The limit per user and the cache are kept in memory: valid with one backend

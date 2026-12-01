@@ -8,6 +8,7 @@ import es.uma.urbanpulse.notifications.repository.RecipientToken;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -24,8 +25,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>No call to a provider happens inside a database transaction: the rows are read, each channel's
  * sender is called, and then each outcome is written in its own short transaction ({@link
- * NotificationDeliveryWriter}). A channel that is off goes to the {@link
- * LoggingNotificationSender}.
+ * NotificationDeliveryWriter}). A channel that is off in the deployment has no sender: its rows,
+ * created before it was turned off, end {@code FAILED}. Only local development and tests log them
+ * instead, with the {@link LoggingNotificationSender} ({@code NOTIFICATIONS_LOG_OFF_CHANNELS}).
  */
 @Service
 public class NotificationDeliveryWorker {
@@ -61,7 +63,9 @@ public class NotificationDeliveryWorker {
         this.writer = writer;
         this.clock = clock;
         for (var channel : NotificationChannel.values()) {
-            senders.put(channel, new LoggingNotificationSender(channel));
+            if (properties.creates(channel) && !properties.sends(channel)) {
+                senders.put(channel, new LoggingNotificationSender(channel));
+            }
         }
         for (var provider : providers) {
             if (properties.sends(provider.channel())) {
@@ -81,12 +85,17 @@ public class NotificationDeliveryWorker {
 
     /** One run of the worker. Public for the tests, which call it instead of waiting. */
     public void deliverPending() {
-        int turnedOff = writer.endTurnedOff(clock.instant());
+        var offInTheDeployment = EnumSet.allOf(NotificationChannel.class);
+        offInTheDeployment.removeAll(senders.keySet());
+        int turnedOff = writer.endTurnedOff(offInTheDeployment, clock.instant());
         if (turnedOff > 0) {
             log.info("{} pending notifications ended FAILED: their channel is off", turnedOff);
         }
         var now = clock.instant().atOffset(ZoneOffset.UTC);
         for (var channel : CHANNELS_IN_ORDER) {
+            if (!senders.containsKey(channel)) {
+                continue;
+            }
             var due = notifications.findDue(channel, now, Limit.of(properties.batchSize()));
             if (!due.isEmpty()) {
                 deliver(channel, due);

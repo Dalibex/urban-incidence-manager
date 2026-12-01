@@ -18,8 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Creates the notifications of a status change for the citizen who reported the incident (#373,
  * ADR-0031): one pending row per channel the citizen has on, push only while the citizen has a
- * registered device. It runs in the transaction of the change, so the change and its notifications
- * are saved or rolled back together; the delivery happens later, outside it.
+ * registered device. A channel off in the deployment ({@code NOTIFICATIONS_PUSH_ENABLED}, {@code
+ * NOTIFICATIONS_EMAIL_ENABLED}) gets no row, since nothing would ever send it. It runs in the
+ * transaction of the change, so the change and its notifications are saved or rolled back together;
+ * the delivery happens later, outside it.
  *
  * <p>The text names the incident and its new status, and the reason only when the citizen already
  * sees it in the history (ADR-0020, "Citizen sees"): never internal notes, staff or departments.
@@ -30,12 +32,17 @@ public class CitizenNotifications {
 
     private final NotificationRepository notifications;
     private final PushTokenRepository pushTokens;
+    private final NotificationProperties properties;
     private final Clock clock;
 
     public CitizenNotifications(
-            NotificationRepository notifications, PushTokenRepository pushTokens, Clock clock) {
+            NotificationRepository notifications,
+            PushTokenRepository pushTokens,
+            NotificationProperties properties,
+            Clock clock) {
         this.notifications = notifications;
         this.pushTokens = pushTokens;
+        this.properties = properties;
         this.clock = clock;
     }
 
@@ -68,10 +75,12 @@ public class CitizenNotifications {
 
     private List<NotificationChannel> channelsOf(User citizen) {
         var channels = new ArrayList<NotificationChannel>(2);
-        if (citizen.isNotifyByEmail()) {
+        if (citizen.isNotifyByEmail() && properties.creates(NotificationChannel.EMAIL)) {
             channels.add(NotificationChannel.EMAIL);
         }
-        if (citizen.isNotifyByPush() && pushTokens.existsByUserId(citizen.getId())) {
+        if (citizen.isNotifyByPush()
+                && properties.creates(NotificationChannel.PUSH)
+                && pushTokens.existsByUserId(citizen.getId())) {
             channels.add(NotificationChannel.PUSH);
         }
         return channels;

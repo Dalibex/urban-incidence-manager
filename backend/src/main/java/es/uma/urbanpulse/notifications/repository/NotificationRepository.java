@@ -67,8 +67,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     /**
      * Ends {@code FAILED}, without another attempt, every {@code PENDING} notification whose
-     * recipient turned its channel off after it was created. The attempts stay as they were, and
-     * {@code sent_at} is the instant it ended.
+     * channel is now off: the recipient turned it off after it was created, or the deployment did
+     * ({@code pushOff}, {@code emailOff}). The attempts stay as they were, and {@code sent_at} is
+     * the instant it ended.
      *
      * @return the number of rows it ended
      */
@@ -81,11 +82,14 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
                     FROM users u
                     WHERE u.id = n.recipient_id
                       AND n.delivery_status = 'PENDING'
-                      AND ((n.channel = 'PUSH' AND NOT u.notify_by_push)
-                        OR (n.channel = 'EMAIL' AND NOT u.notify_by_email))
+                      AND ((n.channel = 'PUSH' AND (:pushOff OR NOT u.notify_by_push))
+                        OR (n.channel = 'EMAIL' AND (:emailOff OR NOT u.notify_by_email)))
                     """,
             nativeQuery = true)
-    int endTurnedOff(@Param("now") OffsetDateTime now);
+    int endTurnedOff(
+            @Param("pushOff") boolean pushOff,
+            @Param("emailOff") boolean emailOff,
+            @Param("now") OffsetDateTime now);
 
     /**
      * Ends a {@code PENDING} notification as {@code DELIVERED} or {@code FAILED}.

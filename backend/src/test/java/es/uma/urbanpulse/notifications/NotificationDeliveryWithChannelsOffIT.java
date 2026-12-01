@@ -31,9 +31,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * #373 with the test configuration as it is: the scheduled delivery job is off ({@code
  * urbanpulse.notifications.enabled=false}) and so are both channels ({@code push-enabled}, {@code
- * email-enabled}), whose base URLs are a closed port of the loopback interface. A channel that is
- * off is handled by the logging sender of the plan (section 3), which sends nothing and ends the
- * row {@code DELIVERED}; a call to a provider would be a refused connection and leave it pending.
+ * email-enabled}), whose base URLs are a closed port of the loopback interface. As in local
+ * development ({@code log-off-channels}), a channel that is off is handled by the logging sender,
+ * which sends nothing and ends the row {@code DELIVERED}; a call to a provider would be a refused
+ * connection and leave it pending. A deployment creates no rows of a channel that is off: {@link
+ * NotificationsOffInTheDeploymentIT}.
  *
  * <p>The interval is a fifth of a second here, so a test can wait past several intervals and check
  * that the switch, not the interval, keeps the job from running (F4 of the plan).
