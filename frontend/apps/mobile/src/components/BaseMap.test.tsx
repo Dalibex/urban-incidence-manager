@@ -13,7 +13,6 @@ import {
   MAP_LOAD_FAILED,
   MAP_NOT_CONFIGURED,
   MOVE_THE_MAP,
-  PIN_PLACED,
   type BaseMapProps,
 } from './BaseMap';
 
@@ -62,6 +61,7 @@ function reduceMotion(enabled: boolean) {
 }
 
 let announce: jest.SpyInstance;
+const PIN_ANNOUNCEMENT = expect.stringMatching(/^Pin placed/);
 
 beforeEach(() => {
   onPinChange.mockReset();
@@ -116,11 +116,12 @@ describe('BaseMap', () => {
     await act(() => map().props.onDidFinishLoadingMap());
 
     await regionChanged([-4.4201, 36.7202], false);
-    expect(announce).not.toHaveBeenCalledWith(PIN_PLACED);
+    expect(announce).not.toHaveBeenCalledWith(PIN_ANNOUNCEMENT);
 
     await regionChanged([-4.4102, 36.7301], true);
     expect(announce).toHaveBeenCalledTimes(1);
-    expect(announce).toHaveBeenCalledWith(PIN_PLACED);
+    // Where the pin ended up: no address can be looked up from a position.
+    expect(announce).toHaveBeenCalledWith('Pin placed at 36.7301, -4.4102.');
   });
 
   it('does not announce a zoom that leaves the pin where it was', async () => {
@@ -132,7 +133,7 @@ describe('BaseMap', () => {
     // A pinch about the centre: the camera changes, the centre does not.
     await regionChanged([-4.4201, 36.7202], true);
 
-    expect(announce).not.toHaveBeenCalledWith(PIN_PLACED);
+    expect(announce).not.toHaveBeenCalledWith(PIN_ANNOUNCEMENT);
     expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'gpsFix' }));
   });
 
@@ -146,7 +147,7 @@ describe('BaseMap', () => {
 
     await regionChanged(toLngLat(fix ?? MALAGA_CENTER), true);
 
-    expect(announce).not.toHaveBeenCalledWith(PIN_PLACED);
+    expect(announce).not.toHaveBeenCalledWith(PIN_ANNOUNCEMENT);
     expect(onPinChange).toHaveBeenLastCalledWith(expect.objectContaining({ source }));
   });
 
@@ -443,7 +444,9 @@ describe('BaseMap', () => {
         longitude: -4.4237,
         source: 'citizen',
       });
-      expect(announce).toHaveBeenLastCalledWith(PIN_PLACED);
+      expect(announce).toHaveBeenLastCalledWith(
+        'Pin placed on Alameda Principal, Centro, Málaga, 29001, España.',
+      );
 
       // The camera then stops on its own; the position stays the citizen's.
       await regionChanged([-4.4237, 36.7179], false);

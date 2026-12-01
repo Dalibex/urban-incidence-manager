@@ -15,6 +15,7 @@ import {
   fromLngLat,
   MALAGA_CENTER,
   toLngLat,
+  type Coordinates,
   type GpsFix,
   type MapPin,
   type PinSource,
@@ -32,8 +33,18 @@ export const MAP_ATTRIBUTION = '© OpenMapTiles © OpenStreetMap contributors';
 export const MAP_NOT_CONFIGURED = 'The map is not configured.';
 export const MAP_LOAD_FAILED = 'The map could not load.';
 export const MOVE_THE_MAP = 'Move the map to put the pin on the incident.';
-/** Said by the screen reader when the citizen leaves the pin somewhere: the map itself is silent. */
-export const PIN_PLACED = 'Pin placed on the map.';
+/**
+ * Said by the screen reader when the citizen leaves the pin somewhere, since the map itself is
+ * silent: the place they chose, or else the position. No address can be looked up from a position
+ * (the API only searches by text), so a move by hand says the coordinates, to about 10 m.
+ */
+export function pinPlacedOn(place: Place): string {
+  return `Pin placed on ${place.displayName}.`;
+}
+
+export function pinPlacedAt({ latitude, longitude }: Coordinates): string {
+  return `Pin placed at ${latitude.toFixed(4)}, ${longitude.toFixed(4)}.`;
+}
 export const MAP_LABEL = 'Map of Málaga with the pin of the incident.';
 /** A screen reader cannot drag the map, so it is pointed to the search, which moves it. */
 export const MAP_LABEL_WITH_SEARCH = `${MAP_LABEL} To place the pin with a screen reader, search the address above the map.`;
@@ -159,11 +170,12 @@ export function BaseMap({
     // that keeps the source. Only a move by the citizen makes the position theirs.
     // The event comes once, when the gesture ends, so the announcement is not repeated while the
     // citizen drags.
+    const position = fromLngLat(nativeEvent.center);
     if (nativeEvent.userInteraction && moved) {
       placedByCitizen();
-      AccessibilityInfo.announceForAccessibility(PIN_PLACED);
+      AccessibilityInfo.announceForAccessibility(pinPlacedAt(position));
     }
-    onPinChange({ ...fromLngLat(nativeEvent.center), source: pinSourceRef.current });
+    onPinChange({ ...position, source: pinSourceRef.current });
   }
 
   // The citizen chose the place, so the position is theirs, as when they move the map by hand.
@@ -174,7 +186,7 @@ export function BaseMap({
     recenter(cameraRef.current, place, reduceMotion);
     placedByCitizen();
     onPinChange({ latitude: place.latitude, longitude: place.longitude, source: 'citizen' });
-    AccessibilityInfo.announceForAccessibility(PIN_PLACED);
+    AccessibilityInfo.announceForAccessibility(pinPlacedOn(place));
   }
 
   function handleFailed() {
