@@ -21,7 +21,7 @@ public interface LocationAddressRepository extends Repository<Location, Long> {
     @Query(
             """
             SELECT new es.uma.urbanpulse.geospatial.repository.PendingAddress(
-                l.id, l.coordinates, i.reportedAt)
+                l.id, l.coordinates, i.reportedAt, i.publicId)
             FROM Location l JOIN l.incident i
             WHERE l.addressStatus = es.uma.urbanpulse.incidents.entity.AddressStatus.PENDING
             ORDER BY i.reportedAt, l.id

@@ -52,7 +52,7 @@ export function isInsideCoveredArea({ latitude, longitude }: Coordinates): boole
 /**
  * Whether the pin stands for a GPS fix outside the covered area. The map stops the pin on its
  * border, so that fix is not sent and the citizen has to place the pin (#290). The screen shows its
- * message from this same rule, so the message and a disabled *Submit* never disagree.
+ * message from this same rule, so the message and a disabled *Send report* never disagree.
  */
 export function isGpsFixOutsideMap(gps: GpsFix | null, pin: MapPin | null): boolean {
   return gps !== null && pin?.source === 'gpsFix' && !isInsideCoveredArea(gps);

@@ -217,6 +217,7 @@ while you create the first administrator).
 | `NOMINATIM_PROXY` | empty: the backend calls Nominatim directly | `http://egress-proxy:3128`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | The forward proxy for the calls to Nominatim (*Networks*). In the deployment, without it the addresses stay pending |
 | `SERVER_FORWARD_HEADERS_STRATEGY` | not set | `native`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | The backend takes the client address and the public address from the `X-Forwarded-*` headers that nginx writes, only from nginx's fixed address (`SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES`; [security guide](security.md#rate-limits)). Never set it in development, where clients reach the backend directly and could forge them |
 | `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES` | not set | `10\.203\.217\.10`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | The only peer whose `X-Forwarded-*` headers the backend takes: the address of `web` on `internal`, as a regular expression with its dots escaped (*Networks*). Any other peer keeps its own address. The `lint` job fails if it is not the `ipv4_address` of `web`. Not needed in development, where the backend reads no forwarded header |
+| `LOGGING_STRUCTURED_FORMAT_CONSOLE` | not set from the IDE or `./mvnw`: plain text; `ecs`, fixed in `backend/docker-compose.yaml` | `ecs`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | Format of the backend's log on stdout. `ecs` writes one JSON object per line, with `requestId` and `incidentId` ([ADR-0030](adr/0030-structured-logs.md)), which Alloy sends to Loki in the `observability` profile; not set, Spring Boot writes plain text, easier to read in a terminal |
 | `GRAFANA_ADMIN_PASSWORD` | empty | — | ✓ | `grafana` | Password of the `admin` user of Grafana, only with `--profile observability`. Empty, Grafana starts with `admin`/`admin` and asks to change it at the first sign-in |
 | `GRAFANA_PORT` | `3000` | — | | `grafana` | Port of Grafana on your machine |
 | `PROMETHEUS_PORT` | `9090` | — | | `prometheus` | Port of Prometheus on your machine |
@@ -536,6 +537,7 @@ Each volume name starts with its Compose project: `urbanpulse` for the developme
 | `urbanpulse-deploy_tiles` | `tiles-builder`, `/tiles`, and `web`, `/srv/tiles` (read-only) | The base map nginx serves. Deployment only | `docker compose down -v` |
 | `urbanpulse_prometheus-data` | `prometheus`, `/prometheus` | The load test results and the backend's metrics. Development only | `docker compose --profile observability down -v` |
 | `urbanpulse_grafana-data` | `grafana`, `/var/lib/grafana` | Grafana's own database; the dashboards come from `backend/observability/`. Development only | `docker compose --profile observability down -v` |
+| `urbanpulse_loki-data` | `loki`, `/loki` | The backend's logs of the last 7 days. Development only | `docker compose --profile observability down -v` |
 
 In development the base map is not in a volume: the builder writes it to
 `frontend/apps/web/public/tiles/` (see *Build the Base Map*).
@@ -638,6 +640,11 @@ To delete only the database and keep the rest, stop the containers with `docker 
   by hand.
 - Docker keeps at most three log files of 10 MB per container, so the logs cannot fill the disk.
   `docker compose logs --tail=100 <service>` reads them.
+- The backend writes one JSON object per line ([ADR-0030](adr/0030-structured-logs.md)), with
+  `requestId`, the `traceId` of an error answer, and `incidentId` on the requests under
+  `/incidents/{incidentId}` and in the jobs that enrich one incident.
+  `docker compose logs backend | grep <traceId>` finds the lines of one request. Passwords, tokens,
+  emails, names, addresses and coordinates are never written.
 - `docker compose stop` sends each process its stop signal and waits: 30 s for the backend, which
   lets the requests in progress finish, 10 s for the others. Its log ends with `Graceful shutdown
   complete`.
@@ -700,7 +707,9 @@ the two never share a container or a volume on the same machine.
 | `backend` | built from `backend/Dockerfile` | `app` | `127.0.0.1:8080` (`BACKEND_PORT`) | The Spring Boot API |
 | `tiles-builder` | built from `tiles/Dockerfile` | `tiles` | — | One-off process that builds the base map (see *Build the Base Map*) |
 | `prometheus` | `prom/prometheus` | `observability` | `127.0.0.1:9090` (`PROMETHEUS_PORT`) | Stores the k6 results (remote write) and the backend's metrics (`/actuator/prometheus`) of the load tests ([ADR-0023](adr/0023-load-test-observability.md)) |
-| `grafana` | `grafana/grafana` | `observability` | `127.0.0.1:3000` (`GRAFANA_PORT`) | The two dashboards of the load tests, provisioned from `backend/observability/` |
+| `grafana` | `grafana/grafana` | `observability` | `127.0.0.1:3000` (`GRAFANA_PORT`) | The dashboards of the load tests and of the logs, provisioned from `backend/observability/` |
+| `loki` | `grafana/loki` | `observability` | — | Stores the backend's structured logs for 7 days ([ADR-0030](adr/0030-structured-logs.md)) |
+| `alloy` | `grafana/alloy` | `observability` | — | Sends the stdout of the `backend` container to Loki. It reads the Docker socket, so it only runs on a developer's machine |
 
 A profile keeps a service out of a plain `docker compose up`:
 
@@ -708,10 +717,10 @@ A profile keeps a service out of a plain `docker compose up`:
   from the IDE or `./mvnw`: it starts this file and gets only the database.
 - `--profile app` adds the backend.
 - `--profile tiles` is only for `docker compose run`: the base map builder runs once and exits.
-- `--profile observability` adds Prometheus and Grafana, for the load tests: with `--profile app`
-  as well, so Prometheus has a backend to read. How to run the tests with them is in
-  [`backend/load-tests/practice`](../backend/load-tests/practice/README.md). The deployment file
-  does not have them.
+- `--profile observability` adds Prometheus, Grafana, Loki and Alloy, for the load tests and the
+  logs: with `--profile app` as well, so they have a backend to read. How to run the tests with
+  them is in [`backend/load-tests/practice`](../backend/load-tests/practice/README.md). The
+  deployment file does not have them.
 
 Every port is published on `127.0.0.1`, so only your machine reaches them. A physical phone cannot;
 see *Reach the API from a Phone*.
@@ -746,7 +755,9 @@ curl.exe http://localhost:8080/actuator/health
   builds reuse them.
 - Do not run the backend from the IDE and in Docker at the same time: both use port 8080.
 - With `-d` (in the background), follow the logs with `docker compose logs -f backend`. The backend
-  writes its logs to stdout; there are no log files in the container.
+  writes its logs to stdout, one JSON object per line; there are no log files in the container. To
+  search them, add `--profile observability` and open the *UrbanPulse logs (Loki)* dashboard in
+  Grafana.
 - Stop everything with `Ctrl+C`, or with `docker compose --profile app down` if you started it with
   `-d`. The data stays in the volumes.
 

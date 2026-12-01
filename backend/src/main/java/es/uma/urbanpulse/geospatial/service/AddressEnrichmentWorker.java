@@ -3,6 +3,7 @@ package es.uma.urbanpulse.geospatial.service;
 import es.uma.urbanpulse.geospatial.repository.LocationAddressRepository;
 import es.uma.urbanpulse.geospatial.repository.PendingAddress;
 import es.uma.urbanpulse.incidents.entity.AddressStatus;
+import es.uma.urbanpulse.shared.logging.IncidentLogContext;
 import java.time.Clock;
 import java.time.Duration;
 import org.slf4j.Logger;
@@ -69,7 +70,7 @@ public class AddressEnrichmentWorker {
                 return;
             }
             first = false;
-            if (resolveAndTellIfTheSourceAnswered(pending)) {
+            if (resolveInItsLogContext(pending)) {
                 failuresInARow = 0;
                 continue;
             }
@@ -98,6 +99,12 @@ public class AddressEnrichmentWorker {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
+        }
+    }
+
+    private boolean resolveInItsLogContext(PendingAddress pending) {
+        try (var ignored = IncidentLogContext.about(pending.incidentId())) {
+            return resolveAndTellIfTheSourceAnswered(pending);
         }
     }
 

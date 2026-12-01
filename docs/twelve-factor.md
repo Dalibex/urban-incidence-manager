@@ -225,14 +225,22 @@ same in `ci.yml`, `pom.xml` and the two Temurin tags of the Dockerfile ([CI guid
 
 > **The principle** ([12factor.net/logs](https://12factor.net/logs)): Write logs as an event stream to stdout; the environment collects and routes them.
 
-**Done.** The backend writes its log to stdout and keeps no log file. Every line of a request
-starts with its request id (`RequestIdFilter`, `X-Request-ID`), the same as the `traceId` of its
-error body ([API guide](api.md)), so a user's report leads to its lines. nginx writes its access
-and error logs to stdout and stderr too. Collecting them is the job of Docker: the deployment
-Compose keeps at most three files of 10 MB per container.
+**Done.** The backend writes its log to stdout and keeps no log file. In a container each line is
+one JSON object in the ECS format ([ADR-0030](adr/0030-structured-logs.md),
+`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`); run from the IDE it stays plain text. Every line of a
+request carries its request id (`requestId`, from `RequestIdFilter` and `X-Request-ID`), the same as
+the `traceId` of its error body ([API guide](api.md)), and, under `/incidents/{incidentId}` and in
+the jobs that enrich one incident, that incident (`incidentId`), so a user's report leads to its
+lines. nginx writes its access and error logs to stdout and stderr too. Collecting them is the job
+of the environment, not of the application: the deployment Compose keeps at most three files of
+10 MB per container, and the `observability` profile of the development Compose sends the backend's
+stdout to Loki with Grafana Alloy.
 
-- **It would break if:** the application wrote and rotated its own log files.
-- **Check:** `docker compose --profile app logs backend` shows the application log.
+- **It would break if:** the application wrote and rotated its own log files, or sent its lines to
+  Loki itself, so a Loki outage could slow it down.
+- **Check:** `docker compose --profile app logs backend` shows the application log, one JSON object
+  per line; with `--profile observability`, the *UrbanPulse logs (Loki)* dashboard of Grafana shows
+  the same lines.
 
 ## XII. Admin processes
 

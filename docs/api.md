@@ -199,7 +199,7 @@ Add a row in the same PR that introduces a new code.
 
 ### Request id
 
-Every response carries an `X-Request-ID` header (`components.headers.XRequestId`), and every `Problem` repeats it as `traceId`. The backend writes the same id at the start of every log line of the request, so a user who reports an error with its `traceId` leads straight to its log lines (Twelve-Factor XI).
+Every response carries an `X-Request-ID` header (`components.headers.XRequestId`), and every `Problem` repeats it as `traceId`. The backend writes the same id in every log line of the request: as the `requestId` field of each JSON line in a container ([ADR-0030](adr/0030-structured-logs.md)), and at the start of the line in the plain text of the IDE. So a user who reports an error with its `traceId` leads straight to its log lines (Twelve-Factor XI).
 
 - A client may send its own `X-Request-ID`, for example to follow one action across its retries. It is kept only when it has 1 to 64 letters, digits, `.`, `_` or `-`; any other value (spaces, line breaks, too long, empty) is replaced by a generated id, and is never echoed or logged.
 - Without one, the backend generates 32 hexadecimal characters.
@@ -210,7 +210,7 @@ Every response carries an `X-Request-ID` header (`components.headers.XRequestId`
 ### Retries of a report
 
 `createIncident` is the one operation whose retry must not repeat its effect: a citizen on a weak
-connection taps *Submit* again when the answer is lost, and a second incident would reach the
+connection taps *Send report* again when the answer is lost, and a second incident would reach the
 operators (#289). It takes an optional `Idempotency-Key` header
 (`components.parameters.IdempotencyKey`):
 
