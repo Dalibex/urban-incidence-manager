@@ -1,6 +1,7 @@
 package es.uma.urbanpulse.incidents.service;
 
 import es.uma.urbanpulse.incidents.entity.EvidenceContent;
+import es.uma.urbanpulse.incidents.entity.ImageDimensions;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -44,10 +45,10 @@ public final class PhotoThumbnail {
     public static final Set<String> SOURCE_TYPES = Set.of("image/jpeg", "image/png");
 
     /**
-     * The largest image that is decoded. The limit Cloudinary applies to an upload; a photo of the
-     * mobile app (1920 px) has under 3 million.
+     * The largest image that is decoded: the pixel limit of the evidence policy, so only a photo
+     * stored before that limit can be over it.
      */
-    static final long MAX_PIXELS = 25_000_000L;
+    static final long MAX_PIXELS = ImageDimensions.MAX_PIXELS;
 
     private static final Logger log = LoggerFactory.getLogger(PhotoThumbnail.class);
 

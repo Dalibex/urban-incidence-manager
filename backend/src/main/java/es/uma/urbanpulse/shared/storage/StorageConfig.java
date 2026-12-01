@@ -2,27 +2,39 @@ package es.uma.urbanpulse.shared.storage;
 
 import jakarta.servlet.MultipartConfigElement;
 import java.nio.file.Path;
+import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.servlet.MultipartConfigFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.unit.DataSize;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The {@link StorageService} of the application, the local folder of {@code STORAGE_BASE_PATH}, and
- * the limits of the evidence policy (ADR-0013).
+ * The {@link StorageService} of the application, chosen by {@code STORAGE_PROVIDER} ({@code local}
+ * by default, ADR-0027), and the limits of the evidence policy.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(EvidenceProperties.class)
+@EnableConfigurationProperties({EvidenceProperties.class, CloudinaryProperties.class})
 class StorageConfig {
 
     // Room for the multipart boundaries and headers around the file.
     private static final DataSize MULTIPART_OVERHEAD = DataSize.ofKilobytes(64);
 
     @Bean
-    StorageService storageService(@Value("${urbanpulse.storage.base-path}") Path basePath) {
-        return new LocalFsStorage(basePath);
+    StorageProviders storageProviders(
+            @Value("${urbanpulse.storage.base-path}") Path basePath,
+            CloudinaryProperties cloudinary,
+            JsonMapper json,
+            Clock clock) {
+        return new StorageProviders(basePath, cloudinary, json, clock);
+    }
+
+    @Bean
+    StorageService storageService(
+            StorageProviders providers, @Value("${urbanpulse.storage.provider}") String provider) {
+        return providers.create(provider);
     }
 
     /**

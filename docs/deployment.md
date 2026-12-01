@@ -22,6 +22,7 @@ tests ([ADR-0011](adr/0011-deployment-12factor.md)).
 - **[Build the Base Map](#-build-the-base-map)**: build the map of Málaga, once and whenever you want newer data.
 - **[Create the First Administrator](#-create-the-first-administrator)**: the one-off process for a deployment with no accounts.
 - **[Generate the Missing Thumbnails](#-generate-the-missing-thumbnails)**: the one-off process that gives a small version to the photos that have none.
+- **[Move the Photos to Cloudinary](#-move-the-photos-to-cloudinary)**: the storage of the photos, the one-off processes that copy them and clean the files left without a row, and how to go back.
 - **[Reset the Second Factor of the Last Administrator](#-reset-the-second-factor-of-the-last-administrator)**: the emergency procedure when no other administrator can do it.
 - **[Reach the API from a Phone](#-reach-the-api-from-a-phone)**: the addresses a phone needs with each Compose file.
 - **[Volumes](#-volumes)**: where the data lives, and what deletes it.
@@ -95,15 +96,17 @@ Three Compose networks keep each service to what it needs ([ADR-0011](adr/0011-d
 | Network | Services | What it gives |
 | --- | --- | --- |
 | `edge` | `web`, `tiles-builder` | The published port of `web`, and the internet that `tiles-builder` needs to download the map data |
-| `internal` | `web`, `backend`, `postgres`, `egress-proxy`, `bootstrap-admin`, `generate-thumbnails` | nginx reaches the backend, the backend the database and the proxy. No route to the internet, and no address of the host (`isolated`): the host cannot reach these services on it, nor they the host. Fixed subnet `10.203.217.0/28`, with fixed addresses: `web` at `.10`, the only address whose `X-Forwarded-*` headers the backend trusts ([security guide](security.md#rate-limits)); `backend` at `.11`, the only client the proxy serves; `egress-proxy` at `.12` |
+| `internal` | `web`, `backend`, `postgres`, `egress-proxy`, `bootstrap-admin`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | nginx reaches the backend, the backend the database and the proxy. No route to the internet, and no address of the host (`isolated`): the host cannot reach these services on it, nor they the host. Fixed subnet `10.203.217.0/28`, with fixed addresses: `web` at `.10`, the only address whose `X-Forwarded-*` headers the backend trusts ([security guide](security.md#rate-limits)); `backend` at `.11`, the client the proxy serves; `egress-proxy` at `.12`; `copy-evidence` and `clean-evidence` at `.13`, so only one of them runs at a time, and `generate-thumbnails` at `.14`, the only other clients of the proxy |
 | `egress` | `egress-proxy` | The backend's only route to the internet. No published port, no other service, and containers in it cannot reach each other |
 
 Neither the backend nor the database can reach the internet. The backend calls Open-Meteo
-([ADR-0018](adr/0018-weather-and-traffic-providers.md)) and Nominatim
-([ADR-0002](adr/0002-open-street-map.md)) through `egress-proxy`, a Squid forward
-proxy built from `egress-proxy/`: it lets the backend's address open an HTTPS tunnel to the hosts
-of `egress-proxy/squid.conf` (today `api.open-meteo.com` and `nominatim.openstreetmap.org`) and
-refuses everything else with `403`.
+([ADR-0018](adr/0018-weather-and-traffic-providers.md)), Nominatim
+([ADR-0002](adr/0002-open-street-map.md)) and, with `STORAGE_PROVIDER=cloudinary`, Cloudinary
+([ADR-0027](adr/0027-evidence-in-an-external-image-service.md)) through `egress-proxy`, a Squid
+forward proxy built from `egress-proxy/`: it lets the backend's address, and the addresses of the
+processes that read or write the photos (`generate-thumbnails`, `copy-evidence`, `clean-evidence`), open an HTTPS tunnel to the hosts of `egress-proxy/squid.conf` (today
+`api.open-meteo.com`, `nominatim.openstreetmap.org`, `api.cloudinary.com` and `res.cloudinary.com`)
+and refuses everything else with `403`.
 TLS goes end to end, so the proxy only sees the host name. Its log, in `docker compose logs
 egress-proxy`, has one line per tunnel: `TCP_DENIED/403` for a refused one, at once, and
 `TCP_TUNNEL/200` for an allowed one when it closes, which can be minutes later because the backend
@@ -127,8 +130,9 @@ creates. If `docker compose up` says that it overlaps a network of the server, c
 private `/28` and change, together: in `docker-compose.yaml`, the `subnet` and `ip_range` of
 `internal`, the `ipv4_address` of `web`, `backend` and `egress-proxy` (outside `ip_range`), and
 `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES` of `backend` (the address of `web`, with its dots
-escaped); in `egress-proxy/squid.conf`, the address of `acl backend`. The `lint` job checks that
-they agree.
+escaped), and the `ipv4_address` of `generate-thumbnails`, `copy-evidence` and `clean-evidence`; in
+`egress-proxy/squid.conf`, the addresses of `acl backend` and `acl evidence_processes`. The `lint`
+job checks that they agree.
 
 ### What nginx Serves
 
@@ -193,8 +197,14 @@ while you create the first administrator).
 | `BOOTSTRAP_ADMIN_EMAIL` | empty | empty | | `backend` (development), `bootstrap-admin` (deployment) | Email of the first administrator; only read by its one-off process |
 | `BOOTSTRAP_ADMIN_PASSWORD` | empty | empty | ✓ | `backend` (development), `bootstrap-admin` (deployment) | Password of the first administrator, with the rules of sign-up; empty it once the account exists |
 | `TILES_BASE_URL` | `http://localhost:5173/tiles` | `http://localhost:8000/tiles` | | `tiles-builder` | Address the clients load the map from, written into `style.json`: the Vite server in development, the entry point in the deployment |
-| `STORAGE_BASE_PATH` | `./storage` | `/app/storage`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | Folder for the evidence files ([ADR-0013](adr/0013-evidence-storage.md)). Both Compose files fix it to the `evidence_data` volume at `/app/storage`, since any other folder would keep the photos in the container and lose them when it is recreated. Only the backend run from the IDE or `./mvnw` reads it from `backend/.env`: a folder relative to `backend/`, ignored by Git ([development guide](development.md#-create-the-local-environment-file)) |
-| `EVIDENCE_MAX_FILE_SIZE` | `10MB` | `10MB` | | `backend` | Maximum size of an evidence file; a larger one answers `413`. It also bounds the upload request (the file plus 64 KB), and so does `client_max_body_size` in `frontend/nginx.conf` |
+| `STORAGE_PROVIDER` | `local` | `local` | | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | Where the photos live ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md)): `local`, the folder of `STORAGE_BASE_PATH`, or `cloudinary`. Any other value stops the start. Switch it only as *Move the Photos to Cloudinary* says: the backend does not move the photos by itself |
+| `CLOUDINARY_CLOUD_NAME` | empty | empty | | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | The cloud of the Cloudinary account. Only read with `cloudinary`, where an empty one stops the start |
+| `CLOUDINARY_API_KEY` | empty | empty | ✓ | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | The key of the Cloudinary account |
+| `CLOUDINARY_API_SECRET` | empty | empty | ✓ | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | The secret of the account: it signs every call and every delivery URL, and reads or deletes every photo. Only the services that read or write the photos get it, never `bootstrap-admin`. Never logged, never in a `VITE_*` or `EXPO_PUBLIC_*` variable; rotate it in the Cloudinary console if it leaks ([security guide](security.md#-evidence-storage)) |
+| `CLOUDINARY_PREFIX` | `urbanpulse/development` | `urbanpulse/evidence` | | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | The folder of the account under which every photo is stored. One per environment that shares the account, so `clean-evidence` of one never lists the photos of another: development never uses the folder of the deployment. Never change it while photos exist, or their keys point to nothing |
+| `CLOUDINARY_PROXY` | empty: the backend calls Cloudinary directly | `http://egress-proxy:3128`, fixed in `docker-compose.yaml`, not in `.env` | | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | The forward proxy for the calls to Cloudinary (*Networks*). Same rules as `OPEN_METEO_PROXY` |
+| `STORAGE_BASE_PATH` | `./storage` | `/app/storage`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | Folder for the evidence files of the `local` storage ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md)). Both Compose files fix it to the `evidence_data` volume at `/app/storage`, since any other folder would keep the photos in the container and lose them when it is recreated. Only the backend run from the IDE or `./mvnw` reads it from `backend/.env`: a folder relative to `backend/`, ignored by Git ([development guide](development.md#-create-the-local-environment-file)) |
+| `EVIDENCE_MAX_FILE_SIZE` | `10000000B` | `10000000B` | | `backend` | Maximum size of an evidence file; a larger one answers `413`. 10,000,000 bytes and not `10MB` (10,485,760 bytes): Cloudinary does not say in bytes what its limit of 10 MB is, so the backend refuses first. Do not raise it while the storage is Cloudinary Free. It also bounds the upload request (the file plus 64 KB), and so does `client_max_body_size` in `frontend/nginx.conf` |
 | `EVIDENCE_MAX_FILES_PER_INCIDENT` | `5` | `5` | | `backend` | Maximum evidence files per incident; one more answers `422` |
 | `WEATHER_ENRICHMENT_ENABLED` | `true` | `true` | | `backend` | Turns the weather worker on or off ([ADR-0018](adr/0018-weather-and-traffic-providers.md)). Off, reports are still created and their weather stays `PENDING`; when it is turned on again, the ones older than `WEATHER_MAX_DELAY` become `UNAVAILABLE` |
 | `OPEN_METEO_BASE_URL` | `https://api.open-meteo.com` | `https://api.open-meteo.com` | | `backend` | Where Open-Meteo answers. No key is needed; the tests point it to a fake server. It must be `https`, or `http` only on `localhost`, `127.0.0.1` or `[::1]`, with no user, query or fragment: otherwise the backend does not start, so the weather never travels in plain text |
@@ -338,7 +348,9 @@ Each JPEG or PNG photo gets a small version of at most 256 px when it is uploade
 thumbnails of *My reports* download instead of the whole photo (#423). The photos uploaded before
 that, and a photo whose thumbnail could not be stored when it was uploaded, have none: the API
 answers the whole photo for them. A one-off admin process (Twelve-Factor XII) generates the missing
-ones with the same image, configuration and evidence volume as the backend.
+ones with the same image, configuration and evidence volume as the backend. With
+`STORAGE_PROVIDER=cloudinary` it reaches Cloudinary through `egress-proxy`, from its own fixed address
+(*Networks*).
 
 Run it once after deploying the version that adds the thumbnails, with Docker running, from the
 repository root:
@@ -373,6 +385,89 @@ How it behaves:
 
 The thumbnails live in the `evidence_data` volume with the photos, so [backing up the photos](#-back-up-and-restore)
 also backs them up.
+
+## 📤 Move the Photos to Cloudinary
+
+The photos live where `STORAGE_PROVIDER` says: `local`, the `evidence_data` volume, or
+`cloudinary` ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md)). Either way the
+backend checks the permission and sends the bytes itself; no Cloudinary URL reaches a client, and
+the API and the apps do not change. Each file keeps its key in every storage, so moving the photos
+is a copy, never a change in the database.
+
+> [!WARNING]
+> While the account is Cloudinary Free, the photos are stored in the US under the terms of a free
+> plan: upload only test photos, never a real citizen's. The plan has 25 credits a month, and every
+> stored and every viewed photo spends them: no load test and no automated test runs against it.
+> Check the usage in the Cloudinary console before each demo.
+
+Set up the account once: in `.env`, fill `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and
+`CLOUDINARY_API_SECRET`, from *Settings → API Keys* of the console. The account holds only
+UrbanPulse and has multi-factor sign-in.
+
+### Copy the Photos
+
+The `copy-evidence` one-off process (Twelve-Factor XII) copies every photo and thumbnail the
+database references from one storage to another, with the backend running:
+
+```bash
+docker compose --profile admin run --rm copy-evidence --from=local --to=cloudinary
+```
+
+- It lists the target once and skips every key it already has, so running it again, or after it
+  was cut halfway, copies only what is left. A second run over a finished copy copies nothing.
+- It reads each copied file back from the target and compares its SHA-256 with the file read from
+  the source, which for a photo it compared with its row first. A copy
+  that does not match, or that cannot be read back, is deleted from the target and named as
+  failed, so the next run copies it again instead of counting it as already there. If it cannot
+  delete it either, the log says so: delete it by hand before the next run.
+- A row whose key no storage generates, such as one of the `perf` dataset, is named as failed and
+  the copy goes on.
+- The log ends with how many files it copied, how many were already there, and how many are
+  missing in the source or failed, each one named by its key and its attachment. A file it cannot
+  copy stays where it was and the copy goes on with the rest; the process then ends with exit code
+  `1`. Run it again after fixing the cause: a file refused by Cloudinary, such as a photo over 25
+  megapixels uploaded before the backend refused them, is named again on every run until the team
+  decides what to do with it.
+- It reaches Cloudinary through `egress-proxy`, from the address it shares with `clean-evidence`:
+  run one of the two at a time.
+
+### Switch the Storage
+
+1. Run the copy until its log names no file, or the team has decided about each one it names.
+2. Set `STORAGE_PROVIDER=cloudinary` in `.env` and recreate the backend: `docker compose up -d backend`.
+3. Upload a test photo from the app and see it in the web.
+4. Run the copy once more: it copies the photos uploaded to the volume between step 1 and step 2.
+
+To go back, copy the other way, `--from=cloudinary --to=local`, then set `STORAGE_PROVIDER=local`
+and recreate the backend. The same copy to `local` is the backup of the Cloudinary photos (see
+*Back Up and Restore*), and the move to another provider later.
+
+If Cloudinary is down, slow or limiting the calls, reports are still created; a photo upload or
+download answers `503` `STORAGE_UNAVAILABLE` and the app asks to try again. `/actuator/health` does
+not depend on it, so the backend is never restarted for it.
+
+### Clean the Files Without a Row
+
+A photo is stored before its row is written, so a backend that dies between both steps leaves a
+file no row references. `clean-evidence` lists the files of a storage that no row references, as a
+photo or as a thumbnail, and that are older than an hour:
+
+```bash
+docker compose --profile admin run --rm clean-evidence --storage=cloudinary
+docker compose --profile admin run --rm clean-evidence --storage=cloudinary --delete
+```
+
+Without `--delete` it only lists them. With it, it deletes them, unless there are more than
+`--max-deletions` (100 by default): then it deletes none and ends with an error, since that many
+usually means the database is not the one of that storage. For the same reason it deletes none
+when the database references no file of that storage. Each environment keeps its photos in its own
+folder of the account (`CLOUDINARY_PREFIX`), so a cleanup run from development, whose folder is
+`urbanpulse/development`, never lists the photos of the demo. A file younger than an hour is never
+listed, because its upload may still be writing its row.
+
+In development, from `backend/`, the same processes run with
+`docker compose --profile app run --rm backend --spring.profiles.include=copy-evidence --from=local --to=cloudinary`,
+and `clean-evidence` likewise.
 
 ## 🆘 Reset the Second Factor of the Last Administrator
 
@@ -437,7 +532,7 @@ Each volume name starts with its Compose project: `urbanpulse` for the developme
 | Volume | Mounted in | Holds | Deleted by |
 | --- | --- | --- | --- |
 | `<project>_postgres-data` | `postgres`, `/var/lib/postgresql` | Every table: users, incidents, history | `docker compose down -v` |
-| `<project>_evidence_data` | `backend`, `/app/storage` | Evidence files ([ADR-0013](adr/0013-evidence-storage.md)) | `docker compose down -v` |
+| `<project>_evidence_data` | `backend`, `copy-evidence`, `clean-evidence`, `generate-thumbnails`, `/app/storage` | Evidence files of the `local` storage ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md)); with `cloudinary`, only the photos the copy left behind | `docker compose down -v` |
 | `<project>_tiles-sources` | `tiles-builder`, `/data/sources` | OpenStreetMap downloads for the base map | `docker compose down -v` |
 | `urbanpulse-deploy_tiles` | `tiles-builder`, `/tiles`, and `web`, `/srv/tiles` (read-only) | The base map nginx serves. Deployment only | `docker compose down -v` |
 | `urbanpulse_prometheus-data` | `prometheus`, `/prometheus` | The load test results and the backend's metrics. Development only | `docker compose --profile observability down -v` |
@@ -471,7 +566,10 @@ docker compose cp backend:/app/storage ./evidence
 ```
 
 This gives `urbanpulse.dump` and an `evidence/` folder, which must not exist before. Keep them off
-this machine. The `tiger`
+this machine. With `STORAGE_PROVIDER=cloudinary`, first copy the photos to the volume with
+`docker compose --profile admin run --rm copy-evidence --from=cloudinary --to=local` (see *Move
+the Photos to Cloudinary*), then run the commands above; to restore them, copy them back with
+`--from=local --to=cloudinary` after the restore. The `tiger`
 and `topology` schemas are left out because the PostGIS image creates them in every new database.
 
 ### Restore

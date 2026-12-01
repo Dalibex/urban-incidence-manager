@@ -3,6 +3,7 @@ package es.uma.urbanpulse.incidents;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -224,13 +225,14 @@ class EvidenceThumbnailIT {
                 .andExpect(status().isBadRequest());
     }
 
-    // T14
+    // T14, changed by #344: an image that declares more than 25 megapixels is no longer saved
+    // without a thumbnail; the pixel limit of ADR-0027 refuses it before anything is stored.
     @Test
-    void anImageThatDeclaresTooManyPixelsIsSavedWithoutAThumbnail() throws Exception {
-        UUID id = idOf(upload(citizen, TestImages.pngDeclaring(50_000, 50_000)));
+    void anImageThatDeclaresTooManyPixelsIsRefusedBeforeAnythingIsStored() throws Exception {
+        upload(citizen, TestImages.pngDeclaring(50_000, 50_000))
+                .andExpect(status().isUnprocessableContent());
 
-        assertThat(keysOf(id).get("thumbnail_storage_key")).isNull();
-        verify(storage, times(1)).put(any(byte[].class));
+        verify(storage, never()).put(any(byte[].class));
     }
 
     // T15
