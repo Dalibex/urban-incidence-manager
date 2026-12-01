@@ -55,6 +55,49 @@ final class FakeOpenMeteo implements AutoCloseable {
                 Duration.ZERO);
     }
 
+    /**
+     * One step of the {@code minutely_15} block of a point. A {@code null} value is sent as JSON
+     * {@code null}, as Open-Meteo does when it has no value for that step.
+     *
+     * @param time the step as Open-Meteo writes it with {@code timezone=GMT}, like {@code
+     *     2026-12-01T10:15}
+     */
+    record GridStep(String time, Integer weatherCode, Double windKmh, Double precipitationMm) {}
+
+    /**
+     * An answer for several points: a JSON array with one object per location, in the order of the
+     * request, each with its {@code minutely_15} block (#451). A single point is still an array;
+     * Open-Meteo answers one object only when the request had one location.
+     */
+    static Answer grid(List<List<GridStep>> stepsPerPoint) {
+        var locations = new ArrayList<String>();
+        for (List<GridStep> steps : stepsPerPoint) {
+            locations.add(
+                    "{\"minutely_15\": {\"time\": "
+                            + jsonArray(steps, GridStep::time, true)
+                            + ", \"weather_code\": "
+                            + jsonArray(steps, GridStep::weatherCode, false)
+                            + ", \"wind_speed_10m\": "
+                            + jsonArray(steps, GridStep::windKmh, false)
+                            + ", \"precipitation\": "
+                            + jsonArray(steps, GridStep::precipitationMm, false)
+                            + "}}");
+        }
+        return body("[" + String.join(", ", locations) + "]");
+    }
+
+    private static String jsonArray(
+            List<GridStep> steps,
+            java.util.function.Function<GridStep, Object> field,
+            boolean text) {
+        var values = new ArrayList<String>();
+        for (GridStep step : steps) {
+            Object value = field.apply(step);
+            values.add(value == null ? "null" : text ? "\"" + value + "\"" : value.toString());
+        }
+        return "[" + String.join(", ", values) + "]";
+    }
+
     static Answer httpStatus(int status) {
         return new Answer(status, "{\"error\": true, \"reason\": \"scripted\"}", Duration.ZERO);
     }
