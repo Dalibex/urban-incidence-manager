@@ -78,6 +78,8 @@ services:
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
       CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      # Never the folder of the deployment, so the cleanup from here never sees the demo's photos.
+      CLOUDINARY_PREFIX: ${CLOUDINARY_PREFIX:-urbanpulse/development}
       # Weather of each incident from Open-Meteo (ADR-0018, docs/deployment.md).
       WEATHER_ENRICHMENT_ENABLED: ${WEATHER_ENRICHMENT_ENABLED:-true}
       OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com}

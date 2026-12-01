@@ -46,14 +46,24 @@ public final class FakeCloudinary implements AutoCloseable {
     public static final String PREFIX = "urbanpulse/evidence";
 
     /** A scripted answer to the next request, instead of the real one. */
-    public record Failure(int status, Duration delay) {
+    public record Failure(int status, Duration delay, String message) {
+
+        /** A status after a delay, with a message that names neither the image nor the file. */
+        public Failure(int status, Duration delay) {
+            this(status, delay, "scripted");
+        }
 
         public static Failure status(int status) {
-            return new Failure(status, Duration.ZERO);
+            return status(status, "scripted");
+        }
+
+        /** An answer with this status and the error message Cloudinary would write. */
+        public static Failure status(int status, String message) {
+            return new Failure(status, Duration.ZERO, message);
         }
 
         public static Failure slow(Duration delay) {
-            return new Failure(0, delay);
+            return new Failure(0, delay, "");
         }
     }
 
@@ -90,11 +100,16 @@ public final class FakeCloudinary implements AutoCloseable {
 
     /** The properties of a {@link CloudinaryStorage} that talks to this fake. */
     public CloudinaryProperties properties(Duration timeout) {
+        return properties(timeout, PREFIX);
+    }
+
+    /** The same, under another folder of the account, as another environment would use. */
+    public CloudinaryProperties properties(Duration timeout, String prefix) {
         return new CloudinaryProperties(
                 CLOUD,
                 API_KEY,
                 API_SECRET,
-                PREFIX,
+                prefix,
                 baseUrl(),
                 baseUrl(),
                 null,
@@ -105,8 +120,13 @@ public final class FakeCloudinary implements AutoCloseable {
 
     /** A {@link CloudinaryStorage} that talks to this fake, for the tests of other packages. */
     public StorageService storage(Duration timeout, java.time.Clock clock) {
+        return storage(timeout, clock, PREFIX);
+    }
+
+    /** A {@link CloudinaryStorage} on another folder of the same account. */
+    public StorageService storage(Duration timeout, java.time.Clock clock, String prefix) {
         return new CloudinaryStorage(
-                properties(timeout),
+                properties(timeout, prefix),
                 tools.jackson.databind.json.JsonMapper.builder().build(),
                 clock);
     }
@@ -153,13 +173,23 @@ public final class FakeCloudinary implements AutoCloseable {
         return assets.containsKey(PREFIX + "/" + key);
     }
 
+    /** Whether there is an asset for the key under another folder of the account. */
+    public boolean has(String prefix, String key) {
+        return assets.containsKey(prefix + "/" + key);
+    }
+
     public byte[] bytesOf(String key) {
         return assets.get(PREFIX + "/" + key).bytes();
     }
 
     /** Stores an asset as if uploaded earlier, at {@code createdAt}. */
     public void store(String key, byte[] bytes, Instant createdAt) {
-        assets.put(PREFIX + "/" + key, new Asset(bytes.clone(), createdAt));
+        store(PREFIX, key, bytes, createdAt);
+    }
+
+    /** Stores an asset under another folder of the account, as another environment would. */
+    public void store(String prefix, String key, byte[] bytes, Instant createdAt) {
+        assets.put(prefix + "/" + key, new Asset(bytes.clone(), createdAt));
     }
 
     public void reset() {
@@ -193,7 +223,10 @@ public final class FakeCloudinary implements AutoCloseable {
                     sleep(failure.delay());
                 }
                 if (failure.status() > 0) {
-                    send(exchange, failure.status(), "{\"error\":{\"message\":\"scripted\"}}");
+                    send(
+                            exchange,
+                            failure.status(),
+                            "{\"error\":{\"message\":\"" + failure.message() + "\"}}");
                     return;
                 }
             }

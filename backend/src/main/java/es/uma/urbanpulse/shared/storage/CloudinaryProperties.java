@@ -14,8 +14,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param apiKey the key of the account ({@code CLOUDINARY_API_KEY})
  * @param apiSecret the secret of the account ({@code CLOUDINARY_API_SECRET}): it signs every call
  *     and every delivery URL, and is never logged
- * @param prefix the folder of the account under which every file is stored, which must not change
- *     while photos exist (ADR-0027, *Keys*)
+ * @param prefix the folder of the account under which every file is stored ({@code
+ *     CLOUDINARY_PREFIX}): one per environment that shares the account, so the cleanup of one never
+ *     lists the files of another; it must not change while photos exist (ADR-0027, *Keys*)
  * @param apiBaseUrl where the upload and admin APIs answer, so the tests point to a fake server
  * @param deliveryBaseUrl where the files are delivered, so the tests point to a fake server
  * @param proxy HTTP forward proxy the calls go through ({@code CLOUDINARY_PROXY}), for a deployment
@@ -72,15 +73,15 @@ public record CloudinaryProperties(
         }
     }
 
-    /** Without the secret, so that logging the properties never leaks it. */
+    /** Without the key and the secret, so that logging the properties never leaks them. */
     @Override
     public String toString() {
         return "CloudinaryProperties[cloudName="
                 + cloudName
                 + ", apiKey="
-                + apiKey
+                + masked(apiKey)
                 + ", apiSecret="
-                + (apiSecret == null || apiSecret.isEmpty() ? "" : "******")
+                + masked(apiSecret)
                 + ", prefix="
                 + prefix
                 + ", apiBaseUrl="
@@ -96,6 +97,10 @@ public record CloudinaryProperties(
                 + ", readTimeout="
                 + readTimeout
                 + "]";
+    }
+
+    private static String masked(String value) {
+        return value == null || value.isEmpty() ? "" : "******";
     }
 
     private static void requireText(String value, String variable) {

@@ -907,10 +907,12 @@ export interface paths {
          *     `Cache-Control: no-store`: no URL of the storage provider is ever returned (ADR-0027). If
          *     the storage is down or too slow, it returns `503` `STORAGE_UNAVAILABLE`.
          *
-         *     Each user may download 2 GB of photos and thumbnails a day (`getAttachmentThumbnail`
-         *     counts too), so one account cannot spend the monthly credits of the storage provider. The
-         *     download that crosses it is served; after it, until the day of that user ends, it returns
-         *     `429` `TOO_MANY_ATTEMPTS` with `Retry-After`.
+         *     Downloads of photos and thumbnails (`getAttachmentThumbnail` counts too) have two daily
+         *     budgets, so the monthly credits of the storage provider last the month: 500 MB for every
+         *     user together and 200 MB for each user, so one account cannot use up the day of everyone.
+         *     The download that crosses one is served; after it, until that day ends, it returns `429`
+         *     `TOO_MANY_ATTEMPTS` with `Retry-After`. Downloads at the same time can end a day a little
+         *     over a budget.
          *
          *     Roles: the same as `listIncidentAttachments`.
          */
@@ -940,7 +942,7 @@ export interface paths {
          *
          *     It reveals nothing the photo does not: the same rules, the same `404` and the same headers
          *     as `getAttachmentContent`. A `CITIZEN` asking for the thumbnail of a photo of their incident
-         *     that they did not upload gets `404`. It counts against the same daily download limit, with
+         *     that they did not upload gets `404`. It counts against the same daily download budgets, with
          *     the same `429`.
          *
          *     Roles: the same as `listIncidentAttachments`.

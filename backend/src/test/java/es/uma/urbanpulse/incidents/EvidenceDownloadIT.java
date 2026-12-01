@@ -116,6 +116,7 @@ class EvidenceDownloadIT {
         mvc.perform(as(citizen, get(API + "/attachments/" + attachment + "/content")))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("TOO_MANY_ATTEMPTS"))
+                .andExpect(jsonPath("$.detail").value("Too many downloads. Try again later."))
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
         mvc.perform(as(citizen, get(API + "/attachments/" + attachment + "/thumbnail")))
                 .andExpect(status().isTooManyRequests());

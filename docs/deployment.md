@@ -201,6 +201,7 @@ while you create the first administrator).
 | `CLOUDINARY_CLOUD_NAME` | empty | empty | | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | The cloud of the Cloudinary account. Only read with `cloudinary`, where an empty one stops the start |
 | `CLOUDINARY_API_KEY` | empty | empty | ✓ | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | The key of the Cloudinary account |
 | `CLOUDINARY_API_SECRET` | empty | empty | ✓ | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | The secret of the account: it signs every call and every delivery URL, and reads or deletes every photo. Only the services that read or write the photos get it, never `bootstrap-admin`. Never logged, never in a `VITE_*` or `EXPO_PUBLIC_*` variable; rotate it in the Cloudinary console if it leaks ([security guide](security.md#-evidence-storage)) |
+| `CLOUDINARY_PREFIX` | `urbanpulse/development` | `urbanpulse/evidence` | | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | The folder of the account under which every photo is stored. One per environment that shares the account, so `clean-evidence` of one never lists the photos of another: development never uses the folder of the deployment. Never change it while photos exist, or their keys point to nothing |
 | `CLOUDINARY_PROXY` | empty: the backend calls Cloudinary directly | `http://egress-proxy:3128`, fixed in `docker-compose.yaml`, not in `.env` | | `backend`, `generate-thumbnails`, `copy-evidence`, `clean-evidence` | The forward proxy for the calls to Cloudinary (*Networks*). Same rules as `OPEN_METEO_PROXY` |
 | `STORAGE_BASE_PATH` | `./storage` | `/app/storage`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | Folder for the evidence files of the `local` storage ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md)). Both Compose files fix it to the `evidence_data` volume at `/app/storage`, since any other folder would keep the photos in the container and lose them when it is recreated. Only the backend run from the IDE or `./mvnw` reads it from `backend/.env`: a folder relative to `backend/`, ignored by Git ([development guide](development.md#-create-the-local-environment-file)) |
 | `EVIDENCE_MAX_FILE_SIZE` | `10000000B` | `10000000B` | | `backend` | Maximum size of an evidence file; a larger one answers `413`. 10,000,000 bytes and not `10MB` (10,485,760 bytes): Cloudinary does not say in bytes what its limit of 10 MB is, so the backend refuses first. Do not raise it while the storage is Cloudinary Free. It also bounds the upload request (the file plus 64 KB), and so does `client_max_body_size` in `frontend/nginx.conf` |
@@ -413,7 +414,8 @@ docker compose --profile admin run --rm copy-evidence --from=local --to=cloudina
 
 - It lists the target once and skips every key it already has, so running it again, or after it
   was cut halfway, copies only what is left. A second run over a finished copy copies nothing.
-- It reads each copied photo back from the target and compares its SHA-256 with its row. A copy
+- It reads each copied file back from the target and compares its SHA-256 with the file read from
+  the source, which for a photo it compared with its row first. A copy
   that does not match, or that cannot be read back, is deleted from the target and named as
   failed, so the next run copies it again instead of counting it as already there. If it cannot
   delete it either, the log says so: delete it by hand before the next run.
@@ -457,8 +459,9 @@ docker compose --profile admin run --rm clean-evidence --storage=cloudinary --de
 Without `--delete` it only lists them. With it, it deletes them, unless there are more than
 `--max-deletions` (100 by default): then it deletes none and ends with an error, since that many
 usually means the database is not the one of that storage. For the same reason it deletes none
-when the database references no file of that storage, such as a development database pointed at
-the account of the demo. A file younger than an hour is never
+when the database references no file of that storage. Each environment keeps its photos in its own
+folder of the account (`CLOUDINARY_PREFIX`), so a cleanup run from development, whose folder is
+`urbanpulse/development`, never lists the photos of the demo. A file younger than an hour is never
 listed, because its upload may still be writing its row.
 
 In development, from `backend/`, the same processes run with

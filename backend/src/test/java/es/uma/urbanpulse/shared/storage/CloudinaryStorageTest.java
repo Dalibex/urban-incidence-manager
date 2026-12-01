@@ -161,11 +161,21 @@ class CloudinaryStorageTest {
     }
 
     @Test
-    void aBadRequestToAnUploadIsTheContentRefused() {
-        cloudinary.failNext(Failure.status(400));
+    void aBadRequestAboutTheImageIsTheContentRefused() {
+        cloudinary.failNext(Failure.status(400, "Invalid image file"));
 
         assertThatThrownBy(() -> storage.put(PHOTO))
                 .isInstanceOf(StorageRefusedContentException.class);
+    }
+
+    @Test
+    void anyOtherBadRequestToAnUploadIsAFailureOfTheBackendNotOfThePhoto() {
+        cloudinary.failNext(Failure.status(400, "Missing required parameter - timestamp"));
+
+        assertThatThrownBy(() -> storage.put(PHOTO))
+                .isInstanceOf(StorageException.class)
+                .isNotInstanceOf(StorageRefusedContentException.class)
+                .isNotInstanceOf(StorageUnavailableException.class);
     }
 
     @Test
@@ -268,7 +278,10 @@ class CloudinaryStorageTest {
     void theTextOfThePropertiesNeverHoldsTheSecret() {
         var text = cloudinary.properties(TIMEOUT).toString();
 
-        assertThat(text).doesNotContain(FakeCloudinary.API_SECRET).contains(FakeCloudinary.CLOUD);
+        assertThat(text)
+                .doesNotContain(FakeCloudinary.API_SECRET)
+                .doesNotContain(FakeCloudinary.API_KEY)
+                .contains(FakeCloudinary.CLOUD);
     }
 
     @Test

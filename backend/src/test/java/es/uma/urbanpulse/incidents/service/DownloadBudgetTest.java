@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import es.uma.urbanpulse.identity.service.TooManyAttemptsException;
 import es.uma.urbanpulse.shared.storage.EvidenceProperties.DownloadLimit;
 import java.time.Clock;
 import java.time.Duration;
@@ -16,8 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.util.unit.DataSize;
 
 /**
- * {@link DownloadBudget}: the bytes each user may download in a window (#344), so one account
- * cannot spend the monthly credits of the storage provider.
+ * {@link DownloadBudget}: the bytes each user, and every user together, may download in a window
+ * (#344), so the monthly credits of the storage provider last the month.
  */
 class DownloadBudgetTest {
 
@@ -25,7 +24,10 @@ class DownloadBudgetTest {
 
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-01T10:00:00Z"));
     private final DownloadBudget budget =
-            new DownloadBudget(new DownloadLimit(DataSize.ofBytes(1000), WINDOW), clock);
+            new DownloadBudget(
+                    new DownloadLimit(DataSize.ofBytes(1000), WINDOW),
+                    new DownloadLimit(DataSize.ofBytes(2500), WINDOW),
+                    clock);
     private final UUID user = UUID.randomUUID();
 
     @Test
@@ -44,7 +46,7 @@ class DownloadBudgetTest {
 
         assertThatThrownBy(() -> budget.requireRoomFor(user))
                 .isInstanceOfSatisfying(
-                        TooManyAttemptsException.class,
+                        DownloadLimitReachedException.class,
                         e -> assertThat(e.retryAfter()).contains(Duration.ofHours(23)));
     }
 
@@ -60,8 +62,31 @@ class DownloadBudgetTest {
 
     @Test
     void eachUserHasTheirOwnBudget() {
-        budget.charge(user, 5000);
+        // Over the limit of the user, under the one of everyone.
+        budget.charge(user, 1500);
+        assertThatThrownBy(() -> budget.requireRoomFor(user))
+                .isInstanceOf(DownloadLimitReachedException.class);
 
+        assertThatCode(() -> budget.requireRoomFor(UUID.randomUUID())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void everyUserTogetherHasALimitWhateverTheNumberOfAccounts() {
+        budget.charge(UUID.randomUUID(), 900);
+        budget.charge(UUID.randomUUID(), 900);
+        budget.charge(UUID.randomUUID(), 900);
+        clock.advance(Duration.ofHours(2));
+
+        assertThatThrownBy(() -> budget.requireRoomFor(UUID.randomUUID()))
+                .isInstanceOfSatisfying(
+                        DownloadLimitReachedException.class,
+                        e -> {
+                            assertThat(e.retryAfter()).contains(Duration.ofHours(22));
+                            assertThat(e.getMessage())
+                                    .isEqualTo("Too many downloads. Try again later.");
+                        });
+
+        clock.advance(Duration.ofHours(22));
         assertThatCode(() -> budget.requireRoomFor(UUID.randomUUID())).doesNotThrowAnyException();
     }
 

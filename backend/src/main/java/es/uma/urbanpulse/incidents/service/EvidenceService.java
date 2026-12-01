@@ -2,7 +2,6 @@ package es.uma.urbanpulse.incidents.service;
 
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.identity.repository.UserRepository;
-import es.uma.urbanpulse.identity.service.TooManyAttemptsException;
 import es.uma.urbanpulse.incidents.dto.AttachmentResponse;
 import es.uma.urbanpulse.incidents.entity.Attachment;
 import es.uma.urbanpulse.incidents.entity.EvidenceContent;
@@ -68,7 +67,8 @@ public class EvidenceService {
         this.users = users;
         this.storage = storage;
         this.limits = limits;
-        this.downloads = new DownloadBudget(limits.downloadsPerUser(), clock);
+        this.downloads =
+                new DownloadBudget(limits.downloadsPerUser(), limits.downloadsOfEveryone(), clock);
         this.transactions = new TransactionTemplate(transactionManager);
         this.readOnlyTransactions = new TransactionTemplate(transactionManager);
         this.readOnlyTransactions.setReadOnly(true);
@@ -300,11 +300,13 @@ public class EvidenceService {
     /**
      * The permission is checked in a short read-only transaction; the file is read from the storage
      * after it, so no connection is held while the provider answers (ADR-0027, *Access*). Its bytes
-     * count against the download limit of the user ({@code downloads-per-user}).
+     * count against the download limits ({@code downloads-per-user}, {@code
+     * downloads-of-everyone}).
      *
      * @throws AttachmentNotFoundException if it does not exist, the caller may not see its
      *     incident, or the caller is a citizen who did not upload it
-     * @throws TooManyAttemptsException if the user downloaded the bytes of their limit
+     * @throws DownloadLimitReachedException if the user, or every user together, downloaded the
+     *     bytes of their limit
      */
     public Photo content(UUID attachmentId, UUID userId, Role role) {
         var file =
@@ -323,7 +325,7 @@ public class EvidenceService {
      * the client always gets an image.
      *
      * @throws AttachmentNotFoundException as {@link #content}
-     * @throws TooManyAttemptsException as {@link #content}
+     * @throws DownloadLimitReachedException as {@link #content}
      */
     public Photo thumbnail(UUID attachmentId, UUID userId, Role role) {
         var file =

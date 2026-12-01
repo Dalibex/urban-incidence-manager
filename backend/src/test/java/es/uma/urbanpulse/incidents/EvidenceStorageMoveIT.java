@@ -247,6 +247,21 @@ class EvidenceStorageMoveIT {
     }
 
     @Test
+    void aCopiedThumbnailIsReadBackToo() {
+        byte[] content = TestImages.jpeg(255, 255);
+        String key = local.put(content);
+        String thumbnail = local.put(TestImages.jpeg(64, 64));
+        photo(key, thumbnail, content);
+        cloudinary.deliverOtherBytesFor(thumbnail);
+
+        var run = copy.run(local, remote);
+
+        assertThat(keysOf(run.failed())).containsExactly(thumbnail);
+        assertThat(cloudinary.has(thumbnail)).isFalse();
+        assertThat(cloudinary.has(key)).isTrue();
+    }
+
+    @Test
     void aCopyThatCannotBeReadBackIsDeletedAndNamed() {
         byte[] content = TestImages.jpeg(260, 260);
         String key = local.put(content);
@@ -408,6 +423,38 @@ class EvidenceStorageMoveIT {
         assertThat(cloudinary.has(second)).isTrue();
     }
 
+    /**
+     * The review of #344: a development database that references one photo of its own, in the
+     * folder of development, deletes with {@code --delete} its own file without a row, never the
+     * photos of the demo in the folder of the deployment on the same account.
+     */
+    @Test
+    void theCleanupOfDevelopmentNeverSeesTheDemoPhotosOfTheSameAccount() {
+        var development = "urbanpulse/development";
+        var developmentStorage =
+                cloudinary.storage(TIMEOUT, Clock.fixed(NOW, ZoneOffset.UTC), development);
+        byte[] own = TestImages.jpeg(17, 17);
+        String referenced = UUID.randomUUID().toString();
+        cloudinary.store(development, referenced, own, NOW.minus(Duration.ofDays(1)));
+        photo(referenced, null, own);
+        String orphan = UUID.randomUUID().toString();
+        cloudinary.store(
+                development, orphan, TestImages.jpeg(18, 18), NOW.minus(Duration.ofDays(1)));
+        String firstDemoPhoto = UUID.randomUUID().toString();
+        String secondDemoPhoto = UUID.randomUUID().toString();
+        cloudinary.store(firstDemoPhoto, TestImages.jpeg(19, 19), NOW.minus(Duration.ofDays(9)));
+        cloudinary.store(secondDemoPhoto, TestImages.jpeg(20, 20), NOW.minus(Duration.ofDays(9)));
+        var cleanup = new EvidenceCleanup(attachments, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        var run = cleanup.run(developmentStorage, true, 100);
+
+        assertThat(run.unreferenced()).extracting(StoredFile::key).containsExactly(orphan);
+        assertThat(cloudinary.has(development, orphan)).isFalse();
+        assertThat(cloudinary.has(development, referenced)).isTrue();
+        assertThat(cloudinary.has(firstDemoPhoto)).isTrue();
+        assertThat(cloudinary.has(secondDemoPhoto)).isTrue();
+    }
+
     private static Failure[] listingThenRefusal() {
         // The listing passes after a millisecond; the upload after it is refused.
         return new Failure[] {Failure.slow(Duration.ofMillis(1)), Failure.status(400)};
@@ -427,6 +474,9 @@ class EvidenceStorageMoveIT {
                         prefix + "cloud-name=" + FakeCloudinary.CLOUD,
                         prefix + "api-key=" + FakeCloudinary.API_KEY,
                         prefix + "api-secret=" + FakeCloudinary.API_SECRET,
+                        // Explicit: the .env of a developer sets another folder
+                        // (CLOUDINARY_PREFIX).
+                        prefix + "prefix=" + FakeCloudinary.PREFIX,
                         prefix + "api-base-url=" + cloudinary.baseUrl(),
                         prefix + "delivery-base-url=" + cloudinary.baseUrl(),
                         "--from=local",

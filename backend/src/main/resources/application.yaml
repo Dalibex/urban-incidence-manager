@@ -133,9 +133,10 @@ urbanpulse:
       cloud-name: ${CLOUDINARY_CLOUD_NAME:}
       api-key: ${CLOUDINARY_API_KEY:}
       api-secret: ${CLOUDINARY_API_SECRET:}
-      # Every file is the asset <prefix>/<key>. Never change it while photos exist: their keys
-      # would point to nothing.
-      prefix: urbanpulse/evidence
+      # Every file is the asset <prefix>/<key>. One per environment that shares an account, so the
+      # cleanup of one never sees the files of another (development uses its own, backend/.env).
+      # Never change it while photos exist: their keys would point to nothing.
+      prefix: ${CLOUDINARY_PREFIX:urbanpulse/evidence}
       api-base-url: https://api.cloudinary.com
       delivery-base-url: https://res.cloudinary.com
       # Empty: the calls go straight to Cloudinary.
@@ -149,10 +150,16 @@ urbanpulse:
       # in bytes, so the backend refuses first whichever it is (ADR-0027, #344).
       max-file-size: ${EVIDENCE_MAX_FILE_SIZE:10000000B}
       max-files-per-incident: ${EVIDENCE_MAX_FILES_PER_INCIDENT:5}
-      # Bytes of photos and thumbnails each user may download in a window, whatever the storage:
-      # past it, 429 until the window ends. Each download from Cloudinary spends credits, and 2 GB
-      # a day per account keeps one account from spending the 25 GB of the month (ADR-0027). A
-      # citizen sees at most a few dozen photos of their own; staff see thumbnails of a few KB.
+      # Bytes of photos and thumbnails that may be downloaded in a window, whatever the storage:
+      # past a limit, 429 until its window ends. Each download from Cloudinary spends credits, and
+      # the Free plan has 25 GB a month (ADR-0027). Every user together may download 500 MB a day,
+      # about 15 GB in a month, which leaves room for what is stored; each user 200 MB a day, so
+      # one account cannot use up the day of everyone alone. A citizen sees a few dozen photos of
+      # their own; staff see thumbnails of a few KB. A deployment with the local storage, which
+      # spends no credits, may raise both.
       downloads-per-user:
-        max-bytes: 2GB
+        max-bytes: 200MB
+        window: PT24H
+      downloads-of-everyone:
+        max-bytes: 500MB
         window: PT24H

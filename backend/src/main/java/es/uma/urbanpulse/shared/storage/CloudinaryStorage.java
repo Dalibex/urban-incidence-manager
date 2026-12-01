@@ -34,6 +34,7 @@ import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -48,10 +49,11 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Failures (ADR-0027, *Failures*): every call has a connection timeout and a total timeout. No
  * network, a timeout, a {@code 5xx} or a {@code 429} is a {@link StorageUnavailableException}; any
- * other refusal is a {@link StorageException}, and a {@code 400} to an upload, the content itself
- * refused, a {@link StorageRefusedContentException}. An upload is never retried here (the mobile
- * app retries it, and a repeated photo is answered from its SHA-256); a read is retried once,
- * because it is idempotent.
+ * other refusal is a {@link StorageException}, and a {@code 400} to an upload whose message is
+ * about the image or the file (such as {@code Invalid image file}), the content itself refused, a
+ * {@link StorageRefusedContentException}. An upload is never retried here (the mobile app retries
+ * it, and a repeated photo is answered from its SHA-256); a read is retried once, because it is
+ * idempotent.
  *
  * <p>The upload and the deletion are signed with the API secret as Cloudinary's signature
  * specification says (SHA-1 of the sorted parameters followed by the secret); the admin API, which
@@ -64,6 +66,10 @@ class CloudinaryStorage implements StorageService {
     private static final String RESOURCE_TYPE = "image";
     private static final String DELIVERY_TYPE = "authenticated";
     private static final int BAD_REQUEST = 400;
+    // How Cloudinary names a refusal of the uploaded content itself (Invalid image file, Image file
+    // is corrupt, Maximum image size, File size too large).
+    private static final Pattern CONTENT_REFUSAL =
+            Pattern.compile("\\b(image|file)\\b", Pattern.CASE_INSENSITIVE);
     private static final int NOT_FOUND = 404;
     private static final int TOO_MANY_REQUESTS = 429;
     // The largest file Cloudinary Free accepts is 10 MB, and the backend refuses larger photos
@@ -239,13 +245,27 @@ class CloudinaryStorage implements StorageService {
                                                 multipartOf(boundary, signed(params), content))),
                         account.uploadTimeout(),
                         what);
-        if (response.statusCode() == BAD_REQUEST) {
+        if (response.statusCode() == BAD_REQUEST && refusesTheContent(response)) {
             throw new StorageRefusedContentException(
                     "Cloudinary refused the content to " + what + " with " + BAD_REQUEST);
         }
         requireSuccess(response, what);
         if (read(response, what).path("existing").asBoolean(false)) {
             throw new StorageException("There is already content for " + key);
+        }
+    }
+
+    /**
+     * Whether a {@code 400} names the image or the file, such as {@code Invalid image file}: the
+     * same photo would be refused again. Any other {@code 400}, a parameter of this class for
+     * instance, is a fault of the backend, not of the photo.
+     */
+    private boolean refusesTheContent(HttpResponse<byte[]> response) {
+        try {
+            var message = json.readTree(response.body()).path("error").path("message").asString("");
+            return CONTENT_REFUSAL.matcher(message).find();
+        } catch (JacksonException e) {
+            return false;
         }
     }
 

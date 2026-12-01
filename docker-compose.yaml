@@ -91,6 +91,7 @@ x-storage: &storage-environment
   CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
   CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
   CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+  CLOUDINARY_PREFIX: ${CLOUDINARY_PREFIX:-urbanpulse/evidence}
   CLOUDINARY_PROXY: http://egress-proxy:3128
 
 services:
@@ -137,7 +138,8 @@ services:
     # Spring Boot waits up to 30 s for the requests in progress on SIGTERM; Docker's default is 10.
     stop_grace_period: 30s
     # No ports: the browser and the phones reach it only through nginx, on /api/ (ADR-0017). Only
-    # internal, with no route to the internet; its fixed address is the only one egress-proxy serves.
+    # internal, with no route to the internet; egress-proxy serves its fixed address and, besides it,
+    # only those of the processes that read or write the photos.
     networks:
       internal:
         ipv4_address: 10.203.217.11
@@ -195,8 +197,8 @@ services:
     # profile, so `up` never starts it:
     #   docker compose --profile admin run --rm copy-evidence --from=local --to=cloudinary
     # It reads the volume and reaches Cloudinary through egress-proxy, from its own fixed address,
-    # the only other one the proxy serves (egress-proxy/squid.conf). It shares that address with
-    # clean-evidence: run one of them at a time.
+    # which egress-proxy/squid.conf allows as one of the evidence processes. It shares that address
+    # with clean-evidence: run one of them at a time.
     <<: *backend
     profiles: [admin]
     command: ["--spring.profiles.include=copy-evidence"]

@@ -25,13 +25,14 @@ import org.springframework.stereotype.Service;
  * Cloudinary, and serves as the backup, the rollback and the later move to S3.
  *
  * <p>It lists the target once and skips every key it already has, so a second run, or a run after
- * one cut halfway, copies only what is left. Each copied photo is read back from the target and its
- * SHA-256 compared with its row; a copy that does not match, or cannot be read back, is deleted
- * from the target, so the next run does not take it for a file already there. A file that cannot be
- * copied (missing in the source, refused by the target, with another SHA-256, or under a key no
- * storage generates) is named in the result and stays where it was; the copy goes on with the rest,
- * and the next run tries it again. A store the provider was unavailable for is tried once more, as
- * ADR-0027 allows for this process; reads are not, since the storage already retries them.
+ * one cut halfway, copies only what is left. Each copied file, photo or thumbnail, is read back
+ * from the target and its SHA-256 compared with the bytes read from the source, which for a photo
+ * were already compared with its row; a copy that does not match, or cannot be read back, is
+ * deleted from the target, so the next run does not take it for a file already there. A file that
+ * cannot be copied (missing in the source, refused by the target, with another SHA-256, or under a
+ * key no storage generates) is named in the result and stays where it was; the copy goes on with
+ * the rest, and the next run tries it again. A store the provider was unavailable for is tried once
+ * more, as ADR-0027 allows for this process; reads are not, since the storage already retries them.
  */
 @Service
 public class EvidenceCopy {
@@ -170,23 +171,21 @@ public class EvidenceCopy {
                 log.warn("Could not copy the {} {} to the target", file, key, e);
                 return;
             }
-            if (expectedHash != null) {
-                var unverified = verify(key, expectedHash);
-                if (unverified != null) {
-                    failed.add(new Problem(attachmentId, file, key, discard(key, unverified)));
-                    return;
-                }
+            var unverified = verify(key, sha256(content));
+            if (unverified != null) {
+                failed.add(new Problem(attachmentId, file, key, discard(key, unverified)));
+                return;
             }
             inTarget.add(key);
             copied++;
         }
 
-        /** Why the copy under the key is not the photo of its row, or {@code null} if it is. */
-        private String verify(String key, String expectedHash) {
+        /** Why the copy under the key is not the file read from the source, or {@code null}. */
+        private String verify(String key, String sourceHash) {
             try {
-                return expectedHash.equals(sha256(target.get(key)))
+                return sourceHash.equals(sha256(target.get(key)))
                         ? null
-                        : "the copy does not have the SHA-256 of its row";
+                        : "the copy does not have the SHA-256 of the source";
             } catch (StorageException e) {
                 log.warn("Could not read back the copy {} from the target", key, e);
                 return "the copy could not be read back: " + e.getMessage();
