@@ -244,8 +244,8 @@ in the same pull request. #340 takes them from this ADR.
   N incidents unless every screen hides the children, and ADR-0020 must say what a child may do. It
   unifies in the screens, not in the model.
 - **C. A "duplicate of" mark on a rejected incident** — Rejected. It is the smallest change, but the
-  citizen sees *Rejected* for a real problem, and the reports' data stays out of the incident that is
-  worked on: it does not normalize.
+  citizen sees *Rejected* for a real problem, and the reports' data stays out of the incident that
+  is worked on: it does not normalize.
 - **D. As A, but the citizen picks an existing incident near them when reporting** — Rejected for
   now. The duplicate is never created, but the citizen would see other incidents near them, whose
   titles are other citizens' text; a wrong pick joins two problems with no staff check, against
