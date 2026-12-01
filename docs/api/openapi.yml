@@ -2266,8 +2266,9 @@ paths:
       summary: Get the urban context of an incident
       description: |
         The urban context of the incident when it was reported: today only its weather, from
-        Open-Meteo (ADR-0018). The context is filled after the report, never while it is created
-        (RF26), so `status` says whether it is there yet. Unknown weather is `null`, never a
+        Open-Meteo (ADR-0018, ADR-0028). The context is filled after the report, never while it
+        is created (RF26), from the weather grid the backend keeps: up to about 45 minutes after
+        the report, so `status` says whether it is there yet. Unknown weather is `null`, never a
         default value.
 
         It only reads the database: Open-Meteo being slow or down does not change this answer.
@@ -3930,18 +3931,21 @@ components:
     UrbanContextStatus:
       type: string
       description: |
-        Whether the urban context of an incident is there (ADR-0018). A new incident starts
-        `PENDING`, and the enrichment ends it as `COMPLETE`, `ERROR` or `UNAVAILABLE`; only the
+        Whether the urban context of an incident is there (ADR-0018, ADR-0028). A new incident
+        starts `PENDING`, and the enrichment ends it as `COMPLETE` or `UNAVAILABLE`; only the
         `dev` dataset has a context of each status.
 
         - `PENDING`: the incident is waiting for its weather.
         - `COMPLETE`: the weather is there.
         - `PARTIAL`: some parts of the context are there and others are not. The enrichment does
           not write it while the weather is the only part (ADR-0018).
-        - `ERROR`: the request to the source or its answer was wrong, and it will not be repeated.
-        - `UNAVAILABLE`: there is no weather to give: the report is too old for the current
-          weather to stand for it, the source had no value, or the incident was reported before
-          the enrichment existed.
+        - `ERROR`: the enrichment of new incidents no longer writes it: a failed call to the
+          source leaves the context `PENDING` until the next run of the grid. Contexts stored
+          with it before ADR-0028 keep it.
+        - `UNAVAILABLE`: there is no weather to give: no reading came before `WEATHER_MAX_DELAY`
+          from the report, the incident is more than 6 km from every point of the grid, the
+          source sent a weather code outside the mapping table or none for a step it never
+          sends again, or the incident was reported before the enrichment existed.
       enum: [PENDING, COMPLETE, PARTIAL, ERROR, UNAVAILABLE]
       examples: [COMPLETE]
 

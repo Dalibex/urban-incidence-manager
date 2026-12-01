@@ -176,9 +176,10 @@ is the only port the deployment publishes (`HTTP_PORT`, [ADR-0017](adr/0017-reve
 
 **Accepted limit.** The system runs one backend replica (ADR-0011). Nothing in the domain stops a
 second one, because the state is in PostgreSQL (see VI), but the rate-limit counters would not be
-shared, and the weather workers of both replicas would call Open-Meteo for the same pending batch:
-the database keeps one context per incident, but the calls would double
-([ADR-0018](adr/0018-weather-and-traffic-providers.md)). A second replica is one of the triggers of
+shared, and the weather grid jobs of both replicas would each call Open-Meteo every interval, two requests
+instead of one: the database keeps one reading per point and step, so the data stay right, but the
+calls would double ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)). The weather worker
+only reads the database. A second replica is one of the triggers of
 [ADR-0022](adr/0022-redis-from-measurements.md) for Redis. The load test of QA-1
 (`backend/load-tests`, [architecture overview](architecture.md)) measures a single replica.
 

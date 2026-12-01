@@ -143,7 +143,7 @@ V27 (#451) creates the two tables of the weather grid of Málaga
   reads them.
 - `weather_grid_reading`: the forecast of one point at one step of 15 minutes: `weather_code`,
   `wind_speed_kmh` and `precipitation_mm`, each `NULL` when the source did not send it (unknown is
-  not zero), and `stored_at`, the instant of the run that stored it. Its `grid_point_id` is a
+  not zero), and `stored_at`, the instant the run asked Open-Meteo for the values. A run replaces a reading only if its `stored_at` is not later than its own, so a run that asked earlier and commits later never replaces a newer forecast. Its `grid_point_id` is a
   foreign key to the point (`fk_weather_grid_reading_grid_point`).
 - One reading per point and step: `uq_weather_grid_reading_point_step` is unique on
   `(grid_point_id, step)`, so a later run replaces the values of a step instead of adding a second
