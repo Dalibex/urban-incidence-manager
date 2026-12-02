@@ -83,13 +83,14 @@ services:
       CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
       # Never the folder of the deployment, so the cleanup from here never sees the demo's photos.
       CLOUDINARY_PREFIX: ${CLOUDINARY_PREFIX:-urbanpulse/development}
-      # Weather of each incident from Open-Meteo (ADR-0018, docs/deployment.md).
+      # Weather of each incident from a grid of Open-Meteo (ADR-0018, ADR-0028, docs/deployment.md).
       WEATHER_ENRICHMENT_ENABLED: ${WEATHER_ENRICHMENT_ENABLED:-true}
       OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com}
       WEATHER_ENRICHMENT_INTERVAL: ${WEATHER_ENRICHMENT_INTERVAL:-PT30S}
       WEATHER_ENRICHMENT_BATCH_SIZE: ${WEATHER_ENRICHMENT_BATCH_SIZE:-20}
       OPEN_METEO_TIMEOUT: ${OPEN_METEO_TIMEOUT:-PT2S}
-      WEATHER_MAX_DELAY: ${WEATHER_MAX_DELAY:-PT1H}
+      WEATHER_MAX_DELAY: ${WEATHER_MAX_DELAY:-PT6H}
+      WEATHER_GRID_INTERVAL: ${WEATHER_GRID_INTERVAL:-PT30M}
       # Address of each incident from Nominatim (#375, docs/deployment.md).
       ADDRESS_ENRICHMENT_ENABLED: ${ADDRESS_ENRICHMENT_ENABLED:-true}
       # District and neighbourhood polygons of the Málaga open data portal (ADR-0028,

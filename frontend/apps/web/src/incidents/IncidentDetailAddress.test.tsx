@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { incidentPath } from '../routing/access';
 import { fakeApi, json, onePage, renderApp } from '../test-utils';
-import { PENDING_POLL_CHECKS, PENDING_POLL_INTERVAL_MS } from './incident-queries';
+import { ADDRESS_POLL_CHECKS, ADDRESS_POLL_INTERVAL_MS } from './incident-queries';
 
 type Incident = components['schemas']['IncidentResponse'];
 
@@ -108,12 +108,12 @@ describe('address of the incident detail while it is looked up (#436)', () => {
     expect(await screen.findByText(LOOKING_UP)).toBeTruthy();
 
     answer = RESOLVED;
-    await advance(PENDING_POLL_INTERVAL_MS);
+    await advance(ADDRESS_POLL_INTERVAL_MS);
 
     expect(await screen.findByText('Calle Larios 12')).toBeTruthy();
     expect(screen.queryByText(LOOKING_UP)).toBeNull();
     const reads = incidentReads(fetch);
-    await advance(PENDING_POLL_INTERVAL_MS * 4);
+    await advance(ADDRESS_POLL_INTERVAL_MS * 4);
     expect(incidentReads(fetch)).toBe(reads);
   });
 
@@ -121,15 +121,15 @@ describe('address of the incident detail while it is looked up (#436)', () => {
     const fetch = openDetail(() => json(200, RESOLVED));
     await screen.findByText('Calle Larios 12');
 
-    await advance(PENDING_POLL_INTERVAL_MS * 4);
+    await advance(ADDRESS_POLL_INTERVAL_MS * 4);
 
     expect(incidentReads(fetch)).toBe(1);
   });
 
   async function waitUntilTheLastCheck() {
     await screen.findByText(LOOKING_UP);
-    for (let check = 0; check < PENDING_POLL_CHECKS; check++) {
-      await advance(PENDING_POLL_INTERVAL_MS);
+    for (let check = 0; check < ADDRESS_POLL_CHECKS; check++) {
+      await advance(ADDRESS_POLL_INTERVAL_MS);
     }
   }
 
@@ -142,22 +142,40 @@ describe('address of the incident detail while it is looked up (#436)', () => {
     const fetch = openDetail(() => json(200, PENDING));
     await waitUntilTheLastCheck();
 
-    expect(incidentReads(fetch)).toBe(PENDING_POLL_CHECKS + 1);
+    expect(incidentReads(fetch)).toBe(ADDRESS_POLL_CHECKS + 1);
     expect(await location().findByText(NOT_ARRIVED)).toBeTruthy();
     expect(location().queryByText(LOOKING_UP)).toBeNull();
 
-    await advance(PENDING_POLL_INTERVAL_MS * 4);
-    expect(incidentReads(fetch)).toBe(PENDING_POLL_CHECKS + 1);
+    await advance(ADDRESS_POLL_INTERVAL_MS * 4);
+    expect(incidentReads(fetch)).toBe(ADDRESS_POLL_CHECKS + 1);
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(location().getByRole('button', { name: 'Check again' }));
     await vi.waitFor(() => {
-      expect(incidentReads(fetch)).toBe(PENDING_POLL_CHECKS + 2);
+      expect(incidentReads(fetch)).toBe(ADDRESS_POLL_CHECKS + 2);
     });
     // Still pending: it says so again, without polling.
     expect(await location().findByRole('button', { name: 'Check again' })).toBeTruthy();
-    await advance(PENDING_POLL_INTERVAL_MS * 4);
-    expect(incidentReads(fetch)).toBe(PENDING_POLL_CHECKS + 2);
+    await advance(ADDRESS_POLL_INTERVAL_MS * 4);
+    expect(incidentReads(fetch)).toBe(ADDRESS_POLL_CHECKS + 2);
+  });
+
+  // The agreed wait of #436 and #451 criterion 6 (2 minutes), written out so a change of the constants breaks this test.
+  it('keeps looking up for 1 minute 45 seconds and says it has not arrived at 2 minutes', async () => {
+    const AGREED_ADDRESS_WAIT_MS = 2 * 60_000;
+    // A whole read of margin: a busy machine adds real time to the fake clock (#272).
+    const MARGIN_MS = 15_000;
+    openDetail(() => json(200, PENDING));
+    await screen.findByText(LOOKING_UP);
+
+    await advance(AGREED_ADDRESS_WAIT_MS - MARGIN_MS);
+
+    expect(location().getByText(LOOKING_UP)).toBeTruthy();
+    expect(location().queryByText(NOT_ARRIVED)).toBeNull();
+
+    await advance(MARGIN_MS);
+
+    expect(await location().findByText(NOT_ARRIVED)).toBeTruthy();
   });
 
   it('shows the address when checking again finds it, and keeps the keyboard on the section', async () => {
@@ -185,7 +203,7 @@ describe('address of the incident detail while it is looked up (#436)', () => {
     await screen.findByText(LOOKING_UP);
 
     fails = true;
-    await advance(PENDING_POLL_INTERVAL_MS);
+    await advance(ADDRESS_POLL_INTERVAL_MS);
 
     expect((await screen.findByRole('alert')).textContent).toContain(
       'The incident could not be refreshed.',
@@ -197,7 +215,7 @@ describe('address of the incident detail while it is looked up (#436)', () => {
     // *Try again* of the notice is the one way to read it again, not a second button beside it.
     expect(location().queryByRole('button', { name: 'Check again' })).toBeNull();
     const reads = incidentReads(fetch);
-    await advance(PENDING_POLL_INTERVAL_MS * 4);
+    await advance(ADDRESS_POLL_INTERVAL_MS * 4);
     expect(incidentReads(fetch)).toBe(reads);
 
     fails = false;
@@ -224,11 +242,11 @@ describe('address of the incident detail while it is looked up (#436)', () => {
     await user.click(request.getByRole('button', { name: 'Send the request' }));
     await screen.findByText('Request sent: the citizen sees it in the history.');
 
-    for (let check = 0; check < PENDING_POLL_CHECKS; check++) {
-      await advance(PENDING_POLL_INTERVAL_MS);
+    for (let check = 0; check < ADDRESS_POLL_CHECKS; check++) {
+      await advance(ADDRESS_POLL_INTERVAL_MS);
     }
 
-    expect(incidentReads(fetch)).toBe(PENDING_POLL_CHECKS + 1);
+    expect(incidentReads(fetch)).toBe(ADDRESS_POLL_CHECKS + 1);
     expect(await location().findByText(NOT_ARRIVED)).toBeTruthy();
   });
 
@@ -242,7 +260,7 @@ describe('address of the incident detail while it is looked up (#436)', () => {
     await user.type(reject.getByLabelText(/^Reason for the citizen/), REASON);
 
     answer = RESOLVED;
-    await advance(PENDING_POLL_INTERVAL_MS);
+    await advance(ADDRESS_POLL_INTERVAL_MS);
 
     expect(await screen.findByText('Calle Larios 12')).toBeTruthy();
     expect(reject.getByLabelText(/^Reason for the citizen/)).toHaveProperty('value', REASON);

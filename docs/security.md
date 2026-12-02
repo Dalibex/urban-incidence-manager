@@ -448,21 +448,23 @@ screens there. If the browser refuses its storage, the screen works with the def
 
 ## 📤 Data Sent Outside
 
-Two public services receive the position of every new report, after the report is saved and never
-during it. The backend calls each one once per incident, again only after a failed call, over
-HTTPS, and in the deployment only through `egress-proxy`, which sees the host name and not the
-request.
+Two public services receive data, never while a report is saved: Nominatim receives the position
+of every new report after it is saved, and Open-Meteo receives only the 20 fixed points of a grid,
+on a schedule, never the position of a report. The backend calls Nominatim once per incident, again only after a failed call,
+and Open-Meteo once every `WEATHER_GRID_INTERVAL`. Both calls go over HTTPS, and in the deployment
+only through `egress-proxy`, which sees the host name and not the request.
 
 | Service | What it receives | Why | How to turn it off |
 | --- | --- | --- | --- |
-| Open-Meteo (`api.open-meteo.com`, [ADR-0018](adr/0018-weather-and-traffic-providers.md), #307) | The latitude and longitude of the report | The weather at the position | `WEATHER_ENRICHMENT_ENABLED=false` |
+| Open-Meteo (`api.open-meteo.com`, [ADR-0018](adr/0018-weather-and-traffic-providers.md), [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md), #307, #451) | The latitude and longitude of the 20 fixed points of the grid over Málaga, in one request every `WEATHER_GRID_INTERVAL` | The weather of the grid, from which each incident takes its nearest point | `WEATHER_ENRICHMENT_ENABLED=false` |
 | Nominatim of OpenStreetMap (`nominatim.openstreetmap.org`, [ADR-0002](adr/0002-open-street-map.md), #375, #179) | The latitude and longitude of the report; the text of an address search of the report form, never who searched it; and a `User-Agent` that names the application, as its usage policy asks | The normalized address at the position; the places of Málaga that match the search | `ADDRESS_ENRICHMENT_ENABLED=false` stops both: the address of the reports, and the search, which then answers `503` without calling Nominatim. On, the search is called only by a citizen who submits it |
 
 Neither receives anything else: no title, description, photo, account, token or IP address of the
 citizen, and no identifier of the incident. The photos go to the storage of *Evidence Storage*,
 never to these services. A position alone can still point to a home, so the
-backend never writes it to its logs: the errors of both calls name the kind of failure, never the
-URL that holds the coordinates. With a variable set to `false` the backend calls nothing, and new
+backend never writes the position of a report to its logs: the errors of the Nominatim calls name
+the kind of failure, never the URL that holds the coordinates. The grid job logs its own failures
+with the window of steps it asked for. With a variable set to `false` the backend calls nothing, and new
 incidents keep their weather or address pending ([deployment guide](deployment.md)).
 
 The backend also downloads the district and neighbourhood polygons from the Málaga open data portal

@@ -8,7 +8,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { incidentPath } from '../routing/access';
 import { createQueryClient } from '../query-client';
 import { fakeApi, json, onePage, renderApp } from '../test-utils';
-import { PENDING_POLL_CHECKS, PENDING_POLL_INTERVAL_MS } from './incident-queries';
+import {
+  ADDRESS_POLL_CHECKS,
+  ADDRESS_POLL_INTERVAL_MS,
+  WEATHER_POLL_CHECKS,
+  WEATHER_POLL_INTERVAL_MS,
+} from './incident-queries';
 
 type UrbanContext = components['schemas']['UrbanContextResponse'];
 type Answer = () => Response | Promise<Response>;
@@ -72,6 +77,7 @@ const SERVER_ERROR: Answer = () => json(500, { status: 500, code: 'INTERNAL_ERRO
 const NO_NETWORK: Answer = () => {
   throw new TypeError('Failed to fetch');
 };
+const PENDING_TEXT = 'Getting the weather… It usually takes up to 45 minutes.';
 const NOT_AVAILABLE_TEXT = 'The weather is not available for this incident.';
 
 // RESPONSE_TIMEOUT_MS of the API client (packages/api-client/src/session.ts), which it does not
@@ -245,6 +251,12 @@ describe('context section in the incident detail (#308)', () => {
       });
     }
 
+    async function advanceChecks(checks: number) {
+      for (let check = 0; check < checks; check++) {
+        await advance(WEATHER_POLL_INTERVAL_MS);
+      }
+    }
+
     it('says it is getting the weather, and shows it once a later read has it', async () => {
       useFakeClock();
       let answer: UrbanContext = PENDING;
@@ -252,11 +264,11 @@ describe('context section in the incident detail (#308)', () => {
 
       const panel = within(await findContextPanel());
       const status = await panel.findByRole('status');
-      expect(status.textContent).toBe('Getting the weather…');
+      expect(status.textContent).toBe(PENDING_TEXT);
       expect(panel.queryByText('Rainy')).toBeNull();
 
       answer = RAINY;
-      await advance(PENDING_POLL_INTERVAL_MS);
+      await advance(WEATHER_POLL_INTERVAL_MS);
 
       expect(await panel.findByText('Rainy')).toBeTruthy();
       // The same region, so a screen reader hears the change instead of a new element.
@@ -272,18 +284,18 @@ describe('context section in the incident detail (#308)', () => {
       const fetch = openDetail(() => (fails ? SERVER_ERROR() : json(200, PENDING)));
 
       const panel = within(await findContextPanel());
-      await panel.findByText('Getting the weather…');
+      await panel.findByText(PENDING_TEXT);
       fails = true;
-      await advance(PENDING_POLL_INTERVAL_MS);
+      await advance(WEATHER_POLL_INTERVAL_MS);
 
       expect((await panel.findByRole('alert')).textContent).toContain(
         'The weather could not be loaded.',
       );
       const reads = contextReads(fetch);
-      await advance(PENDING_POLL_INTERVAL_MS * 4);
+      await advance(WEATHER_POLL_INTERVAL_MS * 4);
       expect(contextReads(fetch)).toBe(reads);
       expect(panel.getByRole('button', { name: 'Try again' })).toBeTruthy();
-      expect(panel.queryByText('Getting the weather…')).toBeNull();
+      expect(panel.queryByText(PENDING_TEXT)).toBeNull();
     });
 
     // T6 limit: it must not poll for ever.
@@ -292,21 +304,72 @@ describe('context section in the incident detail (#308)', () => {
       const fetch = openDetail(() => json(200, PENDING));
 
       const panel = within(await findContextPanel());
-      await panel.findByText('Getting the weather…');
-      for (let check = 0; check < PENDING_POLL_CHECKS; check++) {
-        await advance(PENDING_POLL_INTERVAL_MS);
-      }
+      await panel.findByText(PENDING_TEXT);
+      await advanceChecks(WEATHER_POLL_CHECKS);
 
       expect(await panel.findByText('The weather has not arrived yet.')).toBeTruthy();
-      expect(contextReads(fetch)).toBe(PENDING_POLL_CHECKS + 1);
+      expect(contextReads(fetch)).toBe(WEATHER_POLL_CHECKS + 1);
 
-      await advance(PENDING_POLL_INTERVAL_MS * 4);
-      expect(contextReads(fetch)).toBe(PENDING_POLL_CHECKS + 1);
+      await advance(WEATHER_POLL_INTERVAL_MS * 4);
+      expect(contextReads(fetch)).toBe(WEATHER_POLL_CHECKS + 1);
 
       await userEvent.click(panel.getByRole('button', { name: 'Check again' }));
       await vi.waitFor(() => {
-        expect(contextReads(fetch)).toBe(PENDING_POLL_CHECKS + 2);
+        expect(contextReads(fetch)).toBe(WEATHER_POLL_CHECKS + 2);
       });
+    });
+
+    // Regression: the weather used to give up after the 2 minutes of the address.
+    it('keeps waiting after the 2 minutes the address waits, without offering to check again', async () => {
+      useFakeClock();
+      openDetail(() => json(200, PENDING));
+
+      const panel = within(await findContextPanel());
+      await panel.findByText(PENDING_TEXT);
+      await advance(ADDRESS_POLL_INTERVAL_MS * ADDRESS_POLL_CHECKS);
+
+      expect(panel.getByRole('status').textContent).toBe(PENDING_TEXT);
+      expect(panel.queryByText('The weather has not arrived yet.')).toBeNull();
+      expect(panel.queryByRole('button', { name: 'Check again' })).toBeNull();
+    });
+
+    // The agreed wait of #451 criterion 6, written out so a change of the constants breaks this test.
+    it('keeps waiting for 44 minutes and says it has not arrived at 45', async () => {
+      const MINUTE_MS = 60_000;
+      const AGREED_WEATHER_WAIT_MINUTES = 45; // #451 criterion 6
+      useFakeClock();
+      openDetail(() => json(200, PENDING));
+
+      const panel = within(await findContextPanel());
+      await panel.findByText(PENDING_TEXT);
+      for (let minute = 1; minute < AGREED_WEATHER_WAIT_MINUTES; minute++) {
+        await advance(MINUTE_MS);
+      }
+
+      expect(panel.getByRole('status').textContent).toBe(PENDING_TEXT);
+      expect(panel.queryByText('The weather has not arrived yet.')).toBeNull();
+      expect(panel.queryByRole('button', { name: 'Check again' })).toBeNull();
+
+      await advance(MINUTE_MS);
+
+      expect(await panel.findByText('The weather has not arrived yet.')).toBeTruthy();
+    });
+
+    it('still reads one interval before the last check, and gives up at the last one', async () => {
+      useFakeClock();
+      const fetch = openDetail(() => json(200, PENDING));
+
+      const panel = within(await findContextPanel());
+      await panel.findByText(PENDING_TEXT);
+      await advanceChecks(WEATHER_POLL_CHECKS - 1);
+
+      expect(contextReads(fetch)).toBe(WEATHER_POLL_CHECKS);
+      expect(panel.queryByText('The weather has not arrived yet.')).toBeNull();
+
+      await advanceChecks(1);
+
+      expect(await panel.findByText('The weather has not arrived yet.')).toBeTruthy();
+      expect(contextReads(fetch)).toBe(WEATHER_POLL_CHECKS + 1);
     });
 
     it('shows the weather when checking again finds it', async () => {
@@ -315,10 +378,8 @@ describe('context section in the incident detail (#308)', () => {
       openDetail(() => json(200, answer));
 
       const panel = within(await findContextPanel());
-      await panel.findByText('Getting the weather…');
-      for (let check = 0; check < PENDING_POLL_CHECKS; check++) {
-        await advance(PENDING_POLL_INTERVAL_MS);
-      }
+      await panel.findByText(PENDING_TEXT);
+      await advanceChecks(WEATHER_POLL_CHECKS);
       await panel.findByText('The weather has not arrived yet.');
 
       answer = RAINY;
@@ -337,10 +398,8 @@ describe('context section in the incident detail (#308)', () => {
       openDetail(() => json(200, PENDING));
 
       const panel = within(await findContextPanel());
-      await panel.findByText('Getting the weather…');
-      for (let check = 0; check < PENDING_POLL_CHECKS; check++) {
-        await advance(PENDING_POLL_INTERVAL_MS);
-      }
+      await panel.findByText(PENDING_TEXT);
+      await advanceChecks(WEATHER_POLL_CHECKS);
       await panel.findByText('The weather has not arrived yet.');
 
       await userEvent.click(panel.getByRole('button', { name: 'Check again' }));
@@ -366,10 +425,8 @@ describe('context section in the incident detail (#308)', () => {
       );
 
       const panel = within(await findContextPanel());
-      await panel.findByText('Getting the weather…');
-      for (let check = 0; check < PENDING_POLL_CHECKS; check++) {
-        await advance(PENDING_POLL_INTERVAL_MS);
-      }
+      await panel.findByText(PENDING_TEXT);
+      await advanceChecks(WEATHER_POLL_CHECKS);
       await panel.findByText('The weather has not arrived yet.');
       const readsBefore = contextReads(fetch);
 

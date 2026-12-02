@@ -10,7 +10,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
@@ -25,9 +24,6 @@ import java.util.concurrent.TimeUnit;
  */
 final class FakeOpenMeteo implements AutoCloseable {
 
-    /** The instant every answer stands for, as Open-Meteo writes it with {@code timezone=GMT}. */
-    static final String OBSERVED_AT = "2026-11-18T09:45";
-
     record Answer(int status, String body, Duration delay) {
 
         Answer after(Duration wait) {
@@ -35,24 +31,47 @@ final class FakeOpenMeteo implements AutoCloseable {
         }
     }
 
-    /** A complete answer: WMO code, wind at 10 m in km/h and precipitation in mm. */
-    static Answer current(int weatherCode, double windKmh, double precipitationMm) {
-        return json(
-                String.format(
-                        Locale.ROOT,
-                        "\"weather_code\": %d, \"wind_speed_10m\": %.1f, \"precipitation\": %.1f",
-                        weatherCode,
-                        windKmh,
-                        precipitationMm));
+    /**
+     * One step of the {@code minutely_15} block of a point. A {@code null} value is sent as JSON
+     * {@code null}, as Open-Meteo does when it has no value for that step.
+     *
+     * @param time the step as Open-Meteo writes it with {@code timezone=GMT}, like {@code
+     *     2026-12-01T10:15}
+     */
+    record GridStep(String time, Integer weatherCode, Double windKmh, Double precipitationMm) {}
+
+    /**
+     * An answer for several points: a JSON array with one object per location, in the order of the
+     * request, each with its {@code minutely_15} block (#451). A single point is still an array;
+     * Open-Meteo answers one object only when the request had one location.
+     */
+    static Answer grid(List<List<GridStep>> stepsPerPoint) {
+        var locations = new ArrayList<String>();
+        for (List<GridStep> steps : stepsPerPoint) {
+            locations.add(
+                    "{\"minutely_15\": {\"time\": "
+                            + jsonArray(steps, GridStep::time, true)
+                            + ", \"weather_code\": "
+                            + jsonArray(steps, GridStep::weatherCode, false)
+                            + ", \"wind_speed_10m\": "
+                            + jsonArray(steps, GridStep::windKmh, false)
+                            + ", \"precipitation\": "
+                            + jsonArray(steps, GridStep::precipitationMm, false)
+                            + "}}");
+        }
+        return body("[" + String.join(", ", locations) + "]");
     }
 
-    /** An answer with the given fields inside {@code current}, next to its time. */
-    static Answer json(String currentFields) {
-        String fields = currentFields.isEmpty() ? "" : ", " + currentFields;
-        return new Answer(
-                200,
-                "{\"current\": {\"time\": \"" + OBSERVED_AT + "\"" + fields + "}}",
-                Duration.ZERO);
+    private static String jsonArray(
+            List<GridStep> steps,
+            java.util.function.Function<GridStep, Object> field,
+            boolean text) {
+        var values = new ArrayList<String>();
+        for (GridStep step : steps) {
+            Object value = field.apply(step);
+            values.add(value == null ? "null" : text ? "\"" + value + "\"" : value.toString());
+        }
+        return "[" + String.join(", ", values) + "]";
     }
 
     static Answer httpStatus(int status) {
@@ -91,13 +110,13 @@ final class FakeOpenMeteo implements AutoCloseable {
         return URI.create("http://127.0.0.1:" + server.getAddress().getPort());
     }
 
-    /** No script, a rainy answer by default, no calls kept and no gate. */
+    /** No script, an answer the client rejects by default, no calls kept and no gate. */
     void reset() {
         script.clear();
         synchronized (queries) {
             queries.clear();
         }
-        fallback = current(61, 10.0, 0.4);
+        fallback = body("{}");
         gate = null;
     }
 

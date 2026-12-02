@@ -349,11 +349,13 @@ every incident, and the menu and the sign-in then open it that way.
   has not arrived yet.* with *Check again*, which looks once more, as the *Context* section does
   with the weather; when a read of the incident failed, *Try again* in the notice at the top does
   that instead. A position outside Málaga says so.
-- **Context:** the weather at the incident's position when it was reported, such as *Rainy*, with
+- **Context:** the weather near the incident's position when it was reported, such as *Rainy*, with
   the time it was recorded and *Weather data by Open-Meteo.com*, which opens the source. The weather
-  arrives some seconds after the report: until then it says *Getting the weather…* and checks again
-  on its own for two minutes, then offers *Check again*, which looks once more. When there is no weather, it says *Weather
-  not available* and why; it never shows a guessed value.
+  usually arrives up to 45 minutes after the report, and later after an outage of the weather
+  service: until then it says *Getting the weather… It usually takes up to 45 minutes.* and checks
+  again on its own every minute for 45 minutes. Then it says *The weather has not arrived yet.*
+  and offers *Check again*, which looks once more. When there is no weather, it says *Weather not
+  available* and why; it never shows a guessed value.
 - **History:** a timeline of every change of status, oldest first, with its date and time, who made
   it, their role and the reason. Entries the citizen does not see are marked *Internal*, as the
   note under the heading says; of the others, the citizen sees only the reason of a rejection or of

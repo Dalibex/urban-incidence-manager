@@ -13,9 +13,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The writes of the weather worker, each in its own short transaction, so none is open while
- * Open-Meteo answers (AGENTS.md, section 6). A separate bean from the worker, because Spring only
- * applies {@code @Transactional} to calls from outside the bean.
+ * The writes of the weather worker, each in its own short transaction. The worker calls no provider
+ * now (ADR-0028), but it stays a separate bean, because Spring only applies {@code @Transactional}
+ * to calls from outside the bean.
  */
 @Component
 class WeatherContextWriter {
@@ -42,8 +42,9 @@ class WeatherContextWriter {
     /**
      * Stores the weather and its observations, if the context is still {@code PENDING}.
      *
-     * @param capturedAt the instant the backend stores it, the ingestion instant of the
-     *     observations too
+     * @param capturedAt the instant the backend stores it in the context
+     * @param ingestedAt when the grid run asked the source, the ingestion instant of the
+     *     observations
      * @return whether this call wrote it; {@code false} if another run wrote it first
      */
     @Transactional
@@ -52,7 +53,8 @@ class WeatherContextWriter {
             Weather weather,
             WeatherReading reading,
             String source,
-            Instant capturedAt) {
+            Instant capturedAt,
+            Instant ingestedAt) {
         if (contexts.completeIfPending(contextId, weather, utc(capturedAt)) == 0) {
             return false;
         }
@@ -63,7 +65,7 @@ class WeatherContextWriter {
                 reading.weatherCode(),
                 "WMO",
                 reading.observedAt(),
-                capturedAt);
+                ingestedAt);
         observe(
                 contextId,
                 source,
@@ -71,7 +73,7 @@ class WeatherContextWriter {
                 reading.windSpeedKmh(),
                 "km/h",
                 reading.observedAt(),
-                capturedAt);
+                ingestedAt);
         observe(
                 contextId,
                 source,
@@ -79,7 +81,7 @@ class WeatherContextWriter {
                 reading.precipitationMm(),
                 "mm",
                 reading.observedAt(),
-                capturedAt);
+                ingestedAt);
         return true;
     }
 
