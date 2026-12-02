@@ -297,7 +297,9 @@ classified* or *Not set*; an address that is not there yet says *Looking up the 
 list loads again, and one outside Málaga or not found says so. Each incident takes one line: a text
 too long for its column ends in *…*, and shows whole when you rest the mouse on it or reach its row
 with the keyboard. Above the list, a count says how many incidents match and which page is shown,
-such as *24 incidents, page 2 of 3*.
+such as *24 incidents, page 2 of 3*. Under the list, when a row shows an address, *Addresses: ©
+OpenStreetMap contributors* credits the source of the addresses and opens it. On a narrow window the
+list scrolls sideways: press *Tab* until the list is focused, then the arrow keys.
 
 The menu and the sign-in open it with the filters you last used on it in this browser, and on the
 reports waiting for a review the first time: the status *Reported* is ticked. *Clear filters* lists
@@ -465,7 +467,8 @@ below about 280 pixels of map the page scrolls instead.
   screen as well. Only the map searches: the inbox and the work queue have no search. Unlike the
   filters, the search is not kept for the next time you open the map from the menu.
 - **Filters:** they are folded, so the map keeps the room. *Filters* opens and closes them, and
-  says how many apply, for example *Filters (1)*. While folded, a line next to it names them, with
+  says how many apply, for example *Filters (1)*; the search is not one of them. While folded, a
+  line next to it names them, the search included, with
   *Clear filters*. The filters stay in the address, so a reload or a shared link keeps them.
   *Reported in* sets the days in one click: *Today*, *Last 7 days* or *Last 30 days*, ending today
   in Málaga; pressing the chosen one again removes the days. The inbox and the work queue have it
@@ -627,7 +630,8 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   ([ADR-0020](adr/0020-incident-lifecycle-transitions.md)), so see
   [Municipal Operator](#-municipal-operator-web).
 - **Users:** every account, staff and citizens, sorted by name, 20 per page, with its role and
-  whether it is *Active* or *Deactivated*. Your own row says *(you)*.
+  whether it is *Active* or *Deactivated*. Your own row says *(you)*. On a narrow window the list
+  scrolls sideways with the keyboard, as the [inbox](#inbox) does.
   - Filter with *Name contains*, *Email contains* (the text anywhere in it, capitals or not) and
     one or several *Roles*. The filters and the page stay in the address.
   - **New staff account:** name, email, initial password (at least 8 characters) and role
@@ -668,7 +672,8 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   actor, the action, the record it was about and, one line per field, the value the change
   replaced and the one it set, in words (*Role: Technician → Municipal operator*, *Category: none
   → Street lighting*). Names and incident titles are the current ones; a record that no longer
-  exists says so, and so does a category that was deactivated. An incident links to its detail.
+  exists says so, and so does a category that was deactivated. An incident links to its detail. On
+  a narrow window the list scrolls sideways with the keyboard, as the [inbox](#inbox) does.
   - The log opens on the last 30 days, today included (see *Audit log* in [Auditor](#-auditor-web)).
   - If the list cannot be read again, it stays on screen under a notice with *Try again*.
   - Filter by one or several actions and by days (both included, in Málaga time). Click an
