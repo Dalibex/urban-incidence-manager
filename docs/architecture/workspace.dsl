@@ -27,6 +27,10 @@ workspace "UrbanPulse" "C4 Model" {
             tags "Technician"
         }
 
+        auditor = person "Auditor" "Reads the audit trail with the administrators, without managing anything." {
+            tags "Auditor"
+        }
+
         ### System Context - UrbanPulse
         urbanpulse = softwareSystem "UrbanPulse" "Platform for managing urban incidents reported by citizens and enriched with contextual data from the city of Málaga." {
             tags "System"
@@ -205,6 +209,7 @@ workspace "UrbanPulse" "C4 Model" {
         analyst -> urbanpulse "Views indicators and patterns"
         admin -> urbanpulse "Manages users and catalogs"
         technician -> urbanpulse "Consults assigned incidents and updates their progress"
+        auditor -> urbanpulse "Reads the audit trail"
         urbanpulse -> openstreet "Geocoding and assets" "HTTPS"
         urbanpulse -> geofabrik "Downloads the OSM extract for the base map" "HTTPS"
         urbanpulse -> opendata "Authoritative urban data" "HTTPS"
@@ -225,6 +230,7 @@ workspace "UrbanPulse" "C4 Model" {
         analyst -> urbanpulse.frontend_web "Views dashboards"
         admin -> urbanpulse.frontend_web "Manages accounts and roles"
         technician -> urbanpulse.frontend_web "Consults assigned incidents and updates their progress"
+        auditor -> urbanpulse.frontend_web "Reads the audit log"
 
         urbanpulse.frontend_web -> urbanpulse.nginx "Loads the SPA, calls /api and loads the base map (/tiles/)" "HTTPS"
         urbanpulse.frontend_mobile -> urbanpulse.nginx "Calls /api and loads the base map (/tiles/)" "HTTPS"
@@ -284,6 +290,7 @@ workspace "UrbanPulse" "C4 Model" {
         analyst -> urbanpulse.frontend_web.web_router "Views statistical dashboards"
         admin -> urbanpulse.frontend_web.web_router "Manages accounts and roles"
         technician -> urbanpulse.frontend_web.web_router "Consults assigned incidents and updates their progress"
+        auditor -> urbanpulse.frontend_web.web_router "Reads the audit log"
         urbanpulse.frontend_web.web_shared -> urbanpulse.nginx "Calls /api" "HTTPS/JSON"
         urbanpulse.frontend_web.web_ui -> urbanpulse.nginx "Loads base map tiles, style, fonts and sprites (/tiles/)" "HTTPS (PMTiles)"
 

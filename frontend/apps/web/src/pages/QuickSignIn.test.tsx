@@ -88,6 +88,7 @@ describe('QuickSignIn', () => {
     ['Technician', 'demo.technician@example.com', 'TECHNICIAN', PATHS.workQueue],
     ['Administrator', 'demo.admin@example.com', 'ADMINISTRATOR', PATHS.users],
     ['Analyst', 'demo.analyst@example.com', 'ANALYST', PATHS.reports],
+    ['Auditor', 'demo.auditor@example.com', 'AUDITOR', PATHS.auditLog],
   ])('signs in as the demo %s', async (button, email, role, path) => {
     quickSignIn(DEMO_PASSWORD);
     const bodies: unknown[] = [];

@@ -206,6 +206,7 @@ Every user signs in with the password `urbanpulse-dev`:
 | `dev.technician2@example.com` | `TECHNICIAN` |
 | `dev.admin@example.com` | `ADMINISTRATOR` |
 | `dev.analyst@example.com` | `ANALYST` |
+| `dev.auditor@example.com` | `AUDITOR` |
 | `dev.newstaff@example.com` | `MUNICIPAL_OPERATOR`, must change the password at its first sign-in (#165) |
 
 `dev.newstaff` behaves like an account an administrator has just created: the web asks for a new

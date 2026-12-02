@@ -53,7 +53,7 @@ services:
       # Second factor of the staff (docs/security.md). Without MFA_ENCRYPTION_KEY the backend does
       # not start.
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY}
-      MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES-MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST}
+      MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES-MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST,AUDITOR}
       MFA_ISSUER: ${MFA_ISSUER:-UrbanPulse}
       # Data profile (docs/datasets.md): empty for no sample data, dev for the development dataset,
       # demo for the demo dataset, which also needs DEMO_PASSWORD (docs/demo.md), perf for the
