@@ -668,6 +668,21 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     *Show only this incident*, on a row about an incident, does the same for that incident.
   - The filters and the page stay in the address, so reloading or going back keeps them.
   - The log is read-only: nobody can change or delete an entry.
+- **Overview:** above the list, three figures and three charts of the entries that match the
+  filters, so they change when you change them and open on the last 30 days like the list.
+  - *Filtered entries* counts every entry that matches, not only the page you see. *Rejected
+    incidents* and *Reopened incidents* count the incidents with a status change to that status.
+  - *Changes per day* is a column per day, in Málaga time, stacked by *Incidents*, *Users* and
+    *Security*; each group has its own colour and fill pattern. A day with no entries has no column.
+  - *Changes per actor* is a bar per person for the 10 with the most entries, with the count at
+    its end. *Other actors* adds the entries of the rest.
+  - *Time in each status* shows, for each status, how long incidents stayed in it: the bar is the
+    median and the mark the 90th percentile (nine in ten stays were shorter). The time of an
+    incident in its current status does not count yet.
+  - Each chart has a table with the same figures for a screen reader. If a chart cannot load or
+    draw, its table shows in its place.
+  - If no entry matches, the figures show 0 and a note says there is nothing to chart.
+  - If the Overview cannot be read, it shows a notice with *Try again*; the list keeps working.
 - **Reports:** the same screen as the analyst's, see [Analyst](#-analyst-web).
 
 ## 📊 Analyst (Web)
@@ -721,6 +736,8 @@ auditor only reads: nothing on the screen changes a record.
   - An incident appears as its title, not as a link: the auditor cannot open its detail.
   - Filter by actions, including *Incident status changed*, *Incident assigned*, *Information
     requested* and *Comment added*, and by actor, as the administrator does.
+  - The *Overview* above the list, with its figures and charts, is the same as the
+    administrator's (see [Administrator](#-administrator-web)).
 
 ## 📝 Keeping This Guide Up to Date
 
