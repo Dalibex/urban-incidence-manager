@@ -123,10 +123,14 @@ export function NewIncidentScreen({ navigation }: Props) {
   const fixOutsideMap = isGpsFixOutsideMap(location.gpsFix, pin);
   // The fix being read may still recentre the map: the first one, unless the citizen already placed
   // the pin, and the one of "Use my position". Waiting for it keeps a report from leaving with a pin
-  // that is about to move.
+  // that is about to move; a pin the citizen placed no longer waits for the first fix, and the
+  // location indicator says so instead of "Finding your position…".
   // Without a pin the map is not on screen (loading, failed or not configured): "move the map"
   // would point to nothing, and its notice says what to do.
-  const cannotSendReason = location.isLoading
+  const fixMayMovePin =
+    location.isLoading &&
+    (pin?.source !== 'citizen' || location.locationRequest > (pin.placedAtRequest ?? 0));
+  const cannotSendReason = fixMayMovePin
     ? FINDING_POSITION_SHORT
     : reportedLocation !== null
       ? undefined
@@ -298,7 +302,7 @@ export function NewIncidentScreen({ navigation }: Props) {
         <LocationIndicator
           location={reportedLocation}
           fromGps={fromGps}
-          isLoading={location.isLoading}
+          isLoading={fixMayMovePin}
           error={location.error ?? (fixOutsideMap ? OUTSIDE_COVERED_AREA : null)}
           permissionDenied={location.permissionDenied}
           onUseMyPosition={() => void location.refreshLocation()}
