@@ -232,9 +232,13 @@ too large, says why and offers *Remove*. If the city council reviews the report 
 photos, the screen says that photos can no longer be added.
 
 The report is accepted even when the address, neighbourhood or district cannot be worked out at
-that moment. The street address is looked up from the position just after you send the report:
-until it arrives it says *Looking up the address…*. A position outside Málaga says *No address: the
-position is outside Málaga*, and an address that cannot be found says *Not available*.
+that moment. The district and neighbourhood come with the report, from the official boundaries of
+Málaga the backend keeps: a position outside Málaga has none, and they show *Not available* until
+the backend has loaded those boundaries (#59). Under the district, the detail credits the source
+of those boundaries, *Ayuntamiento de Málaga, datosabiertos.malaga.eu*, as its licence asks. The
+street address is looked up from the position just after you send the report: until it arrives it
+says *Looking up the address…*. A position outside Málaga says *No address: the position is outside
+Málaga*, and an address that cannot be found says *Not available*.
 
 ### Follow your reports
 
@@ -252,10 +256,11 @@ whether UrbanPulse could not be reached. Tap a report to see:
 - **Details:** its category (*Not set yet* when nobody has classified it), when it was reported,
   when it was last updated and, once closed, when it was closed.
 - **Location:** address, neighbourhood, district, coordinates and accuracy; *Not available* when
-  a value is not known. The address shows *© OpenStreetMap contributors* under it, the source it
-  comes from, or why there is none: *Looking up the address…* or *outside Málaga*. While it is
-  being looked up, the report checks again on its own for two minutes; then it says *The address
-  has not arrived yet. Pull down to check again.*
+  a value is not known. The district shows *Ayuntamiento de Málaga, datosabiertos.malaga.eu*
+  under it, the source of the district and neighbourhood (#59). The address shows *© OpenStreetMap
+  contributors* under it, the source it comes from, or why there is none: *Looking up the
+  address…* or *outside Málaga*. While it is being looked up, the report checks again on its own
+  for two minutes; then it says *The address has not arrived yet. Pull down to check again.*
 - **History:** a timeline of each change of status, oldest first, with its date and time, each
   marked with the icon and colour of its status, as at the top of the report. Your report shows
   as yours (*You*) and every other change as the *City council*'s. A rejection shows
@@ -307,7 +312,9 @@ every incident, and the menu and the sign-in then open it that way.
   their button opens a list to tick one or several, and says what is ticked (*All categories*,
   a name, or *2 categories*); *Escape* or a click outside closes it. Ticking every category is
   not the same as none: the incidents without a category are left out (and without an active
-  assignment, for the departments). The district filter is planned (#59).
+  assignment, for the departments). District works the same way, with the official names of the
+  open data portal of Málaga (*CENTRO*, *CIUDAD JARDIN*); an incident whose district is not known
+  yet, or that is outside Málaga, never matches it (#59).
 - *Previous page* and *Next page* change the page. The filters and the page are part of the address
   (`/inbox?status=REPORTED&page=2`), so you can bookmark them or send them to a colleague. If the
   link or a reload asks you to sign in first, the inbox opens with those filters afterwards. A value
@@ -335,17 +342,20 @@ every incident, and the menu and the sign-in then open it that way.
 - **Location:** address, neighbourhood, district, coordinates and the accuracy the phone reported
   (for example *within 12.5 m*). A value that is not known says *Not available*: it is never left
   empty or guessed. The address, such as *Calle Larios, 5, 29005 Málaga*, is looked up from the
-  position after the report and comes with *© OpenStreetMap contributors*, which opens the source;
-  until then it says *Looking up the address…* and checks again on its own for two minutes, so the
-  address shows up without a reload. Then it says *The address has not arrived yet.* with *Check
-  again*, which looks once more, as the *Context* section does with the weather; when a read of
-  the incident failed, *Try again* in the notice at the top does that instead. A position outside
-  Málaga says so.
-- **Context:** the weather at the incident's position when it was reported, such as *Rainy*, with
+  position after the report and comes with *© OpenStreetMap contributors*, which opens the source.
+  The district comes with *Ayuntamiento de Málaga, datosabiertos.malaga.eu*, which opens the open
+  data portal (#59). Until the address arrives it says *Looking up the address…* and checks again
+  on its own for two minutes, so the address shows up without a reload. Then it says *The address
+  has not arrived yet.* with *Check again*, which looks once more, as the *Context* section does
+  with the weather; when a read of the incident failed, *Try again* in the notice at the top does
+  that instead. A position outside Málaga says so.
+- **Context:** the weather near the incident's position when it was reported, such as *Rainy*, with
   the time it was recorded and *Weather data by Open-Meteo.com*, which opens the source. The weather
-  arrives some seconds after the report: until then it says *Getting the weather…* and checks again
-  on its own for two minutes, then offers *Check again*, which looks once more. When there is no weather, it says *Weather
-  not available* and why; it never shows a guessed value.
+  usually arrives up to 45 minutes after the report, and later after an outage of the weather
+  service: until then it says *Getting the weather… It usually takes up to 45 minutes.* and checks
+  again on its own every minute for 45 minutes. Then it says *The weather has not arrived yet.*
+  and offers *Check again*, which looks once more. When there is no weather, it says *Weather not
+  available* and why; it never shows a guessed value.
 - **History:** a timeline of every change of status, oldest first, with its date and time, who made
   it, their role and the reason. Entries the citizen does not see are marked *Internal*, as the
   note under the heading says; of the others, the citizen sees only the reason of a rejection or of
@@ -684,9 +694,11 @@ with the status they have now, and never shows who reported them or where exactl
    *Resolved* included), *Closed* and *Rejected*. *Median hours to close* and *95th percentile
    hours* count only the closed incidents; a dash means that none of the group is closed.
 3. *Not available* gathers the incidents without that information: no category, no priority yet,
-   no active assignment to a department, or no district. The district of a new report is not
-   filled in yet (Planned: #59), so grouping by district puts those reports under *Not
-   available*.
+   no active assignment to a department, or no district: outside Málaga, or reported before the
+   backend loaded the boundaries of the districts and not resolved yet (#59). Grouped by district,
+   the screen credits *Ayuntamiento de Málaga, datosabiertos.malaga.eu* under the table, as the
+   licence of the boundaries asks, and the file has it in its last column, `source`, on each
+   district.
 4. *Download CSV* saves the report on the screen as a file, with the same rows. The file
    separates its columns with commas and writes decimals with a dot. A spreadsheet in Spanish
    separates columns with semicolons, so opening the file with a double click puts each whole

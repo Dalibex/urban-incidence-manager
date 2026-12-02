@@ -35,6 +35,10 @@ export function filterSummary(
   if (filters.departmentId) {
     summary.push(`Department: ${namesOf(filters.departmentId, departments, 'department')}`);
   }
+  // A district is its own name, so it needs no list to be named (#59).
+  if (filters.district) {
+    summary.push(`District: ${filters.district.join(', ')}`);
+  }
   const { reportedFrom: from, reportedTo: to } = filters;
   if (from && to) {
     summary.push(from === to ? `Reported on ${from}` : `Reported from ${from} to ${to}`);

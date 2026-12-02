@@ -74,9 +74,10 @@ its attribution stay as they are.
     than `WEATHER_MAX_DELAY` back. A run that fails is made up by the next one that succeeds, so
     a context gets its weather after an outage of up to about 5 hours 20 minutes
     (`WEATHER_MAX_DELAY`, less one interval and half a step).
-  - Each value is stored by point and step, with the instant of the step and the instant it was
-    stored. Writing the same point and step again replaces it, so two runs leave one reading. A
-    later run may replace a step with a newer value of the model.
+  - Each value is stored by point and step, with the instant of the step and the instant the run
+    asked Open-Meteo for it. Writing the same point and step again replaces it, so two runs leave
+    one reading. A later run may replace a step with a newer value of the model, but a run that
+    asked earlier and finishes later never replaces the value of a run that asked after it.
   - Steps in the future are not stored.
 - **The weather of an incident.** The worker over the `PENDING` contexts of ADR-0018 stays, but
   it no longer calls Open-Meteo. For each context it takes, from the database, the grid point
@@ -85,10 +86,10 @@ its attribution stay as they are.
     to `weather`, and WINDY from 40 km/h). Its values are copied to the incident's
     `external_observation` rows, so a later run that replaces the step does not change them.
   - The `observation_instant` of each value is the instant of the step, and its `ingestion_date`
-    the instant the backend stored it.
+    the instant the run of the grid asked Open-Meteo for it.
   - An incident farther than 6 km from every point gets no weather: the grid does not stand for
-    it. No position inside the municipality is farther than 5.4 km from its nearest point
-    (measured on a sample every 0.005°).
+    it. No position inside the municipality is farther than 5.63 km from its nearest point
+    (measured on a sample every 0.005°, #451).
 - **Attribution and terms:** as in ADR-0018: "Weather data by Open-Meteo.com", CC BY 4.0, and the
   limits of the free API for non-commercial use.
 
@@ -97,7 +98,9 @@ its attribution stay as they are.
 | The nearest point has a reading for the step of the report, with a code of the mapping table | `COMPLETE` |
 | That reading is not stored yet: the next run of the grid has not come, or Open-Meteo is down | Stays `PENDING` |
 | No reading came before `WEATHER_MAX_DELAY` from the report | `UNAVAILABLE` |
-| The reading has no code, or a code outside the table | `UNAVAILABLE` |
+| The reading has no code, and its step is the newest one stored: the next run of the grid asks for that step again | Stays `PENDING` |
+| The reading has no code, and a newer step is stored: that step is never asked for again | `UNAVAILABLE` |
+| The reading has a code outside the table | `UNAVAILABLE` |
 | The incident is farther than 6 km from every point of the grid | `UNAVAILABLE` |
 
 A run of the grid that fails (timeout, no network, `429`, `5xx`, another `4xx` or a body it

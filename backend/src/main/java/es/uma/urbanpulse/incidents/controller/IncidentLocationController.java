@@ -80,7 +80,14 @@ class IncidentLocationController {
         QueryParameters.requireSingle(parameters, SINGLE_PARAMETERS);
         var filter =
                 IncidentFilterParameters.toFilter(
-                        status, categoryId, priority, reportedFrom, reportedTo, departmentId, q);
+                        status,
+                        categoryId,
+                        priority,
+                        reportedFrom,
+                        reportedTo,
+                        departmentId,
+                        parameters.get("district"),
+                        q);
         var box = BoundingBox.fromLimits(minLatitude, minLongitude, maxLatitude, maxLongitude);
         return incidents.locations(
                 user.id(), user.role(), filter, box, PageRequests.of(page, size, Sort.unsorted()));

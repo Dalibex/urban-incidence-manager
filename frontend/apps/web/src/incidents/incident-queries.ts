@@ -10,6 +10,7 @@ import {
   hasSessionEnded,
   listCategories,
   listDepartments,
+  listDistricts,
   listIncidentAttachments,
   listIncidentClassificationChanges,
   listIncidentComments,
@@ -238,7 +239,9 @@ export function useIncident(incidentId: string, refetchInterval?: number) {
     refetchInterval:
       refetchInterval ??
       ((query) =>
-        waitingFor(query, addressPending) === 'polling' ? PENDING_POLL_INTERVAL_MS : false),
+        waitingFor(query, addressPending, ADDRESS_POLL_CHECKS) === 'polling'
+          ? ADDRESS_POLL_INTERVAL_MS
+          : false),
   });
 }
 
@@ -269,21 +272,32 @@ function addressPending(incident: Incident): boolean {
 function addressWaitEnded(query: CachedQuery<Incident>): boolean {
   const { data } = query.state;
   return (
-    data !== undefined && addressPending(data) && waitingFor(query, addressPending) !== 'polling'
+    data !== undefined &&
+    addressPending(data) &&
+    waitingFor(query, addressPending, ADDRESS_POLL_CHECKS) !== 'polling'
   );
 }
 
+/** How often a pending address is read again: its worker runs every 30 s (#375). */
+export const ADDRESS_POLL_INTERVAL_MS = 15_000;
+
+/** Reads of a pending address before the screen stops on its own: two minutes in all. */
+export const ADDRESS_POLL_CHECKS = 8;
+
 /**
- * How often a pending weather or address is read again: the backend's workers run every 30 s
- * (ADR-0018, #375).
+ * How often a pending weather is read again. The weather comes from a grid taken every 30 minutes
+ * (ADR-0028), so a read a minute is enough.
  */
-export const PENDING_POLL_INTERVAL_MS = 15_000;
-
-/** Reads of a pending weather or address before the screen stops on its own: two minutes in all. */
-export const PENDING_POLL_CHECKS = 8;
+export const WEATHER_POLL_INTERVAL_MS = 60_000;
 
 /**
- * The urban context of an incident. While it is `PENDING`, it is read again every 15 s, up to two
+ * Reads of a pending weather before the screen stops on its own: 45 minutes in all, the most the
+ * weather of a new report can take (ADR-0028).
+ */
+export const WEATHER_POLL_CHECKS = 45;
+
+/**
+ * The urban context of an incident. While it is `PENDING`, it is read again every minute, up to 45
  * minutes; then the section offers to check again instead of polling for ever.
  */
 export function useIncidentUrbanContext(incidentId: string) {
@@ -294,7 +308,9 @@ export function useIncidentUrbanContext(incidentId: string) {
     queryKey,
     queryFn: () => dataOf(getIncidentUrbanContext(api, incidentId)),
     refetchInterval: (query) =>
-      waitingFor(query, weatherPending) === 'polling' ? PENDING_POLL_INTERVAL_MS : false,
+      waitingFor(query, weatherPending, WEATHER_POLL_CHECKS) === 'polling'
+        ? WEATHER_POLL_INTERVAL_MS
+        : false,
   });
   // Read again on every answer (dataUpdatedAt changes with each one), so the count is current.
   const query =
@@ -305,7 +321,9 @@ export function useIncidentUrbanContext(incidentId: string) {
       : undefined;
   return {
     context,
-    stoppedWaiting: query ? waitingFor(query, weatherPending) === 'stopped' : false,
+    stoppedWaiting: query
+      ? waitingFor(query, weatherPending, WEATHER_POLL_CHECKS) === 'stopped'
+      : false,
   };
 }
 
@@ -322,13 +340,14 @@ function weatherPending(context: components['schemas']['UrbanContextResponse']):
 function waitingFor<T>(
   query: CachedQuery<T>,
   pending: (data: T) => boolean,
+  checks: number,
 ): 'polling' | 'stopped' | 'no' {
   const { state } = query;
   if (state.status !== 'success' || state.data === undefined || !pending(state.data)) {
     return 'no';
   }
   const reads = state.dataUpdateCount - (actionAnswers.get(query) ?? 0);
-  return reads <= PENDING_POLL_CHECKS ? 'polling' : 'stopped';
+  return reads <= checks ? 'polling' : 'stopped';
 }
 
 /**
@@ -417,6 +436,20 @@ export function useDepartments() {
   return useQuery({
     queryKey: ['departments'],
     queryFn: () => dataOf(listDepartments(api)),
+  });
+}
+
+/**
+ * The districts of Málaga, ordered by name, as the options of the district filter (#59): the id of
+ * each one is its official name, which is also its value in the address and in the API. Empty until
+ * the backend loads the boundaries.
+ */
+export function useDistricts() {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: ['districts'],
+    queryFn: () => dataOf(listDistricts(api)),
+    select: (districts) => districts.map(({ name }) => ({ id: name, name })),
   });
 }
 

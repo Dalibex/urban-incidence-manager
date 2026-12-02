@@ -34,6 +34,7 @@ export {
   getIncidentUrbanContext,
   listCategories,
   listDepartments,
+  listDistricts,
   listIncidentClassificationChanges,
   listIncidentComments,
   listIncidentLocations,

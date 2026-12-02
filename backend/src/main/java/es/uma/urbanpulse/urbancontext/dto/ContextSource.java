@@ -29,6 +29,17 @@ public record ContextSource(String name, String attribution, URI url) {
                     URI.create("https://www.openstreetmap.org/copyright"));
 
     /**
+     * The district and neighbourhood boundaries (ADR-0028): the attribution goes wherever a
+     * district or a neighbourhood is shown (#59). The portal labels them CC BY 4.0 and links CC
+     * BY-SA 4.0; both ask for this credit.
+     */
+    public static final ContextSource OPEN_DATA_MALAGA =
+            new ContextSource(
+                    "Open Data Málaga",
+                    "Ayuntamiento de Málaga, datosabiertos.malaga.eu",
+                    URI.create("https://datosabiertos.malaga.eu/"));
+
+    /**
      * The source stored with a value, by its name. Only these constants are ever stored, so another
      * name is a broken row, never shown without its attribution.
      *

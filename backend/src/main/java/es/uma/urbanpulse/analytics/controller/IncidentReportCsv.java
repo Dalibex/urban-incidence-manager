@@ -14,6 +14,9 @@ import java.util.List;
  *   <li>Lines end in CRLF and decimals use a dot, whatever the locale of the server.
  *   <li>A group that is not available says {@value #NOT_AVAILABLE}; a missing percentile is an
  *       empty cell, never {@code 0}.
+ *   <li>{@code source} holds the attribution of a group whose licence asks for it (the districts of
+ *       the Málaga open data portal), on each row, so it travels with any row copied out of the
+ *       file; it is empty for the other groups. CSV has no place for a note outside the rows.
  *   <li>A text cell starting with {@code =}, {@code +}, {@code -}, {@code @}, a tab or a carriage
  *       return gets a leading {@code '}: a spreadsheet would run it as a formula (CSV injection).
  *       Numeric cells are never escaped: they cannot start with those characters.
@@ -23,7 +26,7 @@ final class IncidentReportCsv {
 
     static final String NOT_AVAILABLE = "Not available";
     static final String HEADER =
-            "group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95";
+            "group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95,source";
 
     // Written as a number: the formatter would turn the escape into an invisible character.
     private static final char BYTE_ORDER_MARK = 0xFEFF;
@@ -48,6 +51,8 @@ final class IncidentReportCsv {
                     .append(decimal(row.resolutionHoursP50()))
                     .append(',')
                     .append(decimal(row.resolutionHoursP95()))
+                    .append(',')
+                    .append(row.source() == null ? "" : text(row.source().attribution()))
                     .append(LINE_END);
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);

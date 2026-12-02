@@ -63,7 +63,8 @@ In the order the team prioritises them when two of them conflict:
   reserve week until 2026-12-01 is for delays and fixes.
 - **Data sources:** Málaga open data, OpenStreetMap and Open-Meteo for the weather, with their
   usage policies ([ADR-0002](adr/0002-open-street-map.md), [ADR-0009](adr/0009-urban-data-source.md),
-  [ADR-0018](adr/0018-weather-and-traffic-providers.md)).
+  [ADR-0018](adr/0018-weather-and-traffic-providers.md),
+  [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)).
 
 ## 🧱 Architecture Summary
 
@@ -76,7 +77,7 @@ same REST API and a set of TypeScript packages ([ADR-0007](adr/0007-client-appli
 | --- | --- | --- | --- |
 | Web app (staff) | React + Vite | [ADR-0006](adr/0006-frontend-web-technology.md) | Yes |
 | Mobile app (citizens) | React Native + Expo | [ADR-0005](adr/0005-mobile-application-technology.md) | Yes; the address search of the report form, through the backend to Nominatim, since #179 |
-| Backend API | Spring Boot, REST, contract first | [ADR-0008](adr/0008-backend.md), [ADR-0010](adr/0010-modular-monolith.md) | Yes; the second factor of staff ([ADR-0021](adr/0021-multi-factor-authentication.md)) since #57; the refresh token of the web app in a cookie ([ADR-0033](adr/0033-web-refresh-token-in-an-httponly-cookie.md)), no (Planned: #310) |
+| Backend API | Spring Boot, REST, contract first | [ADR-0008](adr/0008-backend.md), [ADR-0010](adr/0010-modular-monolith.md) | Yes; the second factor of staff ([ADR-0021](adr/0021-multi-factor-authentication.md)) since #57; the district and neighbourhood of each incident from the official polygons of [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md) since #59; the weather grid ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)) since #451; the refresh token of the web app in a cookie ([ADR-0033](adr/0033-web-refresh-token-in-an-httponly-cookie.md)), no (Planned: #310) |
 | Database | PostgreSQL with PostGIS, Flyway migrations | [ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geospatial-data-management.md), [ADR-0014](adr/0014-database-migrations-flyway.md) | Yes |
 | Tiles builder | One-off process that builds the base map | [ADR-0016](adr/0016-self-hosted-osm-base-map.md) | Yes |
 | Evidence storage | Cloudinary behind a storage interface, chosen by `STORAGE_PROVIDER`; the Docker volume in development, the tests and until the photos are copied | [ADR-0027](adr/0027-evidence-in-an-external-image-service.md), which supersedes [ADR-0013](adr/0013-evidence-storage.md) | Yes: the volume since #192, Cloudinary and the copy and cleanup processes since #344 |
@@ -190,10 +191,13 @@ exists.
 context. It is case 1 of section 9 of `AGENTS.md`.
 
 **Status.** It holds by construction: creating an incident (`IncidentReportService`) uses only the
-database. It inserts the `PENDING` urban context in its transaction, and the weather worker of
-`urbancontext` calls Open-Meteo afterwards, outside any report
-([ADR-0018](adr/0018-weather-and-traffic-providers.md)). T4 and T15 of #309 test it with
-Open-Meteo slow (`WeatherEnrichmentIT`) and down (`WeatherEnrichmentWithoutOpenMeteoIT`).
+database. It inserts the `PENDING` urban context in its transaction. Since #451 the report never
+depends on Open-Meteo at all: a job of `urbancontext` calls it every `WEATHER_GRID_INTERVAL` for a
+grid of 20 points, outside any report, and the weather worker only reads the stored grid
+([ADR-0018](adr/0018-weather-and-traffic-providers.md),
+[ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)). `WeatherEnrichmentWithoutOpenMeteoIT`
+tests it with Open-Meteo unreachable (T8 and T15 of #309): the report is created and its context
+stays `PENDING` until `WEATHER_MAX_DELAY`.
 
 ### QA-3: Sign-in attempts over the limit are rejected (ADR-0004)
 
@@ -256,6 +260,7 @@ Known limits the team accepts for now. A review does not report them (*Release r
 | The audit trigger guards against mistakes, not against the database owner | Someone with the owner or superuser account can disable it; a user who appears in the audit trail cannot be deleted | [Security guide](security.md), *Audit trail* |
 | Everything runs on one machine | If the machine stops, the whole system stops; nginx is also the single entry point, but keeps no data | [ADR-0011](adr/0011-deployment-12factor.md); [deployment guide](deployment.md), *If nginx Goes Down* |
 | nginx (`web`) can reach the internet through `edge`: Compose only publishes a port on a network with a route out | nginx never calls out, but a flaw that let someone run code in it could send out the passwords and tokens it sees, which travel without HTTPS today. The backend and the database have no such route (egress proxy). Revisited with HTTPS and the cloud deployment, whose firewall can block outbound traffic from the proxy's host | [ADR-0011](adr/0011-deployment-12factor.md), *Amendments* 2026-11-19; [deployment guide](deployment.md), *Networks* |
+| A district that the Málaga open data portal renames keeps its old name on the incidents resolved before (#59) | The old name leaves `GET /districts` and the district filter of the website; those incidents are only found by it from an old link, the API or the report by district | [Datasets](datasets.md#-district-and-neighbourhood-polygons), *A district the portal renames* |
 | A refresh that sign-out cannot use to revoke the session (it answers after the sign-out, or the `DELETE` itself fails) creates a session the device no longer holds | That session stays alive on the server until its refresh token expires (`REFRESH_TOKEN_TTL`, 14 days by default); nobody can use it without the token, which the device discarded | [Security guide](security.md), *Sessions and passwords*; #237 |
 
 ## 📋 ADRs Without a Measurable Evaluation

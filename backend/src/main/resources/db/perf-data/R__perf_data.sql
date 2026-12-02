@@ -79,20 +79,20 @@ FROM generate_series(1, ${perf_incidents}) AS n;
 
 -- Places where incidents cluster. The first ones are the busiest: the city centre gets the most.
 DROP TABLE IF EXISTS perf_cluster;
-CREATE TEMPORARY TABLE perf_cluster (idx, longitude, latitude, street, neighborhood, district) AS
+CREATE TEMPORARY TABLE perf_cluster (idx, longitude, latitude, street) AS
 VALUES
-    (1, -4.4210, 36.7210, 'Calle Larios', 'Centro Histórico', 'Centro'),
-    (2, -4.4352, 36.7169, 'Avenida de Andalucía', 'La Aurora', 'Cruz de Humilladero'),
-    (3, -4.4778, 36.7172, 'Calle Navarro Ledesma', 'Teatinos', 'Teatinos-Universidad'),
-    (4, -4.4385, 36.6955, 'Calle Ayala', 'Huelin', 'Carretera de Cádiz'),
-    (5, -4.4030, 36.7190, 'Paseo de Reding', 'La Malagueta', 'Este'),
-    (6, -4.4247, 36.7393, 'Avenida Jorge Silvela', 'Ciudad Jardín', 'Ciudad Jardín'),
-    (7, -4.4330, 36.7260, 'Calle Trinidad', 'La Trinidad', 'Cruz de Humilladero'),
-    (8, -4.4280, 36.7330, 'Calle Martínez Maldonado', 'Miraflores de los Ángeles', 'Bailén-Miraflores'),
-    (9, -4.3644, 36.7211, 'Calle Bolivia', 'El Palo', 'Este'),
-    (10, -4.4370, 36.7430, 'Calle Doctor Gálvez Moll', 'La Palmilla', 'Palma-Palmilla'),
-    (11, -4.4810, 36.7420, 'Calle Lope de Rueda', 'Puerto de la Torre', 'Puerto de la Torre'),
-    (12, -4.5030, 36.6690, 'Calle Torremolinos', 'Churriana', 'Churriana');
+    (1, -4.4210, 36.7210, 'Calle Larios'),
+    (2, -4.4352, 36.7169, 'Avenida de Andalucía'),
+    (3, -4.4778, 36.7172, 'Calle Navarro Ledesma'),
+    (4, -4.4385, 36.6955, 'Calle Ayala'),
+    (5, -4.4030, 36.7190, 'Paseo de Reding'),
+    (6, -4.4247, 36.7393, 'Avenida Jorge Silvela'),
+    (7, -4.4330, 36.7260, 'Calle Trinidad'),
+    (8, -4.4280, 36.7330, 'Calle Martínez Maldonado'),
+    (9, -4.3644, 36.7211, 'Calle Bolivia'),
+    (10, -4.4370, 36.7430, 'Calle Doctor Gálvez Moll'),
+    (11, -4.4810, 36.7420, 'Calle Lope de Rueda'),
+    (12, -4.5030, 36.6690, 'Calle Torremolinos');
 
 -- Categories of V7, repeated by how often they are reported, the department that handles each,
 -- and a title for its incidents.
@@ -164,7 +164,7 @@ SELECT d.*,
        c.category_id, c.department_id, c.title AS category_title,
        k.longitude + (d.r_dx1 + d.r_dx2 + d.r_dx3 - 1.5) * 0.006 AS longitude,
        k.latitude + (d.r_dy1 + d.r_dy2 + d.r_dy3 - 1.5) * 0.005 AS latitude,
-       k.street, k.neighborhood, k.district
+       k.street
 FROM perf_draw d
 JOIN perf_category c ON c.idx = 1 + floor(d.r_category * 23)::int
 JOIN perf_cluster k ON k.idx = 1 + floor(d.r_cluster ^ 1.6 * 12)::int;
@@ -249,15 +249,16 @@ ORDER BY i.n;
 UPDATE perf_key x SET incident_key = n.id FROM incident n WHERE n.public_id = x.id;
 
 -- A few positions without accuracy, and a few places not resolved ("not available"). A resolved
--- address is stored as the address worker (#375) leaves it, 30 s after the report.
+-- address is stored as the address worker (#375) leaves it, 30 s after the report. The district and
+-- neighbourhood stay PENDING: the backend resolves them from the official boundaries (#59).
 INSERT INTO location (incident_id, coordinates, accuracy, address, neighborhood, district,
                       address_status, address_source, address_resolved_at)
 SELECT x.incident_key,
        ST_SetSRID(ST_MakePoint(i.longitude, i.latitude), 4326)::geography,
        CASE WHEN i.r_accuracy < 0.05 THEN NULL ELSE round((3 + i.r_accuracy * 40)::numeric, 1) END,
        CASE WHEN i.r_place < 0.08 THEN NULL ELSE format('%s, %s', i.street, 1 + floor(i.r_number * 150)::int) END,
-       CASE WHEN i.r_place < 0.08 THEN NULL ELSE i.neighborhood END,
-       CASE WHEN i.r_place < 0.08 THEN NULL ELSE i.district END,
+       NULL,
+       NULL,
        CASE WHEN i.r_place < 0.08 THEN 'UNAVAILABLE' ELSE 'AVAILABLE' END,
        CASE WHEN i.r_place < 0.08 THEN NULL ELSE 'OpenStreetMap' END,
        CASE WHEN i.r_place < 0.08 THEN NULL ELSE i.reported_at + interval '30 seconds' END

@@ -24,6 +24,8 @@ import org.springframework.data.jpa.domain.Specification;
  * @param reportedFrom only incidents reported at or after this instant; {@code null} for no limit
  * @param reportedTo only incidents reported before this instant; {@code null} for no limit
  * @param departmentIds only incidents whose active assignment is in one of these departments
+ * @param districts only incidents in one of these districts, by their official name (#59): an
+ *     incident whose district is not available never matches
  * @param text only incidents whose title or description contains it, ignoring case and accents
  *     (#266); {@code null} for no text search. It arrives trimmed and within its limits.
  */
@@ -34,6 +36,7 @@ public record IncidentFilter(
         Instant reportedFrom,
         Instant reportedTo,
         Set<UUID> departmentIds,
+        Set<String> districts,
         String text) {
 
     // The SQL functions of V21: search_text folds case and accents; search_pattern folds a searched
@@ -51,6 +54,7 @@ public record IncidentFilter(
         categoryIds = Set.copyOf(categoryIds);
         priorities = Set.copyOf(priorities);
         departmentIds = Set.copyOf(departmentIds);
+        districts = Set.copyOf(districts);
         if (reportedFrom != null && reportedTo != null && !reportedFrom.isBefore(reportedTo)) {
             throw new MalformedRequestException("reportedFrom must be earlier than reportedTo.");
         }
@@ -66,7 +70,8 @@ public record IncidentFilter(
                 || !priorities.isEmpty()
                 || reportedFrom != null
                 || reportedTo != null
-                || !departmentIds.isEmpty();
+                || !departmentIds.isEmpty()
+                || !districts.isEmpty();
     }
 
     /** The filters as one query condition; unrestricted when none is used. */
@@ -99,6 +104,13 @@ public record IncidentFilter(
         }
         if (!departmentIds.isEmpty()) {
             conditions.add(activelyAssignedToOneOf(departmentIds));
+        }
+        if (!districts.isEmpty()) {
+            // The column holds a name only while the district is AVAILABLE (V31), so a pending
+            // or outside one never matches.
+            conditions.add(
+                    (incident, query, cb) ->
+                            incident.get("location").get("district").in(districts));
         }
         if (text != null) {
             conditions.add(containsText(text));
