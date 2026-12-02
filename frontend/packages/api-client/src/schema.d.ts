@@ -2235,8 +2235,8 @@ export interface components {
          *     - `OUTSIDE_AREA`: the position is outside the municipality of Málaga, so there is no
          *       address to give.
          *     - `UNAVAILABLE`: there is no address: the source has no street at the position, refused
-         *       the request, or did not answer within a day of the report, or the incident was reported
-         *       before the addresses existed.
+         *       the request, or did not answer within a day of the report, resolving it failed
+         *       unexpectedly, or the incident was reported before the addresses existed.
          * @example AVAILABLE
          * @enum {string}
          */
@@ -2273,7 +2273,8 @@ export interface components {
          *     - `UNAVAILABLE`: there is no weather to give: no reading came before `WEATHER_MAX_DELAY`
          *       from the report, the incident is more than 6 km from every point of the grid, the
          *       source sent a weather code outside the mapping table or none for a step it never
-         *       sends again, or the incident was reported before the enrichment existed.
+         *       sends again, enriching it failed unexpectedly, or the incident was reported before the
+         *       enrichment existed.
          * @example COMPLETE
          * @enum {string}
          */
