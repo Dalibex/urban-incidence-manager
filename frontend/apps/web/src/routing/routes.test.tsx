@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { fakeApi, json, renderApp } from '../test-utils';
-import { PATHS } from './access';
+import { incidentPath, landingPath, PATHS } from './access';
 
 // The inbox loads its first page as soon as it opens.
 const EMPTY_PAGE = { content: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 } };
@@ -22,16 +22,81 @@ describe('routes', () => {
     expect(router.state.location.pathname).toBe(path);
   });
 
-  // #62, T5: a role that opens another role's route is redirected to its own screen.
+  // #62, T5: a role that opens another role's route sees "No access" at the same address, with a
+  // link to its own screen.
   it.each([
-    ['CITIZEN', PATHS.inbox, PATHS.useMobile, 'Use the UrbanPulse mobile app'],
-    ['MUNICIPAL_OPERATOR', PATHS.users, PATHS.inbox, 'Inbox'],
-    ['ANALYST', PATHS.workQueue, PATHS.reports, 'Reports'],
-  ] as const)('redirects a %s from %s to %s', async (role, path, landing, heading) => {
-    const router = renderApp(path, { role });
+    ['CITIZEN', PATHS.inbox],
+    ['MUNICIPAL_OPERATOR', PATHS.users],
+    ['ANALYST', PATHS.workQueue],
+  ] as const)(
+    'shows "No access" to a %s at %s, with a link to their screen',
+    async (role, path) => {
+      const router = renderApp(path, { role });
 
-    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeDefined();
-    expect(router.state.location.pathname).toBe(landing);
+      expect(await screen.findByRole('heading', { level: 1, name: 'No access' })).toBeDefined();
+      expect(router.state.location.pathname).toBe(path);
+      const link = screen.getByRole('link', { name: 'Go to your home screen' });
+      expect(link.getAttribute('href')).toBe(landingPath(role));
+    },
+  );
+
+  // #355: the auditor sees only the audit log; any other screen says "No access".
+  describe('for an auditor', () => {
+    const AUDITOR_API = () =>
+      fakeApi({
+        'GET /audit-entries': () =>
+          json(200, {
+            content: [],
+            page: { number: 0, size: 20, totalElements: 0, totalPages: 0 },
+          }),
+        'GET /categories': () => json(200, []),
+      });
+    const INCIDENT_ID = '3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e';
+
+    it('lands on the audit log and links only to it', async () => {
+      const router = renderApp(PATHS.home, { role: 'AUDITOR', fetch: AUDITOR_API() });
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Audit log' })).toBeDefined();
+      expect(router.state.location.pathname).toBe(PATHS.auditLog);
+      const nav = screen.getByRole('navigation', { name: 'Main' });
+      expect([...nav.querySelectorAll('a')].map((link) => link.textContent)).toEqual(['Audit log']);
+    });
+
+    it('shows "No access" at an address of another role, and leads back to the audit log', async () => {
+      const router = renderApp(PATHS.auditLog, { role: 'AUDITOR', fetch: AUDITOR_API() });
+      expect(await screen.findByRole('heading', { level: 1, name: 'Audit log' })).toBeDefined();
+
+      await router.navigate(PATHS.users);
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'No access' })).toBeDefined();
+      expect(router.state.location.pathname).toBe(PATHS.users);
+      const nav = screen.getByRole('navigation', { name: 'Main' });
+      expect([...nav.querySelectorAll('a')].map((link) => link.textContent)).toEqual(['Audit log']);
+
+      await userEvent.click(screen.getByRole('link', { name: 'Go to your home screen' }));
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Audit log' })).toBeDefined();
+      expect(router.state.location.pathname).toBe(PATHS.auditLog);
+    });
+
+    it('shows "No access" at an incident detail', async () => {
+      const router = renderApp(incidentPath(INCIDENT_ID), {
+        role: 'AUDITOR',
+        fetch: AUDITOR_API(),
+      });
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'No access' })).toBeDefined();
+      expect(router.state.location.pathname).toBe(incidentPath(INCIDENT_ID));
+    });
+  });
+
+  it('titles the tab "No access" for a role at the address of another role, with one title', async () => {
+    renderApp(PATHS.users, { role: 'MUNICIPAL_OPERATOR' });
+
+    await screen.findByRole('heading', { level: 1, name: 'No access' });
+
+    expect(document.title).toBe('No access · UrbanPulse');
+    expect(document.head.querySelectorAll('title')).toHaveLength(1);
   });
 
   it('sends a visitor without a session to sign in', async () => {

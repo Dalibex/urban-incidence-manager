@@ -58,7 +58,7 @@ class DemoDatasetIT {
      */
     private static final Map<String, DatasetRows> ROWS =
             Map.ofEntries(
-                    Map.entry("users", DatasetRows.withPrefix("e0000000-", 5)),
+                    Map.entry("users", DatasetRows.withPrefix("e0000000-", 6)),
                     Map.entry("incident", DatasetRows.withPrefix("e1000000-", 15)),
                     Map.entry("status_change", DatasetRows.withPrefix("e2000000-", 48)),
                     Map.entry("location", new DatasetRows(OF_THE_INCIDENTS, 15)),

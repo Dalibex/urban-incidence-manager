@@ -2,8 +2,9 @@ import type { Role } from '@urbanpulse/domain';
 import { useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 
+import { NoAccessPage } from '../pages/NoAccessPage';
 import { useSession } from '../session/SessionContext';
-import { PATHS, landingPath, routeAccess, type SignInReturn } from './access';
+import { PATHS, routeAccess, type SignInReturn } from './access';
 
 interface RequireRoleProps {
   roles: readonly Role[];
@@ -29,8 +30,8 @@ export function RequireRole({ roles }: RequireRoleProps) {
       return <Navigate to={PATHS.signIn} replace state={state} />;
     }
     case 'forbidden':
-      // A screen of another role sends the user to their own (#62, T5).
-      return <Navigate to={role ? landingPath(role, user?.id) : PATHS.signIn} replace />;
+      // The address stays: the page says the role cannot open it and links to the user's own screen.
+      return <NoAccessPage />;
     case 'allowed':
       return <Outlet />;
   }

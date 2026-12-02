@@ -155,6 +155,12 @@ button.primary {
   font-weight: var(--font-weight-semibold);
 }
 
+/* A table whose rows hold two lines, such as a record and the button under it: every row, and
+   every row of its skeleton, is two lines high, so nothing moves when the data arrives. */
+.table.twoLineRows td {
+  height: calc(2lh + 2 * var(--space-xs));
+}
+
 /* The rows of a skeleton are not rows yet: no hover, and a date line sits where the date will. */
 .skeleton {
   pointer-events: none;

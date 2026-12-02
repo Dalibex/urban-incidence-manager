@@ -162,6 +162,41 @@ class MfaPropertiesTest {
         assertThat(output).doesNotContain("MFA_REQUIRED_ROLES is empty");
     }
 
+    // #355: a list that forgets a staff role (here the auditor) says which one at start.
+    @Test
+    void warnsAtStartWhichStaffRoleTheListLeavesOut(CapturedOutput output) {
+        runner.withPropertyValues(
+                        "urbanpulse.security.mfa.encryption-key=" + KEY,
+                        "urbanpulse.security.mfa.required-roles="
+                                + "MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST")
+                .run(context -> assertThat(context).hasNotFailed());
+
+        assertThat(output)
+                .containsOnlyOnce("MFA_REQUIRED_ROLES leaves out [AUDITOR]")
+                .containsOnlyOnce("sign in without a second factor");
+    }
+
+    @Test
+    void doesNotWarnOfALeftOutRoleWhenEveryStaffRoleIsListed(CapturedOutput output) {
+        runner.withPropertyValues(
+                        "urbanpulse.security.mfa.encryption-key=" + KEY,
+                        "urbanpulse.security.mfa.required-roles="
+                                + "MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST,AUDITOR")
+                .run(context -> assertThat(context).hasNotFailed());
+
+        assertThat(output).doesNotContain("MFA_REQUIRED_ROLES leaves out");
+    }
+
+    @Test
+    void doesNotAddTheLeftOutWarningToTheEmptyListWarning(CapturedOutput output) {
+        runner.withPropertyValues(
+                        "urbanpulse.security.mfa.encryption-key=" + KEY,
+                        "urbanpulse.security.mfa.required-roles=")
+                .run(context -> assertThat(context).hasNotFailed());
+
+        assertThat(output).doesNotContain("MFA_REQUIRED_ROLES leaves out");
+    }
+
     private static MfaProperties properties(String key) {
         return new MfaProperties(
                 Set.of(Role.ADMINISTRATOR),

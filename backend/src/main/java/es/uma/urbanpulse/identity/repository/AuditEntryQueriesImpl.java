@@ -1,7 +1,8 @@
 package es.uma.urbanpulse.identity.repository;
 
 import es.uma.urbanpulse.identity.entity.AuditAction;
-import es.uma.urbanpulse.identity.entity.AuditLog;
+import es.uma.urbanpulse.identity.entity.AuditEntry;
+import es.uma.urbanpulse.identity.entity.AuditTargetType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
@@ -16,26 +17,31 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.query.QueryUtils;
 import org.springframework.data.support.PageableExecutionUtils;
 
-/** The Criteria API implementation of {@link AuditLogQueries}; it only reads. */
-class AuditLogQueriesImpl implements AuditLogQueries {
+/** The Criteria API implementation of {@link AuditEntryQueries}; it only reads. */
+class AuditEntryQueriesImpl implements AuditEntryQueries {
 
     private final EntityManager entityManager;
 
-    AuditLogQueriesImpl(EntityManager entityManager) {
+    AuditEntryQueriesImpl(EntityManager entityManager) {
         this.entityManager = entityManager;
     }
 
     @Override
-    public Page<AuditLog> findMatching(
-            Instant from, Instant to, UUID actorId, Set<AuditAction> actions, Pageable page) {
+    public Page<AuditEntry> findMatching(
+            Instant from,
+            Instant to,
+            UUID actorId,
+            Set<AuditAction> actions,
+            UUID incidentId,
+            Pageable page) {
         var cb = entityManager.getCriteriaBuilder();
 
-        var query = cb.createQuery(AuditLog.class);
-        var entry = query.from(AuditLog.class);
+        var query = cb.createQuery(AuditEntry.class);
+        var entry = query.from(AuditEntry.class);
         // The fetch join loads the actors with the page, so their names cost no query per row.
         entry.fetch("actor");
         query.select(entry)
-                .where(conditions(cb, entry, from, to, actorId, actions))
+                .where(conditions(cb, entry, from, to, actorId, actions, incidentId))
                 .orderBy(QueryUtils.toOrders(page.getSort(), entry, cb));
         var content =
                 entityManager
@@ -46,21 +52,22 @@ class AuditLogQueriesImpl implements AuditLogQueries {
 
         // Counted apart and without the fetch join, which a count query does not allow.
         var countQuery = cb.createQuery(Long.class);
-        var counted = countQuery.from(AuditLog.class);
+        var counted = countQuery.from(AuditEntry.class);
         countQuery
                 .select(cb.count(counted))
-                .where(conditions(cb, counted, from, to, actorId, actions));
+                .where(conditions(cb, counted, from, to, actorId, actions, incidentId));
         return PageableExecutionUtils.getPage(
                 content, page, () -> entityManager.createQuery(countQuery).getSingleResult());
     }
 
     private static Predicate[] conditions(
             CriteriaBuilder cb,
-            Root<AuditLog> entry,
+            Root<AuditEntry> entry,
             Instant from,
             Instant to,
             UUID actorId,
-            Set<AuditAction> actions) {
+            Set<AuditAction> actions,
+            UUID incidentId) {
         var conditions = new ArrayList<Predicate>();
         if (from != null) {
             conditions.add(
@@ -74,6 +81,10 @@ class AuditLogQueriesImpl implements AuditLogQueries {
         }
         if (actions != null && !actions.isEmpty()) {
             conditions.add(entry.get("action").in(actions));
+        }
+        if (incidentId != null) {
+            conditions.add(cb.equal(entry.get("targetType"), AuditTargetType.INCIDENT));
+            conditions.add(cb.equal(entry.get("targetId"), incidentId));
         }
         return conditions.toArray(Predicate[]::new);
     }

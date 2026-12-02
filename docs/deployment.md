@@ -101,17 +101,19 @@ Three Compose networks keep each service to what it needs ([ADR-0011](adr/0011-d
 
 Neither the backend nor the database can reach the internet. The backend calls Open-Meteo
 ([ADR-0018](adr/0018-weather-and-traffic-providers.md)), Nominatim
-([ADR-0002](adr/0002-open-street-map.md)) and, with `STORAGE_PROVIDER=cloudinary`, Cloudinary
-([ADR-0027](adr/0027-evidence-in-an-external-image-service.md)) through `egress-proxy`, a Squid
-forward proxy built from `egress-proxy/`: it lets the backend's address, and the addresses of the
-processes that read or write the photos (`generate-thumbnails`, `copy-evidence`, `clean-evidence`), open an HTTPS tunnel to the hosts of `egress-proxy/squid.conf` (today
-`api.open-meteo.com`, `nominatim.openstreetmap.org`, `api.cloudinary.com` and `res.cloudinary.com`)
-and refuses everything else with `403`.
+([ADR-0002](adr/0002-open-street-map.md)), the Málaga open data portal
+([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)) and, with `STORAGE_PROVIDER=cloudinary`,
+Cloudinary ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md)) through `egress-proxy`,
+a Squid forward proxy built from `egress-proxy/`: it lets the backend's address, and the addresses
+of the processes that read or write the photos (`generate-thumbnails`, `copy-evidence`,
+`clean-evidence`), open an HTTPS tunnel to the hosts of `egress-proxy/squid.conf` (today
+`api.open-meteo.com`, `nominatim.openstreetmap.org`, `datosabiertos.malaga.eu`,
+`api.cloudinary.com` and `res.cloudinary.com`) and refuses everything else with `403`.
 TLS goes end to end, so the proxy only sees the host name. Its log, in `docker compose logs
 egress-proxy`, has one line per tunnel: `TCP_DENIED/403` for a refused one, at once, and
 `TCP_TUNNEL/200` for an allowed one when it closes, which can be minutes later because the backend
 keeps the connection open to reuse it. A refused tunnel is what to look for if the weather or the
-address of new incidents stops arriving. Adding an external source is one more `dstdomain -n` line in
+address of new incidents stops arriving, or if the backend logs that the polygons were not checked. Adding an external source is one more `dstdomain -n` line in
 `squid.conf`, in its own pull request. The `lint` job of the CI fails if a service changes networks
 or if the addresses below disagree, and the `build` job if the proxy lets anything else out.
 
@@ -185,7 +187,7 @@ while you create the first administrator).
 | `BACKEND_PORT` | `8080` | — | | `backend` | Port on your machine, development only; inside the container the API always listens on 8080 |
 | `JWT_SECRET` | empty | empty | ✓ | `backend` | Signs the access tokens, at least 32 bytes ([security guide](security.md)). The backend does not start without it |
 | `MFA_ENCRYPTION_KEY` | empty | empty | ✓ | `backend` | Encrypts the TOTP secrets of the second factor: 32 random bytes in Base64 (`openssl rand -base64 32`). The backend does not start without it. Losing or changing it makes every staff user enrol again ([security guide](security.md#-second-factor)) |
-| `MFA_REQUIRED_ROLES` | the four staff roles | the four staff roles | | `backend` | Roles that need the second factor, separated by commas. Empty turns it off: only on a developer's machine |
+| `MFA_REQUIRED_ROLES` | the five staff roles | the five staff roles | | `backend` | Roles that need the second factor, separated by commas. Empty turns it off: only on a developer's machine |
 | `MFA_ISSUER` | `UrbanPulse` | `UrbanPulse` | | `backend` | Name the authenticator app shows next to the account |
 | `JWT_ACCESS_TOKEN_TTL` | `PT15M` | `PT15M` | | `backend` | Lifetime of an access token |
 | `REFRESH_TOKEN_TTL` | `P14D` | `P14D` | | `backend` | Lifetime of a refresh token |
@@ -215,6 +217,10 @@ while you create the first administrator).
 | `WEATHER_MAX_DELAY` | `PT1H` | `PT1H` | | `backend` | From this age of the report on, the current weather no longer stands for the weather at the report, and the incident's weather is `UNAVAILABLE` |
 | `ADDRESS_ENRICHMENT_ENABLED` | `true` | `true` | | `backend` | Turns the address worker (#375) and the address search of the mobile app (#179) on or off, so that off nothing is sent to OpenStreetMap. Off, reports are still created and their address stays `PENDING`, and `GET /places` answers `503` `GEOCODING_UNAVAILABLE`: the citizen places the pin by hand. When it is turned on again, the pending addresses older than a day become `UNAVAILABLE` |
 | `NOMINATIM_PROXY` | empty: the backend calls Nominatim directly | `http://egress-proxy:3128`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | The forward proxy for the calls to Nominatim (*Networks*). In the deployment, without it the addresses stay pending |
+| `OPEN_DATA_BASE_URL` | `https://datosabiertos.malaga.eu` | `https://datosabiertos.malaga.eu` | | `backend` | Where the Málaga open data portal answers, for the district and neighbourhood polygons ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md), [datasets](datasets.md#-district-and-neighbourhood-polygons)). No key is needed; the tests point it to a fake server. The same rules as `OPEN_METEO_BASE_URL`, or the backend does not start. The backend trusts only the root of the FNMT for this host, the one its certificate comes from |
+| `OPEN_DATA_PROXY` | empty: the backend downloads directly | `http://egress-proxy:3128`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | The forward proxy for the downloads of the polygons (*Networks*), with the same rules as `OPEN_METEO_PROXY`. In the deployment, without it the polygons are never loaded |
+| `OPEN_DATA_REFRESH_INTERVAL` | `P7D` | `P7D` | | `backend` | How old the last successful check of a file of polygons may be before it is checked again. The backend looks every hour, at startup too, so a file with no copy, or whose check failed, is tried again within the hour |
+| `OPEN_DATA_TIMEOUT` | `PT30S` | `PT30S` | | `backend` | Connection and read timeout of each download of the polygons |
 | `SERVER_FORWARD_HEADERS_STRATEGY` | not set | `native`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | The backend takes the client address and the public address from the `X-Forwarded-*` headers that nginx writes, only from nginx's fixed address (`SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES`; [security guide](security.md#rate-limits)). Never set it in development, where clients reach the backend directly and could forge them |
 | `SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES` | not set | `10\.203\.217\.10`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | The only peer whose `X-Forwarded-*` headers the backend takes: the address of `web` on `internal`, as a regular expression with its dots escaped (*Networks*). Any other peer keeps its own address. The `lint` job fails if it is not the `ipv4_address` of `web`. Not needed in development, where the backend reads no forwarded header |
 | `LOGGING_STRUCTURED_FORMAT_CONSOLE` | not set from the IDE or `./mvnw`: plain text; `ecs`, fixed in `backend/docker-compose.yaml` | `ecs`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | Format of the backend's log on stdout. `ecs` writes one JSON object per line, with `requestId` and `incidentId` ([ADR-0030](adr/0030-structured-logs.md)), which Alloy sends to Loki in the `observability` profile; not set, Spring Boot writes plain text, easier to read in a terminal |
@@ -626,11 +632,23 @@ To delete only the database and keep the rest, stop the containers with `docker 
   ([database guide](database.md)). Back up first (*Back Up and Restore*) when the update brings
   migrations.
 - Going back to an older `web` image is always safe: nginx has no migrations and keeps no data.
+- Read the *Upgrade step* lines of the [CHANGELOG](../CHANGELOG.md) for every version you pass.
+  Your `.env` keeps its old values: a new default in `.env.example` does not reach it.
+
+> [!WARNING]
+> Updating to the first version after v0.3.0: add `AUDITOR` to `MFA_REQUIRED_ROLES` in your `.env`
+> (for example `MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST,AUDITOR`). A list copied from an
+> older `.env.example` leaves it out, and the auditor then signs in without the second factor. The
+> backend warns at start while a staff role is missing.
 
 > [!IMPORTANT]
 > Going back to an older backend image does not undo its migrations: the database keeps the newer
 > schema, and an older backend may not start on it. Locally, reset the database; anywhere else, roll
 > forward with a new migration, or restore the backup taken before the update.
+
+> [!WARNING]
+> Before you roll back to v0.3.0 or older, change the role of every auditor: those versions cannot
+> read the role `AUDITOR`.
 
 ## 🛟 Restarts and Logs
 
