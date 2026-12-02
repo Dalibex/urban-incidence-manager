@@ -25,6 +25,7 @@ How each role uses UrbanPulse: where to sign in, what each screen shows and what
 | [Technician](#-technician-web) | Web | Built | The work queue, and accepting and resolving incidents |
 | [Administrator](#-administrator-web) | Web | Built | The users and the audit log |
 | [Analyst](#-analyst-web) | Web | Built | The operational reports and their CSV |
+| [Auditor](#-auditor-web) | Web | Partial | The audit log, its filters and the *No access* page |
 | [Keeping This Guide Up to Date](#-keeping-this-guide-up-to-date) | — | — | When and how this guide changes |
 
 ## 🚪 Before You Start
@@ -62,6 +63,10 @@ Both apps ask for the email and the password. After signing in, each role lands 
 | Technician | *Work queue* |
 | Administrator | *Users* |
 | Analyst | *Reports* |
+| Auditor (web) | *Audit log* |
+
+A screen that your role cannot open, reached by its address or a saved link, shows *No access* at
+the same address, with the link *Go to your home screen*, which leads to the screen your role lands on.
 
 What the sign-in messages mean:
 
@@ -146,22 +151,27 @@ If the email already has an account, the app says so: sign in instead.
 
 ### Report an incident
 
-1. Open the *New* tab. The first time, the phone asks whether UrbanPulse may use your location.
-   If you allow it, the map above the form opens on your position; if you refuse it, or the phone
-   cannot read your position or find it within 15 seconds, it opens on the centre of Málaga and
-   says why. You can report either way, but without your position you have to move the map to the
-   incident first: the centre of Málaga is only where the map starts, and *Submit* stays disabled
-   until you move it. *Open settings* lets you allow the location later: when you come back to the
-   app, it reads your position.
+1. Open the *New* tab. The first time, the phone asks whether UrbanPulse may use your location,
+   and the screen says why: only to put the pin on the incident you report. If you allow it, the
+   map above the form opens on your position; if you refuse it, or the phone cannot read your
+   position or find it within 15 seconds, it opens on the centre of Málaga and says why. You can
+   report either way, but without your position you have to move the map to the incident first:
+   the centre of Málaga is only where the map starts, and *Send report*, at the bottom of the
+   screen, stays disabled and says *Move the map to put the pin on the incident.* until you move
+   it. *Open settings* lets you allow the location later: when you come back to the app, it reads
+   your position.
 2. Move the map until the pin in its centre points to the incident. The map stays inside the area
-   of Málaga it covers. Under the map, *Your GPS position* shows the accuracy the phone reported
-   (for example *Accuracy: 12 m*; outdoors it is usually a few metres, indoors much worse). Once
-   you move the map it says *Position chosen on the map*, and no accuracy is sent with the report.
-   *Use my position* reads your position again and puts the pin back on it. A position the phone
-   finds after you moved the map, which indoors can take up to 15 seconds, does not move the pin,
-   even if you had tapped *Use my position* before moving it: tap it again. If your position is
-   outside that area, the map stops at its border and says so: *Submit* stays disabled until you
-   move the map to the incident.
+   of Málaga it covers. Under the map, the app says the pin is on your GPS position and how
+   accurate the phone said it is (for example *accurate to about 12 m*; outdoors it is usually a
+   few metres, indoors much worse), or that the phone did not say. Once you move the map it says
+   *You placed the pin on the map.*, and no accuracy is sent with the report; a screen reader
+   announces where the pin is, by its coordinates (*Pin placed at 36.7196, -4.4214.*), or by the
+   name of the address you chose in the search. *Use my position* reads your position again and
+   puts the pin back on it. A position the phone finds after you moved the map, which indoors can
+   take up to 15 seconds, does not move the pin, even if you had tapped *Use my position* before
+   moving it: tap it again. If your position is outside that area, the map stops at its border and
+   says so: *Send report* stays disabled until you move the map to the incident. With *Reduce
+   Motion* on, the map jumps to your position instead of gliding there.
 
    Instead of panning, you can write the street in *Search an address in Málaga* above the map
    (for example *Calle Larios 5*) and tap *Search*, or the search key of the keyboard: it searches
@@ -170,24 +180,28 @@ If the email already has an account, the app says so: sign in instead.
    Málaga. If nothing matches, after too many searches in a minute, or when the search is not
    available, it says so: move the map by hand, the report does not need the search.
 3. Write a **title** (a short summary) and a **description** (what happens and where). Both are
-   required.
+   required: a field left empty says so when you leave it or when you send the report.
 4. Choose a **category** if one fits. It is optional: staff classify the report if you leave it
-   empty. If the categories cannot be loaded, you can still report without one.
-5. Tap *Submit*. The app confirms that the incident was reported and offers *Add photos* or
-   *My reports*.
+   as *None*. If the categories cannot be loaded, you can still report without one, or tap
+   *Try again*.
+5. Tap *Send report*. While it is sent the button says *Sending…* and a second tap does nothing.
+   Once the server has saved it, the form gives way to *Report sent.* and what happens next, with
+   *Add photos*, *See my reports* and *Report another incident*, which opens an empty form.
+   If you leave the *New* tab after sending, you find that empty form when you come back.
 
 If the map cannot load, a notice replaces it and *Try again* loads it again. Meanwhile the report
-uses your GPS position; without it, *Submit* stays disabled until your position is back, or until
-the map is back and you move it to the incident. What you wrote is kept.
+uses your GPS position; without it, *Send report* stays disabled and says
+*The report needs the map or your GPS position.* until your position is back, or until the map is
+back and you move it to the incident. What you wrote is kept.
 
 If the server cannot be reached, or does not answer (the app waits up to 30 seconds for each
-request), the app says *UrbanPulse cannot be reached. Check your connection and try again.* and
-keeps what you wrote, so you can tap *Submit* again. If the server had kept the report and only its
-answer was lost, tapping *Submit* again without changing it confirms that same report: it appears
-once in *My reports*. If you change the report before submitting it again, it is sent as a new
-report, so the first one, if it was kept, may also be in *My reports*.
+request), the app says that the report was not sent and that what you wrote is kept, so you can
+tap *Send report* again. If the server had kept the report and only its answer was lost, sending it
+again without changing it confirms that same report: it appears once in *My reports*. If you change
+the report before sending it again, it is sent as a new report, so the first one, if it was kept,
+may also be in *My reports*.
 
-The report is saved as soon as you submit it. Photos are optional, and a photo that cannot be
+The report is saved as soon as you send it. Photos are optional, and a photo that cannot be
 uploaded never loses the report.
 
 ### Add photos to a report
@@ -196,18 +210,26 @@ You can add photos while the report is waiting for review: right after sending i
 in the confirmation), or later with *Add photos* in its detail. Once the city council reviews the
 report, the button disappears.
 
+The screen says how many photos the report already has, and the buttons stay at the bottom of the
+screen.
+
 1. Tap *Take a photo* or *Choose from gallery*. The first time you take a photo, the phone asks
    whether UrbanPulse may use the camera. If you refuse, the screen offers *Open settings*; the
    gallery still works.
-2. Check the photo and tap *Upload photo*. The bar shows how much has been sent. The app makes the
-   photo smaller before sending it, so it uploads faster.
-3. Uploaded photos appear under *Uploaded photos*. Repeat for more photos, up to the limit of the
-   report.
+2. The photo uploads as soon as you choose it, in a row of its own with its thumbnail: *Waiting…*
+   while another photo uploads, then *Uploading…* with the percentage and a bar, and *Uploaded*.
+   The app makes the photo smaller before sending it, so it uploads faster. You can choose more
+   photos while one uploads: they go one after the other. If you leave the screen before they are
+   all uploaded, the app asks first: *Leave* drops the photos still waiting and lets the one being
+   uploaded go on without showing whether it worked, and *Stay* keeps the screen.
+3. When the report has as many photos as it can take, the buttons give way to
+   *This report already has the most photos it can have.*
 
 If the connection fails, the app tries again on its own a couple of times. If it still cannot
-upload the photo, it tells you that your report is saved without it, and *Try again* sends the same
-photo again; it is never stored twice. A photo that is too large, is not a JPEG, PNG or WebP image,
-or goes over the limit of the report is refused with its reason.
+upload the photo, its row says that your report is saved without it, and *Try again* sends the same
+photo again; it is never stored twice. A photo that is refused for another reason, such as being
+too large, says why and offers *Remove*. If the city council reviews the report while you add
+photos, the screen says that photos can no longer be added.
 
 The report is accepted even when the address, neighbourhood or district cannot be worked out at
 that moment. The district and neighbourhood come with the report, from the official boundaries of
@@ -226,7 +248,10 @@ Málaga*, and an address that cannot be found says *Not available*.
 - **Closed:** finished, either closed or rejected.
 
 A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
-a small version of it, so it loads quickly on a slow connection. Scroll down to load more. Tap a report to see:
+a small version of it, so it loads quickly on a slow connection. Scroll down to load more, and
+pull down to refresh. With no open reports, the list says so and offers *Report an incident*. If
+the list cannot be refreshed, it keeps the reports it has and says when they were loaded, and
+whether UrbanPulse could not be reached. Tap a report to see:
 
 - **Details:** its category (*Not set yet* when nobody has classified it), when it was reported,
   when it was last updated and, once closed, when it was closed.
@@ -236,8 +261,9 @@ a small version of it, so it loads quickly on a slow connection. Scroll down to 
   contributors* under it, the source it comes from, or why there is none: *Looking up the address…* or *outside Málaga*. While it is
   being looked up, the report checks again on its own for two minutes; then it says *The address
   has not arrived yet. Pull down to check again.*
-- **History:** a timeline of each change of status, oldest first, with its date and time. Your
-  report shows as yours (*You*) and every other change as the *City council*'s. A rejection shows
+- **History:** a timeline of each change of status, oldest first, with its date and time, each
+  marked with the icon and colour of its status, as at the top of the report. Your report shows
+  as yours (*You*) and every other change as the *City council*'s. A rejection shows
   its **reason**. When the city needs more details, the entry shows a *Message from the city
   council*.
 - **Photos:** the photos you uploaded, oldest first, after the location; a report without photos
@@ -247,6 +273,9 @@ a small version of it, so it loads quickly on a slow connection. Scroll down to 
   *Try again*, and one that was removed says *This photo is no longer available.* Pulling down to
   refresh tries the photos that failed again. Photos added by the city council's staff are not
   shown to you.
+
+A report that was removed, or that is not yours, says *This report was not found* with *Back to
+my reports*. A report that cannot be refreshed stays on screen and says when it was loaded.
 
 You only see what the city shares with you: internal notes of the staff, priorities and who made
 each change are not shown to citizens.
@@ -638,9 +667,11 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   replaced and the one it set, in words (*Role: Technician → Municipal operator*, *Category: none
   → Street lighting*). Names and incident titles are the current ones; a record that no longer
   exists says so, and so does a category that was deactivated. An incident links to its detail.
+  - The log opens on the last 30 days, today included (see *Audit log* in [Auditor](#-auditor-web)).
   - If the list cannot be read again, it stays on screen under a notice with *Try again*.
   - Filter by one or several actions and by days (both included, in Málaga time). Click an
     actor's name to see only their entries; the chip in the filter bar removes that filter.
+    *Show only this incident*, on a row about an incident, does the same for that incident.
   - The filters and the page stay in the address, so reloading or going back keeps them.
   - The log is read-only: nobody can change or delete an entry.
 - **Reports:** the same screen as the analyst's, see [Analyst](#-analyst-web).
@@ -674,6 +705,27 @@ If the days are not valid, nothing is asked and a message says why under the day
 before the first one or makes the period longer than 366 days. If the report or the file cannot be
 loaded, the page says so: *Try again* reloads the report, and *Download CSV* can be chosen again; no
 file is saved when the download fails.
+
+## 🔍 Auditor (Web)
+
+The menu shows *Audit log*, where you land. It is the only screen of this role: the address of any
+other screen shows *No access*, with *Go to your home screen*, which leads back to the audit log. The
+auditor only reads: nothing on the screen changes a record.
+
+- **Audit log:** the same list as the administrator's (see [Administrator](#-administrator-web)),
+  with the entries of the incidents: each status change, assignment, request for information and
+  comment, with who made it and when, and whether a reason was given, never the reason, the team
+  or the text of a comment.
+  - It opens on the last 30 days, today included, with those days in *From* and *To*, and a note
+    under the title says so. To see older entries, choose an earlier *From*: the *To* you see stays
+    as it is, and the same happens with *From* when you choose a *To*. *Clear filters* goes back to
+    the last 30 days.
+  - *Show only this incident*, on a row about an incident, shows the whole history of that
+    incident, from its creation, unless *From* or *To* is set; the chip *Incident* in the filter bar removes
+    the filter.
+  - An incident appears as its title, not as a link: the auditor cannot open its detail.
+  - Filter by actions, including *Incident status changed*, *Incident assigned*, *Information
+    requested* and *Comment added*, and by actor, as the administrator does.
 
 ## 📝 Keeping This Guide Up to Date
 

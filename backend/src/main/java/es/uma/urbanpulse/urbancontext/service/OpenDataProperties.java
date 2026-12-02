@@ -1,5 +1,6 @@
 package es.uma.urbanpulse.urbancontext.service;
 
+import es.uma.urbanpulse.shared.web.OutboundUrls;
 import java.net.URI;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -18,7 +19,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param refreshInterval how old the last successful check of a file may be before it is checked
  *     again ({@code OPEN_DATA_REFRESH_INTERVAL})
  * @param timeout connection and read timeout of each download ({@code OPEN_DATA_TIMEOUT}). The read
- *     timeout applies to the wait for the answer, not to the whole body
+ *     timeout covers the whole answer, its body included: Spring closes the body when it runs out
+ *     (JdkClientHttpRequestFactory), so it bounds each download
  */
 @ConfigurationProperties("urbanpulse.open-data")
 public record OpenDataProperties(
@@ -26,8 +28,20 @@ public record OpenDataProperties(
 
     public OpenDataProperties {
         OutboundUrls.requireSafeBaseUrl(baseUrl, "urbanpulse.open-data.base-url");
-        proxy = OutboundUrls.optionalProxy(proxy, "urbanpulse.open-data.proxy");
-        OutboundUrls.requirePositive(refreshInterval, "urbanpulse.open-data.refresh-interval");
-        OutboundUrls.requirePositive(timeout, "urbanpulse.open-data.timeout");
+        // An unset OPEN_DATA_PROXY reaches the binder as an empty string.
+        if (proxy != null && proxy.toString().isBlank()) {
+            proxy = null;
+        }
+        if (proxy != null) {
+            OutboundUrls.requireProxy(proxy, "urbanpulse.open-data.proxy");
+        }
+        requirePositive(refreshInterval, "urbanpulse.open-data.refresh-interval");
+        requirePositive(timeout, "urbanpulse.open-data.timeout");
+    }
+
+    private static void requirePositive(Duration value, String name) {
+        if (value == null || value.isNegative() || value.isZero()) {
+            throw new IllegalArgumentException(name + " must be a positive duration");
+        }
     }
 }

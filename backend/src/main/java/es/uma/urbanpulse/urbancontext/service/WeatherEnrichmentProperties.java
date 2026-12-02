@@ -1,5 +1,6 @@
 package es.uma.urbanpulse.urbancontext.service;
 
+import es.uma.urbanpulse.shared.web.OutboundUrls;
 import java.net.URI;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -31,16 +32,30 @@ public record WeatherEnrichmentProperties(
         Duration openMeteoTimeout,
         Duration maxDelay) {
 
+    private static final String BASE_URL = "urbanpulse.weather.open-meteo-base-url";
+    private static final String PROXY = "urbanpulse.weather.open-meteo-proxy";
+
     public WeatherEnrichmentProperties {
         // The worker sends the position of reports to this address.
-        OutboundUrls.requireSafeBaseUrl(openMeteoBaseUrl, "urbanpulse.weather.open-meteo-base-url");
-        openMeteoProxy =
-                OutboundUrls.optionalProxy(openMeteoProxy, "urbanpulse.weather.open-meteo-proxy");
-        OutboundUrls.requirePositive(interval, "urbanpulse.weather.interval");
-        OutboundUrls.requirePositive(openMeteoTimeout, "urbanpulse.weather.open-meteo-timeout");
-        OutboundUrls.requirePositive(maxDelay, "urbanpulse.weather.max-delay");
+        OutboundUrls.requireSafeBaseUrl(openMeteoBaseUrl, BASE_URL);
+        // An unset OPEN_METEO_PROXY reaches the binder as an empty string.
+        if (openMeteoProxy != null && openMeteoProxy.toString().isBlank()) {
+            openMeteoProxy = null;
+        }
+        if (openMeteoProxy != null) {
+            OutboundUrls.requireProxy(openMeteoProxy, PROXY);
+        }
+        requirePositive(interval, "urbanpulse.weather.interval");
+        requirePositive(openMeteoTimeout, "urbanpulse.weather.open-meteo-timeout");
+        requirePositive(maxDelay, "urbanpulse.weather.max-delay");
         if (batchSize < 1) {
             throw new IllegalArgumentException("urbanpulse.weather.batch-size must be at least 1");
+        }
+    }
+
+    private static void requirePositive(Duration value, String name) {
+        if (value == null || value.isNegative() || value.isZero()) {
+            throw new IllegalArgumentException(name + " must be a positive duration");
         }
     }
 }

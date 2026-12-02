@@ -156,8 +156,9 @@ Every operation lists the shared responses that can really happen, with `$ref`:
 | 409 | `#/components/responses/Conflict` | The operation changes state that can conflict (status transitions, stale version, unique values) |
 | 413 | `#/components/responses/ContentTooLarge` | The operation receives a file with a size limit |
 | 422 | `#/components/responses/UnprocessableEntity` | The operation has a body whose data is validated (blank title, coordinates out of range, short password), or query values that are readable but not valid together (a report period over 366 days); `errors` lists every invalid field |
-| 429 | `#/components/responses/TooManyRequests` | The operation is rate limited (`createSession`, `createPasswordChange`, `createRegistration`, `createMfaVerification` and `listPlaces`) |
+| 429 | `#/components/responses/TooManyRequests` | The operation is rate limited (`createSession`, `createPasswordChange`, `createRegistration`, `createMfaVerification`, `listPlaces`, `getAttachmentContent` and `getAttachmentThumbnail`) |
 | 500 | `#/components/responses/InternalServerError` | Every operation |
+| 503 | `#/components/responses/StorageUnavailable` | The operation reads or writes a photo in the storage (`createIncidentAttachment`, `getAttachmentContent`, `getAttachmentThumbnail`) |
 
 `400` means "I cannot read this request"; `422` means "I can read it, but the data is not valid". A form shows `422` errors next to each field; a `400` is a client bug.
 
@@ -178,7 +179,7 @@ Do not define a new error body. If an error needs extra information, add an opti
 | `EMAIL_ALREADY_EXISTS` | 409 | `createRegistration`, `createUser` | An account with this email exists |
 | `INVALID_CREDENTIALS` | 401 | `createSession`, `createPasswordChange` | Wrong email or password (the same for both, so emails are not revealed) |
 | `ACCOUNT_DISABLED` | 403 | `createSession`, `createPasswordChange`, `createMfaVerification` | Right credentials, disabled account |
-| `TOO_MANY_ATTEMPTS` | 429 | `createSession`, `createRegistration`, `createPasswordChange`, `createMfaVerification`, `listPlaces` | Rate limited; see `Retry-After` |
+| `TOO_MANY_ATTEMPTS` | 429 | `createSession`, `createRegistration`, `createPasswordChange`, `createMfaVerification`, `listPlaces`, `getAttachmentContent`, `getAttachmentThumbnail` | Rate limited; see `Retry-After` |
 | `INVALID_REFRESH_TOKEN` | 401 | `refreshSession` | Unknown, expired, revoked or reused refresh token, or a staff session opened without the second factor: sign in again |
 | `INVALID_TRANSITION` | 409 | Lifecycle actions (Sprint 2) | The transition is not allowed (ADR-0020) |
 | `CONCURRENT_MODIFICATION` | 409 | Lifecycle actions and `updateIncident` (Sprint 2) | The incident changed since the client read its `version`: reload it and decide again (ADR-0020) |
@@ -192,12 +193,13 @@ Do not define a new error body. If an error needs extra information, add an opti
 | `MFA_ALREADY_ENROLLED` | 409 | `createMfaEnrollment` | The account already has a second factor: send a code instead |
 | `MFA_LOCKED` | 403 | `createMfaVerification` | Too many consecutive wrong codes (100): no code is checked until an administrator resets the second factor (`createUserMfaReset`) |
 | `GEOCODING_UNAVAILABLE` | 503 | `listPlaces` | The address search provider is down or too slow: place the pin by hand |
+| `STORAGE_UNAVAILABLE` | 503 | `createIncidentAttachment`, `getAttachmentContent`, `getAttachmentThumbnail` | The storage of the photos is down, too slow or limiting the calls: nothing was stored; try again after `Retry-After` |
 
 Add a row in the same PR that introduces a new code.
 
 ### Request id
 
-Every response carries an `X-Request-ID` header (`components.headers.XRequestId`), and every `Problem` repeats it as `traceId`. The backend writes the same id at the start of every log line of the request, so a user who reports an error with its `traceId` leads straight to its log lines (Twelve-Factor XI).
+Every response carries an `X-Request-ID` header (`components.headers.XRequestId`), and every `Problem` repeats it as `traceId`. The backend writes the same id in every log line of the request: as the `requestId` field of each JSON line in a container ([ADR-0030](adr/0030-structured-logs.md)), and at the start of the line in the plain text of the IDE. So a user who reports an error with its `traceId` leads straight to its log lines (Twelve-Factor XI).
 
 - A client may send its own `X-Request-ID`, for example to follow one action across its retries. It is kept only when it has 1 to 64 letters, digits, `.`, `_` or `-`; any other value (spaces, line breaks, too long, empty) is replaced by a generated id, and is never echoed or logged.
 - Without one, the backend generates 32 hexadecimal characters.
@@ -208,7 +210,7 @@ Every response carries an `X-Request-ID` header (`components.headers.XRequestId`
 ### Retries of a report
 
 `createIncident` is the one operation whose retry must not repeat its effect: a citizen on a weak
-connection taps *Submit* again when the answer is lost, and a second incident would reach the
+connection taps *Send report* again when the answer is lost, and a second incident would reach the
 operators (#289). It takes an optional `Idempotency-Key` header
 (`components.parameters.IdempotencyKey`):
 
@@ -236,7 +238,7 @@ Every listing is paginated, so no query runs without a limit (AGENTS.md, section
 
 - **Parameters** `page` (0-based, default 0), `size` (default 20, maximum 100) and `sort` (`property,asc|desc`), as `#/components/parameters/Page`, `Size` and `Sort`. A `size` over 100 returns `400`; the backend never reduces it silently. So does a `page` that starts past item 2,147,483,647 (`page` times `size`), the last one a query can skip to.
 - **Response** with `content` (the items) and `page` (`#/components/schemas/PageMetadata`: `number`, `size`, `totalElements`, `totalPages`). This is the shape Spring Data produces with `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)`.
-- **Sorting.** Each listing documents the properties it accepts and its default in its `description`. The backend always adds `id` as the last criterion, so the order is stable and no item appears on two pages. A listing with a single order, such as `listTechnicians`, `listIncidentStatusChanges` and `listIncidentLocations`, takes no `sort`: it is an unknown parameter and returns `400`.
+- **Sorting.** Each listing documents the properties it accepts and its default in its `description`. The backend always adds `id` as the last criterion, so the order is stable and no item appears on two pages. A listing with a single order, such as `listTechnicians`, `listIncidentStatusChanges` and `listIncidentLocations`, takes no `sort`: it is an unknown parameter and returns `400`. For `listAuditEntries` that `id` is the public id of the entry, unique across the three tables the entries come from.
 - **Filters** use the name of the property they filter (`status`, `categoryId`, `priority`), repeatable for several values (`?status=REPORTED&status=VALIDATED`). Date ranges are `reportedFrom` / `reportedTo`, UTC instants. Only the parameters the contract declares as arrays repeat: any other one sent twice (`?page=0&page=5`) returns `400`.
 
 Only the lists that do not grow with the use of the system return a plain array without pagination, and their `description` says why. They are not bulk reads, for the client to confirm in DD-001 (#412):
@@ -274,7 +276,7 @@ An operation agreed ahead (see [What the Contract Defines](#-what-the-contract-d
          description: |
            The incident, if the user may see it.
            Roles: `CITIZEN` (own incidents), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-           `ADMINISTRATOR`. `ANALYST` gets `403`.
+           `ADMINISTRATOR`. `ANALYST` and `AUDITOR` get `403`.
          parameters:
            - $ref: "#/components/parameters/IncidentId"
          responses:

@@ -12,6 +12,15 @@ export function isTransient(failure: ApiFailure): boolean {
 }
 
 /**
+ * Whether the citizen may send the same file again by hand: a failure that may pass on its own, or
+ * a `429`, which passes once the citizen waits. Automatic retries stay with {@link isTransient}:
+ * retrying a `429` at once would only meet the same limit.
+ */
+export function canRetryByHand(failure: ApiFailure): boolean {
+  return isTransient(failure) || (failure.kind === 'problem' && failure.status === 429);
+}
+
+/**
  * Runs `attempt` until it succeeds, fails with a failure that will not pass on its own, or the
  * retries run out. Repeating an upload is safe: the API stores the same content once.
  */

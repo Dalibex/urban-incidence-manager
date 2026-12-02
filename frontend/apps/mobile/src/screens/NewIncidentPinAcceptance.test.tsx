@@ -4,9 +4,11 @@ import { createApiClient, type SessionTokens } from '@urbanpulse/api-client';
 import * as Location from 'expo-location';
 import { Alert, AppState, type AppStateStatus } from 'react-native';
 
+import { PLACED_BY_HAND } from '../components/LocationIndicator';
+
 import type { MainTabsParamList } from '../navigation/MainTabs';
 import { renderWithQueries } from '../test-utils';
-import { NewIncidentScreen } from './NewIncidentScreen';
+import { NewIncidentScreen, REPORT_SENT, SEND_REPORT } from './NewIncidentScreen';
 
 // Acceptance tests of #181 for the position pin of the report form (#198): T1 to T4, T6 to T11, T13
 // and T14. The screen is the real one, with its location hook, map, indicator and API client; only
@@ -64,6 +66,9 @@ const MALAGA = { latitude: 36.72, longitude: -4.42 };
 
 const GPS_TIMEOUT_MS = 15_000;
 const NETWORK_MESSAGE = /UrbanPulse cannot be reached/;
+const GPS_LINE =
+  'The pin is on your GPS position, accurate to about 13 m. Move the map if the incident is somewhere else.';
+const FINDING_POSITION = /^Finding your position to put the pin on the incident/;
 
 function position(): Location.LocationObject {
   return {
@@ -151,7 +156,7 @@ afterEach(() => {
 });
 
 async function openForm() {
-  const navigation = { navigate: jest.fn() };
+  const navigation = { navigate: jest.fn(), addListener: jest.fn(() => jest.fn()) };
   await renderWithQueries(
     <NewIncidentScreen
       navigation={navigation as unknown as Props['navigation']}
@@ -178,15 +183,15 @@ async function moveMapTo(place: { latitude: number; longitude: number }) {
 }
 
 async function fillIn() {
-  await fireEvent.changeText(screen.getByLabelText('Title'), 'Loose paving stones');
+  await fireEvent.changeText(screen.getByLabelText('Title, required'), 'Loose paving stones');
   await fireEvent.changeText(
-    screen.getByLabelText('Description'),
+    screen.getByLabelText('Description, required'),
     'Three stones move when you step on them.',
   );
 }
 
 function submitButton() {
-  return screen.getByRole('button', { name: 'Submit' });
+  return screen.getByRole('button', { name: SEND_REPORT });
 }
 
 async function submit() {
@@ -198,7 +203,7 @@ describe('#181 position pin of the report form', () => {
     await openForm();
     await mapLoads();
 
-    expect(await screen.findByText('Your GPS position. Accuracy: 13 m.')).toBeOnTheScreen();
+    expect(await screen.findByText(GPS_LINE)).toBeOnTheScreen();
     expect(cameraMethods.easeTo).toHaveBeenCalledWith(
       expect.objectContaining({ center: [GPS.longitude, GPS.latitude] }),
     );
@@ -206,13 +211,13 @@ describe('#181 position pin of the report form', () => {
 
     await moveMapTo(MOVED);
 
-    expect(screen.getByText('Position chosen on the map.')).toBeOnTheScreen();
+    expect(screen.getByText(PLACED_BY_HAND)).toBeOnTheScreen();
   });
 
   it('T2 and T4: the report sends the corrected position, latitude and longitude in place', async () => {
     await openForm();
     await mapLoads();
-    await screen.findByText(/Your GPS position/);
+    await screen.findByText(GPS_LINE);
 
     await moveMapTo(MOVED);
     await fillIn();
@@ -220,7 +225,8 @@ describe('#181 position pin of the report form', () => {
 
     await waitFor(() => expect(sentReports).toHaveLength(1));
     expect(sentReports[0]).toMatchObject({ location: MOVED });
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(REPORT_SENT)).toBeOnTheScreen();
+    expect(Alert.alert).not.toHaveBeenCalled();
   });
 
   it('T3: with the location rejected, the map opens on Málaga and the citizen reports once the pin is placed', async () => {
@@ -238,7 +244,7 @@ describe('#181 position pin of the report form', () => {
     expect(screen.getByRole('button', { name: 'Open settings' })).toBeOnTheScreen();
     await fillIn();
     // Málaga is where the map opens, not where the incident is: it cannot be sent as it is.
-    expect(screen.queryByText('Position chosen on the map.')).not.toBeOnTheScreen();
+    expect(screen.queryByText(PLACED_BY_HAND)).not.toBeOnTheScreen();
     expect(submitButton()).toBeDisabled();
 
     await moveMapTo(MOVED);
@@ -254,23 +260,23 @@ describe('#181 position pin of the report form', () => {
     currentPosition.mockReturnValue(new Promise(() => undefined));
     await openForm();
     await mapLoads();
-    expect(screen.getByText('Getting your location…')).toBeOnTheScreen();
+    expect(screen.getByText(FINDING_POSITION)).toBeOnTheScreen();
     expect(submitButton()).toBeDisabled();
 
     await act(async () => jest.advanceTimersByTimeAsync(GPS_TIMEOUT_MS));
 
-    expect(screen.queryByText('Getting your location…')).not.toBeOnTheScreen();
+    expect(screen.queryByText(FINDING_POSITION)).not.toBeOnTheScreen();
     expect(
       screen.getByText(
         'Your position could not be found in time. Move the map to put the pin on the incident.',
       ),
     ).toBeOnTheScreen();
-    expect(screen.queryByText('Position chosen on the map.')).not.toBeOnTheScreen();
+    expect(screen.queryByText(PLACED_BY_HAND)).not.toBeOnTheScreen();
     expect(submitButton()).toBeDisabled();
 
     await moveMapTo(MOVED);
 
-    expect(screen.getByText('Position chosen on the map.')).toBeOnTheScreen();
+    expect(screen.getByText(PLACED_BY_HAND)).toBeOnTheScreen();
     expect(submitButton()).toBeEnabled();
   });
 
@@ -299,7 +305,7 @@ describe('#181 position pin of the report form', () => {
     it('sends the GPS accuracy while the pin is on the GPS position', async () => {
       await openForm();
       await mapLoads();
-      await screen.findByText(/Your GPS position/);
+      await screen.findByText(GPS_LINE);
 
       await fillIn();
       await submit();
@@ -311,7 +317,7 @@ describe('#181 position pin of the report form', () => {
     it('sends no accuracy once the pin was moved', async () => {
       await openForm();
       await mapLoads();
-      await screen.findByText(/Your GPS position/);
+      await screen.findByText(GPS_LINE);
 
       await moveMapTo(MOVED);
       await fillIn();
@@ -338,12 +344,12 @@ describe('#181 position pin of the report form', () => {
     it('goes back to the GPS position and its accuracy with "Use my position"', async () => {
       await openForm();
       await mapLoads();
-      await screen.findByText(/Your GPS position/);
+      await screen.findByText(GPS_LINE);
       await moveMapTo(MOVED);
 
       await fireEvent.press(screen.getByRole('button', { name: 'Use my position' }));
 
-      expect(await screen.findByText('Your GPS position. Accuracy: 13 m.')).toBeOnTheScreen();
+      expect(await screen.findByText(GPS_LINE)).toBeOnTheScreen();
       await fillIn();
       await submit();
       await waitFor(() => expect(sentReports).toHaveLength(1));
@@ -354,7 +360,7 @@ describe('#181 position pin of the report form', () => {
   describe('T8: tiles not reachable', () => {
     it('with GPS, explains it and the citizen can still report on the GPS position', async () => {
       await openForm();
-      await screen.findByText(/Your GPS position/);
+      await screen.findByText(GPS_LINE);
 
       await act(() => map().props.onDidFailLoadingMap());
 
@@ -377,14 +383,14 @@ describe('#181 position pin of the report form', () => {
 
       expect(screen.getByText(/The map could not load\. Without the map/)).toBeOnTheScreen();
       expect(submitButton()).toBeDisabled();
-      expect(screen.getByLabelText('Title').props.value).toBe('Loose paving stones');
+      expect(screen.getByLabelText('Title, required').props.value).toBe('Loose paving stones');
 
       await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
       await mapLoads();
       await moveMapTo(MOVED);
 
       expect(submitButton()).toBeEnabled();
-      expect(screen.getByLabelText('Description').props.value).toBe(
+      expect(screen.getByLabelText('Description, required').props.value).toBe(
         'Three stones move when you step on them.',
       );
     });
@@ -405,23 +411,24 @@ describe('#181 position pin of the report form', () => {
     };
     await openForm();
     await mapLoads();
-    await screen.findByText(/Your GPS position/);
+    await screen.findByText(GPS_LINE);
     await moveMapTo(MOVED);
     await fillIn();
 
     await submit();
 
     expect(await screen.findByText(NETWORK_MESSAGE)).toBeOnTheScreen();
-    expect(screen.getByLabelText('Title').props.value).toBe('Loose paving stones');
-    expect(screen.getByLabelText('Description').props.value).toBe(
+    expect(screen.getByLabelText('Title, required').props.value).toBe('Loose paving stones');
+    expect(screen.getByLabelText('Description, required').props.value).toBe(
       'Three stones move when you step on them.',
     );
-    expect(screen.getByText('Position chosen on the map.')).toBeOnTheScreen();
+    expect(screen.getByText(PLACED_BY_HAND)).toBeOnTheScreen();
 
     answerReport = (body) => created(body.location);
     await submit();
 
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(REPORT_SENT)).toBeOnTheScreen();
+    expect(Alert.alert).not.toHaveBeenCalled();
     expect(sentReports).toHaveLength(2);
     expect(sentReports[1]).toEqual(sentReports[0]);
     expect(sentReports[1]).toMatchObject({ location: MOVED });
@@ -437,14 +444,16 @@ describe('#181 position pin of the report form', () => {
     const user = userEvent.setup();
     await openForm();
     await mapLoads();
-    await screen.findByText(/Your GPS position/);
+    await screen.findByText(GPS_LINE);
     await fillIn();
 
     await user.press(submitButton());
-    await user.press(await screen.findByRole('button', { name: 'Sending…' }));
+    await screen.findByText('Sending…');
+    await user.press(submitButton());
 
     await act(async () => answer(created(GPS)));
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(REPORT_SENT)).toBeOnTheScreen();
+    expect(Alert.alert).not.toHaveBeenCalled();
     expect(sentReports).toHaveLength(1);
   });
 
@@ -459,7 +468,7 @@ describe('#181 position pin of the report form', () => {
     checkPermission.mockResolvedValue(GRANTED);
     await act(async () => appStateListener?.('active'));
 
-    expect(await screen.findByText('Your GPS position. Accuracy: 13 m.')).toBeOnTheScreen();
+    expect(await screen.findByText(GPS_LINE)).toBeOnTheScreen();
     expect(cameraMethods.easeTo).toHaveBeenCalledWith(
       expect.objectContaining({ center: [GPS.longitude, GPS.latitude] }),
     );

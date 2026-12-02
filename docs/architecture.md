@@ -79,10 +79,10 @@ same REST API and a set of TypeScript packages ([ADR-0007](adr/0007-client-appli
 | Backend API | Spring Boot, REST, contract first | [ADR-0008](adr/0008-backend.md), [ADR-0010](adr/0010-modular-monolith.md) | Yes; the second factor of staff ([ADR-0021](adr/0021-multi-factor-authentication.md)) since #57; the district and neighbourhood of each incident from the official polygons of [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md) since #59 |
 | Database | PostgreSQL with PostGIS, Flyway migrations | [ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geospatial-data-management.md), [ADR-0014](adr/0014-database-migrations-flyway.md) | Yes |
 | Tiles builder | One-off process that builds the base map | [ADR-0016](adr/0016-self-hosted-osm-base-map.md) | Yes |
-| Evidence storage | Cloudinary behind a storage interface; a Docker volume until #344 | [ADR-0027](adr/0027-evidence-in-an-external-image-service.md), which supersedes [ADR-0013](adr/0013-evidence-storage.md) | The volume, in the API (#192), the mobile upload (#193) and the web gallery (#194); Cloudinary no, Planned: #344 |
+| Evidence storage | Cloudinary behind a storage interface, chosen by `STORAGE_PROVIDER`; the Docker volume in development, the tests and until the photos are copied | [ADR-0027](adr/0027-evidence-in-an-external-image-service.md), which supersedes [ADR-0013](adr/0013-evidence-storage.md) | Yes: the volume since #192, Cloudinary and the copy and cleanup processes since #344 |
 | Reverse proxy | nginx, the single published entry point, that also serves the web app and the base map | [ADR-0017](adr/0017-reverse-proxy.md) | Yes (#199, #200) |
 | Cache | Redis | [ADR-0022](adr/0022-redis-from-measurements.md), which supersedes [ADR-0012](adr/0012-cache-redis.md) | No, until a measurement or a second replica asks for it |
-| Load test observability | Prometheus and Grafana, with the backend's Micrometer metrics, and the backend's structured logs in Loki, collected by Grafana Alloy; development only | [ADR-0023](adr/0023-load-test-observability.md), amended by [ADR-0030](adr/0030-structured-logs.md) | The metrics, in the `observability` profile of the development Compose (#176); the logs, no (Planned: #365) |
+| Load test observability | Prometheus and Grafana, with the backend's Micrometer metrics, and the backend's structured logs in Loki, collected by Grafana Alloy; development only | [ADR-0023](adr/0023-load-test-observability.md), amended by [ADR-0030](adr/0030-structured-logs.md) | The metrics (#176), the logs (#365) and the SLI dashboard (#366), in the `observability` profile of the development Compose |
 
 Where to look for more:
 
@@ -90,8 +90,7 @@ Where to look for more:
   containers, the components of the backend, the web app, the mobile app and the database, the
   deployment in development and on a single host, and two dynamic views: sign-in with refresh
   rotation and reporting an incident. See *C4 Model* below.
-- **Decisions:** the [ADRs](adr/). Check each status: 0019, 0024, 0031 and 0032 are only
-  *Proposed*.
+- **Decisions:** the [ADRs](adr/). Check each status: 0024 and 0032 are only *Proposed*.
 - **API:** the [OpenAPI contract](api/openapi.yml) and the [API guide](api.md).
 - **Deployment:** the [deployment guide](deployment.md).
 - **Data:** the [database guide](database.md) and the [datasets](datasets.md).
@@ -216,14 +215,14 @@ Open-Meteo slow (`WeatherEnrichmentIT`) and down (`WeatherEnrichmentWithoutOpenM
 only correct with one replica; [ADR-0022](adr/0022-redis-from-measurements.md) says when they move
 to Redis.
 
-### QA-4: A backend restart loses no confirmed data or evidence (ADR-0011, ADR-0013)
+### QA-4: A backend restart loses no confirmed data or evidence (ADR-0011, ADR-0027)
 
 | Part | Value |
 | --- | --- |
 | Source | The operator of the deployment, or a crash |
 | Stimulus | The backend container is stopped (`SIGTERM`) and started again, or replaced by a new image |
 | Environment | Normal operation, with incidents, history and evidence already confirmed to the clients |
-| Artifact | Backend container, the `postgres-data` and `evidence_data` volumes |
+| Artifact | Backend container, the `postgres-data` volume, and the storage of the photos (the `evidence_data` volume or Cloudinary, ADR-0027) |
 | Response | The backend stops cleanly and, once started, serves every confirmed incident, history entry and evidence file |
 | Response measure | 0 confirmed records or files lost; the container stops within 30 s of `SIGTERM`; the API is healthy again within 60 s of the start |
 
@@ -261,11 +260,11 @@ Known limits the team accepts for now. A review does not report them (*Release r
 
 ## 📋 ADRs Without a Measurable Evaluation
 
-ADR-0014, ADR-0017, ADR-0018, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0027, ADR-0028 and
-ADR-0030 state a metric and a threshold, and ADR-0016 has thresholds for size and build time
-("smooth on a mid-range phone" is not measurable yet). ADR-0019, ADR-0024, ADR-0031 and ADR-0032
-are only *Proposed*, ADR-0012 is superseded by ADR-0022, and ADR-0013 by ADR-0027. The accepted
-ADRs below have no measurable evaluation; the scenario that would evaluate each one:
+ADR-0014, ADR-0017, ADR-0018, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0027, ADR-0028,
+ADR-0030 and ADR-0031 state a metric and a threshold, and ADR-0016 has thresholds for size and
+build time ("smooth on a mid-range phone" is not measurable yet). ADR-0024 and ADR-0032 are only
+*Proposed*, ADR-0012 is superseded by ADR-0022, ADR-0013 by ADR-0027 and ADR-0019 by ADR-0031.
+The accepted ADRs below have no measurable evaluation; the scenario that would evaluate each one:
 
 | ADR | Scenario that would evaluate it |
 | --- | --- |

@@ -73,8 +73,7 @@ public class BoundaryRefreshJob {
     }
 
     // On every run, not only after a load that replaced a copy: a report whose transaction was
-    // still
-    // open while the first load committed saw no copy, so it is PENDING and waits for the next run.
+    // open while the first load committed saw no copy, so it is PENDING until the next run.
     private void resolvePendingDistricts() {
         try {
             int resolved = districts.resolvePending();

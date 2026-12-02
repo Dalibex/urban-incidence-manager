@@ -58,7 +58,9 @@ public class AuditService {
      *
      * <p>{@code actorId} is the public id of the actor, from the authenticated user (#369).
      *
-     * @throws IllegalArgumentException if a value is not a scalar
+     * @throws IllegalArgumentException if a value is not a scalar, or if {@code action} is {@link
+     *     AuditAction#derived() derived}: the audit read builds those from other tables ({@code
+     *     AuditLog} refuses them)
      * @throws InsufficientAuthenticationException if no user has {@code actorId}, as with a valid
      *     token of a user deleted since: {@code 401}, the same as any other action (#282)
      */
@@ -78,7 +80,7 @@ public class AuditService {
         details.put("after", scalarsOnly(Objects.requireNonNull(after, "after")));
 
         auditLogs.save(
-                new AuditLog(
+                AuditLog.record(
                         users.findByPublicId(actorId)
                                 .orElseThrow(
                                         () ->

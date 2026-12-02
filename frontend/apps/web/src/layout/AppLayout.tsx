@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { NavigationType, Outlet, useLocation, useMatches, useNavigationType } from 'react-router';
 
 import { routeTitle } from '../routing/route-title';
+import { useSession } from '../session/SessionContext';
 import styles from './AppLayout.module.css';
 import { Navbar } from './Navbar';
 
@@ -13,7 +14,8 @@ const PRODUCT_NAME = 'UrbanPulse';
 export function AppLayout() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const content = useRef<HTMLElement>(null);
-  const title = routeTitle(useMatches());
+  const { user } = useSession();
+  const title = routeTitle(useMatches(), user?.role ?? null);
   useFocusPageHeading(content);
 
   function toggle() {

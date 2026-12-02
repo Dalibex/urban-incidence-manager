@@ -14,8 +14,10 @@ import java.util.UUID;
  * @param to only entries before this instant, so consecutive ranges never count an entry twice
  * @param actorId only entries made by this user
  * @param actions only entries of one of these actions
+ * @param incidentId only entries about this incident
  */
-public record AuditEntryFilter(Instant from, Instant to, UUID actorId, Set<AuditAction> actions) {
+public record AuditEntryFilter(
+        Instant from, Instant to, UUID actorId, Set<AuditAction> actions, UUID incidentId) {
 
     /**
      * @throws MalformedRequestException if {@code from} is not earlier than {@code to}

@@ -50,7 +50,8 @@ FROM (VALUES
     ('e0000000-0000-4000-8000-000000000002'::uuid, 'Raúl Ortega', 'demo.operator@example.com', 'MUNICIPAL_OPERATOR'),
     ('e0000000-0000-4000-8000-000000000003'::uuid, 'Sergio Molina', 'demo.technician@example.com', 'TECHNICIAN'),
     ('e0000000-0000-4000-8000-000000000004'::uuid, 'Isabel Romero', 'demo.admin@example.com', 'ADMINISTRATOR'),
-    ('e0000000-0000-4000-8000-000000000005'::uuid, 'Diego Herrera', 'demo.analyst@example.com', 'ANALYST')
+    ('e0000000-0000-4000-8000-000000000005'::uuid, 'Diego Herrera', 'demo.analyst@example.com', 'ANALYST'),
+    ('e0000000-0000-4000-8000-000000000006'::uuid, 'Irene Campos', 'demo.auditor@example.com', 'AUDITOR')
 ) AS demo_user (id, name, email, role)
 ON CONFLICT (public_id) DO UPDATE SET
     name = EXCLUDED.name,

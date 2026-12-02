@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -217,7 +219,7 @@ class BoundaryRefreshIT {
                         "a slow answer",
                         FakeOpenDataPortal.file(PortalFiles.districts(4), "\"slow\"")
                                 .after(TIMEOUT.multipliedBy(2)),
-                        "the portal"),
+                        "the portal could not be reached (HttpTimeoutException"),
                 Arguments.of(
                         "a page that is not GeoJSON",
                         FakeOpenDataPortal.file("<html>Mantenimiento</html>", "\"html\""),
@@ -316,8 +318,12 @@ class BoundaryRefreshIT {
         assertThat(output).contains("The district polygons could not be stored");
     }
 
+    /**
+     * The upsert and the delete alone would also leave one copy, so the test checks the lock by its
+     * effect: the second write waits for the first and finds its content, instead of replacing it.
+     */
     @Test
-    void twoChecksAtOnceLeaveOneCopy() {
+    void twoChecksAtOnceLeaveOneCopy(CapturedOutput output) {
         // Both runs ask for the districts before either gets its answer.
         PORTAL.holdAnswersUntil(2);
 
@@ -330,6 +336,31 @@ class BoundaryRefreshIT {
                 .isEqualTo(2);
         assertThat(polygons("DISTRICT")).hasSize(4).doesNotHaveDuplicates();
         assertThat(polygons("NEIGHBOURHOOD")).hasSize(6).doesNotHaveDuplicates();
+        assertThat(occurrences(output, "Loaded 4 district polygons")).isEqualTo(1);
+        assertThat(occurrences(output, "The district polygons did not change (same content)"))
+                .isEqualTo(1);
+    }
+
+    /**
+     * Half the polygons in use is accepted and fewer is rejected. With 11 in use the half is not a
+     * whole number, so a rule that rounded it would fail one of those cases.
+     */
+    @ParameterizedTest(name = "{1} of {0}: accepted {2}")
+    @CsvSource({"4, 2, true", "11, 6, true", "11, 5, false"})
+    void aFileWithFewerThanHalfThePolygonsInUseIsRejected(
+            int inUse, int inTheFile, boolean accepted) {
+        PORTAL.serve(DISTRICTS, PortalFiles.districts(inUse), DISTRICT_ETAG);
+        job.refreshDue();
+        clock.advance(REFRESH_INTERVAL);
+        PORTAL.serve(DISTRICTS, PortalFiles.districts(inTheFile), "\"smaller\"");
+
+        job.refreshDue();
+
+        assertThat(polygons("DISTRICT")).hasSize(accepted ? inTheFile : inUse);
+    }
+
+    private static int occurrences(CapturedOutput output, String text) {
+        return output.getAll().split(Pattern.quote(text), -1).length - 1;
     }
 
     private List<String> polygons(String kind) {

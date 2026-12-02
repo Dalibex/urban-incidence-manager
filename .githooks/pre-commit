@@ -14,6 +14,9 @@ set -eu
 BACKEND_DIR="backend"
 # Folder of the client pnpm workspace, relative to the repository root (same as FRONTEND_DIR in ci.yml).
 FRONTEND_DIR="frontend"
+# Files per Prettier call. One call with hundreds of paths (a merge of main) goes over the
+# command-line length limit of Windows and fails with "The command line is too long".
+PRETTIER_BATCH_SIZE=50
 
 if [ "${SKIP_FORMAT:-0}" = "1" ]; then
     echo "pre-commit: SKIP_FORMAT=1, formatting skipped (CI will still check it)."
@@ -27,11 +30,25 @@ IFS='
 '
 set -f
 
+# Of the staged files in $1, prints those with unstaged changes. The files are not passed to
+# git as arguments: hundreds of paths go over the command-line length limit of Windows.
+unstaged_among() {
+    unstaged=$(git diff --name-only)
+    for f in $unstaged; do
+        case "
+$1
+" in
+        *"
+$f
+"*) printf '%s\n' "$f" ;;
+        esac
+    done
+}
+
 # A file with staged AND unstaged changes cannot be re-staged without also committing the
 # unstaged part, so stop and let the developer decide.
 stop_if_partially_staged() {
-    # shellcheck disable=SC2086 # word splitting on newlines is intended
-    partial=$(git diff --name-only -- $1)
+    partial=$(unstaged_among "$1")
     if [ -n "$partial" ]; then
         echo "pre-commit: these files have changes that are not staged:"
         printf '%s\n' "$partial" | sed 's/^/  /'
@@ -43,13 +60,11 @@ stop_if_partially_staged() {
 
 # Adds back to the commit the files that the formatter changed.
 restage_formatted() {
-    # shellcheck disable=SC2086
-    changed=$(git diff --name-only -- $1)
+    changed=$(unstaged_among "$1")
     if [ -n "$changed" ]; then
         echo "pre-commit: reformatted and added to this commit:"
         printf '%s\n' "$changed" | sed 's/^/  /'
-        # shellcheck disable=SC2086
-        git add -- $changed
+        printf '%s\n' "$changed" | git add --pathspec-from-file=-
     fi
 }
 
@@ -102,6 +117,31 @@ format_java() {
     restage_formatted "$files"
 }
 
+# Runs Prettier on one batch of workspace-relative paths (one per line); its output goes to $out.
+prettier_batch() {
+    # shellcheck disable=SC2086 # word splitting on newlines is intended
+    out=$(cd "$FRONTEND_DIR" && pnpm exec prettier --write --ignore-unknown -- $1 2>&1)
+}
+
+# Runs Prettier on $workspace_files in batches of PRETTIER_BATCH_SIZE; stops at the first failure.
+prettier_in_batches() {
+    batch=""
+    n=0
+    for f in $workspace_files; do
+        batch="${batch:+$batch
+}$f"
+        n=$((n + 1))
+        if [ "$n" -ge "$PRETTIER_BATCH_SIZE" ]; then
+            prettier_batch "$batch" || return 1
+            batch=""
+            n=0
+        fi
+    done
+    if [ -n "$batch" ]; then
+        prettier_batch "$batch" || return 1
+    fi
+}
+
 format_client() {
     # Without glob magic, * in a pathspec also matches /, so these cover every subfolder.
     # Same file types that `pnpm format:check` checks in the frontend CI job.
@@ -131,8 +171,7 @@ format_client() {
     fi
 
     # --ignore-unknown: skip files Prettier has no parser for instead of failing.
-    # shellcheck disable=SC2086
-    if ! out=$(cd "$FRONTEND_DIR" && pnpm exec prettier --write --ignore-unknown -- $workspace_files 2>&1); then
+    if ! prettier_in_batches; then
         if printf '%s\n' "$out" | grep -q 'Command "prettier" not found'; then
             echo "pre-commit: WARNING - Prettier is not installed in the workspace, so these files were NOT formatted:"
             printf '%s\n' "$files" | sed 's/^/  /'
@@ -142,7 +181,12 @@ format_client() {
         fi
         # Prettier ran and failed: usually a staged file with a syntax error. Block.
         echo "pre-commit: Prettier failed. First errors:"
-        printf '%s\n' "$out" | grep -iE 'error' | head -5 | sed 's/^/  /'
+        # Without a line that says "error", show the start of the output instead of nothing.
+        errors=$(printf '%s\n' "$out" | grep -iE 'error' | head -5 || true)
+        if [ -z "$errors" ]; then
+            errors=$(printf '%s\n' "$out" | head -5)
+        fi
+        printf '%s\n' "$errors" | sed 's/^/  /'
         echo "Fix the file, or commit anyway with SKIP_FORMAT=1 git commit ... (CI frontend will fail until it is formatted)."
         exit 1
     fi

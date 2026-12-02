@@ -1,5 +1,6 @@
 package es.uma.urbanpulse.urbancontext.service;
 
+import es.uma.urbanpulse.shared.logging.IncidentLogContext;
 import es.uma.urbanpulse.urbancontext.entity.UrbanContextStatus;
 import es.uma.urbanpulse.urbancontext.repository.PendingContext;
 import es.uma.urbanpulse.urbancontext.repository.UrbanContextRepository;
@@ -99,7 +100,7 @@ public class WeatherEnrichmentWorker {
 
         var failuresInARow = 0;
         for (var pending : contexts.findOldestPending(Limit.of(properties.batchSize()))) {
-            if (enrichAndTellIfTheSourceAnswered(pending)) {
+            if (enrichInItsLogContext(pending)) {
                 failuresInARow = 0;
                 continue;
             }
@@ -110,6 +111,12 @@ public class WeatherEnrichmentWorker {
                         failuresInARow);
                 return;
             }
+        }
+    }
+
+    private boolean enrichInItsLogContext(PendingContext pending) {
+        try (var ignored = IncidentLogContext.about(pending.incidentId())) {
+            return enrichAndTellIfTheSourceAnswered(pending);
         }
     }
 

@@ -185,6 +185,28 @@ describe('users screen', () => {
     expect((screen.getByLabelText(/^Name\*?$/) as HTMLInputElement).value).toBe('Ana Torres');
   });
 
+  it('offers the auditor role to create an account and shows it chosen in the editor of one', async () => {
+    const auditor = {
+      id: '44444444-4444-4444-8444-444444444444',
+      name: 'Alba Auditor',
+      email: 'alba.auditor@example.com',
+      role: 'AUDITOR',
+      enabled: true,
+    };
+    renderApp(PATHS.users, {
+      role: 'ADMINISTRATOR',
+      fetch: fakeApi({ 'GET /users': () => page([auditor]) }),
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New staff account' }));
+    const created = within(screen.getByLabelText('Role'));
+    expect(created.getByRole('option', { name: 'Auditor' })).toBeDefined();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Alba Auditor' }));
+    const editor = screen.getAllByLabelText('Role').at(-1) as HTMLSelectElement;
+    expect(editor.value).toBe('AUDITOR');
+  });
+
   it('sends only the changed field when an account is edited', async () => {
     let sent: unknown = undefined;
     renderApp(PATHS.users, {

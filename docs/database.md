@@ -14,6 +14,7 @@ create gets into it ([ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geosp
 - **[Keys](#-keys)**: the numeric keys, and the public id of the rows the API shows.
 - **[Migrations](#-migrations)**: how to write a migration, and the rules that protect them.
 - **[Indexes](#-indexes)**: every index, its migration and the query it serves.
+- **[Views](#-views)**: the read-only view of the audit read, and the rule to change its tables.
 - **[Reference Data](#-reference-data)**: how the initial categories and departments are added and changed.
 - **[Data Profiles](#-data-profiles)**: how the sample data of `dev`, `demo` and `perf` is loaded, reloaded and changed.
 
@@ -85,10 +86,14 @@ jobs.
   ([deployment guide](deployment.md)) so Flyway applies it again from scratch.
 - Rolling back an image does not roll back its migrations. A wrong migration is fixed with a new
   one that rolls forward.
-- Two tables hold history, and triggers stop native SQL from rewriting it: `audit_log` refuses
-  `UPDATE`, `DELETE` and `TRUNCATE` (V8), and `status_change` refuses `UPDATE` and `DELETE` (V17).
-  `TRUNCATE` of `status_change` stays allowed, because the datasets empty it together with
-  `incident` before they load it again. The integration tests remove the history they wrote with
+- Three tables hold history, and triggers stop native SQL from rewriting it: `audit_log` refuses
+  `UPDATE`, `DELETE` and `TRUNCATE` (V8), and `status_change` and `comment` refuse `UPDATE` and
+  `DELETE` (V17 and V28, because the audit view reads both). `TRUNCATE` of those two stays
+  allowed, because the datasets empty them together with `incident` before they load it again.
+  The constraint `ck_audit_log_not_derived` (V28) stops `audit_log` from holding an action that
+  the view derives (`CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `REQUEST_INCIDENT_INFORMATION`,
+  `COMMENT_INCIDENT`), which would
+  show twice. The integration tests remove the history they wrote with
   `TestHistories`, which turns the triggers off for its own transaction. A migration that has to
   rewrite every row, as V25 did to change the keys, turns them off and on again in its own
   transaction.
@@ -120,6 +125,8 @@ constraints, the schema has these indexes:
 | `ix_audit_log_target_id` | V14 (#47) | The classification changes of one incident |
 | `ix_incident_status_priority_reported_at` | V16 (#176) | The count of the staff lists filtered by status and priority |
 | `ix_location_address_pending` | V19 (#375) | The address worker: the next pending addresses and their expiry. Partial, only the `PENDING` locations |
+| `ix_audit_log_instant`, `ix_status_change_instant`, `ix_comment_created_at` | V28 (#355) | The period filter of the audit read, which reads three tables; without a filter the page reads every row of them. See *Audit View* in the [datasets guide](datasets.md#audit-view) |
+| `ix_comment_incident_id` | V28 | The comments of one incident, for the audit read by incident |
 | `ix_incident_title_search`, `ix_incident_description_search` | V21 (#266) | The text search `q`: trigram (`pg_trgm`) GIN indexes on `search_text(title)` and `search_text(description)`, the function of V21 that folds case and accents with `unaccent`; `search_pattern` folds the searched text the same way and escapes it for `LIKE` |
 | `ix_location_coordinates_geometry` | V26 (#360) | The area of the map: a GiST index on `coordinates::geometry`, which the bounding box of `listIncidentLocations` compares with an envelope (`&&`); `ix_location_coordinates` is on the geography and cannot serve it |
 | `ix_boundary_geometry` | V30 (#59) | Which district and neighbourhood cover a position (`ST_Covers`): the lookup of each report and the boundary job that resolves the `PENDING` locations |
@@ -133,6 +140,21 @@ The indexes of V10 to V21 and V26, apart from the unique one, have their measure
 [district lookup](datasets.md#district-lookup-59). V25 (#369) built again, on the
 numeric keys, those that hold a key column, with the same name and columns; the table keeps the
 migration that added each one.
+
+## 🔭 Views
+
+`audit_entry` (V28, #355) is the only view. It joins `audit_log` with the status changes, assignments and
+comments of the incidents in a `UNION ALL`, so `GET /audit-entries` reads one place and the incidents
+module keeps no second copy ([security guide](security.md#-audit-trail) for what each entry holds).
+The `AuditEntry` entity maps it read-only, keyed by its unique `public_id`: the numeric keys of the
+three tables collide, so the page sort breaks ties by that one.
+
+- **Change its tables with care.** A view is bound to the columns it reads: a migration that renames,
+  retypes or drops one of them must `DROP VIEW audit_entry` first and create it again, in the same
+  file, or it fails.
+- Every branch casts its columns to the same types, so the `UNION ALL` has one type for each column.
+- The three `status_change` branches each return their action as a literal, so a filter by action
+  reads only the branches that can hold it.
 
 ## 📚 Reference Data
 

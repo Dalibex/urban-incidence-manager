@@ -11,6 +11,7 @@ import {
   placesFound,
   QUERY_TOO_SHORT,
   SEARCH,
+  SEARCHING,
 } from './AddressSearch';
 
 const LARIOS: Place = {
@@ -154,7 +155,7 @@ describe('AddressSearch', () => {
     await act(async () => answer(ok([LARIOS])));
 
     expect(screen.queryByRole('button', { name: LARIOS.displayName })).toBeNull();
-    expect(screen.queryByLabelText('Searching the address')).toBeNull();
+    expect(screen.getByRole('button', { name: SEARCH })).not.toBeBusy();
 
     search.mockResolvedValueOnce(ok([ALAMEDA]));
     await act(() => fireEvent.press(screen.getByRole('button', { name: SEARCH })));
@@ -210,9 +211,30 @@ describe('AddressSearch', () => {
       fireEvent(screen.getByLabelText(ADDRESS_LABEL), 'submitEditing');
       fireEvent(screen.getByLabelText(ADDRESS_LABEL), 'submitEditing');
     });
-    expect(screen.getByLabelText('Searching the address')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: SEARCH })).toBeBusy();
     await act(async () => answer(ok([LARIOS])));
 
     expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the search running on its button, which keeps its name and ignores a second press', async () => {
+    let answer: (result: ApiResult<Place[]>) => void = () => {};
+    search.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await renderSearch();
+
+    await typeAndSubmit('Calle Larios');
+
+    const button = screen.getByRole('button', { name: SEARCH });
+    expect(button).toBeBusy();
+    expect(screen.getByText(SEARCHING)).toBeOnTheScreen();
+    await act(() => fireEvent.press(button));
+    expect(search).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer(ok([LARIOS])));
+    expect(screen.getByRole('button', { name: SEARCH })).not.toBeBusy();
   });
 });

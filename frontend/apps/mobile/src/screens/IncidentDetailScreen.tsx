@@ -7,13 +7,20 @@ import {
   CITY_COUNCIL,
   colors,
   fontSizes,
+  fontWeights,
   formatInstant,
+  iconSizes,
   NOT_AVAILABLE,
+  radii,
   spacing,
+  statusColor,
+  statusIcon,
   type StatusTimelineEntry,
 } from '@urbanpulse/ui';
-import { useState, type ReactNode } from 'react';
+import { Feather } from '@expo/vector-icons';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Image,
   RefreshControl,
@@ -24,6 +31,7 @@ import {
 } from 'react-native';
 
 import { Button } from '../components/Button';
+import { EmptyState } from '../components/EmptyState';
 import { FormMessage } from '../components/FormMessage';
 import { LoadFailure } from '../components/LoadFailure';
 import { LoadingSkeleton, SkeletonBlock } from '../components/Skeleton';
@@ -37,13 +45,15 @@ import {
   useIncidentHistory,
 } from '../incidents/incident-queries';
 import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
-import { isNotFound } from '../query-client';
+import { isNotFound, isUnreachable } from '../query-client';
 import { screenStyles } from './styles';
 
 type Props = NativeStackScreenProps<MyReportsStackParamList, 'ReportDetail'>;
 
 type Incident = components['schemas']['IncidentResponse'];
 type StatusChange = components['schemas']['StatusChangeResponse'];
+
+const NOT_FOUND_TITLE = 'This report was not found';
 
 /** The sections of the report, also drawn by its skeleton. */
 const SECTIONS = { details: 'Details', location: 'Location' } as const;
@@ -62,6 +72,14 @@ export function IncidentDetailScreen({ navigation, route }: Props) {
   const photos = useIncidentAttachments(incidentId);
   const queryClient = useQueryClient();
   const [pulling, setPulling] = useState(false);
+  const notFound = isNotFound(incident.error);
+
+  // `EmptyState` is no live region, so the screen says what the empty state shows.
+  useEffect(() => {
+    if (notFound) {
+      AccessibilityInfo.announceForAccessibility(NOT_FOUND_TITLE);
+    }
+  }, [notFound]);
 
   async function refresh() {
     setPulling(true);
@@ -86,14 +104,18 @@ export function IncidentDetailScreen({ navigation, route }: Props) {
     );
   }
   // A failed refresh keeps the report on screen with a notice; only a 404 hides what was loaded.
-  if (incident.isLoadingError || isNotFound(incident.error)) {
+  if (incident.isLoadingError || notFound) {
     return (
-      <View style={screenStyles.screen}>
-        {isNotFound(incident.error) ? (
+      // `EmptyState` brings its own padding.
+      <View style={notFound ? screenStyles.flex : screenStyles.screen}>
+        {notFound ? (
           // The API answers 404 for someone else's incident too, so the text cannot say which.
-          <FormMessage
-            tone="info"
-            message="This report was not found. It may have been removed, or it is not one of yours."
+          <EmptyState
+            title={NOT_FOUND_TITLE}
+            description="It may have been removed, or it is not one of yours."
+            // `popTo` adds the list when the detail is opened without it under, as a notification
+            // tap will (#373).
+            action={{ label: 'Back to my reports', onPress: () => navigation.popTo('ReportList') }}
           />
         ) : (
           <LoadFailure
@@ -107,15 +129,24 @@ export function IncidentDetailScreen({ navigation, route }: Props) {
     );
   }
 
+  const failedRefetches = [incident, history, photos].filter((query) => query.isRefetchError);
+
   return (
     <ScrollView
       testID="report-detail"
       style={screenStyles.flex}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={pulling}
+          onRefresh={refresh}
+          colors={[colors.primary]}
+          tintColor={colors.primary}
+        />
+      }
     >
-      {(incident.isRefetchError || history.isRefetchError || photos.isRefetchError) && (
-        <FormMessage message="The report could not be refreshed. This is the last version loaded." />
+      {failedRefetches.length > 0 && (
+        <FormMessage message={refetchFailedMessage(failedRefetches)} />
       )}
       <IncidentData incident={incident.data} addressWaitEnded={addressWaitEnded} />
       {/* The API lets the reporter add photos only while the report waits for review (#44). */}
@@ -129,7 +160,9 @@ export function IncidentDetailScreen({ navigation, route }: Props) {
       <Photos photos={photos} />
       <Section title="History">
         {history.isPending ? (
-          <ActivityIndicator accessibilityLabel="Loading the history" />
+          <LoadingSkeleton what="the history">
+            <TimelineSkeleton />
+          </LoadingSkeleton>
         ) : history.isLoadingError ? (
           <LoadFailure
             what="The history"
@@ -202,7 +235,10 @@ function Photo({
   if (content.isPending) {
     return (
       <View style={styles.photoFrame}>
-        <ActivityIndicator accessibilityLabel={`Loading photo ${position} of ${total}`} />
+        <ActivityIndicator
+          accessibilityLabel={`Loading photo ${position} of ${total}`}
+          color={colors.primary}
+        />
       </View>
     );
   }
@@ -218,12 +254,7 @@ function Photo({
     return (
       <View style={[styles.photoFrame, styles.photoFailure]}>
         <FormMessage message="This photo could not be loaded." />
-        <Button
-          label={content.isFetching ? 'Trying again…' : 'Try again'}
-          variant="secondary"
-          disabled={content.isFetching}
-          onPress={() => void content.refetch()}
-        />
+        <Button label="Try again" variant="secondary" onPress={() => void content.refetch()} />
       </View>
     );
   }
@@ -329,6 +360,33 @@ function IncidentDataSkeleton() {
   );
 }
 
+/** Three entries as {@link Timeline} draws them: the mark and two lines. */
+function TimelineSkeleton() {
+  return (
+    <View style={styles.timeline}>
+      {Array.from({ length: SKELETON_ENTRIES }, (_, entry) => (
+        <View key={entry} style={styles.entry}>
+          <SkeletonBlock width={iconSizes.inline} height={iconSizes.inline} />
+          <View style={styles.entryBody}>
+            <SkeletonBlock width="50%" />
+            <SkeletonBlock width="70%" />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Says when the report on screen was read, so a failed refresh does not pass it off as current. */
+function refetchFailedMessage(failed: { error: unknown; dataUpdatedAt: number }[]): string {
+  // The oldest part is what the screen cannot vouch for: a fresh report above an older history.
+  const oldest = Math.min(...failed.map((query) => query.dataUpdatedAt));
+  const when = formatInstant(new Date(oldest).toISOString());
+  return failed.some((query) => isUnreachable(query.error))
+    ? `UrbanPulse cannot be reached. This is the report as loaded on ${when}.`
+    : `The report could not be refreshed. This is the version loaded on ${when}.`;
+}
+
 /**
  * The visible history, oldest first (#169). The API never tells a citizen who made a change, so
  * the city council stands for staff; the report is the citizen's own. Classification changes are
@@ -341,7 +399,18 @@ function Timeline({ changes }: { changes: StatusChange[] }) {
         (entry) =>
           entry.kind === 'status' && (
             <View key={entry.key} style={styles.entry}>
-              <View style={styles.entryMark} />
+              {/* The mark of StatusBadge, so a status looks the same above and in its history. Icons do
+                  not scale with the text by default; this one does, so at a large text size it
+                  stays the size of the title beside it. */}
+              <Feather
+                testID="history-entry-icon"
+                name={statusIcon(entry.status)}
+                size={iconSizes.inline}
+                color={statusColor(entry.status)}
+                allowFontScaling
+                accessible={false}
+                importantForAccessibility="no"
+              />
               <View style={styles.entryBody}>
                 <Text style={styles.entryTitle}>{entry.title}</Text>
                 <Text style={screenStyles.note}>
@@ -400,7 +469,8 @@ function Field({ label, value, source }: { label: string; value: string; source?
   );
 }
 
-const MARK_SIZE = 10;
+/** Entries drawn while the history loads: a plausible count, never one to read. */
+const SKELETON_ENTRIES = 3;
 const PHOTO_ASPECT_RATIO = 4 / 3;
 
 const styles = StyleSheet.create({
@@ -424,10 +494,10 @@ const styles = StyleSheet.create({
   sectionTitle: {
     color: colors.text,
     fontSize: fontSizes.body,
-    fontWeight: 'bold',
+    fontWeight: `${fontWeights.bold}`,
   },
   field: {
-    gap: 2,
+    gap: spacing.xs,
   },
   photos: {
     gap: spacing.md,
@@ -435,7 +505,7 @@ const styles = StyleSheet.create({
   photoFrame: {
     width: '100%',
     aspectRatio: PHOTO_ASPECT_RATIO,
-    borderRadius: 8,
+    borderRadius: radii.panel,
     backgroundColor: colors.surface,
     justifyContent: 'center',
     alignItems: 'center',
@@ -451,31 +521,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
   },
-  entryMark: {
-    width: MARK_SIZE,
-    height: MARK_SIZE,
-    marginTop: spacing.xs,
-    borderRadius: MARK_SIZE / 2,
-    backgroundColor: colors.primary,
-  },
   entryBody: {
     flex: 1,
-    gap: 2,
+    gap: spacing.xs,
   },
   entryTitle: {
     color: colors.text,
     fontSize: fontSizes.body,
-    fontWeight: '600',
+    fontWeight: `${fontWeights.semibold}`,
   },
   reasonLabel: {
     color: colors.textMuted,
-    fontWeight: '600',
+    fontSize: fontSizes.body,
+    fontWeight: `${fontWeights.semibold}`,
   },
   message: {
     marginTop: spacing.xs,
     padding: spacing.sm,
-    borderRadius: 8,
+    borderRadius: radii.panel,
     backgroundColor: colors.surface,
-    gap: 2,
+    gap: spacing.xs,
   },
 });

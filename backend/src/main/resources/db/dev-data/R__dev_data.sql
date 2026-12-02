@@ -55,7 +55,9 @@ INSERT INTO users (public_id, name, email, password_hash, role, enabled, passwor
     ('d0000000-0000-4000-8000-000000000007', 'Marta Vidal', 'dev.analyst@example.com',
      '{bcrypt}$2a$10$wYwdfaZhrN/Wu0rQWhFwYeJpwRhrLBLykizo9mJWLx6btJqIBUxMW', 'ANALYST', true, false),
     ('d0000000-0000-4000-8000-000000000008', 'Rosa Medina', 'dev.newstaff@example.com',
-     '{bcrypt}$2a$10$wYwdfaZhrN/Wu0rQWhFwYeJpwRhrLBLykizo9mJWLx6btJqIBUxMW', 'MUNICIPAL_OPERATOR', true, true)
+     '{bcrypt}$2a$10$wYwdfaZhrN/Wu0rQWhFwYeJpwRhrLBLykizo9mJWLx6btJqIBUxMW', 'MUNICIPAL_OPERATOR', true, true),
+    ('d0000000-0000-4000-8000-000000000009', 'Sofía Prieto', 'dev.auditor@example.com',
+     '{bcrypt}$2a$10$wYwdfaZhrN/Wu0rQWhFwYeJpwRhrLBLykizo9mJWLx6btJqIBUxMW', 'AUDITOR', true, false)
 ON CONFLICT (public_id) DO UPDATE SET
     name = EXCLUDED.name,
     email = EXCLUDED.email,
