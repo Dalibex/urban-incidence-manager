@@ -175,7 +175,11 @@ export function BaseMap({
       placedByCitizen();
       AccessibilityInfo.announceForAccessibility(pinPlacedAt(position));
     }
-    onPinChange({ ...position, source: pinSourceRef.current });
+    onPinChange({
+      ...position,
+      source: pinSourceRef.current,
+      placedAtRequest: placedAtRequestRef.current,
+    });
   }
 
   // The citizen chose the place, so the position is theirs, as when they move the map by hand.
@@ -185,7 +189,12 @@ export function BaseMap({
     }
     recenter(cameraRef.current, place, reduceMotion);
     placedByCitizen();
-    onPinChange({ latitude: place.latitude, longitude: place.longitude, source: 'citizen' });
+    onPinChange({
+      latitude: place.latitude,
+      longitude: place.longitude,
+      source: 'citizen',
+      placedAtRequest: locationRequest,
+    });
     AccessibilityInfo.announceForAccessibility(pinPlacedOn(place));
   }
 
