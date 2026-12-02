@@ -238,6 +238,13 @@ in the same pull request. #340 takes them from this ADR.
   operations under `/incidents` keep working for one release, `POST /incidents` creating a report
   too, so the installed mobile app does not break; they are removed once the app reads `/reports`
   (#339). The exact schemas enter `docs/api/openapi.yml` first, in #336.
+- **A retry after a merge.** A retry is found through the report that holds the key, and answers
+  with what the first answer named: `POST /reports` with that report, which shows the status of
+  the incident it belongs to now (A); the old `POST /incidents` with the incident the report opened
+  (`origin_incident_id`, B), in its current state: `MERGED` and pointing to A. A retry never
+  answers with A in the old operation, because the installed app keeps the id of the first answer,
+  and it never creates a report or an incident again.
+
 - **Migration** (expand, then contract). One Flyway migration:
   - creates `report` and inserts one report per incident from its reporter, title, description,
     position, category, time, idempotency key and request hash (`idempotency_request_hash`, which
