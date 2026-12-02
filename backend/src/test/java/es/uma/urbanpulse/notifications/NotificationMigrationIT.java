@@ -27,8 +27,8 @@ class NotificationMigrationIT {
                     DockerImageName.parse("postgis/postgis:18-3.6")
                             .asCompatibleSubstituteFor("postgres"));
 
-    /** The last migration before the notification channels of V27. */
-    private static final String BEFORE_THE_CHANNELS = "26";
+    /** The last migration before the notification channels of V32. */
+    private static final String BEFORE_THE_CHANNELS = "31";
 
     private static JdbcTemplate jdbc;
 

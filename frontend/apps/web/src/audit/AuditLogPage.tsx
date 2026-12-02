@@ -1,6 +1,6 @@
 import type { components } from '@urbanpulse/api-client';
 import { formatInstant } from '@urbanpulse/ui';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { EmptyState } from '../components/EmptyState';
@@ -15,12 +15,21 @@ import {
   DATE_COLUMN_WIDTH,
   fitWidth,
   TableColumns,
+  TableScroller,
   TableSkeleton,
   type Column,
 } from '../lists/Table';
 import tableStyles from '../lists/Table.module.css';
-import { incidentPath } from '../routing/access';
-import { filtersFrom, hasFilters, withFilters, type AuditFilters } from './audit-filters';
+import { cityDay, DEFAULT_PERIOD_DAYS } from '../reports/report-period';
+import { INCIDENT_DETAIL_ROLES, incidentPath } from '../routing/access';
+import { useSession } from '../session/SessionContext';
+import {
+  filtersFrom,
+  hasFilters,
+  withDefaultPeriod,
+  withFilters,
+  type AuditFilters,
+} from './audit-filters';
 import {
   ACTION_LABELS,
   CATEGORY_FIELD,
@@ -51,19 +60,30 @@ const COLUMNS: readonly Column[] = [
 
 const NOUN = ['entry', 'entries'] as const;
 
+const LAST_DAYS = `the last ${DEFAULT_PERIOD_DAYS} days`;
+
 /**
- * The administrator's audit log (#41, RF18): who did what and when, newest first, one page at a
- * time. It only reads: the trail cannot be changed. The filters and the page are in the address,
- * so reloading or going back keeps them.
+ * The audit log of the administrator and the auditor (#41, #355, RF18): who did what and when,
+ * newest first, one page at a time. It only reads: the trail cannot be changed. The filters and the
+ * page are in the address, so reloading or going back keeps them.
  */
 export function AuditLogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const filters = filtersFrom(searchParams);
+  const { user } = useSession();
+  const addressFilters = filtersFrom(searchParams);
+  const today = cityDay(new Date());
+  const filters = withDefaultPeriod(addressFilters, today);
+  const addressHasDays = addressFilters.from !== undefined || addressFilters.to !== undefined;
+  // An incident shows its whole history, so only the other filters get the default period.
+  const defaultPeriodApplies = !addressHasDays && addressFilters.incidentId === undefined;
   const page = pageFrom(searchParams.get(PAGE_PARAM));
   const entries = useAuditEntryPage(apiPageOf(page, AUDIT_PAGE_SIZE), filters);
   // The empty states describe the rows on screen, which are those of the address before while the
   // next page loads.
   const shownParams = useShownParams(searchParams, entries.isPlaceholderData);
+  // The empty state of the default period says the same as the note, so the note gives way to it.
+  const emptyDefaultPeriod =
+    entries.data?.page.totalElements === 0 && !hasFilters(filtersFrom(shownParams));
   const firstFilter = useRef<HTMLInputElement>(null);
   const resultsFocus = useResultsFocus();
 
@@ -91,6 +111,9 @@ export function AuditLogPage() {
   // The address keeps only the actor's id; the rows filtered by them carry their name.
   const actorName = entries.data?.content.find((entry) => entry.actor.id === filters.actorId)?.actor
     .name;
+  const incidentLabel = entries.data?.content.find(
+    (entry) => entry.target?.id === filters.incidentId,
+  )?.target?.label;
 
   return (
     <section className={styles.page} aria-labelledby="page-title">
@@ -101,19 +124,28 @@ export function AuditLogPage() {
         <p className={styles.lead}>
           Who did what and when, newest first. Entries cannot be changed or deleted.
         </p>
+        {defaultPeriodApplies && !emptyDefaultPeriod && (
+          <p className={styles.lead}>
+            Showing the last {DEFAULT_PERIOD_DAYS} days. Move <strong>From</strong> back to see
+            older entries.
+          </p>
+        )}
       </header>
 
       <AuditFilterBar
-        filters={filters}
+        filters={addressFilters}
+        days={filters}
         onChange={changeFilters}
         actorName={actorName}
+        incidentLabel={incidentLabel ?? undefined}
+        clearable={hasFilters(addressFilters)}
         firstFilterRef={firstFilter}
       />
 
       <ResultCount count={listCountOf(entries)} noun={NOUN} />
 
       {entries.isPending ? (
-        <TableSkeleton what="the audit log" columns={COLUMNS} rows={AUDIT_PAGE_SIZE} />
+        <TableSkeleton what="the audit log" columns={COLUMNS} rows={AUDIT_PAGE_SIZE} rowLines={2} />
       ) : (
         <div className={tableStyles.results} {...resultsFocus}>
           {/* A failed reload keeps the entries on screen and says so (#276). */}
@@ -136,7 +168,7 @@ export function AuditLogPage() {
           ) : entries.data.page.totalElements === 0 && hasFilters(filtersFrom(shownParams)) ? (
             <EmptyState
               title="No entries match these filters"
-              description="Change the filters, or clear them to see every entry."
+              description={`Change the filters, or clear them to go back to ${LAST_DAYS}.`}
               action={{
                 label: 'Clear filters',
                 onPress: () => {
@@ -147,8 +179,8 @@ export function AuditLogPage() {
             />
           ) : entries.data.page.totalElements === 0 ? (
             <EmptyState
-              title="The audit log is empty"
-              description="Administrative actions and classifications appear here once someone makes them."
+              title={`No entries in ${LAST_DAYS}`}
+              description="Move From back to see older entries."
             />
           ) : entries.data.content.length === 0 ? (
             <EmptyState
@@ -167,7 +199,9 @@ export function AuditLogPage() {
               <AuditTable
                 rows={entries.data.content}
                 loading={entries.isPlaceholderData}
-                onActor={(actorId) => changeFilters({ ...filters, actorId })}
+                canOpenIncident={user !== null && INCIDENT_DETAIL_ROLES.includes(user.role)}
+                onActor={(actorId) => changeFilters({ ...addressFilters, actorId })}
+                onIncident={(incidentId) => changeFilters({ ...addressFilters, incidentId })}
               />
               <Pagination
                 label="Pages of the audit log"
@@ -186,16 +220,22 @@ export function AuditLogPage() {
 interface AuditTableProps {
   rows: AuditEntry[];
   loading: boolean;
+  /** The auditor reads the audit log only: an incident is a label for them, not a link. */
+  canOpenIncident: boolean;
   onActor: (actorId: string) => void;
+  onIncident: (incidentId: string) => void;
 }
 
-/** One line per entry, but the changes, one line per field. There is no detail of an entry to open. */
-function AuditTable({ rows, loading, onActor }: AuditTableProps) {
+/** One line per entry, but the changes, one line per field. No detail of an entry opens. */
+function AuditTable({ rows, loading, canOpenIncident, onActor, onIncident }: AuditTableProps) {
+  const captionId = useId();
   return (
     <div className={tableStyles.tableBox}>
-      <div className={tableStyles.scroller}>
-        <table className={tableStyles.table} aria-busy={loading}>
-          <caption className={styles.visuallyHidden}>Audit entries, newest first</caption>
+      <TableScroller labelledBy={captionId}>
+        <table className={`${tableStyles.table} ${tableStyles.twoLineRows}`} aria-busy={loading}>
+          <caption id={captionId} className={styles.visuallyHidden}>
+            Audit entries, newest first
+          </caption>
           <TableColumns columns={COLUMNS} />
           <tbody>
             {rows.map((entry) => {
@@ -213,7 +253,11 @@ function AuditTable({ rows, loading, onActor }: AuditTableProps) {
                     </button>
                   </td>
                   <td title={action}>{action}</td>
-                  <AuditTargetCell target={entry.target} />
+                  <AuditTargetCell
+                    target={entry.target}
+                    canOpenIncident={canOpenIncident}
+                    onIncident={onIncident}
+                  />
                   <AuditChangesCell details={entry.details} />
                   <td className={tableStyles.numeric}>
                     <time dateTime={entry.instant}>{formatInstant(entry.instant)}</time>
@@ -223,7 +267,7 @@ function AuditTable({ rows, loading, onActor }: AuditTableProps) {
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroller>
     </div>
   );
 }
@@ -234,7 +278,15 @@ const TARGET_KINDS: Record<components['schemas']['AuditTargetType'], string> = {
 };
 
 /** The kind of record and its label on one line, the label linking to an incident that exists. */
-function AuditTargetCell({ target }: { target: AuditEntry['target'] }) {
+function AuditTargetCell({
+  target,
+  canOpenIncident,
+  onIncident,
+}: {
+  target: AuditEntry['target'];
+  canOpenIncident: boolean;
+  onIncident: (incidentId: string) => void;
+}) {
   if (target === null) {
     return (
       <td>
@@ -244,14 +296,27 @@ function AuditTargetCell({ target }: { target: AuditEntry['target'] }) {
   }
   const kind = TARGET_KINDS[target.type];
   // A record that no longer exists has no label: say so instead of leaving the cell blank.
+  const incidentName = target.label ?? 'an incident that no longer exists';
   const label = target.label ?? <span className={tableStyles.muted}>No longer exists</span>;
   return (
-    <td title={`${kind} ${target.label ?? 'No longer exists'}`}>
-      <span className={auditStyles.kind}>{kind}</span>{' '}
-      {target.type === 'INCIDENT' && target.label !== null ? (
-        <Link to={incidentPath(target.id)}>{label}</Link>
-      ) : (
-        label
+    <td className={auditStyles.target} title={`${kind} ${target.label ?? 'No longer exists'}`}>
+      <span className={auditStyles.targetLine}>
+        <span className={auditStyles.kind}>{kind}</span>{' '}
+        {target.type === 'INCIDENT' && target.label !== null && canOpenIncident ? (
+          <Link to={incidentPath(target.id)}>{label}</Link>
+        ) : (
+          label
+        )}
+      </span>
+      {target.type === 'INCIDENT' && (
+        <button
+          type="button"
+          className={`${tableStyles.control} ${auditStyles.actor}`}
+          onClick={() => onIncident(target.id)}
+          aria-label={`Show only this incident: ${incidentName}`}
+        >
+          Show only this incident
+        </button>
       )}
     </td>
   );

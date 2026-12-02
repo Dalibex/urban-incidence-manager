@@ -1,4 +1,5 @@
 import type { components } from '@urbanpulse/api-client';
+import { STATUS_LABELS } from '@urbanpulse/ui';
 
 import { PRIORITY_LABELS } from '../incidents/labels';
 import { ROLE_LABELS } from '../layout/role-labels';
@@ -15,6 +16,10 @@ export const ACTION_LABELS: Record<AuditAction, string> = {
   ENABLE_USER: 'Account reactivated',
   CHANGE_PASSWORD: 'Password changed',
   CLASSIFY_INCIDENT: 'Incident classified',
+  CHANGE_INCIDENT_STATUS: 'Incident status changed',
+  ASSIGN_INCIDENT: 'Incident assigned',
+  REQUEST_INCIDENT_INFORMATION: 'Information requested',
+  COMMENT_INCIDENT: 'Comment added',
   ENROLL_MFA: 'Second factor set up',
   RESET_MFA: 'Second factor reset',
   LOCK_MFA: 'Second factor locked',
@@ -45,12 +50,27 @@ export interface FieldChange {
   after?: AuditValue;
 }
 
+/** The id fields of an assignment, each with the field that holds the current name of its record. */
+const NAME_OF_ID_FIELD: Record<string, string> = {
+  departmentId: 'departmentName',
+  technicianId: 'technicianName',
+};
+
+/** What an id field of an assignment shows when its name is absent: the record is gone. */
+const NO_LONGER_EXISTS = 'No longer exists';
+
 /**
  * The fields of an entry's details, each once: the ones it replaced first, in their order, then
- * the ones only the change set.
+ * the ones only the change set. An id whose name is in the details is not listed: the name says it.
+ * One whose name is absent is listed, and shows as {@link NO_LONGER_EXISTS}.
  */
 export function fieldChanges(details: components['schemas']['AuditDetails']): FieldChange[] {
-  const fields = [...new Set([...Object.keys(details.before), ...Object.keys(details.after)])];
+  const fields = [
+    ...new Set([...Object.keys(details.before), ...Object.keys(details.after)]),
+  ].filter((field) => {
+    const name = NAME_OF_ID_FIELD[field];
+    return name === undefined || !(name in details.before || name in details.after);
+  });
   return fields.map((field) => ({
     field,
     ...(field in details.before && { before: details.before[field] }),
@@ -73,6 +93,14 @@ const FIELD_LABELS: Record<string, string> = {
   categoryId: 'Category',
   priority: 'Priority',
   priorityReason: 'Priority reason',
+  status: 'Incident status',
+  reasonGiven: 'Reason given',
+  departmentId: 'Department',
+  departmentName: 'Department',
+  technicianId: 'Technician',
+  technicianName: 'Technician',
+  teamGiven: 'Team given',
+  internal: 'Internal note',
 };
 
 /** The field that records the category of an incident, by its id. */
@@ -102,7 +130,8 @@ function labelOf(labels: Record<string, string>, value: string): string {
  * A recorded value as the screens name it: a role, a priority or a status by its label, a category
  * by its name. `categories` are the ones the screen could load: without them a category is only
  * "a category", and one that is not among them is no longer available. A field the screen does not
- * know shows as {@link formatAuditValue} writes it.
+ * know shows as {@link formatAuditValue} writes it. An assignment id reaches here only when its
+ * name is absent, so the record no longer exists.
  */
 export function formatFieldValue(
   field: string,
@@ -123,8 +152,13 @@ export function formatFieldValue(
       return labelOf(ROLE_LABELS, value);
     case 'priority':
       return labelOf(PRIORITY_LABELS, value);
+    case 'status':
+      return labelOf(STATUS_LABELS, value);
     case 'origin':
       return labelOf(ORIGIN_LABELS, value);
+    case 'departmentId':
+    case 'technicianId':
+      return NO_LONGER_EXISTS;
     case CATEGORY_FIELD:
       if (categories === undefined) {
         return 'a category';

@@ -43,7 +43,7 @@ x-backend: &backend
     # Second factor of the staff (docs/security.md). Without MFA_ENCRYPTION_KEY the backend does not
     # start.
     MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY}
-    MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES-MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST}
+    MFA_REQUIRED_ROLES: ${MFA_REQUIRED_ROLES-MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST,AUDITOR}
     MFA_ISSUER: ${MFA_ISSUER:-UrbanPulse}
     # Data profile (docs/datasets.md): empty in a real deployment, demo for the demo.
     SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
@@ -58,13 +58,14 @@ x-backend: &backend
     STORAGE_BASE_PATH: /app/storage
     EVIDENCE_MAX_FILE_SIZE: ${EVIDENCE_MAX_FILE_SIZE:-10000000B}
     EVIDENCE_MAX_FILES_PER_INCIDENT: ${EVIDENCE_MAX_FILES_PER_INCIDENT:-5}
-    # Weather of each incident from Open-Meteo (ADR-0018, docs/deployment.md).
+    # Weather of each incident from a grid of Open-Meteo (ADR-0018, ADR-0028, docs/deployment.md).
     WEATHER_ENRICHMENT_ENABLED: ${WEATHER_ENRICHMENT_ENABLED:-true}
     OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com}
     WEATHER_ENRICHMENT_INTERVAL: ${WEATHER_ENRICHMENT_INTERVAL:-PT30S}
     WEATHER_ENRICHMENT_BATCH_SIZE: ${WEATHER_ENRICHMENT_BATCH_SIZE:-20}
     OPEN_METEO_TIMEOUT: ${OPEN_METEO_TIMEOUT:-PT2S}
-    WEATHER_MAX_DELAY: ${WEATHER_MAX_DELAY:-PT1H}
+    WEATHER_MAX_DELAY: ${WEATHER_MAX_DELAY:-PT6H}
+    WEATHER_GRID_INTERVAL: ${WEATHER_GRID_INTERVAL:-PT30M}
     # Address of each incident from Nominatim (#375, docs/deployment.md).
     ADDRESS_ENRICHMENT_ENABLED: ${ADDRESS_ENRICHMENT_ENABLED:-true}
     # Push through Expo and email through Brevo to the citizen (#373, ADR-0031, docs/deployment.md).
@@ -74,11 +75,17 @@ x-backend: &backend
     NOTIFICATIONS_EMAIL_ENABLED: ${NOTIFICATIONS_EMAIL_ENABLED:-false}
     BREVO_API_KEY: ${BREVO_API_KEY:-}
     MAIL_FROM: ${MAIL_FROM:-}
-    # The backend has no route to the internet: its calls to Open-Meteo, Nominatim, Expo and
-    # Brevo go through egress-proxy, which only lets it reach the hosts of
+    # District and neighbourhood polygons of the Málaga open data portal (ADR-0028,
+    # docs/deployment.md).
+    OPEN_DATA_BASE_URL: ${OPEN_DATA_BASE_URL:-https://datosabiertos.malaga.eu}
+    OPEN_DATA_REFRESH_INTERVAL: ${OPEN_DATA_REFRESH_INTERVAL:-P7D}
+    OPEN_DATA_TIMEOUT: ${OPEN_DATA_TIMEOUT:-PT30S}
+    # The backend has no route to the internet: its calls to Open-Meteo, Nominatim, the open data
+    # portal, Expo and Brevo go through egress-proxy, which only lets it reach the hosts of
     # egress-proxy/squid.conf. Fixed here, not in .env.
     OPEN_METEO_PROXY: http://egress-proxy:3128
     NOMINATIM_PROXY: http://egress-proxy:3128
+    OPEN_DATA_PROXY: http://egress-proxy:3128
     NOTIFICATIONS_PROXY: http://egress-proxy:3128
     # Every request comes from nginx, so Tomcat takes the client address, the scheme, the host
     # and the port from the X-Forwarded-* headers that nginx writes (frontend/nginx.conf). Fixed

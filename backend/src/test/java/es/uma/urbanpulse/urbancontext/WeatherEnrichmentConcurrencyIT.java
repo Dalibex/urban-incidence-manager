@@ -2,113 +2,151 @@ package es.uma.urbanpulse.urbancontext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import es.uma.urbanpulse.TestHistories;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.urbancontext.service.WeatherEnrichmentWorker;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.UUID;
+import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CompletableFuture;
-import org.junit.jupiter.api.AfterAll;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * T14 of #309 for #307, in its own class because it needs a longer Open-Meteo timeout than {@link
- * WeatherEnrichmentIT}: the fake holds both answers until both runs have asked, so the timeout must
- * not fire while the second run arrives, even on a busy machine. {@code WeatherEnrichmentIT} keeps
- * its 500 ms timeout because T9 relies on it firing quickly; a Spring context per timeout is the
- * least invasive way to have both.
+ * T14 of #309 for #307, adapted to ADR-0028: two worker runs at once take the same {@code PENDING}
+ * context and both read its grid reading, but only one writes it. The worker calls nothing, so the
+ * readings are seeded in the database.
  */
 @SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, WeatherEnrichmentConcurrencyIT.Clocks.class})
 class WeatherEnrichmentConcurrencyIT {
 
-    // Well above the time two runs need to reach the fake, and below its 5 s cap on the gate.
-    private static final Duration TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration BARRIER_TIMEOUT = Duration.ofSeconds(5);
 
-    private static final FakeOpenMeteo OPEN_METEO = FakeOpenMeteo.start();
+    /**
+     * The system clock, except that the second {@code instant()} of a counted thread waits for the
+     * other run. In {@code enrichPending} the first call is the start of the run and the second is
+     * {@code capturedAt}, read just before {@code writer.complete}: both runs have read the pending
+     * context and its reading by then, so they cannot avoid the race. If the other run never
+     * arrives, the wait times out and the run fails: the test never passes without the race.
+     */
+    static final class BarrierClock extends Clock {
 
-    @DynamicPropertySource
-    static void pointToTheFakeOpenMeteo(DynamicPropertyRegistry registry) {
-        registry.add("urbanpulse.weather.open-meteo-base-url", () -> OPEN_METEO.baseUrl());
-        registry.add("urbanpulse.weather.open-meteo-timeout", TIMEOUT::toString);
+        private final Clock delegate = Clock.systemUTC();
+        private final CyclicBarrier barrier = new CyclicBarrier(2);
+        private final ThreadLocal<Integer> calls = new ThreadLocal<>();
+
+        /** Starts counting the calls of the current thread. */
+        void startCounting() {
+            calls.set(0);
+        }
+
+        void stopCounting() {
+            calls.remove();
+        }
+
+        @Override
+        public Instant instant() {
+            Integer previous = calls.get();
+            if (previous != null) {
+                calls.set(previous + 1);
+                if (previous + 1 == 2) {
+                    awaitTheOtherRun();
+                }
+            }
+            return delegate.instant();
+        }
+
+        private void awaitTheOtherRun() {
+            try {
+                barrier.await(BARRIER_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while waiting for the other run", e);
+            } catch (BrokenBarrierException | TimeoutException e) {
+                throw new IllegalStateException("The other run did not reach the barrier", e);
+            }
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return delegate.getZone();
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return delegate.withZone(zone);
+        }
     }
 
+    @TestConfiguration
+    static class Clocks {
+
+        @Bean
+        @Primary
+        BarrierClock barrierClock() {
+            return new BarrierClock();
+        }
+    }
+
+    @Autowired private BarrierClock clock;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private WeatherEnrichmentWorker worker;
     @Autowired private MeterRegistry meters;
 
     private UUID citizen;
     private UUID incident;
+    private Long seededPoint;
+    private Instant seededStep;
 
     @BeforeEach
     void startClean() {
-        OPEN_METEO.reset();
-        citizen =
-                jdbc.queryForObject(
-                        "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
-                                + " RETURNING public_id",
-                        UUID.class,
-                        "citizen-" + UUID.randomUUID() + "@example.com");
+        citizen = WeatherTestRows.insertCitizen(jdbc);
     }
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
         if (incident != null) {
-            jdbc.update(
-                    "DELETE FROM external_observation WHERE urban_context_id IN"
-                            + " (SELECT id FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?))",
-                    incident);
-            jdbc.update(
-                    "DELETE FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
-                    incident);
-            TestHistories.delete(
-                    jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
-            jdbc.update(
-                    "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
-                    incident);
-            jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
+            if (seededStep != null) {
+                jdbc.update(
+                        "DELETE FROM weather_grid_reading WHERE grid_point_id = ? AND step = ?",
+                        seededPoint,
+                        Timestamp.from(seededStep));
+            }
+            WeatherTestRows.deleteIncident(jdbc, incident);
         }
         jdbc.update("DELETE FROM users WHERE public_id = ?", citizen);
     }
 
-    @AfterAll
-    static void stopTheFakeOpenMeteo() {
-        OPEN_METEO.close();
-    }
-
-    // T14: two runs at once take the same pending incident and both get Open-Meteo's answer, but
+    // T14: two runs at once can take the same pending incident and both read its grid reading, but
     // only one writes it: one context and one set of observations, and one COMPLETE counted.
     @Test
     void twoRunsAtOnceStoreOneContextAndOneSetOfObservations() {
         incident = pendingIncident();
+        seedTheReadingOfTheIncident();
         double completeBefore = completeContexts();
-        double answeredBefore = answeredCalls();
-        // Neither call is answered until both runs have asked, so both took it as PENDING.
-        OPEN_METEO.holdAnswersUntil(2);
 
         CompletableFuture.allOf(
-                        CompletableFuture.runAsync(worker::enrichPending),
-                        CompletableFuture.runAsync(worker::enrichPending))
+                        CompletableFuture.runAsync(this::enrichPendingAtTheBarrier),
+                        CompletableFuture.runAsync(this::enrichPendingAtTheBarrier))
                 .join();
 
-        assertThat(OPEN_METEO.calls()).isEqualTo(2);
-        // Both calls were answered within the client's timeout, so both runs really raced to
-        // write it; a timed-out call would leave the other run alone.
-        assertThat(answeredCalls() - answeredBefore).isEqualTo(2);
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
@@ -131,6 +169,15 @@ class WeatherEnrichmentConcurrencyIT {
                 .isEqualTo(3);
         // The run that lost the race does not count its context as completed too.
         assertThat(completeContexts() - completeBefore).isEqualTo(1);
+    }
+
+    private void enrichPendingAtTheBarrier() {
+        clock.startCounting();
+        try {
+            worker.enrichPending();
+        } finally {
+            clock.stopCounting();
+        }
     }
 
     /** An incident as a report leaves it, with its {@code PENDING} context, reported 5 min ago. */
@@ -158,16 +205,40 @@ class WeatherEnrichmentConcurrencyIT {
         return id;
     }
 
+    /**
+     * The reading the worker looks for: the grid point nearest to the incident, at the quarter hour
+     * nearest to its report (half up, D3 of #451), with the three values.
+     */
+    private void seedTheReadingOfTheIncident() {
+        Instant reportedAt =
+                jdbc.queryForObject(
+                                "SELECT reported_at FROM incident WHERE public_id = ?",
+                                Timestamp.class,
+                                incident)
+                        .toInstant();
+        // Mirrors WeatherEnrichmentWorker.stepOf, which is package-private in another package.
+        long quarter = Duration.ofMinutes(15).toSeconds();
+        seededStep =
+                Instant.ofEpochSecond(
+                        Math.floorDiv(reportedAt.getEpochSecond() + quarter / 2, quarter)
+                                * quarter);
+        seededPoint =
+                jdbc.queryForObject(
+                        "SELECT id FROM weather_grid_point ORDER BY ST_Distance(position,"
+                                + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography), id"
+                                + " LIMIT 1",
+                        Long.class);
+        jdbc.update(
+                "INSERT INTO weather_grid_reading (grid_point_id, step, weather_code,"
+                        + " wind_speed_kmh, precipitation_mm, stored_at) VALUES (?, ?, 61, 10.0, 0.4, ?)",
+                seededPoint,
+                Timestamp.from(seededStep),
+                Timestamp.from(Instant.now()));
+    }
+
     private double completeContexts() {
         Counter complete =
                 meters.find("urbanpulse.weather.contexts").tag("status", "COMPLETE").counter();
         return complete == null ? 0 : complete.count();
-    }
-
-    /** Calls to Open-Meteo that got an answer, from the metric of the worker (ADR-0018). */
-    private double answeredCalls() {
-        Timer answered =
-                meters.find("urbanpulse.weather.requests").tag("outcome", "answered").timer();
-        return answered == null ? 0 : answered.count();
     }
 }

@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -25,7 +26,8 @@ class WeatherEnrichmentPropertiesTest {
                 Duration.ofSeconds(10),
                 10,
                 Duration.ofSeconds(2),
-                Duration.ofMinutes(10));
+                Duration.ofHours(1),
+                Duration.ofMinutes(30));
     }
 
     @ParameterizedTest
@@ -72,7 +74,65 @@ class WeatherEnrichmentPropertiesTest {
                 Duration.ofSeconds(10),
                 10,
                 Duration.ofSeconds(2),
-                Duration.ofMinutes(10));
+                Duration.ofHours(1),
+                Duration.ofMinutes(30));
+    }
+
+    // interval PT30S, so with a grid of PT30M the smallest accepted max-delay is
+    // just over 38 min (30 + 7.5 + 0.5).
+    private static WeatherEnrichmentProperties withDelays(
+            Duration maxDelay, Duration gridInterval) {
+        return new WeatherEnrichmentProperties(
+                true,
+                URI.create("https://api.open-meteo.com"),
+                null,
+                Duration.ofSeconds(30),
+                10,
+                Duration.ofSeconds(2),
+                maxDelay,
+                gridInterval);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"PT0S", "-PT1M"})
+    @DisplayName("rejects a missing, zero or negative grid interval naming the property")
+    void gridInterval_notPositive_isRejected(Duration gridInterval) {
+        // Act & Assert
+        assertThatThrownBy(() -> withDelays(Duration.ofHours(6), gridInterval))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("urbanpulse.weather.grid-interval");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PT35M", "PT38M"})
+    @DisplayName("rejects a max-delay not longer than grid interval + 7.5 min + interval")
+    void maxDelay_notLongerThanTheGridCycle_isRejected(Duration maxDelay) {
+        // Act & Assert
+        assertThatThrownBy(() -> withDelays(maxDelay, Duration.ofMinutes(30)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("urbanpulse.weather.max-delay")
+                .hasMessageContaining("urbanpulse.weather.grid-interval");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PT38M1S", "PT6H", "P1D"})
+    @DisplayName("accepts a max-delay longer than the grid cycle, up to P1D")
+    void maxDelay_longerThanTheGridCycleAndUpToOneDay_isAccepted(Duration maxDelay) {
+        // Act & Assert
+        assertThatCode(() -> withDelays(maxDelay, Duration.ofMinutes(30)))
+                .doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"P1DT1S", "P30D"})
+    @DisplayName("rejects a max-delay over one day naming the property and P1D")
+    void maxDelay_overOneDay_isRejected(Duration maxDelay) {
+        // Act & Assert
+        assertThatThrownBy(() -> withDelays(maxDelay, Duration.ofMinutes(30)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("urbanpulse.weather.max-delay")
+                .hasMessageContaining("P1D");
     }
 
     @ParameterizedTest
@@ -121,12 +181,14 @@ class WeatherEnrichmentPropertiesTest {
                                 "urbanpulse.weather.interval", "PT30S",
                                 "urbanpulse.weather.batch-size", "20",
                                 "urbanpulse.weather.open-meteo-timeout", "PT2S",
-                                "urbanpulse.weather.max-delay", "PT1H"));
+                                "urbanpulse.weather.max-delay", "PT1H",
+                                "urbanpulse.weather.grid-interval", "PT30M"));
 
         var bound =
                 new Binder(source).bind("urbanpulse.weather", WeatherEnrichmentProperties.class);
 
         assertThat(bound.get().openMeteoProxy()).isEqualTo(expected);
+        assertThat(bound.get().gridInterval()).isEqualTo(Duration.ofMinutes(30));
     }
 
     @Test

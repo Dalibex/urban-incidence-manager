@@ -36,7 +36,7 @@ class NumericKeysMigrationIT {
     /** The last migration with UUID keys. */
     private static final String BEFORE_THE_NUMERIC_KEYS = "24";
 
-    /** The migration under test; later ones (V27 deletes the notifications) are not its concern. */
+    /** The migration under test; later ones (V32 deletes the notifications) are not its concern. */
     private static final String NUMERIC_KEYS = "25";
 
     private static final UUID CITIZEN = UUID.fromString("a0000000-0000-4000-8000-000000000001");

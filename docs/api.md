@@ -238,13 +238,13 @@ Every listing is paginated, so no query runs without a limit (AGENTS.md, section
 
 - **Parameters** `page` (0-based, default 0), `size` (default 20, maximum 100) and `sort` (`property,asc|desc`), as `#/components/parameters/Page`, `Size` and `Sort`. A `size` over 100 returns `400`; the backend never reduces it silently. So does a `page` that starts past item 2,147,483,647 (`page` times `size`), the last one a query can skip to.
 - **Response** with `content` (the items) and `page` (`#/components/schemas/PageMetadata`: `number`, `size`, `totalElements`, `totalPages`). This is the shape Spring Data produces with `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)`.
-- **Sorting.** Each listing documents the properties it accepts and its default in its `description`. The backend always adds `id` as the last criterion, so the order is stable and no item appears on two pages. A listing with a single order, such as `listTechnicians`, `listIncidentStatusChanges` and `listIncidentLocations`, takes no `sort`: it is an unknown parameter and returns `400`.
+- **Sorting.** Each listing documents the properties it accepts and its default in its `description`. The backend always adds `id` as the last criterion, so the order is stable and no item appears on two pages. A listing with a single order, such as `listTechnicians`, `listIncidentStatusChanges` and `listIncidentLocations`, takes no `sort`: it is an unknown parameter and returns `400`. For `listAuditEntries` that `id` is the public id of the entry, unique across the three tables the entries come from.
 - **Filters** use the name of the property they filter (`status`, `categoryId`, `priority`), repeatable for several values (`?status=REPORTED&status=VALIDATED`). Date ranges are `reportedFrom` / `reportedTo`, UTC instants. Only the parameters the contract declares as arrays repeat: any other one sent twice (`?page=0&page=5`) returns `400`.
 
 Only the lists that do not grow with the use of the system return a plain array without pagination, and their `description` says why. They are not bulk reads, for the client to confirm in DD-001 (#412):
 
 - **`listCategories` and `listDepartments`**: short reference lists that administrators manage, a few dozen rows, which the clients need whole for their filters and forms.
-- **`listDistricts`** (Planned: #59): a short reference list, the eleven districts of Málaga, which changes only with a new import of the boundaries.
+- **`listDistricts`**: a short reference list, the eleven districts of Málaga, which changes only with a new load of the boundaries (#59).
 - **`listIncidentAttachments`**: bounded by the domain, at most five photos per incident.
 - **`listPlaces`**: bounded by the search, at most five places.
 - **`getIncidentStatistics` and `getIncidentReport`**: aggregates, a few groups per dimension whatever the number of incidents.
@@ -276,7 +276,7 @@ An operation agreed ahead (see [What the Contract Defines](#-what-the-contract-d
          description: |
            The incident, if the user may see it.
            Roles: `CITIZEN` (own incidents), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-           `ADMINISTRATOR`. `ANALYST` gets `403`.
+           `ADMINISTRATOR`. `ANALYST` and `AUDITOR` get `403`.
          parameters:
            - $ref: "#/components/parameters/IncidentId"
          responses:

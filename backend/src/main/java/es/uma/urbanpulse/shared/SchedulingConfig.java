@@ -10,9 +10,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  *
  * <p>A one-off admin process ({@code urbanpulse.one-off-process}, 12-factor XII) runs none of them:
  * it runs next to the backend, and its jobs would be a second replica of the backend's while it
- * lasts, such as the address and weather workers calling their providers again for the same
- * incidents (#423). It is turned off here, not by each job's setting, because the deployment sets
- * those settings in the environment of every backend service.
+ * lasts, such as the address worker calling Nominatim again for the same incidents, or the weather
+ * grid job calling Open-Meteo a second time (#423). It is turned off here, not by each job's
+ * setting, because the deployment sets those settings in the environment of every backend service.
  */
 @Configuration
 @ConditionalOnProperty(

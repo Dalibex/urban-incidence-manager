@@ -206,6 +206,7 @@ Every user signs in with the password `urbanpulse-dev`:
 | `dev.technician2@example.com` | `TECHNICIAN` |
 | `dev.admin@example.com` | `ADMINISTRATOR` |
 | `dev.analyst@example.com` | `ANALYST` |
+| `dev.auditor@example.com` | `AUDITOR` |
 | `dev.newstaff@example.com` | `MUNICIPAL_OPERATOR`, must change the password at its first sign-in (#165) |
 
 `dev.newstaff` behaves like an account an administrator has just created: the web asks for a new
@@ -419,7 +420,7 @@ backend/
     |   |-- UrbanpulseApplication.java
     |   |-- identity/        users, roles, sign-up and sessions, access and refresh tokens, audit trail
     |   |-- incidents/       incidents, location, categories, lifecycle, assignments, comments, attachments
-    |   |-- urbancontext/    external context of an incident: its weather from Open-Meteo, after the report
+    |   |-- urbancontext/    external context of an incident: its weather from a grid of Open-Meteo
     |   |-- geospatial/      districts, neighbourhoods, urban assets (PostGIS); the address of an incident from Nominatim
     |   |-- notifications/   notifications (no delivery provider integrated yet)
     |   |-- analytics/       read-only reports over the incidents (operational report)
@@ -440,11 +441,13 @@ use another module's services or entities.
 
 Every package has a `package-info.java` that says what it does and which tables it owns.
 
-The weather of each new incident comes from Open-Meteo ([ADR-0018](adr/0018-weather-and-traffic-providers.md)):
-the report only inserts its `PENDING` `urban_context`, and a scheduled worker of `urbancontext`
-fills it every 30 seconds. The backend run from the IDE calls Open-Meteo too, so it needs
-internet; without it, set `WEATHER_ENRICHMENT_ENABLED=false` in `backend/.env` and the weather
-stays pending. The tests never call it. The address of each new incident works the same way with
+The weather of each new incident comes from Open-Meteo ([ADR-0018](adr/0018-weather-and-traffic-providers.md),
+[ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)): the report only inserts its `PENDING`
+`urban_context`. A scheduled job of `urbancontext` asks Open-Meteo for a grid of 20 points every
+30 minutes and at start-up, and a worker fills the context from that grid every 30 seconds, so the
+weather takes up to about 45 minutes. The backend run from the IDE calls Open-Meteo too, so it
+needs internet; without it, set `WEATHER_ENRICHMENT_ENABLED=false` in `backend/.env` and the
+weather stays pending. The tests never call it. The address of each new incident works the same way with
 Nominatim ([ADR-0002](adr/0002-open-street-map.md)): the report saves its location
 with the address `PENDING`, and a worker of `geospatial` resolves it every 30 seconds, one call per
 second at most. Without internet, set `ADDRESS_ENRICHMENT_ENABLED=false`: the address stays

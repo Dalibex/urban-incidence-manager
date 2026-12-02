@@ -35,6 +35,7 @@ final class ApiAuthorizationRules {
             names(Role.CITIZEN, Role.MUNICIPAL_OPERATOR, Role.TECHNICIAN, Role.ADMINISTRATOR);
     private static final String[] REPORT_READERS = names(Role.ANALYST, Role.ADMINISTRATOR);
     private static final String ADMINISTRATOR = Role.ADMINISTRATOR.name();
+    private static final String AUDITOR = Role.AUDITOR.name();
     private static final String CITIZEN = Role.CITIZEN.name();
     private static final String TECHNICIAN = Role.TECHNICIAN.name();
 
@@ -56,7 +57,7 @@ final class ApiAuthorizationRules {
         auth.requestMatchers(PATCH, API + "/users/*").hasRole(ADMINISTRATOR);
         auth.requestMatchers(POST, API + "/users/*/mfa-resets").hasRole(ADMINISTRATOR);
         auth.requestMatchers(GET, API + "/technicians").hasAnyRole(OPERATORS);
-        auth.requestMatchers(GET, API + "/audit-entries").hasRole(ADMINISTRATOR);
+        auth.requestMatchers(GET, API + "/audit-entries").hasAnyRole(ADMINISTRATOR, AUDITOR);
 
         // Catalogues.
         auth.requestMatchers(GET, API + "/categories").authenticated();
@@ -98,6 +99,8 @@ final class ApiAuthorizationRules {
 
         // Address search of the report form (#179).
         auth.requestMatchers(GET, API + "/places").hasRole(CITIZEN);
+        // The districts of the staff filters (#59).
+        auth.requestMatchers(GET, API + "/districts").hasAnyRole(STAFF);
 
         auth.requestMatchers(API + "/**").denyAll();
     }

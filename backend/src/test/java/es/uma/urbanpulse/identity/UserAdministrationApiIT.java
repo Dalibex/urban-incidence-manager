@@ -124,6 +124,90 @@ class UserAdministrationApiIT {
                 .andExpect(status().isOk());
     }
 
+    // #355: the auditor is created like any other staff role, with its entry in the trail.
+    @Test
+    void anAdministratorCreatesAnAuditorAndItIsAudited() throws Exception {
+        var email = "irene." + marker + "@example.com";
+
+        var result =
+                create(body("Irene Campos " + marker, email, GIVEN_PASSWORD, "AUDITOR"))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.role").value("AUDITOR"))
+                        .andExpect(jsonPath("$.enabled").value(true));
+        var id = UUID.fromString(read(result, "$.id"));
+
+        assertThat(auditActions(id)).containsExactly("CREATE_USER");
+        assertThat(column(id, "role")).isEqualTo("AUDITOR");
+    }
+
+    // #355: like every account an administrator creates, the auditor sets its own password first.
+    @Test
+    void theNewAuditorMustChangeThePasswordOnFirstSignIn() throws Exception {
+        var email = "irene." + marker + "@example.com";
+
+        var result =
+                create(body("Irene Campos " + marker, email, GIVEN_PASSWORD, "AUDITOR"))
+                        .andExpect(status().isCreated());
+        var id = UUID.fromString(read(result, "$.id"));
+
+        assertThat(column(id, "password_change_required")).isEqualTo("true");
+    }
+
+    // #355: a change of role to AUDITOR and back is one CHANGE_ROLE entry each, with both roles.
+    @Test
+    void aRoleChangeToAndFromAuditorIsAudited() throws Exception {
+        var id = user("Irene " + marker, Role.MUNICIPAL_OPERATOR, true);
+
+        update(id, "{\"role\":\"AUDITOR\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("AUDITOR"));
+        update(id, "{\"role\":\"MUNICIPAL_OPERATOR\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("MUNICIPAL_OPERATOR"));
+
+        flush();
+        var entries =
+                jdbc.queryForList(
+                        "SELECT action, details::text AS details FROM audit_log"
+                                + " WHERE target_id = ?",
+                        id);
+        // The two entries may share an instant, so their order is not checked.
+        assertThat(entries)
+                .extracting(entry -> entry.get("action"))
+                .containsExactly("CHANGE_ROLE", "CHANGE_ROLE");
+        var details = entries.stream().map(entry -> (String) entry.get("details")).toList();
+        assertThat(details)
+                .anySatisfy(
+                        detail ->
+                                assertThat(detail)
+                                        .contains("\"before\": {\"role\": \"MUNICIPAL_OPERATOR\"}")
+                                        .contains("\"after\": {\"role\": \"AUDITOR\"}"))
+                .anySatisfy(
+                        detail ->
+                                assertThat(detail)
+                                        .contains("\"before\": {\"role\": \"AUDITOR\"}")
+                                        .contains("\"after\": {\"role\": \"MUNICIPAL_OPERATOR\"}"));
+    }
+
+    // #355: a role that does not exist is a 400 on both writes, with no account and no entry.
+    @Test
+    void anUnknownRoleIsRefusedWithoutAnAccountNorAnAuditEntry() throws Exception {
+        var email = "king." + marker + "@example.com";
+        var id = user("Laura " + marker, Role.ANALYST, true);
+        var auditRowsBefore = countAuditRows();
+
+        create(body("King " + marker, email, GIVEN_PASSWORD, "KING"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+        update(id, "{\"role\":\"KING\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+
+        assertThat(countUsers(email)).isZero();
+        assertThat(column(id, "role")).isEqualTo("ANALYST");
+        assertThat(countAuditRows()).isEqualTo(auditRowsBefore);
+    }
+
     // T13: a blank name, a short password and the role CITIZEN, all in one answer, and no account.
     @Test
     void invalidDataIsRefusedWithEveryFieldError() throws Exception {
@@ -706,5 +790,10 @@ class UserAdministrationApiIT {
                 "SELECT action FROM audit_log WHERE target_id = ? ORDER BY instant, action",
                 String.class,
                 target);
+    }
+
+    private int countAuditRows() {
+        flush();
+        return jdbc.queryForObject("SELECT count(*) FROM audit_log", Integer.class);
     }
 }

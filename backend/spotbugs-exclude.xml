@@ -58,11 +58,29 @@
     </Match>
 
     <!--
+      The same for WeatherGridReadingRepository (deleteStepsBefore, the retention of the weather
+      grid, #451): the worker, the job and the writer keep the singleton that Spring injects.
+    -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2" />
+        <Field type="es.uma.urbanpulse.urbancontext.repository.WeatherGridReadingRepository" />
+    </Match>
+
+    <!--
       The same for StorageService (put, delete): the services keep the singleton that Spring
       injects (ADR-0013).
     -->
     <Match>
         <Bug pattern="EI_EXPOSE_REP2" />
         <Field type="es.uma.urbanpulse.shared.storage.StorageService" />
+    </Match>
+
+    <!--
+      The same for BoundaryRepository (saveFile, deletePolygons, ADR-0028): BoundaryStore keeps the
+      singleton that Spring injects.
+    -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2" />
+        <Field type="es.uma.urbanpulse.geospatial.repository.BoundaryRepository" />
     </Match>
 </FindBugsFilter>

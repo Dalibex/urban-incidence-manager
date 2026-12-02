@@ -97,13 +97,16 @@ const LISTS: ListUnderTest[] = [
       details: null,
     }),
     filtered: { search: '?action=ENABLE_USER', title: 'No entries match these filters' },
-    unfilteredTitle: 'The audit log is empty',
+    // Unfiltered still means the default period of the last 30 days, never all the history.
+    unfilteredTitle: 'No entries in the last 30 days',
     pastTheLastTitle: (page) => `Page ${page} has no entries`,
     firstFilter: () => screen.getByRole('checkbox', { name: 'Account created' }),
   },
 ];
 
-const FILTER_PARAMS = ['status', 'name', 'action', 'priority', 'email', 'role', 'from', 'to'];
+// `from` and `to` are not here: the audit log sends them on its own for its default period of 30
+// days (#355), so their presence does not mean the user filtered.
+const FILTER_PARAMS = ['status', 'name', 'action', 'priority', 'email', 'role'];
 
 /** The answer of the API for one page of `total` rows, as it slices them. */
 function answerWith(list: ListUnderTest, total: number, query: URLSearchParams): Response {
@@ -191,6 +194,21 @@ describe.each(LISTS)('$name list (#382)', (list) => {
       expect(await screen.findByRole('table')).toBeDefined();
       expect(screen.queryByTestId('skeleton')).toBeNull();
       expect(countLine()?.textContent).toBe(`3 ${plural}`);
+    });
+
+    // #491: only the real table is a keyboard stop; the skeleton is a picture of it.
+    it('does not make the skeleton a focusable region', () => {
+      renderApp(list.path, {
+        role: list.role,
+        fetch: apiFor(list, () => new Promise<Response>(() => {})),
+      });
+      act(() => {
+        vi.advanceTimersByTime(SKELETON_DELAY_MS);
+      });
+
+      const skeleton = screen.getByTestId('skeleton');
+      expect(skeleton.querySelector('[tabindex]')).toBeNull();
+      expect(skeleton.querySelector('[role="region"]')).toBeNull();
     });
   });
 

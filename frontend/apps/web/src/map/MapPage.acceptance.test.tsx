@@ -289,6 +289,11 @@ describe('incident map on the web (#196, test #76)', () => {
     const message = await screen.findByText(
       'No incidents in this part of the map match these filters.',
     );
+    expect(
+      within(message.parentElement!).getByText(
+        'Change the filters, or clear them to see every incident you can see.',
+      ),
+    ).toBeDefined();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('region', { name: 'Map stand-in' })).toBeDefined();
 
@@ -1054,9 +1059,72 @@ describe('incident map on the web (#196, test #76)', () => {
 
       const box = await screen.findByRole('searchbox', { name: 'Search' });
       expect((box as HTMLInputElement).value).toBe('farola');
+      expect(screen.getByRole('button', { name: 'Filters' }).getAttribute('aria-expanded')).toBe(
+        'false',
+      );
+    });
+
+    // #491: the search is not one of the filters of the bar, so it is not counted with them.
+    it('counts only the filters of the bar on the Filters button', async () => {
+      renderApp(`${PATHS.map}?q=farola&status=REPORTED`, {
+        role: 'MUNICIPAL_OPERATOR',
+        fetch: mapApi([positions([POTHOLE])]),
+      });
+
+      expect(await screen.findByRole('button', { name: 'Filters (1)' })).toBeDefined();
+      // The folded summary still names the search.
+      expect(screen.getByText(/Search: “farola”/)).toBeDefined();
+    });
+
+    it('names the search in the empty state, with the filters when there are some', async () => {
+      const router = renderApp(`${PATHS.map}?q=nothing`, {
+        role: 'MUNICIPAL_OPERATOR',
+        fetch: mapApi([positions([])]),
+      });
+
+      const message = await screen.findByText(
+        'No incidents in this part of the map match “nothing”.',
+      );
       expect(
-        screen.getByRole('button', { name: 'Filters (1)' }).getAttribute('aria-expanded'),
-      ).toBe('false');
+        within(message.parentElement!).getByText(
+          'Change the search or the filters, or clear them to see every incident you can see.',
+        ),
+      ).toBeDefined();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Reported' }));
+
+      expect(router.state.location.search).toBe('?status=REPORTED&q=nothing');
+      expect(
+        await screen.findByText(
+          'No incidents in this part of the map match “nothing” and these filters.',
+        ),
+      ).toBeDefined();
+    });
+
+    it('names the search landmark', async () => {
+      renderApp(PATHS.map, {
+        role: 'MUNICIPAL_OPERATOR',
+        fetch: mapApi([positions([POTHOLE])]),
+      });
+
+      expect(await screen.findByRole('search', { name: 'Search incidents' })).toBeDefined();
+    });
+
+    // #491: the text of a search that was not sent is the user's work, not a filter to clear.
+    it('keeps a text that was not searched when the last filter is unticked', async () => {
+      renderApp(`${PATHS.map}?status=REPORTED`, {
+        role: 'MUNICIPAL_OPERATOR',
+        fetch: mapApi([positions([POTHOLE])]),
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Filters (1)' }));
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'farola');
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Reported' }));
+
+      expect((screen.getByRole('searchbox', { name: 'Search' }) as HTMLInputElement).value).toBe(
+        'farola',
+      );
     });
 
     it('does not send a text that is too short, and says why', async () => {
@@ -1122,7 +1190,7 @@ describe('incident map on the web (#196, test #76)', () => {
       });
 
       const message = await screen.findByText(
-        'No incidents in this part of the map match these filters.',
+        'No incidents in this part of the map match “nothing”.',
       );
       await userEvent.click(
         within(message.parentElement!).getByRole('button', { name: 'Clear filters' }),
@@ -1175,7 +1243,9 @@ describe('incident map on the web (#196, test #76)', () => {
         role: 'MUNICIPAL_OPERATOR',
         fetch: mapApi([positions([])]),
       });
-      await screen.findByText('No incidents in this part of the map match these filters.');
+      await screen.findByText(
+        'No incidents in this part of the map match “farola” and these filters.',
+      );
 
       await act(() => router.navigate('/elsewhere'));
       await userEvent.click(screen.getByRole('link', { name: 'Map' }));

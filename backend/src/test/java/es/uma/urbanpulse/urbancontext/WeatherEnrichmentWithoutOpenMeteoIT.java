@@ -1,17 +1,12 @@
 package es.uma.urbanpulse.urbancontext;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.jayway.jsonpath.JsonPath;
-import es.uma.urbanpulse.TestHistories;
 import es.uma.urbanpulse.TestcontainersConfiguration;
-import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import es.uma.urbanpulse.urbancontext.service.WeatherEnrichmentWorker;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,16 +22,16 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * Acceptance tests of #309 for #307 with Open-Meteo really unreachable (T8 and T15): the backend
- * starts with the test configuration, whose {@code urbanpulse.weather.open-meteo-base-url} is a
- * closed port of the loopback interface, so every call is a refused connection, as with no network.
- * The rest of the cases, with a fake Open-Meteo, are in {@link WeatherEnrichmentIT}.
+ * Acceptance tests of #309 for #307 with Open-Meteo really unreachable (T8 and T15), and criterion
+ * 3 of #451 on the worker side: the backend starts with the test configuration, whose {@code
+ * urbanpulse.weather.open-meteo-base-url} is a closed port of the loopback interface, so every call
+ * would be a refused connection, as with no network. The worker never calls Open-Meteo (ADR-0028):
+ * with no reading in the grid, a context only waits. The rest of the cases are in {@link
+ * WeatherEnrichmentIT}.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -47,8 +42,9 @@ import org.springframework.test.web.servlet.MockMvc;
 })
 class WeatherEnrichmentWithoutOpenMeteoIT {
 
-    // The default WEATHER_MAX_DELAY of ADR-0018, which the tests do not change.
-    private static final Duration MAX_DELAY = Duration.ofHours(1);
+    // The default WEATHER_MAX_DELAY of ADR-0028, which the tests do not change.
+    private static final Duration MAX_DELAY = Duration.ofHours(6);
+    private static final String OPEN_METEO_CALLS = "urbanpulse.open_meteo.calls";
 
     @TestConfiguration
     static class Clocks {
@@ -72,33 +68,14 @@ class WeatherEnrichmentWithoutOpenMeteoIT {
     @BeforeEach
     void createCitizen() {
         clock.reset();
-        citizen =
-                jdbc.queryForObject(
-                        "INSERT INTO users (name, email, password_hash, role)"
-                                + " VALUES ('Test citizen', ?, '{bcrypt}not-used', 'CITIZEN')"
-                                + " RETURNING public_id",
-                        UUID.class,
-                        "citizen-" + UUID.randomUUID() + "@example.com");
+        citizen = WeatherTestRows.insertCitizen(jdbc);
     }
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
         clock.reset();
-        for (UUID incident : createdIncidents) {
-            jdbc.update(
-                    "DELETE FROM urban_context WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
-                    incident);
-            TestHistories.delete(
-                    jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
-            jdbc.update(
-                    "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
-                    incident);
-            jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
-        }
-        jdbc.update(
-                "DELETE FROM users u WHERE u.public_id = ?"
-                        + " AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.actor_id = u.id)",
-                citizen);
+        createdIncidents.forEach(incident -> WeatherTestRows.deleteIncident(jdbc, incident));
+        WeatherTestRows.deleteCitizen(jdbc, citizen);
     }
 
     // T15: the backend started with Open-Meteo unreachable (this test runs at all), reporting
@@ -110,29 +87,27 @@ class WeatherEnrichmentWithoutOpenMeteoIT {
         assertThat(contextStatus(incident)).isEqualTo("PENDING");
     }
 
-    // T8: a refused connection leaves the context PENDING, and every run tries it again until the
-    // report is older than WEATHER_MAX_DELAY; then it is UNAVAILABLE without a call, with no value
-    // stored. The incident is never touched.
+    // T8 and criterion 3 of #451: with Open-Meteo unreachable and no reading in the grid, every
+    // run leaves the context PENDING until the report is older than WEATHER_MAX_DELAY (6 h by
+    // default); then it is UNAVAILABLE, with no value stored. The worker makes no call, and the
+    // incident is never touched.
     @Test
-    void aRefusedConnectionRetriesUntilTheMaximumDelay() throws Exception {
+    void withoutReadingsTheContextStaysPendingUntilTheMaximumDelay() throws Exception {
         UUID incident = report();
         Map<String, Object> incidentBefore = incidentRow(incident);
-        long unavailableBefore = unavailableCalls();
+        double callsBefore = openMeteoCalls();
 
         worker.enrichPending();
         assertThat(contextStatus(incident)).isEqualTo("PENDING");
-        assertThat(unavailableCalls() - unavailableBefore).isEqualTo(1);
 
         clock.advance(MAX_DELAY.minusMinutes(1));
         worker.enrichPending();
         assertThat(contextStatus(incident)).isEqualTo("PENDING");
-        assertThat(unavailableCalls() - unavailableBefore).isEqualTo(2);
 
         clock.advance(Duration.ofMinutes(2));
         worker.enrichPending();
         assertThat(contextStatus(incident)).isEqualTo("UNAVAILABLE");
-        // The expired context is closed without calling Open-Meteo.
-        assertThat(unavailableCalls() - unavailableBefore).isEqualTo(2);
+        assertThat(openMeteoCalls() - callsBefore).isZero();
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT count(*) FROM external_observation o"
@@ -144,11 +119,9 @@ class WeatherEnrichmentWithoutOpenMeteoIT {
         assertThat(incidentRow(incident)).isEqualTo(incidentBefore);
     }
 
-    /** Calls that found Open-Meteo unreachable, from the metric of the worker (ADR-0018). */
-    private long unavailableCalls() {
-        Timer unavailable =
-                meters.find("urbanpulse.weather.requests").tag("outcome", "unavailable").timer();
-        return unavailable == null ? 0 : unavailable.count();
+    /** Every call of the Open-Meteo client, whatever its outcome (ADR-0018). */
+    private double openMeteoCalls() {
+        return meters.find(OPEN_METEO_CALLS).counters().stream().mapToDouble(Counter::count).sum();
     }
 
     /** What the worker must never change in the incident. */
@@ -161,25 +134,7 @@ class WeatherEnrichmentWithoutOpenMeteoIT {
     }
 
     private UUID report() throws Exception {
-        String body =
-                mvc.perform(
-                                post("/api/v1/incidents")
-                                        .header(
-                                                HttpHeaders.AUTHORIZATION,
-                                                tokens.bearer(citizen, Role.CITIZEN))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                """
-                                                {"title": "Broken streetlight",
-                                                 "description": "The lamp is off since Monday.",
-                                                 "location": {"latitude": 36.7213,
-                                                              "longitude": -4.4214}}
-                                                """))
-                        .andExpect(status().isCreated())
-                        .andReturn()
-                        .getResponse()
-                        .getContentAsString();
-        UUID incident = UUID.fromString(JsonPath.read(body, "$.id"));
+        UUID incident = WeatherTestRows.report(mvc, tokens, citizen, 36.7213, -4.4214);
         createdIncidents.add(incident);
         return incident;
     }

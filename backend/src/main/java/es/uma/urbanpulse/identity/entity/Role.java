@@ -5,5 +5,6 @@ public enum Role {
     MUNICIPAL_OPERATOR,
     TECHNICIAN,
     ADMINISTRATOR,
-    ANALYST
+    ANALYST,
+    AUDITOR
 }

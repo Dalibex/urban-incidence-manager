@@ -110,7 +110,9 @@ another one, swapped by `STORAGE_PROVIDER`: the folder of `STORAGE_BASE_PATH`, o
 account of `CLOUDINARY_*`, behind the same `StorageService`, so no other code changes and the tests
 point it to a fake server ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md), #344).
 Open-Meteo, the source of the weather, is attached the same way: `OPEN_METEO_BASE_URL` says where it answers, so the tests point it to a fake server
-with no change to the code ([ADR-0018](adr/0018-weather-and-traffic-providers.md)). Redis enters
+with no change to the code ([ADR-0018](adr/0018-weather-and-traffic-providers.md)). The Málaga open
+data portal, the source of the district and neighbourhood polygons, is attached the same way through
+`OPEN_DATA_BASE_URL` ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)). Redis enters
 only when a measurement or a second replica asks for it
 ([ADR-0022](adr/0022-redis-from-measurements.md)).
 
@@ -178,9 +180,10 @@ is the only port the deployment publishes (`HTTP_PORT`, [ADR-0017](adr/0017-reve
 
 **Accepted limit.** The system runs one backend replica (ADR-0011). Nothing in the domain stops a
 second one, because the state is in PostgreSQL (see VI), but the rate-limit counters would not be
-shared, and the weather workers of both replicas would call Open-Meteo for the same pending batch:
-the database keeps one context per incident, but the calls would double
-([ADR-0018](adr/0018-weather-and-traffic-providers.md)). A second replica is one of the triggers of
+shared, and the weather grid jobs of both replicas would each call Open-Meteo every interval, two requests
+instead of one: the database keeps one reading per point and step, so the data stay right, but the
+calls would double ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)). The weather worker
+only reads the database. A second replica is one of the triggers of
 [ADR-0022](adr/0022-redis-from-measurements.md) for Redis. The load test of QA-1
 (`backend/load-tests`, [architecture overview](architecture.md)) measures a single replica.
 

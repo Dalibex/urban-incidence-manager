@@ -63,7 +63,8 @@ In the order the team prioritises them when two of them conflict:
   reserve week until 2026-12-01 is for delays and fixes.
 - **Data sources:** Málaga open data, OpenStreetMap and Open-Meteo for the weather, with their
   usage policies ([ADR-0002](adr/0002-open-street-map.md), [ADR-0009](adr/0009-urban-data-source.md),
-  [ADR-0018](adr/0018-weather-and-traffic-providers.md)).
+  [ADR-0018](adr/0018-weather-and-traffic-providers.md),
+  [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)).
 
 ## 🧱 Architecture Summary
 
@@ -76,7 +77,7 @@ same REST API and a set of TypeScript packages ([ADR-0007](adr/0007-client-appli
 | --- | --- | --- | --- |
 | Web app (staff) | React + Vite | [ADR-0006](adr/0006-frontend-web-technology.md) | Yes |
 | Mobile app (citizens) | React Native + Expo | [ADR-0005](adr/0005-mobile-application-technology.md) | Yes; the address search of the report form, through the backend to Nominatim, since #179 |
-| Backend API | Spring Boot, REST, contract first | [ADR-0008](adr/0008-backend.md), [ADR-0010](adr/0010-modular-monolith.md) | Yes; the second factor of staff ([ADR-0021](adr/0021-multi-factor-authentication.md)) since #57, and the citizen's notifications through Expo push and Brevo email ([ADR-0031](adr/0031-push-and-email-notifications.md)) since #373 |
+| Backend API | Spring Boot, REST, contract first | [ADR-0008](adr/0008-backend.md), [ADR-0010](adr/0010-modular-monolith.md) | Yes; the second factor of staff ([ADR-0021](adr/0021-multi-factor-authentication.md)) since #57; the citizen's notifications through Expo push and Brevo email ([ADR-0031](adr/0031-push-and-email-notifications.md)) since #373; the district and neighbourhood of each incident from the official polygons of [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md) since #59; the weather grid ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)) since #451; the refresh token of the web app in a cookie ([ADR-0033](adr/0033-web-refresh-token-in-an-httponly-cookie.md)), no (Planned: #310) |
 | Database | PostgreSQL with PostGIS, Flyway migrations | [ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geospatial-data-management.md), [ADR-0014](adr/0014-database-migrations-flyway.md) | Yes |
 | Tiles builder | One-off process that builds the base map | [ADR-0016](adr/0016-self-hosted-osm-base-map.md) | Yes |
 | Evidence storage | Cloudinary behind a storage interface, chosen by `STORAGE_PROVIDER`; the Docker volume in development, the tests and until the photos are copied | [ADR-0027](adr/0027-evidence-in-an-external-image-service.md), which supersedes [ADR-0013](adr/0013-evidence-storage.md) | Yes: the volume since #192, Cloudinary and the copy and cleanup processes since #344 |
@@ -90,7 +91,7 @@ Where to look for more:
   containers, the components of the backend, the web app, the mobile app and the database, the
   deployment in development and on a single host, and two dynamic views: sign-in with refresh
   rotation and reporting an incident. See *C4 Model* below.
-- **Decisions:** the [ADRs](adr/). Check each status: 0024 and 0032 are only *Proposed*.
+- **Decisions:** the [ADRs](adr/). Check each status: 0024, 0029 and 0032 are only *Proposed*.
 - **API:** the [OpenAPI contract](api/openapi.yml) and the [API guide](api.md).
 - **Deployment:** the [deployment guide](deployment.md).
 - **Data:** the [database guide](database.md) and the [datasets](datasets.md).
@@ -190,10 +191,13 @@ exists.
 context. It is case 1 of section 9 of `AGENTS.md`.
 
 **Status.** It holds by construction: creating an incident (`IncidentReportService`) uses only the
-database. It inserts the `PENDING` urban context in its transaction, and the weather worker of
-`urbancontext` calls Open-Meteo afterwards, outside any report
-([ADR-0018](adr/0018-weather-and-traffic-providers.md)). T4 and T15 of #309 test it with
-Open-Meteo slow (`WeatherEnrichmentIT`) and down (`WeatherEnrichmentWithoutOpenMeteoIT`).
+database. It inserts the `PENDING` urban context in its transaction. Since #451 the report never
+depends on Open-Meteo at all: a job of `urbancontext` calls it every `WEATHER_GRID_INTERVAL` for a
+grid of 20 points, outside any report, and the weather worker only reads the stored grid
+([ADR-0018](adr/0018-weather-and-traffic-providers.md),
+[ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)). `WeatherEnrichmentWithoutOpenMeteoIT`
+tests it with Open-Meteo unreachable (T8 and T15 of #309): the report is created and its context
+stays `PENDING` until `WEATHER_MAX_DELAY`.
 
 ### QA-3: Sign-in attempts over the limit are rejected (ADR-0004)
 
@@ -258,15 +262,17 @@ Known limits the team accepts for now. A review does not report them (*Release r
 | nginx (`web`) can reach the internet through `edge`: Compose only publishes a port on a network with a route out | nginx never calls out, but a flaw that let someone run code in it could send out the passwords and tokens it sees, which travel without HTTPS today. The backend and the database have no such route (egress proxy). Revisited with HTTPS and the cloud deployment, whose firewall can block outbound traffic from the proxy's host | [ADR-0011](adr/0011-deployment-12factor.md), *Amendments* 2026-11-19; [deployment guide](deployment.md), *Networks* |
 | A push token is the only credential of its phone: nothing proves that whoever sends it holds the phone | Whoever learns the value of a token can move it to their own account (`POST /push-tokens`) or delete it (`POST /push-token-deletions`), and that phone stops getting its citizen's notifications. Expo never shows the token to other apps, and the app sends it only to the API | [ADR-0031](adr/0031-push-and-email-notifications.md); [security guide](security.md), *Permission matrix* |
 | A sign-out that does not reach the API (no network) leaves the push token of the phone | The phone keeps getting the previous citizen's notifications until someone signs in on it or the token goes 60 days without being registered. Accepted so that a citizen who does not open the app for weeks still learns their incident was resolved | [ADR-0031](adr/0031-push-and-email-notifications.md), *The trade-off*; #373 |
+| A district that the Málaga open data portal renames keeps its old name on the incidents resolved before (#59) | The old name leaves `GET /districts` and the district filter of the website; those incidents are only found by it from an old link, the API or the report by district | [Datasets](datasets.md#-district-and-neighbourhood-polygons), *A district the portal renames* |
 | A refresh that sign-out cannot use to revoke the session (it answers after the sign-out, or the `DELETE` itself fails) creates a session the device no longer holds | That session stays alive on the server until its refresh token expires (`REFRESH_TOKEN_TTL`, 14 days by default); nobody can use it without the token, which the device discarded | [Security guide](security.md), *Sessions and passwords*; #237 |
 
 ## 📋 ADRs Without a Measurable Evaluation
 
 ADR-0014, ADR-0017, ADR-0018, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0027, ADR-0028,
-ADR-0030 and ADR-0031 state a metric and a threshold, and ADR-0016 has thresholds for size and
-build time ("smooth on a mid-range phone" is not measurable yet). ADR-0024 and ADR-0032 are only
-*Proposed*, ADR-0012 is superseded by ADR-0022, ADR-0013 by ADR-0027 and ADR-0019 by ADR-0031.
-The accepted ADRs below have no measurable evaluation; the scenario that would evaluate each one:
+ADR-0030, ADR-0031 and ADR-0033 state a metric and a threshold, and ADR-0016 has thresholds for
+size and build time ("smooth on a mid-range phone" is not measurable yet). ADR-0024, ADR-0029 and
+ADR-0032 are only *Proposed*, ADR-0012 is superseded by ADR-0022, ADR-0013 by ADR-0027 and
+ADR-0019 by ADR-0031. The accepted ADRs below have no measurable evaluation; the scenario that
+would evaluate each one:
 
 | ADR | Scenario that would evaluate it |
 | --- | --- |

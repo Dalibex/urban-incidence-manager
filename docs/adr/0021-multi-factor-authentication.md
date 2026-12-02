@@ -31,7 +31,8 @@ every staff role. Citizens do not need it in this version.
 - **Enforced by role in the API, whatever the client.** The API asks for the second factor when the
   account has a role listed in `MFA_REQUIRED_ROLES` (by default, all four staff roles). Since staff
   only use the web app, in practice the second factor only appears there. The mobile app has no
-  code step, so a staff account cannot sign in from it.
+  code step, so a staff account cannot sign in from it. *Note (2026-11-30, #355):* the role
+  `AUDITOR` is a fifth staff role and is in the default list.
 - **Two-step sign-in.** A correct password for such an account returns a short-lived, single-use
   challenge and **no tokens**. The access and refresh tokens of ADR-0004 are issued only after a
   valid code is sent for that challenge. The token model itself does not change.

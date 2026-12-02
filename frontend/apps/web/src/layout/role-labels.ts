@@ -6,4 +6,5 @@ export const ROLE_LABELS: Record<Role, string> = {
   TECHNICIAN: 'Technician',
   ADMINISTRATOR: 'Administrator',
   ANALYST: 'Analyst',
+  AUDITOR: 'Auditor',
 };

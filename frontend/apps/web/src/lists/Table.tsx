@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { LoadingSkeleton, SkeletonLine } from '../components/LoadingSkeleton';
 import styles from './Table.module.css';
@@ -40,6 +40,25 @@ function columnWidths({ width, narrowWidth = width }: Column): CSSProperties {
   return { '--column-width': width, '--column-width-narrow': narrowWidth } as CSSProperties;
 }
 
+/**
+ * The box a list table scrolls sideways in when the window is narrow (#491). A box that scrolls has
+ * to take the focus, or a keyboard cannot move it; it is named by the caption of the table, whose
+ * id is `labelledBy`.
+ */
+export function TableScroller({
+  labelledBy,
+  children,
+}: {
+  labelledBy: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.scroller} tabIndex={0} role="region" aria-labelledby={labelledBy}>
+      {children}
+    </div>
+  );
+}
+
 /** The widths and the header of a list table, the same for its rows and for its skeleton. */
 export function TableColumns({ columns }: { columns: readonly Column[] }) {
   return (
@@ -72,18 +91,21 @@ interface TableSkeletonProps {
   columns: readonly Column[];
   /** The rows of a page, so the table does not move when they arrive. */
   rows: number;
+  /** The lines of each row: 2 for a table whose rows use `styles.twoLineRows`. */
+  rowLines?: 1 | 2;
 }
 
 /**
  * A list table while its first page loads: the same columns, a page of rows of the same height,
  * and the line of the pagination, so nothing moves when the data arrives.
  */
-export function TableSkeleton({ what, columns, rows }: TableSkeletonProps) {
+export function TableSkeleton({ what, columns, rows, rowLines = 1 }: TableSkeletonProps) {
+  const lines = rowLines === 2 ? ` ${styles.twoLineRows}` : '';
   return (
     <LoadingSkeleton what={what}>
       <div className={styles.tableBox}>
         <div className={styles.scroller}>
-          <table className={`${styles.table} ${styles.skeleton}`}>
+          <table className={`${styles.table} ${styles.skeleton}${lines}`}>
             <TableColumns columns={columns} />
             <tbody>
               {Array.from({ length: rows }, (_, row) => (

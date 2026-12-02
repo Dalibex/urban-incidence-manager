@@ -224,6 +224,10 @@ class RoleMatrixIT {
                         "GET /technicians",
                         () -> get(API + "/technicians"),
                         roles(Role.MUNICIPAL_OPERATOR, Role.ADMINISTRATOR)),
+                row(
+                        "GET /districts",
+                        () -> get(API + "/districts"),
+                        roles(Role.MUNICIPAL_OPERATOR, Role.TECHNICIAN, Role.ADMINISTRATOR)),
                 // Incidents.
                 row(
                         "GET /incidents, size=101",
@@ -352,7 +356,7 @@ class RoleMatrixIT {
                 row(
                         "GET /audit-entries, size=101",
                         () -> get(API + "/audit-entries").param("size", "101"),
-                        ADMINISTRATOR_ONLY),
+                        roles(Role.ADMINISTRATOR, Role.AUDITOR)),
                 row(
                         "GET /incident-reports, groupBy unknown",
                         () -> get(API + "/incident-reports").param("groupBy", "nothing"),

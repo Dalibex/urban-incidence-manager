@@ -9,6 +9,7 @@ export const STAFF_ROLES: readonly Role[] = [
   'MUNICIPAL_OPERATOR',
   'TECHNICIAN',
   'ANALYST',
+  'AUDITOR',
   'ADMINISTRATOR',
 ];
 

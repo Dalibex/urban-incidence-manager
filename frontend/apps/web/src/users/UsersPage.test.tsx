@@ -81,6 +81,16 @@ describe('users screen', () => {
     expect(rows[2]!.textContent).toContain('Deactivated');
   });
 
+  // #491: the table scrolls sideways in a narrow window, and a keyboard can only scroll it if the
+  // box takes the focus.
+  it('puts the table in a focusable region named by its caption', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+
+    const region = await screen.findByRole('region', { name: 'Users, by name' });
+    expect(region.tabIndex).toBe(0);
+    expect(within(region).getByRole('table')).toBeDefined();
+  });
+
   it('counts the accounts of the list', async () => {
     renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
 
@@ -183,6 +193,28 @@ describe('users screen', () => {
     ).toContain(message.id);
     expect(screen.queryByText(/Account created/)).toBeNull();
     expect((screen.getByLabelText(/^Name\*?$/) as HTMLInputElement).value).toBe('Ana Torres');
+  });
+
+  it('offers the auditor role to create an account and shows it chosen in the editor of one', async () => {
+    const auditor = {
+      id: '44444444-4444-4444-8444-444444444444',
+      name: 'Alba Auditor',
+      email: 'alba.auditor@example.com',
+      role: 'AUDITOR',
+      enabled: true,
+    };
+    renderApp(PATHS.users, {
+      role: 'ADMINISTRATOR',
+      fetch: fakeApi({ 'GET /users': () => page([auditor]) }),
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New staff account' }));
+    const created = within(screen.getByLabelText('Role'));
+    expect(created.getByRole('option', { name: 'Auditor' })).toBeDefined();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Alba Auditor' }));
+    const editor = screen.getAllByLabelText('Role').at(-1) as HTMLSelectElement;
+    expect(editor.value).toBe('AUDITOR');
   });
 
   it('sends only the changed field when an account is edited', async () => {

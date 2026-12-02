@@ -538,12 +538,22 @@ export interface paths {
          *     `actor.name` and `target.label` are read when the listing is requested, not when the entry
          *     was written: a user renamed later shows their current name.
          *
+         *     Besides the entries of the operations above, the trail holds one entry for every change of
+         *     an incident, derived when it is read (docs/security.md): `CHANGE_INCIDENT_STATUS` for each
+         *     status change, the creation of the incident included (its `before` is empty and its `after`
+         *     is `REPORTED`), `ASSIGN_INCIDENT` for each assignment, `REQUEST_INCIDENT_INFORMATION` for each
+         *     information request (the status stays `REPORTED`) and `COMMENT_INCIDENT` for each comment.
+         *     These entries never hold free text: the reason of a status change and the team of an
+         *     assignment show only as `reasonGiven` and `teamGiven`, and a comment shows only
+         *     `internal`, never its text. The merge of incidents has no entry yet. Planned: #336.
+         *
          *     Sortable property: `instant`. Default `instant,desc` (newest first); `id` is always added as
-         *     the last criterion so the order is stable between pages. Filters that match nothing,
+         *     the last criterion (the public id of the entry, which is unique across every kind of entry)
+         *     so the order is stable between pages. Filters that match nothing,
          *     including an `actorId` of a user who never acted, return `200` with an empty page. An
          *     unknown parameter, or one without a value, returns `400`.
          *
-         *     Roles: `ADMINISTRATOR`.
+         *     Roles: `ADMINISTRATOR`, `AUDITOR`.
          */
         get: operations["listAuditEntries"];
         put?: never;
@@ -592,7 +602,7 @@ export interface paths {
          *     - `CITIZEN`: only the incidents they reported.
          *     - `TECHNICIAN`: only the incidents actively assigned to them.
          *     - `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`: all incidents.
-         *     - `ANALYST`: no access (`403`); analysts read the aggregated report instead
+         *     - `ANALYST`, `AUDITOR`: no access (`403`); analysts read the aggregated report instead
          *       (`getIncidentReport`, #42).
          *
          *     Sortable properties: `reportedAt`, `updatedAt`. Default `reportedAt,desc` (newest first);
@@ -611,10 +621,11 @@ export interface paths {
          *     (#37, ADR-0020). The reporter is the user of the access token, never a property of the
          *     body.
          *
-         *     No external source is called while reporting (RF26): `address`, `neighborhood` and
-         *     `district` start as `null` ("not available yet"). The address starts with `addressStatus`
-         *     `PENDING` and is resolved from the position after the report (#375);
-         *     `neighborhood` and `district` are filled in later, when that enrichment exists.
+         *     No external source is called while reporting (RF26). The address starts as `null` with
+         *     `addressStatus` `PENDING` and is resolved from the position after the report (#375). The
+         *     `district` and `neighborhood` are looked up in the same transaction, in the copy of the
+         *     official boundaries of Málaga the backend keeps (#59): `districtStatus` is `AVAILABLE` or
+         *     `OUTSIDE_AREA` at once, or `PENDING` while the backend has not loaded the boundaries yet.
          *
          *     Retries (#289): a client that may retry the report sends an `Idempotency-Key`. A request
          *     with a key the same citizen already used, and the same body, creates nothing: it answers
@@ -648,7 +659,7 @@ export interface paths {
          *     not revealed (#37).
          *
          *     Roles: `CITIZEN` (own incidents), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-         *     `ADMINISTRATOR`. `ANALYST` gets `403`.
+         *     `ADMINISTRATOR`. `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["getIncident"];
         put?: never;
@@ -697,7 +708,7 @@ export interface paths {
          *     returns `400`.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`, `TECHNICIAN` (actively assigned; any other
-         *     technician gets `404`). `CITIZEN` and `ANALYST` get `403`.
+         *     technician gets `404`). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentClassificationChanges"];
         put?: never;
@@ -920,7 +931,7 @@ export interface paths {
          *     parameter, or one without a value, returns `400`.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`, `TECHNICIAN` (actively assigned; any other
-         *     technician gets `404`). `CITIZEN` and `ANALYST` get `403`.
+         *     technician gets `404`). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentComments"];
         put?: never;
@@ -954,7 +965,7 @@ export interface paths {
          *
          *     Roles: `CITIZEN` (own incidents, and only the photos they uploaded themselves: a photo added
          *     by staff is never listed to them), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` gets `403`.
+         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentAttachments"];
         put?: never;
@@ -983,7 +994,7 @@ export interface paths {
          *
          *     Roles: `CITIZEN` (own incidents, only while `REPORTED`; later it returns `409` with the code
          *     `ATTACHMENT_NOT_ALLOWED`), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` gets `403`.
+         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` and `AUDITOR` get `403`.
          */
         post: operations["createIncidentAttachment"];
         delete?: never;
@@ -1111,7 +1122,7 @@ export interface paths {
          *     These data are live and are not cached.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` (every incident), `TECHNICIAN` (active
-         *     assignments). `CITIZEN` and `ANALYST` get `403`.
+         *     assignments). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentLocations"];
         put?: never;
@@ -1148,7 +1159,7 @@ export interface paths {
          *     These data are live and are not cached.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` (every incident), `TECHNICIAN` (active
-         *     assignments). `CITIZEN` and `ANALYST` get `403`.
+         *     assignments). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["getIncidentStatistics"];
         put?: never;
@@ -1168,14 +1179,15 @@ export interface paths {
         };
         /**
          * List the districts of Málaga
-         * @description Planned: #59. The districts of Málaga whose official boundaries are loaded, ordered by name,
-         *     for the `district` filter of the staff lists, the map and the dashboard. Their names are the
-         *     values of `location.district` and of that filter. It is a short reference list (Málaga has
-         *     eleven districts) that changes only with a new import of the boundaries, so it is not
-         *     paginated.
+         * @description The districts of Málaga whose official boundaries are loaded, ordered by name, for the
+         *     `district` filter of the staff lists, the map and the dashboard. Their names are the values
+         *     of `location.district` and of that filter. It is a short reference list (Málaga has eleven
+         *     districts) that changes only with a new load of the boundaries, so it is not paginated.
+         *     Empty while the backend has not loaded the boundaries yet. The names are the official ones,
+         *     as the open data portal of Málaga writes them (`CENTRO`, `CIUDAD JARDIN`).
          *
-         *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN` and `ANALYST` get
-         *     `403`.
+         *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN`, `ANALYST` and `AUDITOR`
+         *     get `403`.
          */
         get: operations["listDistricts"];
         put?: never;
@@ -1255,7 +1267,9 @@ export interface paths {
          *     a missing percentile is an empty cell, decimals use a dot, lines end in CRLF, the encoding is
          *     UTF-8 with a BOM, and a text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage
          *     return is escaped with a leading `'`. Status and priority groups use the values of the API
-         *     (`IN_PROGRESS`), not the labels of a screen.
+         *     (`IN_PROGRESS`), not the labels of a screen. The last column, `source`, holds the
+         *     `attribution` of the row's `source` (empty when it has none), so the credit the licence of
+         *     the districts asks for stays with each row of the file.
          *
          *     Roles: `ANALYST`, `ADMINISTRATOR`.
          */
@@ -1308,8 +1322,9 @@ export interface paths {
         /**
          * Get the urban context of an incident
          * @description The urban context of the incident when it was reported: today only its weather, from
-         *     Open-Meteo (ADR-0018). The context is filled after the report, never while it is created
-         *     (RF26), so `status` says whether it is there yet. Unknown weather is `null`, never a
+         *     Open-Meteo (ADR-0018, ADR-0028). The context is filled after the report, never while it
+         *     is created (RF26), from the weather grid the backend keeps: up to about 45 minutes after
+         *     the report, so `status` says whether it is there yet. Unknown weather is `null`, never a
          *     default value.
          *
          *     It only reads the database: Open-Meteo being slow or down does not change this answer.
@@ -1317,8 +1332,8 @@ export interface paths {
          *     `UNAVAILABLE`, never `404` or `500`.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` and `TECHNICIAN` (actively assigned), with
-         *     the same `404` rule as `getIncident`. `CITIZEN`, also for their own incident, and
-         *     `ANALYST` get `403`.
+         *     the same `404` rule as `getIncident`. `CITIZEN`, also for their own incident, `ANALYST` and
+         *     `AUDITOR` get `403`.
          */
         get: operations["getIncidentUrbanContext"];
         put?: never;
@@ -1422,7 +1437,7 @@ export interface components {
          * @example CITIZEN
          * @enum {string}
          */
-        Role: "CITIZEN" | "MUNICIPAL_OPERATOR" | "TECHNICIAN" | "ADMINISTRATOR" | "ANALYST";
+        Role: "CITIZEN" | "MUNICIPAL_OPERATOR" | "TECHNICIAN" | "ADMINISTRATOR" | "ANALYST" | "AUDITOR";
         /** @description Data to create a citizen account. */
         CreateRegistrationRequest: {
             /**
@@ -1651,11 +1666,11 @@ export interface components {
             newPassword: string;
         };
         /**
-         * @description What an audit entry records (docs/security.md, "Audit trail"). A value is never renamed or removed, because old entries keep it; new ones are added with the feature that records them.
+         * @description What an audit entry records (docs/security.md, "Audit trail"). A value is never renamed or removed, because old entries keep it; new ones are added with the feature that records them. `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `REQUEST_INCIDENT_INFORMATION` and `COMMENT_INCIDENT` are derived when the trail is read, from the changes of the incidents; nothing records them.
          * @example CHANGE_ROLE
          * @enum {string}
          */
-        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA" | "LOCK_MFA";
+        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA" | "LOCK_MFA" | "CHANGE_INCIDENT_STATUS" | "ASSIGN_INCIDENT" | "REQUEST_INCIDENT_INFORMATION" | "COMMENT_INCIDENT";
         /**
          * @description The kind of record an audit entry is about.
          * @example USER
@@ -1688,7 +1703,7 @@ export interface components {
         };
         /** @description A value recorded in an entry; entries only hold scalars. */
         AuditValue: string | number | boolean | null;
-        /** @description The values the change replaced (`before`) and the ones it set (`after`), by field. A side that does not exist, such as the `before` of a creation, is an empty object; a field that had no value is `null`, not left out. Never holds passwords, tokens, names or emails. */
+        /** @description The values the change replaced (`before`) and the ones it set (`after`), by field. A side that does not exist, such as the `before` of a creation, is an empty object. In an entry written by an operation, a field that had no value is `null`; in an entry derived from an incident change, it is left out. Never holds passwords, tokens or emails, and the only names it holds are the two of an assignment. The entries derived from an incident change hold no free text (reason, team, comment text); the free text of `CLASSIFY_INCIDENT` is its `priorityReason`. The derived entries hold: `CHANGE_INCIDENT_STATUS`, `before.status` (absent for the creation) and `after.status` and `after.reasonGiven`; `ASSIGN_INCIDENT`, `before.status` (the previous one) and `after.status` (`ASSIGNED`), `after.departmentId`, `after.technicianId` (absent without a technician), `after.departmentName` and `after.technicianName` (their current names, read with the page, whatever the record's role or state is now; absent when the stored id names no record, so the id is the only trace) and `after.teamGiven`; `REQUEST_INCIDENT_INFORMATION`, empty `before` and `after`; `COMMENT_INCIDENT`, `after.internal`. */
         AuditDetails: {
             /**
              * @example {
@@ -1818,7 +1833,7 @@ export interface components {
              */
             accuracy?: number;
         };
-        /** @description Position of the incident and what is known about the place. `null` in `accuracy`, `address`, `neighborhood` or `district` means "not available": unknown or not looked up yet, never "none". `addressStatus` says why there is no `address`. */
+        /** @description Position of the incident and what is known about the place. `null` in `accuracy`, `address`, `neighborhood` or `district` means "not available": unknown or not looked up yet, never "none". `addressStatus` says why there is no `address`, and `districtStatus` why there is no `district`. */
         IncidentLocation: {
             /**
              * Format: double
@@ -1847,15 +1862,18 @@ export interface components {
             /** @description Where the address comes from, with the attribution its licence asks for: a client that shows the address shows the attribution next to it. `null` while there is no address. */
             addressSource: components["schemas"]["ContextSource"] | null;
             /**
-             * @description Neighbourhood of Málaga. `null` while not available.
-             * @example null
+             * @description Official name of the neighbourhood of Málaga whose boundary covers the position. Set only while `districtStatus` is `AVAILABLE`, and `null` then too when no neighbourhood covers it.
+             * @example CENTRO HISTORICO
              */
             neighborhood: string | null;
             /**
-             * @description District of Málaga. `null` while not available.
-             * @example null
+             * @description Official name of the district of Málaga whose boundary covers the position, as `listDistricts` returns it. Set only while `districtStatus` is `AVAILABLE`; `null` otherwise.
+             * @example CENTRO
              */
             district: string | null;
+            districtStatus: components["schemas"]["DistrictStatus"];
+            /** @description Where the district and the neighbourhood come from, with the attribution its licence asks for: a client that shows either shows the attribution next to it. `null` while there is no district. */
+            districtSource: components["schemas"]["ContextSource"] | null;
         };
         /** @description One incident in a listing. `priority`, `address` and `addressStatus` are staff-only: they are absent in the responses to a citizen. `thumbnailAttachmentId` is citizen-only: it is absent in the responses to staff. */
         IncidentSummaryResponse: {
@@ -2328,6 +2346,8 @@ export interface components {
              * @example 40.25
              */
             resolutionHoursP95: number | null;
+            /** @description Where the name of the group comes from, when its licence asks to credit it wherever it is shown: the districts of the Málaga open data portal (#59). A client that shows the report shows its `attribution`, linked to `url`. `null` for the other groupings and for the group that is not available. */
+            source: components["schemas"]["ContextSource"] | null;
         };
         /** @description An operational report. Status and priority go in their declared order and the others alphabetically. It is not paginated: the groups are few by nature. */
         IncidentReportResponse: {
@@ -2350,24 +2370,44 @@ export interface components {
          */
         AddressStatus: "PENDING" | "AVAILABLE" | "OUTSIDE_AREA" | "UNAVAILABLE";
         /**
-         * @description Whether the urban context of an incident is there (ADR-0018). A new incident starts
-         *     `PENDING`, and the enrichment ends it as `COMPLETE`, `ERROR` or `UNAVAILABLE`; only the
+         * @description Whether the district and neighbourhood of an incident are there (#59). They come from the
+         *     copy of the official boundaries of Málaga the backend keeps, never from a call while
+         *     reporting, so a new incident gets them with the report.
+         *
+         *     - `PENDING`: the backend had not loaded the boundaries yet when the incident was
+         *       reported; it resolves it once they are loaded, within an hour.
+         *     - `AVAILABLE`: `district` and `districtSource` are set, and `neighborhood` when a
+         *       neighbourhood covers the position.
+         *     - `OUTSIDE_AREA`: no district of Málaga covers the position, so there is no district or
+         *       neighbourhood to give.
+         *
+         *     A new load of the boundaries never changes a district already resolved.
+         * @example AVAILABLE
+         * @enum {string}
+         */
+        DistrictStatus: "PENDING" | "AVAILABLE" | "OUTSIDE_AREA";
+        /**
+         * @description Whether the urban context of an incident is there (ADR-0018, ADR-0028). A new incident
+         *     starts `PENDING`, and the enrichment ends it as `COMPLETE` or `UNAVAILABLE`; only the
          *     `dev` dataset has a context of each status.
          *
          *     - `PENDING`: the incident is waiting for its weather.
          *     - `COMPLETE`: the weather is there.
          *     - `PARTIAL`: some parts of the context are there and others are not. The enrichment does
          *       not write it while the weather is the only part (ADR-0018).
-         *     - `ERROR`: the request to the source or its answer was wrong, and it will not be repeated.
-         *     - `UNAVAILABLE`: there is no weather to give: the report is too old for the current
-         *       weather to stand for it, the source had no value, or the incident was reported before
-         *       the enrichment existed.
+         *     - `ERROR`: the enrichment of new incidents no longer writes it: a failed call to the
+         *       source leaves the context `PENDING` until the next run of the grid. Contexts stored
+         *       with it before ADR-0028 keep it.
+         *     - `UNAVAILABLE`: there is no weather to give: no reading came before `WEATHER_MAX_DELAY`
+         *       from the report, the incident is more than 6 km from every point of the grid, the
+         *       source sent a weather code outside the mapping table or none for a step it never
+         *       sends again, or the incident was reported before the enrichment existed.
          * @example COMPLETE
          * @enum {string}
          */
         UrbanContextStatus: "PENDING" | "COMPLETE" | "PARTIAL" | "ERROR" | "UNAVAILABLE";
         /**
-         * @description The weather at the incident's position, mapped from the WMO code that Open-Meteo answers (ADR-0018).
+         * @description The weather near the incident's position (its nearest grid point, ADR-0028), mapped from the WMO code that Open-Meteo answers (ADR-0018).
          * @example RAINY
          * @enum {string}
          */
@@ -2401,7 +2441,7 @@ export interface components {
             /** @description `null` while there is no weather: always when `status` is `PENDING`, `ERROR` or `UNAVAILABLE`, and with `PARTIAL` when the weather is the part that is missing. */
             weather: components["schemas"]["WeatherContext"] | null;
         };
-        /** @description A district of Málaga, from its official boundaries (ADR-0009). Planned: #59. */
+        /** @description A district of Málaga, from its official boundaries (ADR-0028, */
         DistrictResponse: {
             /** @description The official name, as `location.district` and the `district` filter use it. */
             name: string;
@@ -2668,7 +2708,7 @@ export interface components {
         ReportedToFilter: string;
         /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
         DepartmentIdFilter: string[];
-        /** @description Planned: #59. Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+        /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
         DistrictFilter: string[];
         /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
         TextSearch: string;
@@ -3404,6 +3444,8 @@ export interface operations {
                 actorId?: string;
                 /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
                 action?: components["schemas"]["AuditAction"][];
+                /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
+                incidentId?: string;
             };
             header?: never;
             path?: never;
@@ -3469,7 +3511,7 @@ export interface operations {
                 reportedTo?: components["parameters"]["ReportedToFilter"];
                 /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
                 departmentId?: components["parameters"]["DepartmentIdFilter"];
-                /** @description Planned: #59. Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+                /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
                 district?: components["parameters"]["DistrictFilter"];
                 /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
                 q?: components["parameters"]["TextSearch"];
@@ -4152,7 +4194,7 @@ export interface operations {
                 reportedTo?: components["parameters"]["ReportedToFilter"];
                 /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
                 departmentId?: components["parameters"]["DepartmentIdFilter"];
-                /** @description Planned: #59. Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+                /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
                 district?: components["parameters"]["DistrictFilter"];
                 /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
                 q?: components["parameters"]["TextSearch"];
@@ -4205,7 +4247,7 @@ export interface operations {
                 reportedTo?: components["parameters"]["ReportedToFilter"];
                 /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
                 departmentId?: components["parameters"]["DepartmentIdFilter"];
-                /** @description Planned: #59. Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+                /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
                 district?: components["parameters"]["DistrictFilter"];
                 /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
                 q?: components["parameters"]["TextSearch"];
@@ -4329,9 +4371,9 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IncidentReportResponse"];
                     /**
-                     * @example group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95
-                     *     Street lighting,12,5,6,1,18.5,40.25
-                     *     Not available,3,3,0,0,,
+                     * @example group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95,source
+                     *     CENTRO,12,5,6,1,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
+                     *     Not available,3,3,0,0,,,
                      */
                     "text/csv": string;
                 };

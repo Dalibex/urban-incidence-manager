@@ -14,8 +14,8 @@ urbanpulse:
       # password alone. The tests of the second factor set the four staff roles with
       # @SpringBootTest(properties = ...). Fixed, so an MFA_REQUIRED_ROLES in .env does not count.
       required-roles: ""
-  # The scheduled worker never runs in the tests, and nothing reaches the real Open-Meteo: a test
-  # calls WeatherEnrichmentWorker.enrichPending() with a fake server or a test double.
+  # The scheduled jobs never run in the tests, and nothing reaches the real Open-Meteo: a test
+  # calls WeatherGridJob.runOnce() with a fake server, then WeatherEnrichmentWorker.enrichPending().
   weather:
     enabled: false
     open-meteo-base-url: http://127.0.0.1:9
@@ -37,3 +37,8 @@ urbanpulse:
     log-off-channels: true
     expo-base-url: http://127.0.0.1:9
     brevo-base-url: http://127.0.0.1:9
+  # The same for the polygons of the open data portal: a test calls BoundaryRefreshJob.refreshDue()
+  # with a fake portal.
+  open-data:
+    enabled: false
+    base-url: http://127.0.0.1:9

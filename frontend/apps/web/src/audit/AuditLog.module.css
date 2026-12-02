@@ -38,6 +38,16 @@
   white-space: nowrap;
 }
 
+/* The record on one line, and under it the button that filters by an incident: each cut like the
+   other cells, so the row stays two lines high (`twoLineRows`), as its skeleton. */
+.targetLine,
+.target button {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* One line per changed field: the one cell of the log that takes more than one line. `tr td` wins
    over the one-line rule of the shared table. */
 tr td.changes {
@@ -67,8 +77,9 @@ tr td.changes {
   font-size: var(--font-size-small);
 }
 
-/* The row the keyboard is on shows each change whole, as the other cells do. */
-tr:has(:focus-visible) .changeList li {
+/* The row the keyboard is on shows each change and the record whole, as the other cells do. */
+tr:has(:focus-visible) .changeList li,
+tr:has(:focus-visible) .targetLine {
   overflow: visible;
   overflow-wrap: anywhere;
   white-space: normal;
