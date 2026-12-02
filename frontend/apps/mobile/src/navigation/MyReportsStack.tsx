@@ -1,5 +1,6 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
+import { useReducedMotion } from '../components/useReducedMotion';
 import { AddPhotosScreen } from '../screens/AddPhotosScreen';
 import { IncidentDetailScreen } from '../screens/IncidentDetailScreen';
 import { MyReportsScreen } from '../screens/MyReportsScreen';
@@ -17,8 +18,9 @@ const Stack = createNativeStackNavigator<MyReportsStackParamList>();
  * returns to the list where it was left and the tab bar stays visible.
  */
 export function MyReportsStack() {
+  const reduceMotion = useReducedMotion();
   return (
-    <Stack.Navigator>
+    <Stack.Navigator screenOptions={{ animation: reduceMotion ? 'none' : 'default' }}>
       <Stack.Screen
         name="ReportList"
         component={MyReportsScreen}

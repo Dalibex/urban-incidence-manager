@@ -435,12 +435,22 @@ export interface paths {
          *     `actor.name` and `target.label` are read when the listing is requested, not when the entry
          *     was written: a user renamed later shows their current name.
          *
+         *     Besides the entries of the operations above, the trail holds one entry for every change of
+         *     an incident, derived when it is read (docs/security.md): `CHANGE_INCIDENT_STATUS` for each
+         *     status change, the creation of the incident included (its `before` is empty and its `after`
+         *     is `REPORTED`), `ASSIGN_INCIDENT` for each assignment, `REQUEST_INCIDENT_INFORMATION` for each
+         *     information request (the status stays `REPORTED`) and `COMMENT_INCIDENT` for each comment.
+         *     These entries never hold free text: the reason of a status change and the team of an
+         *     assignment show only as `reasonGiven` and `teamGiven`, and a comment shows only
+         *     `internal`, never its text. The merge of incidents has no entry yet. Planned: #336.
+         *
          *     Sortable property: `instant`. Default `instant,desc` (newest first); `id` is always added as
-         *     the last criterion so the order is stable between pages. Filters that match nothing,
+         *     the last criterion (the public id of the entry, which is unique across every kind of entry)
+         *     so the order is stable between pages. Filters that match nothing,
          *     including an `actorId` of a user who never acted, return `200` with an empty page. An
          *     unknown parameter, or one without a value, returns `400`.
          *
-         *     Roles: `ADMINISTRATOR`.
+         *     Roles: `ADMINISTRATOR`, `AUDITOR`.
          */
         get: operations["listAuditEntries"];
         put?: never;
@@ -489,7 +499,7 @@ export interface paths {
          *     - `CITIZEN`: only the incidents they reported.
          *     - `TECHNICIAN`: only the incidents actively assigned to them.
          *     - `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`: all incidents.
-         *     - `ANALYST`: no access (`403`); analysts read the aggregated report instead
+         *     - `ANALYST`, `AUDITOR`: no access (`403`); analysts read the aggregated report instead
          *       (`getIncidentReport`, #42).
          *
          *     Sortable properties: `reportedAt`, `updatedAt`. Default `reportedAt,desc` (newest first);
@@ -545,7 +555,7 @@ export interface paths {
          *     not revealed (#37).
          *
          *     Roles: `CITIZEN` (own incidents), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-         *     `ADMINISTRATOR`. `ANALYST` gets `403`.
+         *     `ADMINISTRATOR`. `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["getIncident"];
         put?: never;
@@ -594,7 +604,7 @@ export interface paths {
          *     returns `400`.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`, `TECHNICIAN` (actively assigned; any other
-         *     technician gets `404`). `CITIZEN` and `ANALYST` get `403`.
+         *     technician gets `404`). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentClassificationChanges"];
         put?: never;
@@ -817,7 +827,7 @@ export interface paths {
          *     parameter, or one without a value, returns `400`.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`, `TECHNICIAN` (actively assigned; any other
-         *     technician gets `404`). `CITIZEN` and `ANALYST` get `403`.
+         *     technician gets `404`). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentComments"];
         put?: never;
@@ -851,7 +861,7 @@ export interface paths {
          *
          *     Roles: `CITIZEN` (own incidents, and only the photos they uploaded themselves: a photo added
          *     by staff is never listed to them), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` gets `403`.
+         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentAttachments"];
         put?: never;
@@ -880,7 +890,7 @@ export interface paths {
          *
          *     Roles: `CITIZEN` (own incidents, only while `REPORTED`; later it returns `409` with the code
          *     `ATTACHMENT_NOT_ALLOWED`), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` gets `403`.
+         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` and `AUDITOR` get `403`.
          */
         post: operations["createIncidentAttachment"];
         delete?: never;
@@ -1008,7 +1018,7 @@ export interface paths {
          *     These data are live and are not cached.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` (every incident), `TECHNICIAN` (active
-         *     assignments). `CITIZEN` and `ANALYST` get `403`.
+         *     assignments). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["listIncidentLocations"];
         put?: never;
@@ -1045,7 +1055,7 @@ export interface paths {
          *     These data are live and are not cached.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` (every incident), `TECHNICIAN` (active
-         *     assignments). `CITIZEN` and `ANALYST` get `403`.
+         *     assignments). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
          */
         get: operations["getIncidentStatistics"];
         put?: never;
@@ -1071,8 +1081,8 @@ export interface paths {
          *     eleven districts) that changes only with a new import of the boundaries, so it is not
          *     paginated.
          *
-         *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN` and `ANALYST` get
-         *     `403`.
+         *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN`, `ANALYST` and `AUDITOR`
+         *     get `403`.
          */
         get: operations["listDistricts"];
         put?: never;
@@ -1215,8 +1225,8 @@ export interface paths {
          *     `UNAVAILABLE`, never `404` or `500`.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` and `TECHNICIAN` (actively assigned), with
-         *     the same `404` rule as `getIncident`. `CITIZEN`, also for their own incident, and
-         *     `ANALYST` get `403`.
+         *     the same `404` rule as `getIncident`. `CITIZEN`, also for their own incident, `ANALYST` and
+         *     `AUDITOR` get `403`.
          */
         get: operations["getIncidentUrbanContext"];
         put?: never;
@@ -1320,7 +1330,7 @@ export interface components {
          * @example CITIZEN
          * @enum {string}
          */
-        Role: "CITIZEN" | "MUNICIPAL_OPERATOR" | "TECHNICIAN" | "ADMINISTRATOR" | "ANALYST";
+        Role: "CITIZEN" | "MUNICIPAL_OPERATOR" | "TECHNICIAN" | "ADMINISTRATOR" | "ANALYST" | "AUDITOR";
         /** @description Data to create a citizen account. */
         CreateRegistrationRequest: {
             /**
@@ -1524,11 +1534,11 @@ export interface components {
             newPassword: string;
         };
         /**
-         * @description What an audit entry records (docs/security.md, "Audit trail"). A value is never renamed or removed, because old entries keep it; new ones are added with the feature that records them.
+         * @description What an audit entry records (docs/security.md, "Audit trail"). A value is never renamed or removed, because old entries keep it; new ones are added with the feature that records them. `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `REQUEST_INCIDENT_INFORMATION` and `COMMENT_INCIDENT` are derived when the trail is read, from the changes of the incidents; nothing records them.
          * @example CHANGE_ROLE
          * @enum {string}
          */
-        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA" | "LOCK_MFA";
+        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA" | "LOCK_MFA" | "CHANGE_INCIDENT_STATUS" | "ASSIGN_INCIDENT" | "REQUEST_INCIDENT_INFORMATION" | "COMMENT_INCIDENT";
         /**
          * @description The kind of record an audit entry is about.
          * @example USER
@@ -1561,7 +1571,7 @@ export interface components {
         };
         /** @description A value recorded in an entry; entries only hold scalars. */
         AuditValue: string | number | boolean | null;
-        /** @description The values the change replaced (`before`) and the ones it set (`after`), by field. A side that does not exist, such as the `before` of a creation, is an empty object; a field that had no value is `null`, not left out. Never holds passwords, tokens, names or emails. */
+        /** @description The values the change replaced (`before`) and the ones it set (`after`), by field. A side that does not exist, such as the `before` of a creation, is an empty object. In an entry written by an operation, a field that had no value is `null`; in an entry derived from an incident change, it is left out. Never holds passwords, tokens or emails, and the only names it holds are the two of an assignment. The entries derived from an incident change hold no free text (reason, team, comment text); the free text of `CLASSIFY_INCIDENT` is its `priorityReason`. The derived entries hold: `CHANGE_INCIDENT_STATUS`, `before.status` (absent for the creation) and `after.status` and `after.reasonGiven`; `ASSIGN_INCIDENT`, `before.status` (the previous one) and `after.status` (`ASSIGNED`), `after.departmentId`, `after.technicianId` (absent without a technician), `after.departmentName` and `after.technicianName` (their current names, read with the page, whatever the record's role or state is now; absent when the stored id names no record, so the id is the only trace) and `after.teamGiven`; `REQUEST_INCIDENT_INFORMATION`, empty `before` and `after`; `COMMENT_INCIDENT`, `after.internal`. */
         AuditDetails: {
             /**
              * @example {
@@ -3174,6 +3184,8 @@ export interface operations {
                 actorId?: string;
                 /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
                 action?: components["schemas"]["AuditAction"][];
+                /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
+                incidentId?: string;
             };
             header?: never;
             path?: never;

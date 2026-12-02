@@ -59,7 +59,7 @@ class WeatherEnrichmentIT {
     private static final String INCIDENTS = "/api/v1/incidents";
 
     // Calle Larios, Málaga: latitude and longitude are far apart, so a swap shows. The nearest of
-    // the 20 grid points (V27) is the 16th, 36.720,-4.410, about 1 km away.
+    // the 20 grid points (V30) is the 16th, 36.720,-4.410, about 1 km away.
     private static final double LATITUDE = 36.7213;
     private static final double LONGITUDE = -4.4214;
     private static final int NEAREST_POINT_INDEX = 15;

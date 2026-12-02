@@ -81,7 +81,7 @@ export const SECTIONS: readonly Section[] = [
     path: PATHS.auditLog,
     label: 'Audit log',
     icon: ScrollText,
-    roles: ['ADMINISTRATOR'],
+    roles: ['ADMINISTRATOR', 'AUDITOR'],
     element: <AuditLogPage />,
   },
   {

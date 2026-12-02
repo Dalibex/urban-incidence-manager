@@ -110,7 +110,9 @@ another one, swapped by `STORAGE_PROVIDER`: the folder of `STORAGE_BASE_PATH`, o
 account of `CLOUDINARY_*`, behind the same `StorageService`, so no other code changes and the tests
 point it to a fake server ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md), #344).
 Open-Meteo, the source of the weather, is attached the same way: `OPEN_METEO_BASE_URL` says where it answers, so the tests point it to a fake server
-with no change to the code ([ADR-0018](adr/0018-weather-and-traffic-providers.md)). Redis enters
+with no change to the code ([ADR-0018](adr/0018-weather-and-traffic-providers.md)). The Málaga open
+data portal, the source of the district and neighbourhood polygons, is attached the same way through
+`OPEN_DATA_BASE_URL` ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)). Redis enters
 only when a measurement or a second replica asks for it
 ([ADR-0022](adr/0022-redis-from-measurements.md)).
 

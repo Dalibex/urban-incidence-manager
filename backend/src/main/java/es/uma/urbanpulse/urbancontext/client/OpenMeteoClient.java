@@ -243,7 +243,7 @@ class OpenMeteoClient implements WeatherProvider {
             if (time == null) {
                 throw new WeatherAnswerRejectedException("Open-Meteo answered a step without time");
             }
-            // The table only takes 15-minute steps (V27): such an answer is rejected here, under
+            // The table only takes 15-minute steps (V30): such an answer is rejected here, under
             // the contract of WeatherProvider, not later as a database error.
             if (time.getEpochSecond() % QUARTER_HOUR_SECONDS != 0 || time.getNano() != 0) {
                 throw new WeatherAnswerRejectedException(

@@ -45,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import(TestcontainersConfiguration.class)
 class WeatherGridIT {
 
-    // The 20 points seeded by V27, in the order of docs of ADR-0028 (latitude,longitude).
+    // The 20 points seeded by V30, in the order of docs of ADR-0028 (latitude,longitude).
     private static final List<String> SEEDED_POINTS =
             List.of(
                     "36.855,-4.365",

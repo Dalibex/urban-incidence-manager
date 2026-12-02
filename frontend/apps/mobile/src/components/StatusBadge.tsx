@@ -1,5 +1,6 @@
 import {
   colors,
+  fontSizes,
   fontWeights,
   iconSizes,
   spacing,
@@ -23,6 +24,8 @@ export function StatusBadge({ status }: StatusBadgeProps) {
         name={statusIcon(status)}
         size={iconSizes.inline}
         color={statusColor(status)}
+        // Icons do not follow the system text size by default; this one grows with its label.
+        allowFontScaling
         accessible={false}
         importantForAccessibility="no"
       />
@@ -37,8 +40,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
+  // The size of the text beside it, such as the date of a report, not the system default of 14.
   label: {
     color: colors.text,
+    fontSize: fontSizes.body,
     fontWeight: `${fontWeights.semibold}`,
   },
 });

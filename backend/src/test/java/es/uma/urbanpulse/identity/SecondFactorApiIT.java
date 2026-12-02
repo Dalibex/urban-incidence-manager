@@ -69,7 +69,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * INVALID_MFA_CODE}, and the reset without a token and the enrolment with an unknown challenge are
  * {@code 401}.
  *
- * <p>The test configuration turns the second factor off; this class asks it of the four staff
+ * <p>The test configuration turns the second factor off; this class asks it of the five staff
  * roles, as the default of {@code MFA_REQUIRED_ROLES} does, and keeps the default limits of the
  * contract (5 wrong codes per challenge, 10 per account and 15 minutes). The codes are computed
  * here, with the same library, from the Base32 secret that the enrolment returns.
@@ -82,7 +82,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @SpringBootTest(
         properties = {
             "urbanpulse.security.mfa.required-roles="
-                    + "MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST",
+                    + "MUNICIPAL_OPERATOR,TECHNICIAN,ADMINISTRATOR,ANALYST,AUDITOR",
             "urbanpulse.security.sign-in-attempts.max=1000"
         })
 @AutoConfigureMockMvc
@@ -141,7 +141,7 @@ class SecondFactorApiIT {
     @ParameterizedTest
     @EnumSource(
             value = Role.class,
-            names = {"MUNICIPAL_OPERATOR", "TECHNICIAN", "ADMINISTRATOR", "ANALYST"})
+            names = {"MUNICIPAL_OPERATOR", "TECHNICIAN", "ADMINISTRATOR", "ANALYST", "AUDITOR"})
     void aStaffRoleGetsAChallengeAndNoTokensForTheRightPassword(Role role) throws Exception {
         // Arrange
         var account = account(role);
@@ -719,7 +719,7 @@ class SecondFactorApiIT {
     @ParameterizedTest
     @EnumSource(
             value = Role.class,
-            names = {"MUNICIPAL_OPERATOR", "TECHNICIAN", "ANALYST", "CITIZEN"})
+            names = {"MUNICIPAL_OPERATOR", "TECHNICIAN", "ANALYST", "AUDITOR", "CITIZEN"})
     void anotherRoleCannotResetASecondFactor(Role role) throws Exception {
         // Arrange
         var enrolled = enrolled(Role.TECHNICIAN);

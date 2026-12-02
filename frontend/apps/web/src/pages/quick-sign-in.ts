@@ -6,6 +6,7 @@ export const QUICK_SIGN_IN_USERS: readonly { role: Role; label: string; email: s
   { role: 'TECHNICIAN', label: 'Technician', email: 'demo.technician@example.com' },
   { role: 'ADMINISTRATOR', label: 'Administrator', email: 'demo.admin@example.com' },
   { role: 'ANALYST', label: 'Analyst', email: 'demo.analyst@example.com' },
+  { role: 'AUDITOR', label: 'Auditor', email: 'demo.auditor@example.com' },
 ];
 
 export type QuickSignInConfig =

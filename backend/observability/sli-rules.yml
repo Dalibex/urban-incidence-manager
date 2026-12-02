@@ -1,0 +1,82 @@
+# The SLIs of the services as recording rules (#366), named as DD-004 names them (section 7.2.2).
+# Each is computed per `application` (the service, a label of its scrape job in prometheus.yml) and,
+# for the HTTP ones, per operation: the `method` and `uri` of the endpoint. The window is the 1 minute
+# of the dashboard; the results of a run are read over its measured phase instead.
+#
+# A percentile or a ratio only exists while its operation receives requests (`> 0`): with none, it
+# has no series and Grafana shows "No data", not a zero. The throughput and the requests waiting for
+# a connection read 0 then, which is their measured value. A service that is not scraped has no
+# metrics at all, so every SLI but the availability (0, from `up`) has no data.
+groups:
+  - name: urbanpulse-sli-http
+    rules:
+      - record: sli_http_latency_p50
+        expr: |
+          histogram_quantile(0.50, sum by (application, method, uri, le) (rate(http_server_requests_seconds_bucket{uri!~"/actuator.*"}[1m])))
+          and on (application, method, uri)
+          (sum by (application, method, uri) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[1m])) > 0)
+      - record: sli_http_latency_p95
+        expr: |
+          histogram_quantile(0.95, sum by (application, method, uri, le) (rate(http_server_requests_seconds_bucket{uri!~"/actuator.*"}[1m])))
+          and on (application, method, uri)
+          (sum by (application, method, uri) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[1m])) > 0)
+      - record: sli_http_latency_p99
+        expr: |
+          histogram_quantile(0.99, sum by (application, method, uri, le) (rate(http_server_requests_seconds_bucket{uri!~"/actuator.*"}[1m])))
+          and on (application, method, uri)
+          (sum by (application, method, uri) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[1m])) > 0)
+      # A 4xx is the client's mistake or a rule of the API, not an error of the service. The `or ... * 0`
+      # gives 0 to the operations that never answered a 5xx, which have no 5xx series to divide.
+      - record: sli_http_error_ratio
+        expr: |
+          (
+            sum by (application, method, uri) (rate(http_server_requests_seconds_count{uri!~"/actuator.*", status=~"5.."}[1m]))
+            or
+            sum by (application, method, uri) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[1m])) * 0
+          )
+          /
+          (sum by (application, method, uri) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[1m])) > 0)
+      - record: sli_http_throughput
+        expr: |
+          sum by (application, method, uri) (rate(http_server_requests_seconds_count{uri!~"/actuator.*", status!~"5.."}[1m]))
+
+  - name: urbanpulse-sli-service
+    rules:
+      # The share of time the service answered its scrape: 0 while it is down, not a missing value.
+      - record: sli_service_availability
+        expr: avg by (application) (avg_over_time(up{application!=""}[1m]))
+
+  - name: urbanpulse-sli-dependencies
+    rules:
+      # The calls of a service to another one (DD-004, S2). The monolith makes none yet, so these have
+      # no data until the core calls the context and audit services (#351, #357).
+      - record: sli_dependency_latency_p95
+        expr: |
+          histogram_quantile(0.95, sum by (application, client_name, method, uri, le) (rate(http_client_requests_seconds_bucket[1m])))
+          and on (application, client_name, method, uri)
+          (sum by (application, client_name, method, uri) (rate(http_client_requests_seconds_count[1m])) > 0)
+      # A call with no answer (timeout, connection refused) has the status CLIENT_ERROR.
+      - record: sli_dependency_error_ratio
+        expr: |
+          (
+            sum by (application, client_name, method, uri) (rate(http_client_requests_seconds_count{status=~"5..|CLIENT_ERROR"}[1m]))
+            or
+            sum by (application, client_name, method, uri) (rate(http_client_requests_seconds_count[1m])) * 0
+          )
+          /
+          (sum by (application, client_name, method, uri) (rate(http_client_requests_seconds_count[1m])) > 0)
+
+  - name: urbanpulse-sli-database
+    rules:
+      - record: sli_db_query_latency_p50
+        expr: |
+          histogram_quantile(0.50, sum by (application, repository, method, le) (rate(spring_data_repository_invocations_seconds_bucket[1m])))
+          and on (application, repository, method)
+          (sum by (application, repository, method) (rate(spring_data_repository_invocations_seconds_count[1m])) > 0)
+      - record: sli_db_query_latency_p95
+        expr: |
+          histogram_quantile(0.95, sum by (application, repository, method, le) (rate(spring_data_repository_invocations_seconds_bucket[1m])))
+          and on (application, repository, method)
+          (sum by (application, repository, method) (rate(spring_data_repository_invocations_seconds_count[1m])) > 0)
+      - record: sli_db_connections_pending
+        expr: sum by (application, pool) (hikaricp_connections_pending)

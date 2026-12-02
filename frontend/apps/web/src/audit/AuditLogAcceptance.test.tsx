@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { startOfDay } from '@urbanpulse/ui';
+import { describe, expect, it, vi } from 'vitest';
 
 import { PATHS } from '../routing/access';
 import { fakeApi, json, renderApp } from '../test-utils';
@@ -53,33 +54,41 @@ function accountCreated(): HTMLInputElement {
 describe('audit log, acceptance of #64', () => {
   // T9: filters that match nothing are an empty state that clears them.
   it('says no entry matches the filters, and clears them', async () => {
-    const { fetch, queries } = auditApi(page([]), page([ENTRY]));
-    const router = renderApp(`${PATHS.auditLog}?action=ENABLE_USER&from=2026-11-10`, {
-      role: 'ADMINISTRATOR',
-      fetch,
-    });
+    // 12:00 UTC on 2026-11-30 is the same day in Málaga: the default period is 2026-11-01 to 2026-11-30.
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-11-30T12:00:00Z') });
+    try {
+      const { fetch, queries } = auditApi(page([]), page([ENTRY]));
+      const router = renderApp(`${PATHS.auditLog}?action=ENABLE_USER&from=2026-11-10`, {
+        role: 'ADMINISTRATOR',
+        fetch,
+      });
 
-    expect(await screen.findByText('No entries match these filters')).toBeDefined();
-    expect(screen.queryByRole('table')).toBeNull();
-    expect(queries[0]!.getAll('action')).toEqual(['ENABLE_USER']);
+      expect(await screen.findByText('No entries match these filters')).toBeDefined();
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(queries[0]!.getAll('action')).toEqual(['ENABLE_USER']);
 
-    // The bar has its own Clear filters; this is the one of the empty state, after it.
-    const [, ofTheEmptyState] = screen.getAllByRole('button', { name: 'Clear filters' });
-    await userEvent.click(ofTheEmptyState!);
+      // The bar has its own Clear filters; this is the one of the empty state, after it.
+      const [, ofTheEmptyState] = screen.getAllByRole('button', { name: 'Clear filters' });
+      await userEvent.click(ofTheEmptyState!);
 
-    expect(await screen.findByRole('table')).toBeDefined();
-    expect(router.state.location.search).toBe('');
-    expect(document.activeElement).toBe(accountCreated());
-    const last = queries.at(-1)!;
-    expect(last.has('action')).toBe(false);
-    expect(last.has('from')).toBe(false);
+      expect(await screen.findByRole('table')).toBeDefined();
+      expect(router.state.location.search).toBe('');
+      expect(document.activeElement).toBe(accountCreated());
+      const last = queries.at(-1)!;
+      expect(last.has('action')).toBe(false);
+      // Clearing the filters leaves the default period, not the day the user had chosen.
+      expect(last.get('from')).toBe(startOfDay('2026-11-01'));
+      expect(last.get('to')).toBe(startOfDay('2026-12-01'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // T9: with no filters, an empty trail says so instead of offering to clear anything.
-  it('says the audit log is empty when nothing was recorded yet', async () => {
+  it('says there are no entries in the last 30 days when nothing was recorded', async () => {
     renderApp(PATHS.auditLog, { role: 'ADMINISTRATOR', fetch: auditApi(page([])).fetch });
 
-    expect(await screen.findByText('The audit log is empty')).toBeDefined();
+    expect(await screen.findByText('No entries in the last 30 days')).toBeDefined();
     expect(screen.queryByText('No entries match these filters')).toBeNull();
   });
 

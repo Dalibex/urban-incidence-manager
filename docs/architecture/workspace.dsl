@@ -27,6 +27,10 @@ workspace "UrbanPulse" "C4 Model" {
             tags "Technician"
         }
 
+        auditor = person "Auditor" "Reads the audit trail with the administrators, without managing anything." {
+            tags "Auditor"
+        }
+
         ### System Context - UrbanPulse
         urbanpulse = softwareSystem "UrbanPulse" "Platform for managing urban incidents reported by citizens and enriched with contextual data from the city of Málaga." {
             tags "System"
@@ -205,6 +209,7 @@ workspace "UrbanPulse" "C4 Model" {
         analyst -> urbanpulse "Views indicators and patterns"
         admin -> urbanpulse "Manages users and catalogs"
         technician -> urbanpulse "Consults assigned incidents and updates their progress"
+        auditor -> urbanpulse "Reads the audit trail"
         urbanpulse -> openstreet "Geocoding and assets" "HTTPS"
         urbanpulse -> geofabrik "Downloads the OSM extract for the base map" "HTTPS"
         urbanpulse -> opendata "Authoritative urban data" "HTTPS"
@@ -225,6 +230,7 @@ workspace "UrbanPulse" "C4 Model" {
         analyst -> urbanpulse.frontend_web "Views dashboards"
         admin -> urbanpulse.frontend_web "Manages accounts and roles"
         technician -> urbanpulse.frontend_web "Consults assigned incidents and updates their progress"
+        auditor -> urbanpulse.frontend_web "Reads the audit log"
 
         urbanpulse.frontend_web -> urbanpulse.nginx "Loads the SPA, calls /api and loads the base map (/tiles/)" "HTTPS"
         urbanpulse.frontend_mobile -> urbanpulse.nginx "Calls /api and loads the base map (/tiles/)" "HTTPS"
@@ -284,6 +290,7 @@ workspace "UrbanPulse" "C4 Model" {
         analyst -> urbanpulse.frontend_web.web_router "Views statistical dashboards"
         admin -> urbanpulse.frontend_web.web_router "Manages accounts and roles"
         technician -> urbanpulse.frontend_web.web_router "Consults assigned incidents and updates their progress"
+        auditor -> urbanpulse.frontend_web.web_router "Reads the audit log"
         urbanpulse.frontend_web.web_shared -> urbanpulse.nginx "Calls /api" "HTTPS/JSON"
         urbanpulse.frontend_web.web_ui -> urbanpulse.nginx "Loads base map tiles, style, fonts and sprites (/tiles/)" "HTTPS (PMTiles)"
 
@@ -313,8 +320,8 @@ workspace "UrbanPulse" "C4 Model" {
                     }
                     postgres_volume = infrastructureNode "postgres-data" "Mounted in postgres at /var/lib/postgresql" "Docker named volume"
                     sources_volume = infrastructureNode "tiles-sources" "The OpenStreetMap downloads, reused between runs" "Docker named volume"
-                    prometheus_service = infrastructureNode "prometheus" "Profile observability, published on 127.0.0.1:9090. Stores the k6 results and the backend's metrics (ADR-0023)" "prom/prometheus"
-                    grafana_service = infrastructureNode "grafana" "Profile observability, published on 127.0.0.1:3000. Provisioned dashboards: k6, the backend and its logs (ADR-0023, ADR-0030)" "grafana/grafana"
+                    prometheus_service = infrastructureNode "prometheus" "Profile observability, published on 127.0.0.1:9090. Stores the k6 results and the backend's metrics, and computes the SLIs of DD-004 as recording rules (ADR-0023, #366)" "prom/prometheus"
+                    grafana_service = infrastructureNode "grafana" "Profile observability, published on 127.0.0.1:3000. Provisioned dashboards: k6, the SLIs, the backend and its logs (ADR-0023, ADR-0030, #366)" "grafana/grafana"
                     loki_service = infrastructureNode "loki" "Profile observability, not published. Keeps the backend's structured logs for 7 days (ADR-0030)" "grafana/loki"
                     alloy_service = infrastructureNode "alloy" "Profile observability, not published. Reads the backend container's stdout through the Docker socket (ADR-0030)" "grafana/alloy"
                 }
@@ -338,7 +345,7 @@ workspace "UrbanPulse" "C4 Model" {
             developer_machine.k6 -> developer_machine.compose.backend_service.backend_instance "Sends the load of each experiment to /api" "HTTP"
             developer_machine.k6 -> developer_machine.compose.prometheus_service "Sends its results by remote write" "HTTP"
             developer_machine.compose.prometheus_service -> developer_machine.compose.backend_service.backend_instance "Scrapes /actuator/prometheus every 5 seconds" "HTTP"
-            developer_machine.compose.grafana_service -> developer_machine.compose.prometheus_service "Queries the k6 results and the backend's metrics" "HTTP"
+            developer_machine.compose.grafana_service -> developer_machine.compose.prometheus_service "Queries the k6 results, the backend's metrics and the SLIs" "HTTP"
             developer_machine.compose.alloy_service -> developer_machine.compose.backend_service.backend_instance "Reads its stdout, one JSON object per line" "Docker socket"
             developer_machine.compose.alloy_service -> developer_machine.compose.loki_service "Pushes the log lines" "HTTP"
             developer_machine.compose.grafana_service -> developer_machine.compose.loki_service "Queries the logs by requestId and incidentId" "HTTP"
@@ -352,10 +359,10 @@ workspace "UrbanPulse" "C4 Model" {
                     web_service = deploymentNode "web" "The only published port, HTTP_PORT (8000 by default). HTTP only: HTTPS is not set up yet (docs/deployment.md)" "Image built from frontend/Dockerfile (unprivileged nginx)" {
                         nginx_instance = containerInstance urbanpulse.nginx
                     }
-                    backend_service = deploymentNode "backend" "No published port and no route to the internet: internal network only; it reaches Open-Meteo, Nominatim and Cloudinary through egress-proxy (ADR-0011). Its one-off processes copy-evidence and clean-evidence run the same image (ADR-0027)" "Image built from backend/Dockerfile" {
+                    backend_service = deploymentNode "backend" "No published port and no route to the internet: internal network only; it reaches Open-Meteo, Nominatim, the Málaga open data portal and Cloudinary through egress-proxy (ADR-0011). Its one-off processes copy-evidence and clean-evidence run the same image (ADR-0027)" "Image built from backend/Dockerfile" {
                         backend_instance = containerInstance urbanpulse.backend
                     }
-                    egress_proxy = infrastructureNode "egress-proxy" "The backend's only way out to the internet: lets the backend and its evidence processes open an HTTPS tunnel to api.open-meteo.com, nominatim.openstreetmap.org, api.cloudinary.com and res.cloudinary.com and refuses everything else (ADR-0011, ADR-0018, ADR-0002, ADR-0027)" "Squid, image built from egress-proxy/Dockerfile"
+                    egress_proxy = infrastructureNode "egress-proxy" "The backend's only way out to the internet: lets the backend and its evidence processes open an HTTPS tunnel to api.open-meteo.com, nominatim.openstreetmap.org, datosabiertos.malaga.eu, api.cloudinary.com and res.cloudinary.com and refuses everything else (ADR-0011, ADR-0018, ADR-0002, ADR-0027, ADR-0028)" "Squid, image built from egress-proxy/Dockerfile"
                     evidence_volume = deploymentNode "evidence_data" "Mounted in backend at /app/storage" "Docker named volume" {
                         evidence_instance = containerInstance urbanpulse.evidence_storage
                     }
@@ -376,7 +383,7 @@ workspace "UrbanPulse" "C4 Model" {
             phone = deploymentNode "Phone" "Runs the citizen app; release builds allow HTTPS only" "Android or iOS" {
                 mobile_instance = containerInstance urbanpulse.frontend_mobile
             }
-            server.compose.backend_service.backend_instance -> server.compose.egress_proxy "Calls Open-Meteo, Nominatim and Cloudinary through it" "HTTPS tunnel (CONNECT)"
+            server.compose.backend_service.backend_instance -> server.compose.egress_proxy "Calls Open-Meteo, Nominatim and Cloudinary, and downloads the district and neighbourhood polygons, through it" "HTTPS tunnel (CONNECT)"
 
             server.compose.db_service.postgres_instance -> server.compose.postgres_volume "Stores the database files" "Volume mount"
             server.compose.tiles_service.tiles_instance -> server.compose.tiles_volume "Writes malaga.pmtiles, the style, fonts and sprites" "Volume mount"

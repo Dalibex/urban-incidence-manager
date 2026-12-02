@@ -25,3 +25,8 @@ urbanpulse:
     enabled: false
     nominatim-base-url: http://127.0.0.1:9
     request-spacing: PT0S
+  # The same for the polygons of the open data portal: a test calls BoundaryRefreshJob.refreshDue()
+  # with a fake portal.
+  open-data:
+    enabled: false
+    base-url: http://127.0.0.1:9

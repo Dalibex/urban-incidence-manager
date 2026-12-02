@@ -15,7 +15,7 @@ import org.springframework.data.jpa.domain.Specification;
  *   <li>{@code CITIZEN}: the incidents they reported.
  *   <li>{@code TECHNICIAN}: the incidents whose active assignment is theirs.
  *   <li>{@code MUNICIPAL_OPERATOR}, {@code ADMINISTRATOR}: every incident.
- *   <li>{@code ANALYST}: none; the controllers already answer {@code 403}.
+ *   <li>{@code ANALYST}, {@code AUDITOR}: none; the controllers already answer {@code 403}.
  * </ul>
  */
 final class IncidentReadAccess {
@@ -27,7 +27,7 @@ final class IncidentReadAccess {
             case CITIZEN -> reportedBy(userId);
             case TECHNICIAN -> activelyAssignedTo(userId);
             case MUNICIPAL_OPERATOR, ADMINISTRATOR -> Specification.unrestricted();
-            case ANALYST -> (incident, query, cb) -> cb.disjunction();
+            case ANALYST, AUDITOR -> (incident, query, cb) -> cb.disjunction();
         };
     }
 

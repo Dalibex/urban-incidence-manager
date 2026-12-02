@@ -25,6 +25,7 @@ How each role uses UrbanPulse: where to sign in, what each screen shows and what
 | [Technician](#-technician-web) | Web | Built | The work queue, and accepting and resolving incidents |
 | [Administrator](#-administrator-web) | Web | Built | The users and the audit log |
 | [Analyst](#-analyst-web) | Web | Built | The operational reports and their CSV |
+| [Auditor](#-auditor-web) | Web | Partial | The audit log, its filters and the *No access* page |
 | [Keeping This Guide Up to Date](#-keeping-this-guide-up-to-date) | — | — | When and how this guide changes |
 
 ## 🚪 Before You Start
@@ -62,6 +63,10 @@ Both apps ask for the email and the password. After signing in, each role lands 
 | Technician | *Work queue* |
 | Administrator | *Users* |
 | Analyst | *Reports* |
+| Auditor (web) | *Audit log* |
+
+A screen that your role cannot open, reached by its address or a saved link, shows *No access* at
+the same address, with the link *Go to your home screen*, which leads to the screen your role lands on.
 
 What the sign-in messages mean:
 
@@ -239,7 +244,10 @@ position is outside Málaga*, and an address that cannot be found says *Not avai
 - **Closed:** finished, either closed or rejected.
 
 A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
-a small version of it, so it loads quickly on a slow connection. Scroll down to load more. Tap a report to see:
+a small version of it, so it loads quickly on a slow connection. Scroll down to load more, and
+pull down to refresh. With no open reports, the list says so and offers *Report an incident*. If
+the list cannot be refreshed, it keeps the reports it has and says when they were loaded, and
+whether UrbanPulse could not be reached. Tap a report to see:
 
 - **Details:** its category (*Not set yet* when nobody has classified it), when it was reported,
   when it was last updated and, once closed, when it was closed.
@@ -248,8 +256,9 @@ a small version of it, so it loads quickly on a slow connection. Scroll down to 
   comes from, or why there is none: *Looking up the address…* or *outside Málaga*. While it is
   being looked up, the report checks again on its own for two minutes; then it says *The address
   has not arrived yet. Pull down to check again.*
-- **History:** a timeline of each change of status, oldest first, with its date and time. Your
-  report shows as yours (*You*) and every other change as the *City council*'s. A rejection shows
+- **History:** a timeline of each change of status, oldest first, with its date and time, each
+  marked with the icon and colour of its status, as at the top of the report. Your report shows
+  as yours (*You*) and every other change as the *City council*'s. A rejection shows
   its **reason**. When the city needs more details, the entry shows a *Message from the city
   council*.
 - **Photos:** the photos you uploaded, oldest first, after the location; a report without photos
@@ -259,6 +268,9 @@ a small version of it, so it loads quickly on a slow connection. Scroll down to 
   *Try again*, and one that was removed says *This photo is no longer available.* Pulling down to
   refresh tries the photos that failed again. Photos added by the city council's staff are not
   shown to you.
+
+A report that was removed, or that is not yours, says *This report was not found* with *Back to
+my reports*. A report that cannot be refreshed stays on screen and says when it was loaded.
 
 You only see what the city shares with you: internal notes of the staff, priorities and who made
 each change are not shown to citizens.
@@ -649,9 +661,11 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   replaced and the one it set, in words (*Role: Technician → Municipal operator*, *Category: none
   → Street lighting*). Names and incident titles are the current ones; a record that no longer
   exists says so, and so does a category that was deactivated. An incident links to its detail.
+  - The log opens on the last 30 days, today included (see *Audit log* in [Auditor](#-auditor-web)).
   - If the list cannot be read again, it stays on screen under a notice with *Try again*.
   - Filter by one or several actions and by days (both included, in Málaga time). Click an
     actor's name to see only their entries; the chip in the filter bar removes that filter.
+    *Show only this incident*, on a row about an incident, does the same for that incident.
   - The filters and the page stay in the address, so reloading or going back keeps them.
   - The log is read-only: nobody can change or delete an entry.
 - **Reports:** the same screen as the analyst's, see [Analyst](#-analyst-web).
@@ -686,6 +700,27 @@ If the days are not valid, nothing is asked and a message says why under the day
 before the first one or makes the period longer than 366 days. If the report or the file cannot be
 loaded, the page says so: *Try again* reloads the report, and *Download CSV* can be chosen again; no
 file is saved when the download fails.
+
+## 🔍 Auditor (Web)
+
+The menu shows *Audit log*, where you land. It is the only screen of this role: the address of any
+other screen shows *No access*, with *Go to your home screen*, which leads back to the audit log. The
+auditor only reads: nothing on the screen changes a record.
+
+- **Audit log:** the same list as the administrator's (see [Administrator](#-administrator-web)),
+  with the entries of the incidents: each status change, assignment, request for information and
+  comment, with who made it and when, and whether a reason was given, never the reason, the team
+  or the text of a comment.
+  - It opens on the last 30 days, today included, with those days in *From* and *To*, and a note
+    under the title says so. To see older entries, choose an earlier *From*: the *To* you see stays
+    as it is, and the same happens with *From* when you choose a *To*. *Clear filters* goes back to
+    the last 30 days.
+  - *Show only this incident*, on a row about an incident, shows the whole history of that
+    incident, from its creation, unless *From* or *To* is set; the chip *Incident* in the filter bar removes
+    the filter.
+  - An incident appears as its title, not as a link: the auditor cannot open its detail.
+  - Filter by actions, including *Incident status changed*, *Incident assigned*, *Information
+    requested* and *Comment added*, and by actor, as the administrator does.
 
 ## 📝 Keeping This Guide Up to Date
 
