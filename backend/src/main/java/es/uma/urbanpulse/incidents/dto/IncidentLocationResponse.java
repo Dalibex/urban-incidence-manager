@@ -1,13 +1,16 @@
 package es.uma.urbanpulse.incidents.dto;
 
 import es.uma.urbanpulse.incidents.entity.AddressStatus;
+import es.uma.urbanpulse.incidents.entity.DistrictStatus;
 import es.uma.urbanpulse.incidents.entity.Location;
 import es.uma.urbanpulse.urbancontext.dto.ContextSource;
 
 /**
  * {@code IncidentLocation}: WGS 84 position in decimal degrees and what is known about the place.
  * {@code null} means "not available", never "none". {@code addressStatus} says why there is no
- * {@code address}, and {@code addressSource} comes only with an address (#375).
+ * {@code address}, and {@code addressSource} comes only with an address (#375); {@code
+ * districtStatus} says why there is no {@code district} or {@code neighborhood}, and {@code
+ * districtSource} comes only with a district (#59).
  */
 public record IncidentLocationResponse(
         double latitude,
@@ -17,12 +20,17 @@ public record IncidentLocationResponse(
         AddressStatus addressStatus,
         ContextSource addressSource,
         String neighborhood,
-        String district) {
+        String district,
+        DistrictStatus districtStatus,
+        ContextSource districtSource) {
 
     static IncidentLocationResponse of(Location location) {
         // A JTS point keeps x = longitude, y = latitude.
         var point = location.getCoordinates();
         var address = AddressView.of(location);
+        // The row keeps them only while AVAILABLE (ck_location_district_with_status), so a value
+        // is never shown with another status.
+        boolean districtAvailable = location.getDistrictStatus() == DistrictStatus.AVAILABLE;
         return new IncidentLocationResponse(
                 point.getY(),
                 point.getX(),
@@ -30,8 +38,11 @@ public record IncidentLocationResponse(
                 address.address(),
                 address.status(),
                 address.source(),
-                location.getNeighborhood(),
-                location.getDistrict());
+                districtAvailable ? location.getNeighborhood() : null,
+                districtAvailable ? location.getDistrict() : null,
+                location.getDistrictStatus(),
+                // The boundaries have a single source, so the row does not store it.
+                districtAvailable ? ContextSource.OPEN_DATA_MALAGA : null);
     }
 
     /**

@@ -28,11 +28,14 @@ class IncidentFilterTest {
                         null,
                         null,
                         Set.of(),
+                        Set.of(),
                         null);
 
         assertThat(filter.usesStaffFilters()).isFalse();
         assertThat(
-                        new IncidentFilter(Set.of(), Set.of(), Set.of(), null, null, Set.of(), null)
+                        new IncidentFilter(
+                                        Set.of(), Set.of(), Set.of(), null, null, Set.of(),
+                                        Set.of(), null)
                                 .usesStaffFilters())
                 .isFalse();
     }
@@ -43,7 +46,14 @@ class IncidentFilterTest {
 
         assertThat(
                         new IncidentFilter(
-                                        Set.of(), Set.of(id), Set.of(), null, null, Set.of(), null)
+                                        Set.of(),
+                                        Set.of(id),
+                                        Set.of(),
+                                        null,
+                                        null,
+                                        Set.of(),
+                                        Set.of(),
+                                        null)
                                 .usesStaffFilters())
                 .isTrue();
         assertThat(
@@ -53,6 +63,7 @@ class IncidentFilterTest {
                                         Set.of(Priority.HIGH),
                                         null,
                                         null,
+                                        Set.of(),
                                         Set.of(),
                                         null)
                                 .usesStaffFilters())
@@ -65,6 +76,7 @@ class IncidentFilterTest {
                                         NOVEMBER_1,
                                         null,
                                         Set.of(),
+                                        Set.of(),
                                         null)
                                 .usesStaffFilters())
                 .isTrue();
@@ -76,12 +88,33 @@ class IncidentFilterTest {
                                         null,
                                         NOVEMBER_8,
                                         Set.of(),
+                                        Set.of(),
                                         null)
                                 .usesStaffFilters())
                 .isTrue();
         assertThat(
                         new IncidentFilter(
-                                        Set.of(), Set.of(), Set.of(), null, null, Set.of(id), null)
+                                        Set.of(),
+                                        Set.of(),
+                                        Set.of(),
+                                        null,
+                                        null,
+                                        Set.of(id),
+                                        Set.of(),
+                                        null)
+                                .usesStaffFilters())
+                .isTrue();
+        // #59: a citizen sees only their own reports, so the district is a staff filter.
+        assertThat(
+                        new IncidentFilter(
+                                        Set.of(),
+                                        Set.of(),
+                                        Set.of(),
+                                        null,
+                                        null,
+                                        Set.of(),
+                                        Set.of("CENTRO"),
+                                        null)
                                 .usesStaffFilters())
                 .isTrue();
     }
@@ -90,7 +123,8 @@ class IncidentFilterTest {
     @Test
     void theTextSearchIsNotAStaffFilter() {
         var filter =
-                new IncidentFilter(Set.of(), Set.of(), Set.of(), null, null, Set.of(), "farola");
+                new IncidentFilter(
+                        Set.of(), Set.of(), Set.of(), null, null, Set.of(), Set.of(), "farola");
 
         assertThat(filter.usesStaffFilters()).isFalse();
     }
@@ -99,7 +133,14 @@ class IncidentFilterTest {
     void aRangeWhoseStartIsEarlierThanItsEndIsAccepted() {
         var filter =
                 new IncidentFilter(
-                        Set.of(), Set.of(), Set.of(), NOVEMBER_1, NOVEMBER_8, Set.of(), null);
+                        Set.of(),
+                        Set.of(),
+                        Set.of(),
+                        NOVEMBER_1,
+                        NOVEMBER_8,
+                        Set.of(),
+                        Set.of(),
+                        null);
 
         assertThat(filter.reportedFrom()).isEqualTo(NOVEMBER_1);
         assertThat(filter.reportedTo()).isEqualTo(NOVEMBER_8);
@@ -115,7 +156,8 @@ class IncidentFilterTest {
         assertThatThrownBy(
                         () ->
                                 new IncidentFilter(
-                                        Set.of(), Set.of(), Set.of(), from, to, Set.of(), null))
+                                        Set.of(), Set.of(), Set.of(), from, to, Set.of(), Set.of(),
+                                        null))
                 .isInstanceOfSatisfying(
                         ApiProblemException.class,
                         problem -> assertThat(problem.status()).isEqualTo(HttpStatus.BAD_REQUEST));

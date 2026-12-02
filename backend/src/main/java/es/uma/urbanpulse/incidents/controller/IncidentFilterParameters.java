@@ -28,6 +28,7 @@ final class IncidentFilterParameters {
                     "reportedFrom",
                     "reportedTo",
                     "departmentId",
+                    "district",
                     "q");
 
     /** The filters the contract takes once; the others are arrays and may repeat. */
@@ -37,13 +38,17 @@ final class IncidentFilterParameters {
     private static final int TEXT_MIN_LENGTH = 3;
     private static final int TEXT_MAX_LENGTH = 100;
 
+    // The limit of a district name in the contract (DistrictFilter), in characters.
+    private static final int DISTRICT_MAX_LENGTH = 100;
+
     private IncidentFilterParameters() {}
 
     /**
      * Every argument is {@code null} when its parameter is absent.
      *
      * @throws MalformedRequestException if a list has an empty element, a date is outside the years
-     *     1 to 9999, or the text search is too short or too long once trimmed
+     *     1 to 9999, a district is too long, or the text search is too short or too long once
+     *     trimmed
      */
     static IncidentFilter toFilter(
             List<IncidentStatus> status,
@@ -52,6 +57,7 @@ final class IncidentFilterParameters {
             OffsetDateTime reportedFrom,
             OffsetDateTime reportedTo,
             List<UUID> departmentId,
+            List<String> district,
             String q) {
         return new IncidentFilter(
                 asSet("status", status),
@@ -60,7 +66,34 @@ final class IncidentFilterParameters {
                 storable("reportedFrom", reportedFrom),
                 storable("reportedTo", reportedTo),
                 asSet("departmentId", departmentId),
+                districts(district),
                 searchText(q));
+    }
+
+    /**
+     * @param districts every value of {@code district}, as the request has them; {@code null} when
+     *     absent. They are read from the raw parameters, not converted by Spring, which would split
+     *     a name on its commas.
+     */
+    private static Set<String> districts(List<String> districts) {
+        if (districts == null) {
+            return Set.of();
+        }
+        for (var district : districts) {
+            // An exact match with the official name, so the value is compared as it comes; blank
+            // values are already refused by QueryParameters.requireKnownAndFilled.
+            if (Texts.length(district) > DISTRICT_MAX_LENGTH) {
+                throw new MalformedRequestException(
+                        "The parameter district must have at most "
+                                + DISTRICT_MAX_LENGTH
+                                + " characters.");
+            }
+            if (Texts.hasNullCharacter(district)) {
+                throw new MalformedRequestException(
+                        "The parameter district cannot contain the null character.");
+            }
+        }
+        return Set.copyOf(districts);
     }
 
     // The text rule of every other text the backend takes (#322): its white space, also U+00A0, and

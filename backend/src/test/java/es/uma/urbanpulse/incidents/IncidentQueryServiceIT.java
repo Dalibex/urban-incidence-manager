@@ -51,7 +51,7 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
     private static final PageRequest FIRST_PAGE =
             PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "reportedAt").and(Sort.by("id")));
     private static final IncidentFilter NO_FILTER =
-            new IncidentFilter(Set.of(), Set.of(), Set.of(), null, null, Set.of(), null);
+            new IncidentFilter(Set.of(), Set.of(), Set.of(), null, null, Set.of(), Set.of(), null);
     private static final GeometryFactory WGS84 = new GeometryFactory(new PrecisionModel(), 4326);
 
     @Autowired private IncidentQueryService queries;
@@ -101,7 +101,9 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
     // plans each of its statements for its values; the setting ends with the transaction.
     @Test
     void aTextSearchPlansItsStatementsForTheirValues() {
-        var search = new IncidentFilter(Set.of(), Set.of(), Set.of(), null, null, Set.of(), "abc");
+        var search =
+                new IncidentFilter(
+                        Set.of(), Set.of(), Set.of(), null, null, Set.of(), Set.of(), "abc");
 
         queries.list(operator.getPublicId(), Role.MUNICIPAL_OPERATOR, search, FIRST_PAGE);
         assertThat(planCacheMode()).isEqualTo("force_custom_plan");
@@ -147,6 +149,7 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
                                 Set.of(),
                                 null,
                                 null,
+                                Set.of(),
                                 Set.of(),
                                 null),
                         FIRST_PAGE);

@@ -95,6 +95,8 @@ final class ApiAuthorizationRules {
 
         // Address search of the report form (#179).
         auth.requestMatchers(GET, API + "/places").hasRole(CITIZEN);
+        // The districts of the staff filters (#59).
+        auth.requestMatchers(GET, API + "/districts").hasAnyRole(STAFF);
 
         auth.requestMatchers(API + "/**").denyAll();
     }

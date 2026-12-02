@@ -145,3 +145,17 @@
   overflow-wrap: break-word;
   font-weight: var(--font-weight-semibold);
 }
+
+/* The attribution the licence of the districts asks for (#59), once under the table. */
+.source {
+  margin-top: var(--space-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  /* A domain such as datosabiertos.malaga.eu has no space to wrap at: it breaks inside instead of
+     widening the page on a narrow window. */
+  overflow-wrap: anywhere;
+}
+
+.sourceLink {
+  composes: link from '../incidents/IncidentDetail.module.css';
+}

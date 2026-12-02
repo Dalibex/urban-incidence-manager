@@ -3,6 +3,7 @@ package es.uma.urbanpulse.analytics.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import es.uma.urbanpulse.analytics.dto.IncidentReportRow;
+import es.uma.urbanpulse.urbancontext.dto.ContextSource;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -28,8 +29,8 @@ class IncidentReportCsvTest {
                         BOM
                                 + IncidentReportCsv.HEADER
                                 + "\r\n"
-                                + "Street lighting,12,5,6,1,18.5,40.25\r\n"
-                                + "Waste,2,0,2,0,3.0,7.0\r\n");
+                                + "Street lighting,12,5,6,1,18.5,40.25,\r\n"
+                                + "Waste,2,0,2,0,3.0,7.0,\r\n");
     }
 
     @Test
@@ -41,7 +42,27 @@ class IncidentReportCsvTest {
     void aGroupThatIsNotAvailableAndMissingPercentilesAreNeverZero() {
         var csv = csv(List.of(new IncidentReportRow(null, 3, 3, 0, 0, null, null)));
 
-        assertThat(csv).endsWith("\r\nNot available,3,3,0,0,,\r\n");
+        assertThat(csv).endsWith("\r\nNot available,3,3,0,0,,,\r\n");
+    }
+
+    @Test
+    void aGroupWithASourceCarriesItsAttributionQuotedInTheLastCell() {
+        var csv =
+                csv(
+                        List.of(
+                                new IncidentReportRow(
+                                        "CENTRO",
+                                        1,
+                                        1,
+                                        0,
+                                        0,
+                                        null,
+                                        null,
+                                        ContextSource.OPEN_DATA_MALAGA)));
+
+        assertThat(csv)
+                .endsWith(
+                        "\r\nCENTRO,1,1,0,0,,,\"Ayuntamiento de Málaga, datosabiertos.malaga.eu\"\r\n");
     }
 
     @Test

@@ -27,6 +27,7 @@ import { useIncidentReport, useReportDownload, type DownloadState } from './repo
 import reportStyles from './Reports.module.css';
 
 type ReportRow = components['schemas']['IncidentReportRow'];
+type ContextSource = components['schemas']['ContextSource'];
 
 const HOURS = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 
@@ -191,6 +192,7 @@ export function ReportsPage() {
             rows={report.data.rows}
             loading={report.isFetching}
           />
+          <SourceCredits rows={report.data.rows} />
         </>
       )}
     </section>
@@ -272,6 +274,37 @@ function ReportTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/**
+ * The attribution the licence of the groups asks for, once under the table and linked to its
+ * source: the districts of the Málaga open data portal (#59). The CSV carries it on each row.
+ * Nothing when no row has a source.
+ */
+function SourceCredits({ rows }: { rows: ReportRow[] }) {
+  const sources = new Map<string, ContextSource>();
+  for (const { source } of rows) {
+    if (source) {
+      sources.set(source.url, source);
+    }
+  }
+  if (sources.size === 0) {
+    return null;
+  }
+  return (
+    <p className={reportStyles.source}>
+      Source:{' '}
+      {[...sources.values()].map((source, index) => (
+        <span key={source.url}>
+          {index > 0 && '; '}
+          <a className={reportStyles.sourceLink} href={source.url} target="_blank" rel="noreferrer">
+            {source.attribution}
+            <span className={styles.visuallyHidden}> (opens in a new tab)</span>
+          </a>
+        </span>
+      ))}
+    </p>
   );
 }
 

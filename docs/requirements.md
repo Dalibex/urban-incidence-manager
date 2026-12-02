@@ -69,19 +69,19 @@ in which milestone, is in GitHub, not here.
 | ID | Requirement | In the MVP | Issues | After the MVP |
 | --- | --- | --- | --- | --- |
 | RF05 | **Evidence.** Photos or other files, with type and size validation. | Yes | #44 (ADR-0013; #192 API, #193 mobile, #194 web), #279 (the citizen sees their photos) | The photos in an external image service ([final delivery](#-final-delivery)): Cloudinary behind `StorageService` since #344 (ADR-0027), which replaces the local volume of ADR-0013. |
-| RF07 | **Search.** Staff filter by status, category, date, priority, district and department. | Yes, with a text search on the title and the description on the web map. The district filter needs RF21. | #58 (#182 API, #183 web); #266 (text search) | The district filter comes with RF21. Planned: #59. |
+| RF07 | **Search.** Staff filter by status, category, date, priority, district and department. | Yes, with a text search on the title and the description on the web map, and the district filter (#59) by the official names of the open data portal. | #58 (#182 API, #183 web); #266 (text search); #59 (district) | |
 | RF08 | **Map** of incidents and relevant urban layers. | Partly. Incidents on the web map, with the icon of their category, clustered by zoom and refreshed on their own; the mobile report form places the incident with a pin on the base map; urban layers need urban data, which the MVP does not load. | #53 (#195 API, #196 web, #267 icons); #60 (mobile: #197, #198) | Urban layers on the staff map. Planned: #374. |
 | RF10 | **Priority**, manual or assisted, keeping its justification. | Partly. Manual priority with a required justification; assisted priority comes with RF20. | #47 | Assisted priority stays out with RF20. |
 | RF13 | **Collaboration.** Operators and technicians add comments, evidence and resolution data. | Yes. Every comment is internal in the MVP. | #50, #51, #44 | — |
 | RF14 | **Notifications** of relevant changes through configurable channels. | No. The providers are decided: push through the Expo push service and email through Brevo, no SMS (ADR-0031). | — | Notifications to the citizen. Planned: #373. |
-| RF19 | **Reports.** Exportable operational and territorial reports. | Yes. The district grouping needs RF21: without it, new reports have no district. | #42 | The district grouping comes with RF21. Planned: #59. |
-| RF21 | **District and neighbourhood** from the location. | No. The backend keeps the district and neighbourhood polygons of the Málaga open data portal up to date (#350), but no incident uses them yet. | #59, #350 | Planned before the refactor: #59. |
+| RF19 | **Reports.** Exportable operational and territorial reports. | Yes, with the district of RF21: an incident reported before the boundaries are loaded is grouped under *Not available* until the backend resolves it. | #42, #59 | |
+| RF21 | **District and neighbourhood** from the location. | Yes. The report looks up the district and neighbourhood of its position in the copy of the official polygons the backend keeps up to date (#350), in the same transaction and without calling the portal. `districtStatus` says whether they are `AVAILABLE`, `OUTSIDE_AREA` or `PENDING` (no copy yet, resolved after the load); a load never changes one already resolved. | #59, #350 | |
 
 ### Low
 
 | ID | Requirement | In the MVP | Issues | After the MVP |
 | --- | --- | --- | --- | --- |
-| RF15 | **Statistics** by category, territory, status and resolution time. | Partly. The report of #42 gives totals and resolution times per group; the dashboard beside the web map counts the incidents of the map by status, priority, category and department, and each user chooses which of those parts it shows. Territory needs RF21. | #42, #177, #265 | The staff dashboard is a requirement of the [final delivery](#-final-delivery), already built; territory comes with RF21 (Planned: #59). |
+| RF15 | **Statistics** by category, territory, status and resolution time. | Partly. The report of #42 gives totals and resolution times per group; the dashboard beside the web map counts the incidents of the map by status, priority, category and department, and each user chooses which of those parts it shows. Territory: the report groups by the district of RF21 (#59). | #42, #177, #265, #59 | The staff dashboard is a requirement of the [final delivery](#-final-delivery), already built. |
 | RF16 | **Duplicates.** Suggest similar incidents by proximity, time and meaning. | No | — | The reports of several citizens unified into one normalized incident ([final delivery](#-final-delivery)). Planned: #333. |
 | RF17 | **Zonal analysis.** Incidents and aggregated context for an area and period. | No | — | Not planned before the refactor: it serves the analyst's indicators and spatial patterns. |
 | RF20 | **Intelligent assistance.** Classify, prioritize, summarize and recommend with a stated confidence. | No | — | No. Out of the final delivery by decision of the product owner (2026-11-20). |
@@ -137,8 +137,8 @@ authenticator app (#57, ADR-0021); the first time, the screen shows a QR code to
 
 - **Menu:** *Inbox* and *Map*.
 - **Inbox** (#46): incidents newest first, with their street address (#375) and the filters of
-  #58 (status, category, date, priority, department, and district when #59 is done). The menu opens it filtered by `REPORTED`
-  (#183).
+  #58 (status, category, date, priority, department and district, #59). The menu opens it
+  filtered by `REPORTED` (#183).
 - **Map** (#196): markers coloured by status, sized by priority and with the icon of their category
   (#267), with the same filters as the
   inbox, clustered by zoom, each cluster labelled with its highest priority; refreshed every 15
@@ -243,7 +243,7 @@ changed.
 | Request information | A form to ask the citizen; the citizen answers from the app. | The incident stays `REPORTED` and the request is recorded in its history, visible to the citizen. The citizen's answer is not in the MVP. | ADR-0020 (option B), #48 |
 | Resolve | Requires a text confirmation and/or a final photo. | Resolution notes are required; a final photo is not in the MVP. | ADR-0020, #51 |
 | Reopen | Requires a comment or new evidence; the citizen can answer a reopened incident. | Only an operator reopens, with a required reason; new evidence does not replace it. The citizen does not interact with a reopened incident. | ADR-0020, #52 |
-| Operator inbox | Prioritizes `REPORTED`, with filters by date, category, status, priority, district and department. | Opens filtered by `REPORTED`, and clearing the filters shows every incident; the district filter needs #59, planned before the refactor. | #46, #58, #183 |
+| Operator inbox | Prioritizes `REPORTED`, with filters by date, category, status, priority, district and department. | Opens filtered by `REPORTED`, and clearing the filters shows every incident; the district filter offers the districts by their official names (#59). | #46, #58, #183 |
 | Notification channels | Push, email and SMS switches in the citizen's profile (RF14, Medium). | Push and email switches: email on by default, push off until the citizen turns it on; no SMS, for its cost per message. Not in the MVP: RF14 stays Medium. Planned: #373. | ADR-0031 (supersedes ADR-0019) |
 | Operator detail | Urban context (traffic, weather), urban assets and duplicate warnings. | Only the weather enters the MVP, in the *Context* section of the detail (#308). Traffic, urban assets and duplicate warnings do not (RF16, RF22–RF24, Low). | ADR-0018, ADR-0024 (proposed), #304 |
 | Menus | Administrator: *Users*, *Logs*, *Sources*. Operator: *Incident list*, *Incident map*. Technician: *My work queue*. Citizen: *New*, *My reports*, *Profile*. The analyst had none. | Administrator: *Users*, *Audit log*, plus the operator's screens. Auditor: *Audit log*. Operator: *Inbox*, *Map*. Technician: *Work queue*, *Map*. Analyst: *Reports*. Citizen: unchanged. | `frontend/apps/web/src/routing/sections.tsx`, #41, #42, #53, #127, #196, #355 |
