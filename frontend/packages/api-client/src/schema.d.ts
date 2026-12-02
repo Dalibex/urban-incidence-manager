@@ -1076,12 +1076,12 @@ export interface paths {
         };
         /**
          * List the districts of Málaga
-         * @description The districts of Málaga whose official boundaries are loaded, ordered by name,
-         *     for the `district` filter of the staff lists, the map and the dashboard. Their names are the
-         *     values of `location.district` and of that filter. It is a short reference list (Málaga has
-         *     eleven districts) that changes only with a new import of the boundaries, so it is not
-         *     paginated. Empty while the backend has not loaded the boundaries yet. The names are the
-         *     official ones, as the open data portal of Málaga writes them (`CENTRO`, `CIUDAD JARDIN`).
+         * @description The districts of Málaga whose official boundaries are loaded, ordered by name, for the
+         *     `district` filter of the staff lists, the map and the dashboard. Their names are the values
+         *     of `location.district` and of that filter. It is a short reference list (Málaga has eleven
+         *     districts) that changes only with a new load of the boundaries, so it is not paginated.
+         *     Empty while the backend has not loaded the boundaries yet. The names are the official ones,
+         *     as the open data portal of Málaga writes them (`CENTRO`, `CIUDAD JARDIN`).
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN`, `ANALYST` and `AUDITOR`
          *     get `403`.
@@ -2305,7 +2305,7 @@ export interface components {
             /** @description `null` while there is no weather: always when `status` is `PENDING`, `ERROR` or `UNAVAILABLE`, and with `PARTIAL` when the weather is the part that is missing. */
             weather: components["schemas"]["WeatherContext"] | null;
         };
-        /** @description A district of Málaga, from its official boundaries (ADR-0009, */
+        /** @description A district of Málaga, from its official boundaries (ADR-0028, */
         DistrictResponse: {
             /** @description The official name, as `location.district` and the `district` filter use it. */
             name: string;
