@@ -391,6 +391,27 @@ class WeatherEnrichmentWorkerTest {
         assertThat(MDC.get(IncidentLogContext.MDC_KEY)).isNull();
     }
 
+    // #490: one context that fails does not keep the rest of the batch waiting.
+    @Test
+    @DisplayName("goes on with the next context when one fails")
+    void enrichPending_oneContextFails_completesTheNext() {
+        // Arrange
+        var broken = pendingReportedAt(REPORTED_AT);
+        var next = pendingReportedAt(REPORTED_AT);
+        givenPending(broken, next);
+        givenReadingAtTheStep(61, 10.0, 0.4);
+        when(writer.complete(Mockito.eq(broken.id()), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("broken row"));
+        when(writer.complete(Mockito.eq(next.id()), any(), any(), any(), any(), any()))
+                .thenReturn(true);
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        verify(writer).complete(Mockito.eq(next.id()), any(), any(), any(), any(), any());
+    }
+
     @Nested
     @DisplayName("a pending context that ends UNAVAILABLE")
     class WhenTheContextEndsUnavailable {

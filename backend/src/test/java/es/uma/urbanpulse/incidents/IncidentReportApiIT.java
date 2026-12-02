@@ -230,6 +230,20 @@ class IncidentReportApiIT {
         assertThat(incidentsOf(citizen)).isZero();
     }
 
+    // #490: JSON reads 1e400 as an infinite accuracy, which is no distance.
+    @Test
+    void anInfiniteAccuracyIsRejected() throws Exception {
+        String invalid =
+                """
+                {"title": "Broken streetlight", "description": "The lamp is off.",
+                 "location": {"latitude": %s, "longitude": %s, "accuracy": 1e400}}
+                """
+                        .formatted(LATITUDE, LONGITUDE);
+
+        expectFieldErrors(report(citizen, Role.CITIZEN, invalid), "location.accuracy");
+        assertThat(incidentsOf(citizen)).isZero();
+    }
+
     // T5: a report without a location cannot be accepted (the position is required).
     @Test
     void missingLocationIsRejected() throws Exception {

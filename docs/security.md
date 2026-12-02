@@ -132,9 +132,12 @@ any user and role.
     that the hash is still the one checked, so of two changes with the same current password the
     second gets `401`.
   - **What it does not stop:** the access tokens already issued keep working until they expire, as
-    when an account is disabled. A sign-in that checks the old password at the same moment a change
-    commits can still open a session with it, because sign-in does not lock the user row: the
-    window is a few milliseconds and needs the old password.
+    when an account is disabled.
+  - **A sign-in at the same moment (#490):** sign-in also runs bcrypt first and then locks the user
+    row to open the session or the challenge. If the hash is no longer the one it checked, it gets
+    `401` as a wrong password, and if the account was disabled meanwhile, the same `403
+    ACCOUNT_DISABLED` as a sign-in that starts after it was disabled. A sign-in that commits first
+    has its session ended and its challenge spent by the change.
 
 ### Rate limits
 

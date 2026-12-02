@@ -1700,7 +1700,7 @@ export interface components {
             longitude: number;
             /**
              * Format: double
-             * @description Accuracy radius in metres reported by the device. Absent when the device does not report it, or when the position was not measured by the device, such as a point the citizen chose on a map.
+             * @description Accuracy radius in metres reported by the device. Absent when the device does not report it, or when the position was not measured by the device, such as a point the citizen chose on a map. A finite number: a value too large for a double, such as `1e400`, returns `422`.
              * @example 12.5
              */
             accuracy?: number;

@@ -1,6 +1,9 @@
 package es.uma.urbanpulse.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -31,6 +34,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -38,9 +43,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Developer tests of the session rules that the acceptance tests of #61 do not reach: expiry,
  * revoking every session, reuse of a revoked refresh token and the clean-up of old ones (#125), a
- * token whose user is gone, and the shape of every error body.
+ * token whose user is gone, the shape of every error body, and a sign-in that a password change
+ * overtakes (#490).
+ *
+ * <p>The second factor is asked of {@code MUNICIPAL_OPERATOR} only, so a test can reach the
+ * challenge of a sign-in by changing the role of its citizen.
  */
-@SpringBootTest
+@SpringBootTest(properties = "urbanpulse.security.mfa.required-roles=MUNICIPAL_OPERATOR")
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, TestTokens.class})
 class AccountSessionsIT {
@@ -57,6 +66,7 @@ class AccountSessionsIT {
     @Autowired private SessionService sessions;
     @Autowired private RefreshTokenCleanup cleanup;
     @Autowired private TransactionTemplate transactions;
+    @MockitoSpyBean private PasswordEncoder passwordEncoder;
 
     private String email;
 
@@ -305,23 +315,106 @@ class AccountSessionsIT {
                 .andExpect(jsonPath("$.detail").value("The resource does not exist."));
     }
 
+    // #490: a password change that commits while a sign-in checks the old password (bcrypt, outside
+    // any transaction) must not leave that sign-in a session: the change already ended them all.
+    @Test
+    void aSignInWhosePasswordChangedDuringItsCheckOpensNoSession() throws Exception {
+        changeThePasswordRightAfterItIsChecked();
+
+        var result = signInAttempt();
+
+        result.andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+        assertThat(storedSessions()).isZero();
+    }
+
+    // #490: nor a challenge of the second factor, which the change would no longer spend.
+    @Test
+    void aSignInWhosePasswordChangedDuringItsCheckOpensNoChallenge() throws Exception {
+        jdbc.update("UPDATE users SET role = 'MUNICIPAL_OPERATOR' WHERE email = ?", email);
+        changeThePasswordRightAfterItIsChecked();
+
+        var result = signInAttempt();
+
+        result.andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+        assertThat(storedChallenges()).isZero();
+    }
+
+    // #490: an account an administrator disables while its sign-in checks the password gets no
+    // session, and the same answer as a sign-in that starts after it was disabled.
+    @Test
+    void aSignInWhoseAccountWasDisabledDuringItsCheckOpensNoSession() throws Exception {
+        disableTheAccountRightAfterItsPasswordIsChecked();
+
+        var result = signInAttempt();
+
+        result.andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
+        assertThat(answer(result)).isEqualTo(answer(signInAttempt()));
+        assertThat(storedSessions()).isZero();
+    }
+
+    // #490: nor a challenge of the second factor.
+    @Test
+    void aSignInWhoseAccountWasDisabledDuringItsCheckOpensNoChallenge() throws Exception {
+        jdbc.update("UPDATE users SET role = 'MUNICIPAL_OPERATOR' WHERE email = ?", email);
+        disableTheAccountRightAfterItsPasswordIsChecked();
+
+        var result = signInAttempt();
+
+        result.andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
+        assertThat(storedChallenges()).isZero();
+    }
+
     private String signIn() throws Exception {
         return JsonPath.read(signInResponse(), "$.refreshToken");
     }
 
     private String signInResponse() throws Exception {
+        return body(signInAttempt().andExpect(status().isCreated()));
+    }
+
+    private ResultActions signInAttempt() throws Exception {
         return mvc.perform(
-                        post("/api/v1/sessions")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                                {"email": "%s", "password": "%s"}
-                                                """
-                                                .formatted(email, PASSWORD)))
-                .andExpect(status().isCreated())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
+                post("/api/v1/sessions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"email": "%s", "password": "%s"}
+                                """
+                                        .formatted(email, PASSWORD)));
+    }
+
+    /**
+     * Plays a password change that commits between the check of the password and the insert of the
+     * sign-in: the check still sees the old hash, the row already holds another one.
+     */
+    private void changeThePasswordRightAfterItIsChecked() {
+        rightAfterThePasswordIsChecked(
+                () ->
+                        jdbc.update(
+                                "UPDATE users SET password_hash = ? WHERE email = ?",
+                                passwordEncoder.encode("Another-Horse-Battery-7"),
+                                email));
+    }
+
+    /** Plays an administrator who disables the account while its sign-in runs bcrypt. */
+    private void disableTheAccountRightAfterItsPasswordIsChecked() {
+        rightAfterThePasswordIsChecked(
+                () -> jdbc.update("UPDATE users SET enabled = false WHERE email = ?", email));
+    }
+
+    private void rightAfterThePasswordIsChecked(Runnable change) {
+        doAnswer(
+                        check -> {
+                            var matches = check.callRealMethod();
+                            change.run();
+                            return matches;
+                        })
+                .when(passwordEncoder)
+                .matches(eq(PASSWORD), anyString());
     }
 
     private ResultActions refresh(String refreshToken) throws Exception {
@@ -385,6 +478,16 @@ class AccountSessionsIT {
 
     private Long userId() {
         return jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
+    }
+
+    private int storedSessions() {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM refresh_token WHERE user_id = ?", Integer.class, userId());
+    }
+
+    private int storedChallenges() {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM mfa_challenges WHERE user_id = ?", Integer.class, userId());
     }
 
     private int activeSessions() {

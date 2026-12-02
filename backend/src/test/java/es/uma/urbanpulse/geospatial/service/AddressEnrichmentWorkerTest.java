@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -192,6 +193,55 @@ class AddressEnrichmentWorkerTest {
 
         verify(provider, times(AddressEnrichmentWorker.FAILURES_IN_A_ROW_THAT_STOP_A_RUN))
                 .lookUp(anyDouble(), anyDouble());
+    }
+
+    // #490: an address that cannot be stored does not keep the rest of the batch waiting.
+    @Test
+    void anAddressThatFailsToBeStoredDoesNotStopTheRun() {
+        var first = pending(30);
+        var second = pending(20);
+        givenPending(first, second);
+        when(provider.lookUp(anyDouble(), anyDouble()))
+                .thenReturn(new AddressLookup.Found("Calle Larios, Málaga"));
+        doThrow(new IllegalStateException("broken row"))
+                .when(writer)
+                .resolve(eq(first.locationId()), any(), any(), any());
+
+        worker.resolvePending();
+
+        verify(writer).resolve(eq(second.locationId()), any(), any(), any());
+    }
+
+    // #490: an unexpected error is about that address, not about the source being down.
+    @Test
+    void anUnexpectedErrorDoesNotCountAsAFailureOfTheSource() {
+        var third = pending(10);
+        givenPending(pending(30), pending(20), third);
+        when(provider.lookUp(anyDouble(), anyDouble()))
+                .thenThrow(new IllegalStateException("broken row"))
+                .thenThrow(new AddressSourceUnavailableException("Nominatim answered 503"))
+                .thenReturn(new AddressLookup.Found("Calle Larios, Málaga"));
+
+        worker.resolvePending();
+
+        verify(writer).resolve(eq(third.locationId()), any(), any(), any());
+    }
+
+    // #490: nor does it break a streak of source failures, which still stops the run.
+    @Test
+    void anUnexpectedErrorBetweenTwoSourceFailuresStillStopsTheRun() {
+        var fourth = pending(0);
+        givenPending(pending(30), pending(20), pending(10), fourth);
+        when(provider.lookUp(anyDouble(), anyDouble()))
+                .thenThrow(new AddressSourceUnavailableException("Nominatim answered 503"))
+                .thenThrow(new IllegalStateException("broken row"))
+                .thenThrow(new AddressSourceUnavailableException("Nominatim answered 503"))
+                .thenReturn(new AddressLookup.Found("Calle Larios, Málaga"));
+
+        worker.resolvePending();
+
+        verify(provider, times(3)).lookUp(anyDouble(), anyDouble());
+        verify(writer, never()).resolve(eq(fourth.locationId()), any(), any(), any());
     }
 
     @Test

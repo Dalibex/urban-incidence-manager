@@ -156,8 +156,8 @@ class AddressEnrichmentFailureIT {
     }
 
     // An answer the source would give again (a 400, a body that cannot be read, JSON without an
-    // address) ends the address as unavailable, with no value and no retry; Nominatim's
-    // "Unable to geocode", where it knows no place, is outside Málaga.
+    // address) ends the address as unavailable, with no value and no retry; so does Nominatim's
+    // "Unable to geocode", where it knows no place, which does not mean outside Málaga (#490).
     @Test
     void aRefusedOrUnreadableAnswerEndsItWithoutAValueAndIsNotRetried() {
         Long refused = pendingIncident(minutesAgo(40));
@@ -178,7 +178,7 @@ class AddressEnrichmentFailureIT {
         assertThat(address(refused)).containsEntry("address_status", "UNAVAILABLE");
         assertThat(address(unreadable)).containsEntry("address_status", "UNAVAILABLE");
         assertThat(address(withoutAddress)).containsEntry("address_status", "UNAVAILABLE");
-        assertThat(address(noPlace)).containsEntry("address_status", "OUTSIDE_AREA");
+        assertThat(address(noPlace)).containsEntry("address_status", "UNAVAILABLE");
         for (Long incident : all) {
             assertThat(address(incident))
                     .containsEntry("address", null)

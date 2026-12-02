@@ -70,16 +70,19 @@ public class AddressEnrichmentWorker {
                 return;
             }
             first = false;
-            if (resolveInItsLogContext(pending)) {
-                failuresInARow = 0;
-                continue;
-            }
-            failuresInARow++;
-            if (failuresInARow == FAILURES_IN_A_ROW_THAT_STOP_A_RUN) {
-                log.warn(
-                        "Address enrichment stopped this run: {} failures in a row",
-                        failuresInARow);
-                return;
+            switch (resolveInItsLogContext(pending)) {
+                case SOURCE_ANSWERED -> failuresInARow = 0;
+                // Not about the source: the streak of its failures neither grows nor ends.
+                case ADDRESS_FAILED -> {}
+                case SOURCE_FAILED -> {
+                    failuresInARow++;
+                    if (failuresInARow == FAILURES_IN_A_ROW_THAT_STOP_A_RUN) {
+                        log.warn(
+                                "Address enrichment stopped this run: {} failures in a row",
+                                failuresInARow);
+                        return;
+                    }
+                }
             }
         }
     }
@@ -102,9 +105,26 @@ public class AddressEnrichmentWorker {
         }
     }
 
-    private boolean resolveInItsLogContext(PendingAddress pending) {
+    /** What one address tells about the source, for the count of its failures in a row. */
+    private enum Outcome {
+        SOURCE_ANSWERED,
+        SOURCE_FAILED,
+        ADDRESS_FAILED
+    }
+
+    private Outcome resolveInItsLogContext(PendingAddress pending) {
         try (var ignored = IncidentLogContext.about(pending.incidentId())) {
-            return resolveAndTellIfTheSourceAnswered(pending);
+            try {
+                return resolveAndTellIfTheSourceAnswered(pending)
+                        ? Outcome.SOURCE_ANSWERED
+                        : Outcome.SOURCE_FAILED;
+            } catch (RuntimeException e) {
+                // A fault of this address, not of the source: the rest of the batch goes on
+                // (#490), and it stays PENDING until max-delay. Caught inside the log context, so
+                // the line names the incident.
+                log.error("Address enrichment failed for location {}", pending.locationId(), e);
+                return Outcome.ADDRESS_FAILED;
+            }
         }
     }
 
