@@ -47,6 +47,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - The web incident detail lets the operator assign a reopened incident to the same department, technician and team as before; *Assign the incident* stayed unavailable until something was changed (#383).
+- The web inbox and work queue credit their addresses to *© OpenStreetMap contributors* under the list, as the licence asks (#491).
+- On the web map, *Filters* no longer counts the search as a filter, a map with no result names the search, unticking the last filter keeps a text typed but not searched yet, and the search box is announced as *Search incidents* to screen readers (#491).
 - A sign-in that checked the old password while the password was being changed, or while an administrator disabled the account, no longer opens a session or a second-factor challenge afterwards: it answers `401` as a wrong password, or `403 ACCOUNT_DISABLED` (#490).
 - A disabled account that sends a second-factor code after spending its attempts gets `403 ACCOUNT_DISABLED` instead of `429`, and the code no longer uses an attempt (#490).
 - A position of Málaga with no street near it gets its address *Not available* instead of *outside Málaga* (#490).

@@ -33,6 +33,11 @@ interface IncidentFilterBarProps {
    * empty state of the inbox): focusing it keeps a keyboard user in the bar.
    */
   firstFilterRef?: RefObject<HTMLInputElement | null>;
+  /**
+   * What its Clear filters does, when that is more than handing over no filters: the map also drops
+   * the text of its search then, which unticking the last box must not (#491). By default, `onChange({})`.
+   */
+  onClear?: () => void;
 }
 
 /**
@@ -40,7 +45,12 @@ interface IncidentFilterBarProps {
  * (#59) and the days it was reported. A change applies at once. The screen keeps the filters (the inbox keeps them in
  * its address), so the bar holds no state of its own.
  */
-export function IncidentFilterBar({ filters, onChange, firstFilterRef }: IncidentFilterBarProps) {
+export function IncidentFilterBar({
+  filters,
+  onChange,
+  firstFilterRef,
+  onClear,
+}: IncidentFilterBarProps) {
   const categories = useCategories();
   const departments = useDepartments();
   const districts = useDistricts();
@@ -182,7 +192,11 @@ export function IncidentFilterBar({ filters, onChange, firstFilterRef }: Inciden
         label="Clear filters"
         disabled={!hasFilters(filters)}
         onPress={() => {
-          onChange({});
+          if (onClear) {
+            onClear();
+          } else {
+            onChange({});
+          }
           // With nothing left to clear, the next filter to set is the first one (#78, T1).
           firstFilter.current?.focus();
         }}
