@@ -114,9 +114,9 @@ rotation, revocation and the reuse detection.
     `createMfaVerification` are unchanged.
 - **Negatives:**
   - Two endpoints read a credential the browser sends by itself, so they depend on the `Origin`
-    check and `SameSite=Strict`. `JwtAuthenticationIT` now checks that no endpoint outside
-    `/api/v1/sessions` and `createMfaVerification` sets a cookie, and that only the refresh and the
-    sign-out read one.
+    check and `SameSite=Strict`. #310 changes `JwtAuthenticationIT`, which today checks that no
+    answer sets a cookie, to check that no endpoint outside `/api/v1/sessions` and
+    `createMfaVerification` sets one, and that only the refresh and the sign-out read one.
 
   - The answer of a refresh that is lost after the server rotated the token still leaves the
     browser with the spent cookie, and the next refresh is a reuse that revokes every session of
@@ -125,8 +125,10 @@ rotation, revocation and the reuse detection.
   - A browser that blocks cookies keeps working in the open tab, and on reload it asks for sign-in
     again, as before.
   - On plain HTTP outside `localhost` the web app keeps the behaviour of memory only.
-  - Static analysis still flags the disabled CSRF protection; its row in the security guide now
-    points to the `Origin` check.
+  - Static analysis still flags the disabled CSRF protection. Its row in the security guide says
+    today that no credential travels in a cookie; #310 changes its reason to the `Origin` check
+    and `SameSite=Strict`.
+
 
 ## How it will be evaluated
 
