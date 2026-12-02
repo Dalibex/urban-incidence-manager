@@ -51,12 +51,16 @@ rotation, revocation and the reuse detection.
 - **The client asks for it.** `createSession` and `createMfaVerification` take an optional
   `refreshTokenTransport`: `BODY` (the default, the mobile app) or `COOKIE` (the web app). With
   `COOKIE`, the answer sets the cookie and **leaves `refreshToken` out of the body**; the rest of
-  the body is the same. Only these two operations open a session, so only they and the two
-  operations below set the cookie.
+  the body is the same. Only these two operations open a session, so they, `refreshSession` and
+  `deleteCurrentSession` are the only four that set the cookie. Every web session of staff opens
+  with `createMfaVerification` ([ADR-0021](0021-multi-factor-authentication.md)), at
+  `/api/v1/mfa-verifications`.
 - **The cookie:** `urbanpulse_refresh_token`, `HttpOnly; Secure; SameSite=Strict;
-  Path=/api/v1/sessions`, with `Max-Age` equal to `REFRESH_TOKEN_TTL`. The path covers the refresh
-  and the sign-out; no other request carries it. The cookie holds the same opaque token as the
-  body would, and the database still keeps only its hash.
+  Path=/api/v1/sessions`, with `Max-Age` equal to `REFRESH_TOKEN_TTL`. The browser sends it with
+  every request under that path: `createSession` (`POST /api/v1/sessions`), the refresh and the
+  sign-out; no other request carries it. Only the refresh and the sign-out read it: `createSession`
+  ignores it. The cookie holds the same opaque token as the body would, and the database still
+  keeps only its hash.
 - **Refresh:** `refreshSession` takes the refresh token from the body (mobile) or from the cookie
   (web), never both. With the cookie it takes no body, and the answer rotates the cookie. A body
   token and a cookie together, or a cookie that is unknown, expired or revoked, get the same
@@ -106,11 +110,14 @@ rotation, revocation and the reuse detection.
   - A reload or a new tab keeps the staff signed in, without the password or a code.
   - The refresh token of the web app never reaches JavaScript: an XSS can use the session while the
     page is open, but cannot take the refresh token to another machine.
-  - The mobile app, the access token and every endpoint outside `/api/v1/sessions` are unchanged.
+  - The mobile app, the access token and every endpoint outside `/api/v1/sessions` and
+    `createMfaVerification` are unchanged.
 - **Negatives:**
   - Two endpoints read a credential the browser sends by itself, so they depend on the `Origin`
     check and `SameSite=Strict`. `JwtAuthenticationIT` now checks that no endpoint outside
-    `/api/v1/sessions` reads or sets a cookie (the two session openers only set it).
+    `/api/v1/sessions` and `createMfaVerification` sets a cookie, and that only the refresh and the
+    sign-out read one.
+
   - The answer of a refresh that is lost after the server rotated the token still leaves the
     browser with the spent cookie, and the next refresh is a reuse that revokes every session of
     the user. It is the same accepted case as before (security guide, *Sessions and passwords*),
