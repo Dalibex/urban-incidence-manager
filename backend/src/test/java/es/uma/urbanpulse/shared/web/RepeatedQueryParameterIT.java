@@ -165,6 +165,21 @@ class RepeatedQueryParameterIT {
                         "incidentId",
                         UUID.randomUUID().toString(),
                         UUID.randomUUID().toString()),
+                // getAuditStatistics
+                query(Role.ADMINISTRATOR, "/api/v1/audit-statistics", "from", FROM, TO),
+                query(Role.ADMINISTRATOR, "/api/v1/audit-statistics", "to", FROM, TO),
+                query(
+                        Role.ADMINISTRATOR,
+                        "/api/v1/audit-statistics",
+                        "actorId",
+                        UUID.randomUUID().toString(),
+                        UUID.randomUUID().toString()),
+                query(
+                        Role.ADMINISTRATOR,
+                        "/api/v1/audit-statistics",
+                        "incidentId",
+                        UUID.randomUUID().toString(),
+                        UUID.randomUUID().toString()),
                 // listUsers, which refused them before #408
                 query(Role.ADMINISTRATOR, "/api/v1/users", "page", "0", "5"),
                 query(Role.ADMINISTRATOR, "/api/v1/users", "size", "1", "50"),
@@ -196,6 +211,12 @@ class RepeatedQueryParameterIT {
                 query(
                         Role.ADMINISTRATOR,
                         "/api/v1/audit-entries",
+                        "action",
+                        "CREATE_USER",
+                        "CHANGE_ROLE"),
+                query(
+                        Role.ADMINISTRATOR,
+                        "/api/v1/audit-statistics",
                         "action",
                         "CREATE_USER",
                         "CHANGE_ROLE"),

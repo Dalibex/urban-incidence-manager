@@ -33,6 +33,7 @@ class RoleBeforeRequestIT {
 
     private static final String INCIDENTS = "/api/v1/incidents";
     private static final String AUDIT_ENTRIES = "/api/v1/audit-entries";
+    private static final String AUDIT_STATISTICS = "/api/v1/audit-statistics";
 
     @Autowired private MockMvc mvc;
     @Autowired private TestTokens tokens;
@@ -72,6 +73,41 @@ class RoleBeforeRequestIT {
                                 .param("size", "101")
                                 .header(AUTHORIZATION, tokens.bearer(Role.ADMINISTRATOR)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anAnalystWithAnInvalidActorOnTheAuditStatisticsGetsForbiddenNotBadRequest()
+            throws Exception {
+        expectForbidden(
+                mvc.perform(
+                        get(AUDIT_STATISTICS)
+                                .param("actorId", "not-a-uuid")
+                                .header(AUTHORIZATION, tokens.bearer(Role.ANALYST))));
+    }
+
+    @Test
+    void anAdministratorWithAnInvalidActorOnTheAuditStatisticsStillGetsBadRequest()
+            throws Exception {
+        mvc.perform(
+                        get(AUDIT_STATISTICS)
+                                .param("actorId", "not-a-uuid")
+                                .header(AUTHORIZATION, tokens.bearer(Role.ADMINISTRATOR)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anAuditorWithAnInvalidActorOnTheAuditStatisticsStillGetsBadRequest() throws Exception {
+        mvc.perform(
+                        get(AUDIT_STATISTICS)
+                                .param("actorId", "not-a-uuid")
+                                .header(AUTHORIZATION, tokens.bearer(Role.AUDITOR)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anInvalidActorOnTheAuditStatisticsWithoutATokenStillGetsUnauthorized() throws Exception {
+        mvc.perform(get(AUDIT_STATISTICS).param("actorId", "not-a-uuid"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

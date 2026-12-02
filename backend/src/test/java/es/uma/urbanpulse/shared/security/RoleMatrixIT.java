@@ -336,6 +336,10 @@ class RoleMatrixIT {
                         () -> get(API + "/audit-entries").param("size", "101"),
                         roles(Role.ADMINISTRATOR, Role.AUDITOR)),
                 row(
+                        "GET /audit-statistics, unknown parameter",
+                        () -> get(API + "/audit-statistics").param("size", "10"),
+                        roles(Role.ADMINISTRATOR, Role.AUDITOR)),
+                row(
                         "GET /incident-reports, groupBy unknown",
                         () -> get(API + "/incident-reports").param("groupBy", "nothing"),
                         roles(Role.ADMINISTRATOR, Role.ANALYST)),

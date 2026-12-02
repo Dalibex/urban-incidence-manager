@@ -565,6 +565,7 @@ Spring MVC: `GET /incidents/` matches `/incidents/*` with an empty segment, so a
 | `GET /incident-locations` | | | ✓ | assigned | ✓ | | |
 | `GET /incident-statistics` | | | ✓ | assigned | ✓ | | |
 | `GET /audit-entries` | | | | | ✓ | | ✓ |
+| `GET /audit-statistics` | | | | | ✓ | | ✓ |
 | `GET /incident-reports` | | | | | ✓ | ✓ | |
 | `GET /places` | | ✓ | | | | | |
 

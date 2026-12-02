@@ -2,15 +2,11 @@ package es.uma.urbanpulse.identity.controller;
 
 import es.uma.urbanpulse.identity.dto.AuditEntryResponse;
 import es.uma.urbanpulse.identity.entity.AuditAction;
-import es.uma.urbanpulse.identity.service.AuditEntryFilter;
 import es.uma.urbanpulse.identity.service.AuditEntryQueryService;
-import es.uma.urbanpulse.shared.web.MalformedRequestException;
 import es.uma.urbanpulse.shared.web.PageRequests;
 import es.uma.urbanpulse.shared.web.PageResponse;
-import es.uma.urbanpulse.shared.web.QueryParameters;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
@@ -64,24 +60,16 @@ class AuditEntryController {
             @RequestParam(required = false) UUID actorId,
             @RequestParam(required = false) List<AuditAction> action,
             @RequestParam(required = false) UUID incidentId) {
-        QueryParameters.requireKnownAndFilled(parameters, LIST_PARAMETERS);
-        QueryParameters.requireSingle(parameters, SINGLE_PARAMETERS);
-        // Spring splits one value at its commas and turns an empty piece into null, so
-        // ?action=CREATE_USER, would reach Set.copyOf as [CREATE_USER, null] and end in a 500.
-        if (action != null && action.contains(null)) {
-            throw new MalformedRequestException("The parameter action has an empty value.");
-        }
         var filter =
-                new AuditEntryFilter(
-                        storable("from", from),
-                        storable("to", to),
+                AuditEntryFilters.of(
+                        parameters,
+                        LIST_PARAMETERS,
+                        SINGLE_PARAMETERS,
+                        from,
+                        to,
                         actorId,
-                        action == null ? Set.of() : Set.copyOf(action),
+                        action,
                         incidentId);
         return auditEntries.list(filter, PageRequests.of(page, size, sort, SORTABLE, NEWEST_FIRST));
-    }
-
-    private static Instant storable(String name, OffsetDateTime value) {
-        return QueryParameters.requireStorable(name, value == null ? null : value.toInstant());
     }
 }
