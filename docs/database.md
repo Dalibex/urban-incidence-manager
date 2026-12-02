@@ -129,14 +129,14 @@ constraints, the schema has these indexes:
 | `ix_comment_incident_id` | V28 | The comments of one incident, for the audit read by incident |
 | `ix_incident_title_search`, `ix_incident_description_search` | V21 (#266) | The text search `q`: trigram (`pg_trgm`) GIN indexes on `search_text(title)` and `search_text(description)`, the function of V21 that folds case and accents with `unaccent`; `search_pattern` folds the searched text the same way and escapes it for `LIKE` |
 | `ix_location_coordinates_geometry` | V26 (#360) | The area of the map: a GiST index on `coordinates::geometry`, which the bounding box of `listIncidentLocations` compares with an envelope (`&&`); `ix_location_coordinates` is on the geography and cannot serve it |
-| `ix_boundary_geometry` | V30 (#59) | Which district and neighbourhood cover a position (`ST_Covers`): the lookup of each report and the boundary job that resolves the `PENDING` locations |
+| `ix_boundary_geometry` | V31 (#59) | Which district and neighbourhood cover a position (`ST_Covers`): the lookup of each report and the boundary job that resolves the `PENDING` locations |
 
 `mfa_challenges` (V20, #57) has no index on `user_id`: it holds at most a day of sign-in challenges
 of staff, because the daily clean-up deletes the expired ones, so reading it by user is a scan of a
 few rows. Add one only with a measurement.
 
 The indexes of V10 to V21 and V26, apart from the unique one, have their measurement in the
-[datasets guide](datasets.md#query-plans-of-the-indexes), and that of V30 in its
+[datasets guide](datasets.md#query-plans-of-the-indexes), and that of V31 in its
 [district lookup](datasets.md#district-lookup-59). V25 (#369) built again, on the
 numeric keys, those that hold a key column, with the same name and columns; the table keeps the
 migration that added each one.

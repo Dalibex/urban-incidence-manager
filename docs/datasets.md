@@ -610,7 +610,7 @@ every row, so a deployment that upgrades waits for it at the start of the backen
 
 The report looks up which district and which neighbourhood cover its position (`ST_Covers`), and
 the boundary job resolves the `PENDING` locations, a batch of 1,000 per transaction
-([database guide](database.md#-indexes), `ix_boundary_geometry` of V30).
+([database guide](database.md#-indexes), `ix_boundary_geometry` of V31).
 
 | Field | Value |
 | --- | --- |
@@ -623,5 +623,5 @@ the boundary job resolves the `PENDING` locations, a batch of 1,000 per transact
 
 One statement over 100,000 locations would keep their rows locked for 24 s, while the address
 worker writes the address of the new ones every 30 s; in batches of 1,000, each lock lasts about a
-quarter of a second. It happens once: after V30, or on a database whose boundaries were never
+quarter of a second. It happens once: after V31, or on a database whose boundaries were never
 loaded.

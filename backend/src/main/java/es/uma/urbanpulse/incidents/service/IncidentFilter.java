@@ -106,7 +106,7 @@ public record IncidentFilter(
             conditions.add(activelyAssignedToOneOf(departmentIds));
         }
         if (!districts.isEmpty()) {
-            // The column holds a name only while the district is AVAILABLE (V30), so a pending
+            // The column holds a name only while the district is AVAILABLE (V31), so a pending
             // or outside one never matches.
             conditions.add(
                     (incident, query, cb) ->
