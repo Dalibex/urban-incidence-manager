@@ -223,6 +223,24 @@ class WeatherGridJobIT {
         assertThat(distinctPointAndStepCount()).isEqualTo(expected);
     }
 
+    @Test
+    @DisplayName("a run deletes the readings no pending context can need and keeps the rest")
+    void runOnce_readingsOlderThanTheMaxDelay_areDeletedAndTheRestKept() {
+        // Arrange
+        var oldest = quarterFloor(NOW.minus(properties.maxDelay()));
+        var tooOld = oldest.minus(Duration.ofMinutes(30));
+        var halfAStepBeforeTheOldest = oldest.minus(Duration.ofMinutes(15));
+        seedReadings(tooOld, halfAStepBeforeTheOldest, oldest);
+        OPEN_METEO.answerNext(FakeOpenMeteo.httpStatus(503));
+
+        // Act
+        job.runOnce();
+
+        // Assert
+        assertThat(storedStepsOfEveryPoint()).containsExactly(halfAStepBeforeTheOldest, oldest);
+        assertThat(readingCount()).isEqualTo(20 * 2);
+    }
+
     static Stream<Arguments> sourceFailures() {
         return Stream.of(
                 Arguments.of("503", FakeOpenMeteo.httpStatus(503)),

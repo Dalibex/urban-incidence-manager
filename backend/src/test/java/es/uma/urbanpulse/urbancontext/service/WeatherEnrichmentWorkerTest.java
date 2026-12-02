@@ -351,6 +351,21 @@ class WeatherEnrichmentWorkerTest {
         }
     }
 
+    // Review of #473: the worker runs every 30 s, and most runs find nothing pending.
+    @Test
+    @DisplayName("with nothing pending, does not look up the newest stored step")
+    void enrichPending_nothingPending_doesNotReadTheGrid() {
+        // Arrange
+        givenPending();
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        verify(readings, never()).findLatestStep(any());
+        verify(readings, never()).findByPointIdAndStep(any(), any());
+    }
+
     // #365: the lines written while a context is enriched say which incident it belongs to.
     @Test
     @DisplayName("reads each context with its incident in the log context and leaves none behind")

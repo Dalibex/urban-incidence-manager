@@ -223,6 +223,44 @@ class WeatherGridJobTest {
         }
     }
 
+    // Review of #473: without it the table grows by 1,920 readings a day.
+    @Nested
+    @DisplayName("the readings older than the max delay")
+    class Retention {
+
+        @Test
+        @DisplayName("are deleted up to one step before the oldest step the max delay allows")
+        void runOnce_deletesTheStepsBeforeTheOldestStepMinusOne() {
+            // Arrange
+            givenTheSourceCoversTheAskedWindow();
+            var job = jobAt("10:37:12");
+
+            // Act
+            job.runOnce();
+
+            // Assert
+            // 10:37:12 - 6 h = 04:37:12; its quarter hour is 04:30, and a context reported just
+            // after 04:37:12 may take the step 04:30, so 04:15 is the first step it never needs.
+            verify(writer).deleteStepsBefore(at("04:15:00"));
+        }
+
+        @Test
+        @DisplayName("are deleted even when Open-Meteo fails")
+        void runOnce_sourceFails_stillDeletesTheOldReadings() {
+            // Arrange
+            when(provider.gridWeather(any(), any(), any()))
+                    .thenThrow(new WeatherSourceUnavailableException("Open-Meteo answered 503"));
+            var job = jobAt("10:37:12");
+
+            // Act
+            job.runOnce();
+
+            // Assert
+            verify(writer).deleteStepsBefore(at("04:15:00"));
+            verify(writer, never()).store(any(), any());
+        }
+    }
+
     @Nested
     @DisplayName("when Open-Meteo fails")
     class SourceFailure {

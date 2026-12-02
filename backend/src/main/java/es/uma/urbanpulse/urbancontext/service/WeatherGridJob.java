@@ -58,6 +58,7 @@ public class WeatherGridJob {
         var now = clock.instant();
         var to = floorToQuarterHour(now);
         var oldest = floorToQuarterHour(now.minus(properties.maxDelay()));
+        deleteReadingsNoContextNeeds(oldest);
         var from = readings.findLatestStep(to).filter(last -> last.isAfter(oldest)).orElse(oldest);
         var gridPoints = points.findAllByOrderByIdAsc();
         List<GridWeather> answers;
@@ -73,6 +74,18 @@ public class WeatherGridJob {
         }
         writer.store(answers, now);
         log.info("Stored the weather grid from {} to {}, {} points", from, to, answers.size());
+    }
+
+    /**
+     * Keeps the table to the readings of the max delay. A context still pending was reported after
+     * {@code now - maxDelay}, so its nearest step is at most half a step before that instant, and
+     * never before {@code oldest - STEP}; the worker ends the older ones UNAVAILABLE.
+     */
+    private void deleteReadingsNoContextNeeds(Instant oldest) {
+        var deleted = writer.deleteStepsBefore(oldest.minus(STEP));
+        if (deleted > 0) {
+            log.info("Deleted {} weather grid readings older than the max delay", deleted);
+        }
     }
 
     private static boolean coversTheWindow(List<GridWeather> answers, Instant from, Instant to) {

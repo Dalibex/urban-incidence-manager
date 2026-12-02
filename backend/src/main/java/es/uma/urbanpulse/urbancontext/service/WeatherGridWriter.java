@@ -39,4 +39,15 @@ public class WeatherGridWriter {
             }
         }
     }
+
+    /**
+     * Deletes the readings of the steps before {@code cutoff}, which no pending context can need
+     * any more.
+     *
+     * @return the number of readings deleted
+     */
+    @Transactional
+    public int deleteStepsBefore(Instant cutoff) {
+        return readings.deleteStepsBefore(cutoff);
+    }
 }

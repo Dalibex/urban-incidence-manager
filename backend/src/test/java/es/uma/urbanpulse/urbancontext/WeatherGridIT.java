@@ -405,6 +405,25 @@ class WeatherGridIT {
         assertThat(latest).contains(STEP_1000);
     }
 
+    @Test
+    void deleteStepsBefore_deletesOnlyTheStepsBeforeTheCutoffOfEveryPoint() {
+        // Arrange
+        var all = points.findAllByOrderByIdAsc();
+        for (var point : List.of(all.get(0), all.get(1))) {
+            upsert(point, STEP_1000, 3, FETCHED_AT);
+            upsert(point, STEP_1015, 3, FETCHED_AT);
+        }
+
+        // Act
+        int deleted = writer.deleteStepsBefore(STEP_1015);
+
+        // Assert
+        assertThat(deleted).isEqualTo(2);
+        assertThat(readingCount()).isEqualTo(2);
+        assertThat(readings.findLatestStep(STEP_1015)).contains(STEP_1015);
+        assertThat(readings.findByPointIdAndStep(all.get(0).getId(), STEP_1000)).isEmpty();
+    }
+
     // The queries the weather worker reads the grid with (#451, ADR-0028).
     @Nested
     @DisplayName("WeatherGridPointRepository.findNearestWithin")

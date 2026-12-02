@@ -47,4 +47,9 @@ public interface WeatherGridReadingRepository extends JpaRepository<WeatherGridR
     /** The newest stored step not after {@code to}; a step stored in the future is ignored. */
     @Query("select max(r.step) from WeatherGridReading r where r.step <= :to")
     Optional<Instant> findLatestStep(@Param("to") Instant to);
+
+    /** Deletes the readings of the steps before {@code cutoff}. */
+    @Modifying
+    @Query("delete from WeatherGridReading r where r.step < :cutoff")
+    int deleteStepsBefore(@Param("cutoff") Instant cutoff);
 }

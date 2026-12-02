@@ -163,6 +163,15 @@ Municipal* (`da_cartografiaDistritoMunicipal-4326.geojson`, downloaded 2026-12-0
 inside the municipality is farther than 5.63 km from its nearest point. Changing the grid is a new
 migration, never an edit of V30. The points have no spatial index: 20 rows do not need one.
 
+The readings are kept only for the max delay (`WEATHER_MAX_DELAY`, 6 hours by default): each run of
+the grid job first deletes the steps earlier than one step before the oldest step it may ask for.
+A context still pending was reported within the max delay, so the step it reads is never one of
+them, and a context that took its weather keeps a copy of it. The table holds about 26 steps of the
+20 points, about 520 readings, and never more than about 2,000 (`WEATHER_MAX_DELAY` is at most a
+day), so it has no index on `step`: the newest step, which the weather worker looks up only in a
+run with pending contexts, and the clean-up read at most those rows. Add one only with a
+measurement.
+
 ## 🔭 Views
 
 `audit_entry` (V28, #355) is the only view. It joins `audit_log` with the status changes, assignments and

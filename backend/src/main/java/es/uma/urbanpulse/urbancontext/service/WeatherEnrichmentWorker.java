@@ -93,10 +93,15 @@ public class WeatherEnrichmentWorker {
             ended.get(UrbanContextStatus.UNAVAILABLE).increment(expired);
         }
 
-        var latestStep = readings.findLatestStep(now);
-        for (var pending : contexts.findOldestPending(Limit.of(properties.batchSize()))) {
+        var batch = contexts.findOldestPending(Limit.of(properties.batchSize()));
+        // The latest step is looked up only for a run with work: the worker runs every 30 s.
+        if (batch.isEmpty()) {
+            return;
+        }
+        var latestStep = readings.findLatestStep(now).orElse(null);
+        for (var pending : batch) {
             try (var ignored = IncidentLogContext.about(pending.incidentId())) {
-                enrich(pending, latestStep.orElse(null));
+                enrich(pending, latestStep);
             }
         }
     }
