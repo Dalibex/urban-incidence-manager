@@ -36,6 +36,12 @@ const RESOLVED: Incident = {
     },
     neighborhood: 'Centro Histórico',
     district: 'Centro',
+    districtStatus: 'AVAILABLE',
+    districtSource: {
+      name: 'Open Data Málaga',
+      attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
+      url: 'https://datosabiertos.malaga.eu/',
+    },
   },
   reportedAt: '2026-11-02T09:58:31Z',
   updatedAt: '2026-11-04T08:00:00Z',

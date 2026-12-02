@@ -78,6 +78,9 @@
 
 .detail {
   display: grid;
+  /* One column that never grows past the page: without it the column takes the widest content, a
+     select with a long option, and the page scrolls sideways at 320 px. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-lg);
 }
 
@@ -136,11 +139,15 @@
   font-size: var(--font-size-small);
 }
 
-/* The licence of OpenStreetMap (ODbL) asks for it wherever an address it gave is shown (#375). */
-.addressSource {
+/* The attribution the licence of a source asks for, under the value it gave: the address (#375),
+   the district and neighbourhood (#59). */
+.source {
   display: block;
   margin-top: var(--space-xs);
   font-size: var(--font-size-small);
+  /* A domain such as datosabiertos.malaga.eu has no space to wrap at: it breaks inside instead of
+     widening the page on a narrow window. */
+  overflow-wrap: anywhere;
 }
 
 /* History: oldest first, one mark per entry in the color of the status it left the incident in. */
@@ -252,6 +259,8 @@
 /* A field with a native select, laid out like the shared `TextField`. */
 .field {
   display: grid;
+  /* A select is as wide as its longest option unless its column says otherwise. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xs);
 }
 

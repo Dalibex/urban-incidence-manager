@@ -1,5 +1,6 @@
 package es.uma.urbanpulse.incidents.service;
 
+import es.uma.urbanpulse.geospatial.service.DistrictLookup;
 import es.uma.urbanpulse.identity.entity.User;
 import es.uma.urbanpulse.identity.repository.UserRepository;
 import es.uma.urbanpulse.incidents.dto.CreateIncidentRequest;
@@ -31,6 +32,7 @@ public class IncidentReportService {
     private final CategoryRepository categories;
     private final UserRepository users;
     private final UrbanContextService urbanContexts;
+    private final DistrictLookup districts;
     private final Clock clock;
     // A business metric next to the technical ones of Micrometer, read by the load tests in
     // Grafana: how many reports the system accepts while it is under load.
@@ -41,10 +43,12 @@ public class IncidentReportService {
             CategoryRepository categories,
             UserRepository users,
             UrbanContextService urbanContexts,
+            DistrictLookup districts,
             Clock clock,
             MeterRegistry meterRegistry) {
         this.incidents = incidents;
         this.urbanContexts = urbanContexts;
+        this.districts = districts;
         this.categories = categories;
         this.users = users;
         this.clock = clock;
@@ -114,7 +118,9 @@ public class IncidentReportService {
                 Location.WGS84.createPoint(
                         new Coordinate(reported.longitude(), reported.latitude())));
         location.setAccuracy(reported.accuracy());
-        // address, neighborhood and district stay null (RF26: graceful degradation).
+        // From the boundaries in the database, never from the portal: PENDING while there is no
+        // copy of them (RF21, RF26). The address waits for its worker (#375).
+        districts.resolve(location);
 
         Instant now = Instant.now(clock);
         var incident =

@@ -55,7 +55,14 @@ public class Location {
     /** The instant the backend stored the address; set only with the address. */
     private OffsetDateTime addressResolvedAt;
 
+    // Resolved with the report from the boundaries in the database (#59), never from the portal.
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private DistrictStatus districtStatus = DistrictStatus.PENDING;
+
+    /** Set only while {@code districtStatus} is {@code AVAILABLE}, and only with a district. */
     private String neighborhood;
 
+    /** The official name; set only while {@code districtStatus} is {@code AVAILABLE}. */
     private String district;
 }

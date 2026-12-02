@@ -93,7 +93,7 @@ workspace "UrbanPulse" "C4 Model" {
                     tags "UrbanContext"
                     url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0009-urban-data-source.md
                 }
-                geospatial = component "geospatial" "Location and territory: districts, neighbourhoods, urban assets and spatial queries over local data, and a scheduled worker that resolves the normalized address of each new incident with Nominatim after the report (ADR-0002); the address search of the report form, answered by Nominatim bounded to Málaga, with a cache and rate limits (#179)." "Spring Service / Spring Data JPA / PostGIS" {
+                geospatial = component "geospatial" "Location and territory: districts, neighbourhoods, urban assets and spatial queries over local data; the district and neighbourhood of each new incident, looked up in the copy of the official polygons in the report's transaction, and those reported before the first load resolved afterwards (#59); a scheduled worker that resolves the normalized address of each new incident with Nominatim after the report (ADR-0002); the address search of the report form, answered by Nominatim bounded to Málaga, with a cache and rate limits (#179)." "Spring Service / Spring Data JPA / PostGIS" {
                     tags "Geospatial"
                     url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0003-geospatial-data-management.md
                 }
@@ -108,8 +108,8 @@ workspace "UrbanPulse" "C4 Model" {
                 incidents -> identity "Checks users and roles; writes audit entries in the same transaction"
                 incidents -> urbancontext "Creates the PENDING urban context of a new incident in the report's transaction; the worker fills it afterwards, so the report never waits (ADR-0018)" "Direct service call"
                 incidents -> notifications "Creates notifications on status changes"
-                incidents -> geospatial "Spatial filters on incident locations (radius, district)"
-                urbancontext -> geospatial "Loads reference data; resolves district and nearest asset"
+                incidents -> geospatial "Looks up the district and neighbourhood of each report in the local polygons, in the report's transaction (#59)" "Direct service call"
+                urbancontext -> geospatial "Stores the district and neighbourhood polygons it downloads, then resolves the districts still pending" "Direct service call"
                 urbancontext -> incidents "Checks that the caller may see the incident before reading its context" "Direct service call"
                 notifications -> identity "Gets recipients"
                 identity -> incidents "Reads incident titles for the audit log" "Read-only"

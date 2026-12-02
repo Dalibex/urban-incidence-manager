@@ -11,7 +11,8 @@ type Priority = components['schemas']['Priority'];
 
 /**
  * The staff filters of an incident list (#58), as the screens keep them in the address. Several
- * statuses (#217), categories and departments (#265), one value for each other filter; a missing
+ * statuses (#217), categories and departments (#265) and districts (#59), one value for each other
+ * filter; a missing
  * one does not filter. The dates are calendar days in Málaga, both included, which is how people
  * read "from 1 to 5 November".
  */
@@ -23,6 +24,8 @@ export interface IncidentFilters {
   priority?: Priority;
   /** Any of these departments, in string order and never empty. */
   departmentId?: readonly string[];
+  /** Any of these districts by their official names, in string order and never empty (#59). */
+  district?: readonly string[];
   /** First day, `YYYY-MM-DD`, included. */
   reportedFrom?: string;
   /** Last day, `YYYY-MM-DD`, included. */
@@ -46,6 +49,7 @@ const FILTER_NAMES: readonly Exclude<IncidentFilterName, 'q'>[] = [
   'categoryId',
   'priority',
   'departmentId',
+  'district',
   'reportedFrom',
   'reportedTo',
 ];
@@ -75,6 +79,9 @@ const DAY = /^[1-9]\d{3}-\d{2}-\d{2}$/;
 // The last day of year 9999 has no next day in this format to end a range on.
 const LAST_DAY = '9999-12-31';
 
+// The limit of a district name in the contract (`DistrictFilter`), in characters.
+const DISTRICT_MAX_LENGTH = 100;
+
 // The limits of the text search `q` in the contract (`TextSearch`), in characters once trimmed.
 const SEARCH_MIN_LENGTH = 3;
 const SEARCH_MAX_LENGTH = 100;
@@ -91,6 +98,7 @@ export function filtersFrom(params: URLSearchParams): IncidentFilters {
     categoryId: idsFrom(params.getAll('categoryId').filter(isUuid)),
     priority: first(params, 'priority', isPriority),
     departmentId: idsFrom(params.getAll('departmentId').filter(isUuid)),
+    district: namesFrom(params.getAll('district').filter(isDistrictName)),
     reportedFrom: first(params, 'reportedFrom', isDay),
     reportedTo: first(params, 'reportedTo', isDay),
   };
@@ -108,7 +116,7 @@ export function withFilters(params: URLSearchParams, filters: IncidentFilters): 
   for (const name of FILTER_NAMES) {
     next.delete(name);
     const value = filters[name];
-    // The statuses, categories and departments repeat the parameter, as the API reads them
+    // The statuses, categories, departments and districts repeat the parameter, as the API reads them
     // (`?status=A&status=B`).
     const values = typeof value === 'string' ? [value] : (value ?? []);
     for (const each of values) {
@@ -162,6 +170,16 @@ export function idsFrom(ids: readonly string[]): readonly string[] | undefined {
 }
 
 /**
+ * The district names to filter by, each once and in string order, so the same choice always gives
+ * the same address; none means no filter. Unlike the ids they keep their case: the API matches the
+ * official name exactly.
+ */
+export function namesFrom(names: readonly string[]): readonly string[] | undefined {
+  const chosen = [...new Set(names)].sort();
+  return chosen.length > 0 ? chosen : undefined;
+}
+
+/**
  * What the screens call `count` chosen ids that are not among the options (an inactive category, an
  * old link): one is *Unknown category*; several are numbered in the order of their ids, so a screen
  * reader can tell apart the one it unticks.
@@ -181,12 +199,14 @@ export function filtersSearch(filters: IncidentFilters): string {
 
 /** The filters as the query of `listIncidents`; the days become the instants they start at. */
 export function toListQuery(filters: IncidentFilters): IncidentListQuery {
-  const { status, categoryId, priority, departmentId, reportedFrom, reportedTo, q } = filters;
+  const { status, categoryId, priority, departmentId, district, reportedFrom, reportedTo, q } =
+    filters;
   return {
     ...(status && { status: [...status] }),
     ...(categoryId && { categoryId: [...categoryId] }),
     ...(priority && { priority: [priority] }),
     ...(departmentId && { departmentId: [...departmentId] }),
+    ...(district && { district: [...district] }),
     ...(reportedFrom && { reportedFrom: startOfDay(reportedFrom) }),
     // The API excludes `reportedTo`, so the last day ends where the next one starts.
     ...(reportedTo && { reportedTo: startOfDay(nextDay(reportedTo)) }),
@@ -237,6 +257,13 @@ export function withoutEmpty(filters: IncidentFilters): IncidentFilters {
 
 function isUuid(value: string): value is string {
   return UUID.test(value);
+}
+
+/** A value the API takes as a district: not blank, at most 100 characters, no null character. */
+function isDistrictName(value: string): value is string {
+  return (
+    value.trim() !== '' && [...value].length <= DISTRICT_MAX_LENGTH && !value.includes('\u0000')
+  );
 }
 
 export function isPriority(value: string): value is Priority {

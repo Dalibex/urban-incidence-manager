@@ -300,6 +300,7 @@ function LocationPanel({
         </Fact>
         <Fact label="District">
           <Known value={location.district} />
+          <SourceLink source={location.districtSource} />
         </Fact>
         <Fact label="Latitude, longitude">
           {COORDINATE.format(location.latitude)}, {COORDINATE.format(location.longitude)}
@@ -334,19 +335,29 @@ function Address({ location }: { location: IncidentLocation }) {
   if (missing) {
     return <span className={styles.muted}>{text}</span>;
   }
-  const source = location.addressSource;
   return (
     <>
       {text}
-      {source && (
-        <span className={styles.addressSource}>
-          <a className={styles.link} href={source.url} target="_blank" rel="noreferrer">
-            {source.attribution}
-            <span className={styles.visuallyHidden}> (opens in a new tab)</span>
-          </a>
-        </span>
-      )}
+      <SourceLink source={location.addressSource} />
     </>
+  );
+}
+
+/**
+ * The attribution the licence of a value asks for, linked to its source: the address (#375), and
+ * the district and neighbourhood (#59). Nothing while the value has no source.
+ */
+function SourceLink({ source }: { source: IncidentLocation['addressSource'] }) {
+  if (!source) {
+    return null;
+  }
+  return (
+    <span className={styles.source}>
+      <a className={styles.link} href={source.url} target="_blank" rel="noreferrer">
+        {source.attribution}
+        <span className={styles.visuallyHidden}> (opens in a new tab)</span>
+      </a>
+    </span>
   );
 }
 

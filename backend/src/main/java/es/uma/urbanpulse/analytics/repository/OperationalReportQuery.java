@@ -56,19 +56,24 @@ public class OperationalReportQuery {
                 SELECT.replace("{group}", groupExpression(grouping))
                         .replace("{hours}", RESOLUTION_HOURS)
                         .replace("{joins}", joins(grouping));
+        var source = grouping.source().orElse(null);
         return jdbc.sql(sql)
                 .param("from", OffsetDateTime.ofInstant(period.from(), ZoneOffset.UTC))
                 .param("to", OffsetDateTime.ofInstant(period.to(), ZoneOffset.UTC))
                 .query(
-                        (rs, rowNumber) ->
-                                new IncidentReportRow(
-                                        rs.getString("report_group"),
-                                        rs.getLong("total"),
-                                        rs.getLong("open_count"),
-                                        rs.getLong("closed_count"),
-                                        rs.getLong("rejected_count"),
-                                        hours(rs.getBigDecimal("p50")),
-                                        hours(rs.getBigDecimal("p95"))))
+                        (rs, rowNumber) -> {
+                            var group = rs.getString("report_group");
+                            // The group that is not available names nothing, so it credits nothing.
+                            return new IncidentReportRow(
+                                    group,
+                                    rs.getLong("total"),
+                                    rs.getLong("open_count"),
+                                    rs.getLong("closed_count"),
+                                    rs.getLong("rejected_count"),
+                                    hours(rs.getBigDecimal("p50")),
+                                    hours(rs.getBigDecimal("p95")),
+                                    group == null ? null : source);
+                        })
                 .list();
     }
 

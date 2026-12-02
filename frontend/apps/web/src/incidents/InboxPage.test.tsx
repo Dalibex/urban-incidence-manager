@@ -16,6 +16,7 @@ function emptyInbox(requests: URLSearchParams[]) {
     },
     'GET /categories': () => json(200, []),
     'GET /departments': () => json(200, []),
+    'GET /districts': () => json(200, []),
   });
 }
 
@@ -93,6 +94,7 @@ describe('inbox filters', () => {
       },
       'GET /categories': () => json(200, []),
       'GET /departments': () => json(200, []),
+      'GET /districts': () => json(200, []),
     });
     renderApp(`${PATHS.inbox}?priority=HIGH`, { role: 'MUNICIPAL_OPERATOR', fetch });
 
@@ -126,6 +128,7 @@ describe('inbox with several categories and departments', () => {
       },
       'GET /categories': () => json(200, [PARKS, LIGHTING]),
       'GET /departments': () => json(200, [MAINTENANCE, LIGHTS_TEAM]),
+      'GET /districts': () => json(200, []),
     });
   }
 
@@ -191,6 +194,7 @@ describe('inbox page of the address', () => {
       },
       'GET /categories': () => json(200, []),
       'GET /departments': () => json(200, []),
+      'GET /districts': () => json(200, []),
     });
     renderApp(`${PATHS.inbox}?page=9999999999`, { role: 'MUNICIPAL_OPERATOR', fetch });
 

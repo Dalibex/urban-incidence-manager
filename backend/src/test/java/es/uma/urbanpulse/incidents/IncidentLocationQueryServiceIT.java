@@ -82,6 +82,7 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
                         null,
                         null,
                         Set.of(),
+                        Set.of(),
                         null);
     }
 
@@ -179,6 +180,7 @@ class IncidentLocationQueryServiceIT extends PersistenceTestSupport {
                         Set.of(Priority.HIGH),
                         null,
                         null,
+                        Set.of(),
                         Set.of(),
                         null);
 
