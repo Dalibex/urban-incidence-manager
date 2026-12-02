@@ -192,6 +192,17 @@ button.primary {
   margin-top: var(--space-md);
 }
 
+/* The attribution of the addresses (#491), once under the table. */
+.source {
+  margin-top: var(--space-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.sourceLink {
+  composes: link from '../incidents/IncidentDetail.module.css';
+}
+
 /*
  * A 1024 px window with the side panel open leaves the lists a box of about 737 px. Below 50rem
  * (800 px) the columns with a `narrowWidth` give up some of their share, so the table stays fixed,

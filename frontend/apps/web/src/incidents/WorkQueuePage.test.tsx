@@ -64,6 +64,17 @@ describe('technician work queue (#187)', () => {
     expect(within(table).getByText('Pavement')).toBeDefined();
   });
 
+  // #491: the credit is part of the shared list, not only of the inbox.
+  it('credits OpenStreetMap under the queue when a row shows an address', async () => {
+    renderApp(PATHS.workQueue, {
+      role: 'TECHNICIAN',
+      fetch: queueApi([{ ...ASSIGNED, address: 'Calle Larios 12', addressStatus: 'AVAILABLE' }]),
+    });
+
+    const credit = await screen.findByRole('link', { name: /OpenStreetMap contributors/ });
+    expect(credit.getAttribute('href')).toBe('https://www.openstreetmap.org/copyright');
+  });
+
   // T14
   it('shows an empty queue as an empty state, not as an error', async () => {
     renderApp(PATHS.workQueue, { role: 'TECHNICIAN', fetch: queueApi([]) });

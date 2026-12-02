@@ -47,6 +47,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - The web incident detail lets the operator assign a reopened incident to the same department, technician and team as before; *Assign the incident* stayed unavailable until something was changed (#383).
+- The web inbox and work queue credit their addresses to *© OpenStreetMap contributors* under the list, as the licence asks (#491).
+- On the web map, *Filters* no longer counts the search as a filter, a map with no result names the search, unticking the last filter keeps a text typed but not searched yet, and the search box is announced as *Search incidents* to screen readers (#491).
 
 ## [0.3.0] - 2026-11-28
 
