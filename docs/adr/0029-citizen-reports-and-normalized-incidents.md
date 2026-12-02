@@ -225,7 +225,10 @@ in the same pull request. #340 takes them from this ADR.
   (#339). The exact schemas enter `docs/api/openapi.yml` first, in #336.
 - **Migration** (expand, then contract). One Flyway migration:
   - creates `report` and inserts one report per incident from its reporter, title, description,
-    position, category, time and idempotency key, with `incident_id = origin_incident_id`;
+    position, category, time, idempotency key and request hash (`idempotency_request_hash`, which
+    `V18` requires with the key), with `incident_id = origin_incident_id`, so a retry of a report
+    sent before the migration is still told apart from a different report with the same key;
+
   - adds `attachment.report_id` and updates it on the photos each incident's reporter uploaded;
   - adds `incident.merged_into_id`;
   - replaces the `CHECK` constraints of `incident.status`, `status_change.previous_status` and
