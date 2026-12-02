@@ -3,6 +3,10 @@
 - **Status:** Accepted
 - **Decision Makers:** Project Team
 - **Date:** 2026-11-02
+- **Amended by:** [ADR-0029](0029-citizen-reports-and-normalized-incidents.md) (proposed): once
+  accepted, a final status `MERGED` and a transition `MERGE` from `REPORTED` or `VALIDATED`, when an
+  operator merges a duplicate incident into another one. Until then this table is the whole
+  lifecycle.
 
 ## Context
 
