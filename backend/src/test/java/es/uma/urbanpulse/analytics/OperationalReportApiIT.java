@@ -327,7 +327,7 @@ class OperationalReportApiIT {
         incident(parks.id(), "REPORTED", null, null, INSIDE, null);
 
         assertThat(csvRows("category"))
-                .containsExactly("\"" + parks.name().replace("\"", "\"\"") + "\",1,1,0,0,,");
+                .containsExactly("\"" + parks.name().replace("\"", "\"\"") + "\",1,1,0,0,,,");
     }
 
     // T3: without Accept, or with */*, the report is JSON (the contract's default).
