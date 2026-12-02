@@ -1,9 +1,17 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { STATISTICS } from '../audit/audit-statistics.fixtures';
 import { PATHS } from '../routing/access';
 import { fakeApi, json, renderApp } from '../test-utils';
+
+// Plotly needs SVG measurements jsdom lacks; the tables carry the figures.
+vi.mock('../audit/AuditPlot', () => ({
+  DaysChart: () => null,
+  ActorsChart: () => null,
+  StatusTimeChart: () => null,
+}));
 
 /**
  * The cases of the [Test] #389 that can be automated, on the four staff lists of #382: T3 (the
@@ -68,6 +76,8 @@ interface ListUnderTest {
   role: 'MUNICIPAL_OPERATOR' | 'TECHNICIAN' | 'ADMINISTRATOR';
   endpoint: string;
   others: Record<string, () => Response>;
+  /** How the table of the list is named, apart from the tables of the charts of its screen. */
+  table: { name?: string };
   what: string;
   rows: unknown[];
   firstRowText: string;
@@ -85,6 +95,7 @@ const LISTS: ListUnderTest[] = [
     role: 'MUNICIPAL_OPERATOR',
     endpoint: 'GET /incidents',
     others: NO_OPTIONS,
+    table: {},
     what: 'The incidents',
     rows: [INCIDENT],
     firstRowText: INCIDENT.title,
@@ -95,6 +106,7 @@ const LISTS: ListUnderTest[] = [
     role: 'TECHNICIAN',
     endpoint: 'GET /incidents',
     others: NO_OPTIONS,
+    table: {},
     what: 'The incidents',
     rows: [INCIDENT],
     firstRowText: INCIDENT.title,
@@ -105,6 +117,7 @@ const LISTS: ListUnderTest[] = [
     role: 'ADMINISTRATOR',
     endpoint: 'GET /users',
     others: {},
+    table: {},
     what: 'The users',
     rows: [ACTIVE_USER, DEACTIVATED_USER],
     firstRowText: ACTIVE_USER.name,
@@ -114,7 +127,8 @@ const LISTS: ListUnderTest[] = [
     path: PATHS.auditLog,
     role: 'ADMINISTRATOR',
     endpoint: 'GET /audit-entries',
-    others: {},
+    others: { 'GET /audit-statistics': () => json(200, STATISTICS) },
+    table: { name: 'Audit entries, newest first' },
     what: 'The audit log',
     rows: [ENTRY],
     firstRowText: ENTRY.actor.name,
@@ -151,6 +165,11 @@ async function cellsOfRow(text: string): Promise<string[]> {
     .map((cell) => cell.textContent ?? '');
 }
 
+/** The first row of the list, read inside its own table, not in the tables of the charts. */
+async function firstRowOf(list: ListUnderTest) {
+  return within(await screen.findByRole('table', list.table)).findByText(list.firstRowText);
+}
+
 describe.each(LISTS)('$name, cases of #389 (#382)', (list) => {
   it('T3 shows the shared failure with Try again when the first page fails, and loads on retry', async () => {
     const { fetch, recover } = apiFailingUntilRecovered(list, SERVER_ERROR);
@@ -160,12 +179,12 @@ describe.each(LISTS)('$name, cases of #389 (#382)', (list) => {
     expect(failure.textContent).toContain(
       `${list.what} could not be loaded. Try again in a moment.`,
     );
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('table', list.table)).toBeNull();
 
     recover();
     await userEvent.click(within(failure).getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByText(list.firstRowText)).toBeDefined();
+    expect(await firstRowOf(list)).toBeDefined();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -182,7 +201,7 @@ describe.each(LISTS)('$name, cases of #389 (#382)', (list) => {
     recover();
     await userEvent.click(within(failure).getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByText(list.firstRowText)).toBeDefined();
+    expect(await firstRowOf(list)).toBeDefined();
   });
 });
 

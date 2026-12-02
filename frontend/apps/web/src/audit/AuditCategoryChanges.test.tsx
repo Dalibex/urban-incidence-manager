@@ -1,9 +1,19 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createQueryClient } from '../query-client';
 import { PATHS } from '../routing/access';
 import { fakeApi, json, renderApp } from '../test-utils';
+import { STATISTICS } from './audit-statistics.fixtures';
+
+// Plotly needs SVG measurements jsdom lacks; the tables carry the figures.
+vi.mock('./AuditPlot', () => ({
+  DaysChart: () => null,
+  ActorsChart: () => null,
+  StatusTimeChart: () => null,
+}));
+
+const LIST_TABLE = { name: 'Audit entries, newest first' };
 
 const BEFORE_ID = '3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f';
 const AFTER_ID = '4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a';
@@ -25,11 +35,12 @@ function auditApi(categories: () => Response) {
         page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
       }),
     'GET /categories': categories,
+    'GET /audit-statistics': () => json(200, STATISTICS),
   });
 }
 
 function theRow(): HTMLElement {
-  return screen.getAllByRole('row')[1]!;
+  return within(screen.getByRole('table', LIST_TABLE)).getAllByRole('row')[1]!;
 }
 
 describe('audit log, category changes (#382)', () => {
@@ -55,7 +66,7 @@ describe('audit log, category changes (#382)', () => {
       queryClient,
       fetch: auditApi(() => json(500, { status: 500 })),
     });
-    await screen.findByRole('table');
+    await screen.findByRole('table', LIST_TABLE);
     await waitFor(() => expect(queryClient.getQueryState(['categories'])?.status).toBe('error'));
 
     const [change] = within(theRow()).getAllByRole('listitem');
