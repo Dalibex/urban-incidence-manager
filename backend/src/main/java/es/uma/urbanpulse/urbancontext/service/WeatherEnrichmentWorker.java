@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -110,14 +111,30 @@ public class WeatherEnrichmentWorker {
         }
     }
 
-    // One context that fails does not keep the rest of the batch waiting (#490): it stays PENDING,
-    // for the next run or until the maximum delay ends it. Caught inside the log context, so the
-    // line names the incident.
+    // One context that fails does not keep the rest of the batch waiting (#490). A brief fault of
+    // the database (a timeout, a lock, a lost connection) leaves it PENDING for the next run. Any
+    // other fault is a bug that would fail again: the context ends UNAVAILABLE, because the batch
+    // takes the oldest first and it would come back to the head on every run. If even ending it
+    // fails, it stays PENDING until the maximum delay ends it. Caught inside the log context, so
+    // the lines name the incident.
     private void enrichOrLog(PendingContext pending, Instant latestStep) {
         try {
             enrich(pending, latestStep);
+        } catch (TransientDataAccessException e) {
+            log.error(
+                    "Weather enrichment of context {} hit a transient database fault",
+                    pending.id(),
+                    e);
         } catch (RuntimeException e) {
             log.error("Weather enrichment failed for context {}", pending.id(), e);
+            try {
+                end(pending);
+            } catch (RuntimeException endFailure) {
+                log.error(
+                        "Weather context {} left pending after a failure",
+                        pending.id(),
+                        endFailure);
+            }
         }
     }
 

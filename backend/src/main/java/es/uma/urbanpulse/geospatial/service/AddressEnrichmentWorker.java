@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -114,17 +115,41 @@ public class AddressEnrichmentWorker {
 
     private Outcome resolveInItsLogContext(PendingAddress pending) {
         try (var ignored = IncidentLogContext.about(pending.incidentId())) {
+            // A fault caught here is not the source's: the rest of the batch goes on. Caught
+            // inside the log context, so the lines name the incident.
             try {
                 return resolveAndTellIfTheSourceAnswered(pending)
                         ? Outcome.SOURCE_ANSWERED
                         : Outcome.SOURCE_FAILED;
+            } catch (TransientDataAccessException e) {
+                // A brief fault of the database (a timeout, a lock, a lost connection): the address
+                // stays PENDING and the next run tries it again (#490).
+                log.error(
+                        "Address enrichment of location {} hit a transient database fault",
+                        pending.locationId(),
+                        e);
+                return Outcome.ADDRESS_FAILED;
             } catch (RuntimeException e) {
-                // A fault of this address, not of the source: the rest of the batch goes on
-                // (#490), and it stays PENDING until max-delay. Caught inside the log context, so
-                // the line names the incident.
+                // Any other fault of this address is a bug that would fail again: it ends, so it
+                // does not come back to the head of the queue on every run (#490).
                 log.error("Address enrichment failed for location {}", pending.locationId(), e);
+                endAfterAFailure(pending);
                 return Outcome.ADDRESS_FAILED;
             }
+        }
+    }
+
+    /**
+     * Ends the address that failed instead of retrying it: the batch takes the oldest first, so it
+     * would call the source for it on every run. If even that fails (the database is down), it
+     * stays PENDING until max-delay.
+     */
+    private void endAfterAFailure(PendingAddress pending) {
+        try {
+            end(pending, AddressStatus.UNAVAILABLE);
+        } catch (RuntimeException e) {
+            log.error(
+                    "Address of location {} left pending after a failure", pending.locationId(), e);
         }
     }
 

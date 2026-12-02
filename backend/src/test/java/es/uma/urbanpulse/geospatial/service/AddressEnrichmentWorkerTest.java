@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.slf4j.MDC;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.domain.Limit;
 
 /** The outcomes of one run of the address worker, with its collaborators replaced. */
@@ -206,6 +208,66 @@ class AddressEnrichmentWorkerTest {
         doThrow(new IllegalStateException("broken row"))
                 .when(writer)
                 .resolve(eq(first.locationId()), any(), any(), any());
+
+        worker.resolvePending();
+
+        verify(writer).resolve(eq(second.locationId()), any(), any(), any());
+    }
+
+    // #490: an address that failed is ended at once, so the next run, which takes the oldest
+    // pending first, does not call the source for it again.
+    @Test
+    void anAddressThatFailsEndsUnavailableAndIsNotTakenAgain() {
+        var broken = pending(30);
+        var stillPending = new ArrayList<>(List.of(broken));
+        when(locations.findOldestPending(any(Limit.class)))
+                .thenAnswer(call -> List.copyOf(stillPending));
+        doAnswer(call -> stillPending.removeIf(p -> p.locationId().equals(call.getArgument(0))))
+                .when(writer)
+                .end(any(), any());
+        when(provider.lookUp(anyDouble(), anyDouble()))
+                .thenThrow(new IllegalStateException("broken row"));
+
+        worker.resolvePending();
+        worker.resolvePending();
+
+        verify(writer).end(broken.locationId(), AddressStatus.UNAVAILABLE);
+        verify(provider, times(1)).lookUp(anyDouble(), anyDouble());
+    }
+
+    // #490: a brief fault of the database (a timeout, a lock, a lost connection) does not end the
+    // address: it stays pending, and the next run takes it again.
+    @Test
+    void anAddressThatHitsATransientDatabaseFaultStaysPendingForTheNextRun() {
+        var location = pending(30);
+        givenPending(location);
+        when(provider.lookUp(anyDouble(), anyDouble()))
+                .thenReturn(new AddressLookup.Found("Calle Larios, Málaga"));
+        doThrow(new QueryTimeoutException("statement timeout"))
+                .doNothing()
+                .when(writer)
+                .resolve(eq(location.locationId()), any(), any(), any());
+
+        worker.resolvePending();
+        worker.resolvePending();
+
+        verify(writer, never()).end(any(), any());
+        verify(writer, times(2)).resolve(eq(location.locationId()), any(), any(), any());
+    }
+
+    // #490: if the address cannot be ended either (the database is down), it stays pending until
+    // the maximum delay, and the rest of the batch goes on.
+    @Test
+    void anAddressThatCannotBeEndedAfterAFailureDoesNotStopTheRun() {
+        var broken = pending(30);
+        var second = pending(20);
+        givenPending(broken, second);
+        when(provider.lookUp(anyDouble(), anyDouble()))
+                .thenThrow(new IllegalStateException("broken row"))
+                .thenReturn(new AddressLookup.Found("Calle Larios, Málaga"));
+        doThrow(new IllegalStateException("database down"))
+                .when(writer)
+                .end(eq(broken.locationId()), any());
 
         worker.resolvePending();
 
