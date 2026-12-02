@@ -64,8 +64,11 @@ rotation, revocation and the reuse detection.
 - **Refresh:** `refreshSession` takes the refresh token from the body (mobile) or from the cookie
   (web), never both. With the cookie it takes no body, and the answer rotates the cookie. A body
   token and a cookie together, or a cookie that is unknown, expired or revoked, get the same
-  `401 INVALID_REFRESH_TOKEN` as today and clear the cookie. No token at all is `401` too, which is
-  how the web app learns at start that there is no session.
+  `401 INVALID_REFRESH_TOKEN` as today and clear the cookie. The body becomes optional in the
+  contract: a request with no body and no cookie is `401 INVALID_REFRESH_TOKEN`, which is how the
+  web app learns at start that there is no session. A request with a body keeps today's
+  validation, so a body without `refreshToken` is still `422`, and the mobile app sees no change.
+
 - **Sign-out:** `deleteCurrentSession` revokes the session of the access token, as today, and
   clears the cookie (`Max-Age=0`).
 - **CSRF:** a request to `refreshSession` or `deleteCurrentSession` that carries the cookie is
