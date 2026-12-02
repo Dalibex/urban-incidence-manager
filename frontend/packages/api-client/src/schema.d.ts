@@ -1700,7 +1700,7 @@ export interface components {
             longitude: number;
             /**
              * Format: double
-             * @description Accuracy radius in metres reported by the device. Absent when the device does not report it, or when the position was not measured by the device, such as a point the citizen chose on a map.
+             * @description Accuracy radius in metres reported by the device. Absent when the device does not report it, or when the position was not measured by the device, such as a point the citizen chose on a map. A finite number: a value too large for a double, such as `1e400`, returns `422`.
              * @example 12.5
              */
             accuracy?: number;
@@ -2235,8 +2235,8 @@ export interface components {
          *     - `OUTSIDE_AREA`: the position is outside the municipality of Málaga, so there is no
          *       address to give.
          *     - `UNAVAILABLE`: there is no address: the source has no street at the position, refused
-         *       the request, or did not answer within a day of the report, or the incident was reported
-         *       before the addresses existed.
+         *       the request, or did not answer within a day of the report, resolving it failed
+         *       unexpectedly, or the incident was reported before the addresses existed.
          * @example AVAILABLE
          * @enum {string}
          */
@@ -2273,7 +2273,8 @@ export interface components {
          *     - `UNAVAILABLE`: there is no weather to give: no reading came before `WEATHER_MAX_DELAY`
          *       from the report, the incident is more than 6 km from every point of the grid, the
          *       source sent a weather code outside the mapping table or none for a step it never
-         *       sends again, or the incident was reported before the enrichment existed.
+         *       sends again, enriching it failed unexpectedly, or the incident was reported before the
+         *       enrichment existed.
          * @example COMPLETE
          * @enum {string}
          */

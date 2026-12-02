@@ -163,6 +163,36 @@ class CreateIncidentRequestTest {
                 .isEmpty();
     }
 
+    // #490: JSON reads 1e400 as an infinite accuracy, and -1e400 as a negative one, which are no
+    // distance; nor is NaN.
+    @Test
+    void anAccuracyThatIsNotAFiniteNumberIsRejected() {
+        for (double accuracy :
+                new double[] {Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN}) {
+            assertThat(
+                            paths(
+                                    request(
+                                            VALID_TITLE,
+                                            VALID_DESCRIPTION,
+                                            location(36.7213, -4.4214, accuracy))))
+                    .as("accuracy %s", accuracy)
+                    .containsExactly("location.accuracy");
+        }
+    }
+
+    @Test
+    void anAccuracyOfZeroOrALargeFiniteOneIsAccepted() {
+        for (double accuracy : new double[] {0, Double.MAX_VALUE}) {
+            assertThat(
+                            validator.validate(
+                                    request(
+                                            VALID_TITLE,
+                                            VALID_DESCRIPTION,
+                                            location(36.7213, -4.4214, accuracy))))
+                    .isEmpty();
+        }
+    }
+
     private static final String VALID_TITLE = "Street light off";
     private static final String VALID_DESCRIPTION =
             "The street light in front of number 12 has been off for three days.";

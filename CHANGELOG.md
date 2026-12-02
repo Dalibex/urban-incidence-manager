@@ -51,6 +51,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - On the web map, *Filters* no longer counts the search as a filter, a map with no result names the search, unticking the last filter keeps a text typed but not searched yet, and the search box is announced as *Search incidents* to screen readers (#491).
 - In the mobile app, choosing a place in the address search closes the keyboard, and *Send report* no longer waits for the GPS once you placed the pin by hand or with a chosen place (#492).
 - TalkBack reads the messages of the address search once (#492).
+- A sign-in that checked the old password while the password was being changed, or while an administrator disabled the account, no longer opens a session or a second-factor challenge afterwards: it answers `401` as a wrong password, or `403 ACCOUNT_DISABLED` (#490).
+- A disabled account that sends a second-factor code after spending its attempts gets `403 ACCOUNT_DISABLED` instead of `429`, and the code no longer uses an attempt (#490).
+- A position of Málaga with no street near it gets its address *Not available* instead of *outside Málaga* (#490).
+- One incident whose address or weather fails for a reason other than its source no longer stops the address and weather workers for the rest: it is logged, its address or weather is marked *Not available* instead of being retried on every run (a brief database fault is retried), and the others are enriched (#490).
+- `POST /incidents` refuses an `accuracy` that is not a finite number with `422`, instead of storing it and sending it back as `"Infinity"` (#490).
 
 ## [0.3.0] - 2026-11-28
 
