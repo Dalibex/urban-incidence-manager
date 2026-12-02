@@ -121,7 +121,11 @@ every action of ADR-0020 (`IncidentActionRequest`), and `targetVersion` for A.
    (`IncidentQueryService.history`). It is the first internal entry: today `StatusChange` sets
    the flag to `true` in its only constructor, because every transition of ADR-0020 is visible to
    the citizen, so #336 adds a second package-private path for an internal entry, used only by
-   `Incident` for this one.
+   `Incident` for this one. Its status pair may be the same as another entry's, for example
+   `ASSIGNED → ASSIGNED` like a reassignment (ADR-0020) or `REPORTED → REPORTED` like an
+   information request, so nothing reads the pair alone to know what happened: the staff history
+   tells the entries apart by `associated_data.action` (#338).
+
 7. **Audit:** one `audit_log` entry `MERGE_INCIDENT` on B, with A and the reason in its details,
    which the audit service (#353) receives like any other change.
 
