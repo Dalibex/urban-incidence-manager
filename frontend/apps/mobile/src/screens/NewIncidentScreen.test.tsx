@@ -11,7 +11,7 @@ import { AccessibilityInfo, Alert } from 'react-native';
 
 import { ADDRESS_LABEL, SEARCH } from '../components/AddressSearch';
 import { MAP_LOAD_FAILED } from '../components/BaseMap';
-import { PLACED_BY_HAND } from '../components/LocationIndicator';
+import { PLACED_BY_HAND, USE_MY_POSITION } from '../components/LocationIndicator';
 import { useIncidentLocation, type UseIncidentLocationResult } from '../hooks/useIncidentLocation';
 import { categoryKeys, incidentKeys } from '../incidents/incident-queries';
 import type { MainTabsParamList } from '../navigation/MainTabs';
@@ -295,6 +295,9 @@ describe('NewIncidentScreen', () => {
       const send = screen.getByRole('button', { name: SEND_REPORT });
       expect(send).toBeEnabled();
       expect(send.props.accessibilityHint).toBeUndefined();
+      // The indicator agrees: the pin is the citizen's, and "Use my position" is not spinning.
+      expect(screen.getByText(PLACED_BY_HAND)).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: USE_MY_POSITION })).toBeEnabled();
     });
 
     it('does not wait for the first GPS fix once the citizen chose a place in the address search', async () => {
