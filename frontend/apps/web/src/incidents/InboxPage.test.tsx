@@ -109,6 +109,85 @@ describe('inbox filters', () => {
   });
 });
 
+/** A fake API whose inbox has one incident, with the address given. */
+function inboxWithOneRow(address: { address: string | null; addressStatus: string }) {
+  return fakeApi({
+    'GET /incidents': () =>
+      json(200, {
+        content: [
+          {
+            id: '9b2e4f1a-3c5d-4e6f-8a7b-1c2d3e4f5a6b',
+            title: 'Pothole on Calle Larios',
+            status: 'REPORTED',
+            priority: null,
+            category: null,
+            ...address,
+            reportedAt: '2026-11-02T09:58:31Z',
+            updatedAt: '2026-11-02T09:58:31Z',
+          },
+        ],
+        page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+      }),
+    'GET /categories': () => json(200, []),
+    'GET /departments': () => json(200, []),
+    'GET /districts': () => json(200, []),
+  });
+}
+
+// #491
+describe('inbox table', () => {
+  it('credits OpenStreetMap under the table when a row shows an address', async () => {
+    renderApp(PATHS.inbox, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: inboxWithOneRow({ address: 'Calle Larios 12', addressStatus: 'AVAILABLE' }),
+    });
+
+    const credit = await screen.findByRole('link', { name: /OpenStreetMap contributors/ });
+    expect(credit.getAttribute('href')).toBe('https://www.openstreetmap.org/copyright');
+    expect(credit.getAttribute('target')).toBe('_blank');
+    expect(credit.getAttribute('rel')).toBe('noreferrer');
+    expect(credit.textContent).toContain('(opens in a new tab)');
+  });
+
+  it('does not credit OpenStreetMap when no row has an address', async () => {
+    renderApp(PATHS.inbox, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: inboxWithOneRow({ address: null, addressStatus: 'PENDING' }),
+    });
+
+    await screen.findByRole('link', { name: 'Pothole on Calle Larios' });
+    expect(screen.queryByRole('link', { name: /OpenStreetMap contributors/ })).toBeNull();
+  });
+
+  it.each([
+    ['OUTSIDE_AREA', null],
+    ['UNAVAILABLE', null],
+    ['AVAILABLE', null],
+  ])(
+    'does not credit OpenStreetMap for an address that is %s without text',
+    async (status, address) => {
+      renderApp(PATHS.inbox, {
+        role: 'MUNICIPAL_OPERATOR',
+        fetch: inboxWithOneRow({ address, addressStatus: status }),
+      });
+
+      await screen.findByRole('link', { name: 'Pothole on Calle Larios' });
+      expect(screen.queryByRole('link', { name: /OpenStreetMap contributors/ })).toBeNull();
+    },
+  );
+
+  it('puts the table in a focusable region named by its caption', async () => {
+    renderApp(PATHS.inbox, {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: inboxWithOneRow({ address: null, addressStatus: 'PENDING' }),
+    });
+
+    const region = await screen.findByRole('region', { name: 'Incidents, newest first' });
+    expect(region.tabIndex).toBe(0);
+    expect(within(region).getByRole('table')).toBeDefined();
+  });
+});
+
 // #265: several categories and departments at once, test sub-issue T1 and T4.
 describe('inbox with several categories and departments', () => {
   const PARKS = { id: 'c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f', name: 'Parks', description: null };

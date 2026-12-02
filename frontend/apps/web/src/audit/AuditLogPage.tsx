@@ -1,6 +1,6 @@
 import type { components } from '@urbanpulse/api-client';
 import { formatInstant } from '@urbanpulse/ui';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { EmptyState } from '../components/EmptyState';
@@ -15,6 +15,7 @@ import {
   DATE_COLUMN_WIDTH,
   fitWidth,
   TableColumns,
+  TableScroller,
   TableSkeleton,
   type Column,
 } from '../lists/Table';
@@ -227,11 +228,14 @@ interface AuditTableProps {
 
 /** One line per entry, but the changes, one line per field. No detail of an entry opens. */
 function AuditTable({ rows, loading, canOpenIncident, onActor, onIncident }: AuditTableProps) {
+  const captionId = useId();
   return (
     <div className={tableStyles.tableBox}>
-      <div className={tableStyles.scroller}>
+      <TableScroller labelledBy={captionId}>
         <table className={`${tableStyles.table} ${tableStyles.twoLineRows}`} aria-busy={loading}>
-          <caption className={styles.visuallyHidden}>Audit entries, newest first</caption>
+          <caption id={captionId} className={styles.visuallyHidden}>
+            Audit entries, newest first
+          </caption>
           <TableColumns columns={COLUMNS} />
           <tbody>
             {rows.map((entry) => {
@@ -263,7 +267,7 @@ function AuditTable({ rows, loading, canOpenIncident, onActor, onIncident }: Aud
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroller>
     </div>
   );
 }
