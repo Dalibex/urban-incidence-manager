@@ -170,6 +170,14 @@ are the open statuses. Any list whose filters include `MERGED` still shows it, s
 after *Clear filters*, which lists every incident; #338 decides how the web shows a merged incident
 there.
 
+`MERGED` also joins `REJECTED` and `CLOSED` in the rule of ADR-0020 on classification: the
+category and the priority of a merged incident cannot change (`PATCH /incidents/{incidentId}`
+answers as it does for those two statuses), so a merged incident never moves the statistics by
+category. #336 adds `MERGED` to `Incident.checkClassifiable`. Only A, which keeps the reports, is
+classified from then on.
+
+
+
 ### What each person sees
 
 - **The citizen** reads their own reports (`report.reporter_id`); another citizen's report answers
