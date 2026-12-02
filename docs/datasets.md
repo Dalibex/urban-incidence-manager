@@ -182,6 +182,17 @@ as GeoJSON in EPSG:4326 and UTF-8 (counted and measured on 2026-11-30; last chan
   EPSG:4326 of closed `Polygon` or `MultiPolygon` features each with its number and name, or that has
   fewer than half the polygons of the copy in use, never replaces it. The backend logs the cause as
   `The district polygons ...` or `The neighbourhood polygons ...`, and tries again an hour later.
+- **Only one of the two files.** While the backend has a copy of the districts but not of the
+  neighbourhoods (or the other way round), every new incident stays `PENDING`, even inside a known
+  district. This is on purpose: a district that is resolved never changes, and the boundary job only
+  resolves `PENDING` locations, so a district resolved without the neighbourhoods would keep its
+  neighbourhood empty for ever, also after they load. Waiting for both keeps them together
+  (`DistrictLookupApiIT.withOnlyTheDistrictsLoadedAReportStaysPending`).
+- **A district the portal renames.** The incidents keep the name they were resolved with, because a
+  resolved district never changes. `GET /districts` lists only the names of the copy in use, so the
+  old name leaves the district filter of the website, and those incidents are only found by it from
+  an old link or the API (`district=<old name>`), or under that name in the report by district. It
+  is a known limit ([accepted risks](architecture.md#-accepted-risks)).
 - **Certificate.** The portal's certificate comes from the root of the FNMT, which the JDK does not
   trust. The backend trusts it for this host alone (`backend/src/main/resources/tls/ac-raiz-fnmt-rcm.pem`,
   valid until 2030-01-01); a portal that changes its certificate authority makes every check fail with a
