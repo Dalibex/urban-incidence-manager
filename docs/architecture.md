@@ -262,9 +262,11 @@ Known limits the team accepts for now. A review does not report them (*Release r
 
 ADR-0014, ADR-0017, ADR-0018, ADR-0020, ADR-0021, ADR-0022, ADR-0023, ADR-0027, ADR-0028,
 ADR-0030, ADR-0031 and ADR-0033 state a metric and a threshold, and ADR-0016 has thresholds for
-size and build time ("smooth on a mid-range phone" is not measurable yet). ADR-0024 and ADR-0032 are only
-*Proposed*, ADR-0012 is superseded by ADR-0022, ADR-0013 by ADR-0027 and ADR-0019 by ADR-0031.
-The accepted ADRs below have no measurable evaluation; the scenario that would evaluate each one:
+size and build time ("smooth on a mid-range phone" is not measurable yet). ADR-0024 and ADR-0032
+are only *Proposed*, ADR-0012 is superseded by ADR-0022, ADR-0013 by ADR-0027 and ADR-0019 by
+ADR-0031. The accepted ADRs below have no measurable evaluation; the scenario that would evaluate
+each one:
+
 
 | ADR | Scenario that would evaluate it |
 | --- | --- |
