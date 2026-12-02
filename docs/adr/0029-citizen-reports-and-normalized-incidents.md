@@ -176,6 +176,17 @@ answers as it does for those two statuses), so a merged incident never moves the
 category. #336 adds `MERGED` to `Incident.checkClassifiable`. Only A, which keeps the reports, is
 classified from then on.
 
+The counts and lists of ADR-0020 that change with it, for #485 to update:
+
+- *64 origin/destination pairs between the eight states, 10 allowed, 54 forbidden* becomes 81
+  pairs between nine states, 11 allowed and 70 forbidden.
+- *`REJECTED` and `CLOSED` are final* becomes three final statuses: `REJECTED`, `CLOSED` and
+  `MERGED`. The state diagram gets `MERGED` and its arrow from `REPORTED` and `VALIDATED`.
+- *Four transitions require a reason* becomes five: the table of required reasons gets a row
+  *Merge*, with *Reason*, seen by staff only (the citizen sees the fixed entry above).
+- The rule on classification lists `MERGED` with `REJECTED` and `CLOSED`, as said above.
+
+
 
 
 ### What each person sees
