@@ -63,7 +63,8 @@ In the order the team prioritises them when two of them conflict:
   reserve week until 2026-12-01 is for delays and fixes.
 - **Data sources:** Málaga open data, OpenStreetMap and Open-Meteo for the weather, with their
   usage policies ([ADR-0002](adr/0002-open-street-map.md), [ADR-0009](adr/0009-urban-data-source.md),
-  [ADR-0018](adr/0018-weather-and-traffic-providers.md)).
+  [ADR-0018](adr/0018-weather-and-traffic-providers.md),
+  [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)).
 
 ## 🧱 Architecture Summary
 
@@ -76,7 +77,7 @@ same REST API and a set of TypeScript packages ([ADR-0007](adr/0007-client-appli
 | --- | --- | --- | --- |
 | Web app (staff) | React + Vite | [ADR-0006](adr/0006-frontend-web-technology.md) | Yes |
 | Mobile app (citizens) | React Native + Expo | [ADR-0005](adr/0005-mobile-application-technology.md) | Yes; the address search of the report form, through the backend to Nominatim, since #179 |
-| Backend API | Spring Boot, REST, contract first | [ADR-0008](adr/0008-backend.md), [ADR-0010](adr/0010-modular-monolith.md) | Yes; the second factor of staff ([ADR-0021](adr/0021-multi-factor-authentication.md)) since #57 |
+| Backend API | Spring Boot, REST, contract first | [ADR-0008](adr/0008-backend.md), [ADR-0010](adr/0010-modular-monolith.md) | Yes; the second factor of staff ([ADR-0021](adr/0021-multi-factor-authentication.md)) since #57; the weather grid ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)) since #451 |
 | Database | PostgreSQL with PostGIS, Flyway migrations | [ADR-0001](adr/0001-database.md), [ADR-0003](adr/0003-geospatial-data-management.md), [ADR-0014](adr/0014-database-migrations-flyway.md) | Yes |
 | Tiles builder | One-off process that builds the base map | [ADR-0016](adr/0016-self-hosted-osm-base-map.md) | Yes |
 | Evidence storage | Cloudinary behind a storage interface, chosen by `STORAGE_PROVIDER`; the Docker volume in development, the tests and until the photos are copied | [ADR-0027](adr/0027-evidence-in-an-external-image-service.md), which supersedes [ADR-0013](adr/0013-evidence-storage.md) | Yes: the volume since #192, Cloudinary and the copy and cleanup processes since #344 |
@@ -190,10 +191,13 @@ exists.
 context. It is case 1 of section 9 of `AGENTS.md`.
 
 **Status.** It holds by construction: creating an incident (`IncidentReportService`) uses only the
-database. It inserts the `PENDING` urban context in its transaction, and the weather worker of
-`urbancontext` calls Open-Meteo afterwards, outside any report
-([ADR-0018](adr/0018-weather-and-traffic-providers.md)). T4 and T15 of #309 test it with
-Open-Meteo slow (`WeatherEnrichmentIT`) and down (`WeatherEnrichmentWithoutOpenMeteoIT`).
+database. It inserts the `PENDING` urban context in its transaction. Since #451 the report never
+depends on Open-Meteo at all: a job of `urbancontext` calls it every `WEATHER_GRID_INTERVAL` for a
+grid of 20 points, outside any report, and the weather worker only reads the stored grid
+([ADR-0018](adr/0018-weather-and-traffic-providers.md),
+[ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)). `WeatherEnrichmentWithoutOpenMeteoIT`
+tests it with Open-Meteo unreachable (T8 and T15 of #309): the report is created and its context
+stays `PENDING` until `WEATHER_MAX_DELAY`.
 
 ### QA-3: Sign-in attempts over the limit are rejected (ADR-0004)
 

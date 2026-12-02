@@ -144,7 +144,7 @@ function ContextState({ context, stoppedWaiting, checking, onCheck }: ContextSta
           />
         </div>
       ) : (
-        <p className={styles.muted}>Getting the weather…</p>
+        <p className={styles.muted}>Getting the weather… It usually takes up to 45 minutes.</p>
       );
     case 'ERROR':
       return (

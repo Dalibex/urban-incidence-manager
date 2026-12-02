@@ -54,7 +54,8 @@ PostGIS container.
   from Open-Meteo's historical data, so the demo needs no call to Open-Meteo. The data is licensed
   CC BY 4.0, and wherever the weather is shown it says "Weather data by Open-Meteo.com"
   ([ADR-0018](adr/0018-weather-and-traffic-providers.md)). A report made during the demo gets its
-  weather from Open-Meteo, which needs internet.
+  weather from the grid of Open-Meteo ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)), which
+  needs internet, up to about 45 minutes after the report.
 - Each demo incident with an address has it `AVAILABLE`, from `OpenStreetMap`, stored 30 seconds
   after its report; the first one has none and shows *Not available*. A report made during the
   demo gets its address from Nominatim some seconds later, which needs internet too
@@ -572,18 +573,19 @@ Every p95 is far under 500 ms; the slowest is the technician's list, at 28 ms. T
 20 % of each other in every operation. Run 1, right after the one-minute warm-up, was slower: up to
 14 ms in the citizen's list and 9 ms in the detail.
 
-### Weather enrichment (ADR-0018)
+### Weather enrichment (ADR-0018, ADR-0028)
 
 Not measured yet. The evaluation of [ADR-0018](adr/0018-weather-and-traffic-providers.md#how-it-will-be-evaluated)
-reads these metrics of the backend at `/actuator/prometheus`
+and [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md) reads these metrics of the backend at `/actuator/prometheus`
 ([ADR-0023](adr/0023-load-test-observability.md)):
 
-- `urbanpulse_weather_requests_seconds`, by `outcome` (`answered`, `unavailable`, `rejected`): the
-  calls to Open-Meteo and their time, for the calls per minute, hour and day.
-- `urbanpulse_weather_contexts_total`, by `status` (`COMPLETE`, `ERROR`, `UNAVAILABLE`): the contexts
-  the worker ended, for the share that is `COMPLETE`.
-- `urbanpulse_weather_delay_seconds`: the time from the report to the stored weather, for the 60
-  seconds of the threshold.
+- `urbanpulse_open_meteo_calls_total`, by `outcome` (`answered`, `unavailable`, `rejected`): the
+  requests of the grid job to Open-Meteo, about 48 a day: `increase(urbanpulse_open_meteo_calls_total[1d])`.
+  Each request carries the 20 points, so it may count as 20 calls of the free limit (ADR-0028).
+- `urbanpulse_weather_contexts_total`, by `status` (`COMPLETE`, `UNAVAILABLE`): the contexts the
+  worker ended, for the share that is `COMPLETE`. The worker never ends a context as `ERROR` now.
+- `urbanpulse_weather_delay_seconds`: the time from the report to the stored weather, for the 45
+  minutes of the threshold (90 % of the contexts `COMPLETE` within 45 minutes).
 
 A load test must never call the real Open-Meteo: `run.sh` starts the backend with
 `WEATHER_ENRICHMENT_ENABLED=false` ([load tests](../backend/load-tests/practice/README.md)).
