@@ -11,11 +11,22 @@ spring:
     locale: en
     locale-resolver: fixed
   # One thread per scheduled job: the address worker waits a second between its calls to Nominatim
-  # (#375), and with one thread that wait would delay the weather worker too.
+  # (#375), and with one thread that wait would delay the weather worker too. The same for the
+  # downloads of the polygons of the open data portal (ADR-0028), which may take a while.
   task:
     scheduling:
       pool:
-        size: 3
+        size: 4
+  # The certificate of the Málaga open data portal comes from the root of the FNMT (AC RAIZ FNMT-RCM,
+  # SHA-256 EB:C5:57:0C:29:01:8C:4D:67:B1:AA:12:7B:AF:12:F7:03:B4:61:1E:BC:17:B7:DA:B5:57:38:94:17:9B:93:FA,
+  # valid until 2030-01-01), which the JDK does not trust. Only the client of the portal uses this
+  # bundle, and it trusts that root alone (ADR-0028, OpenDataMalagaClient).
+  ssl:
+    bundle:
+      pem:
+        open-data:
+          truststore:
+            certificate: classpath:tls/ac-raiz-fnmt-rcm.pem
   jpa:
     open-in-view: false
     # SQL is not logged by default (it would also be logged in production). To see it locally,
@@ -100,6 +111,16 @@ urbanpulse:
     batch-size: ${WEATHER_ENRICHMENT_BATCH_SIZE:20}
     open-meteo-timeout: ${OPEN_METEO_TIMEOUT:PT2S}
     max-delay: ${WEATHER_MAX_DELAY:PT1H}
+  # The district and neighbourhood polygons of the Málaga open data portal (ADR-0028,
+  # docs/deployment.md). A job checks each file at startup and every hour, and downloads it when it
+  # has no copy or its last successful check is older than refresh-interval.
+  open-data:
+    enabled: true
+    base-url: ${OPEN_DATA_BASE_URL:https://datosabiertos.malaga.eu}
+    # Empty: the downloads go straight to the portal.
+    proxy: ${OPEN_DATA_PROXY:}
+    refresh-interval: ${OPEN_DATA_REFRESH_INTERVAL:P7D}
+    timeout: ${OPEN_DATA_TIMEOUT:PT30S}
   # The normalized address of each incident from Nominatim, after the report (#375,
   # docs/deployment.md). The public Nominatim allows one call per second and asks for a User-Agent
   # that identifies the application.

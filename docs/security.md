@@ -465,6 +465,13 @@ backend never writes it to its logs: the errors of both calls name the kind of f
 URL that holds the coordinates. With a variable set to `false` the backend calls nothing, and new
 incidents keep their weather or address pending ([deployment guide](deployment.md)).
 
+The backend also downloads the district and neighbourhood polygons from the Málaga open data portal
+(`datosabiertos.malaga.eu`, [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md), #350), on its
+own schedule and through `egress-proxy` too. It sends nothing about any user or incident: only the
+path of the file and the `ETag` of the copy it has. For that host alone the backend trusts the root
+of the FNMT, the authority of the portal's certificate, which the JDK does not include; the other
+services keep the trust of the JDK ([datasets](datasets.md#-district-and-neighbourhood-polygons)).
+
 ## 📷 Evidence Storage
 
 The photos and their thumbnails are stored outside the database, where `STORAGE_PROVIDER` says:
