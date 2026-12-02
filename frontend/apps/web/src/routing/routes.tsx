@@ -9,7 +9,7 @@ import { SignInPage } from '../pages/SignInPage';
 import { UseMobilePage } from '../pages/UseMobilePage';
 import { INCIDENT_DETAIL_ROLES, PATHS } from './access';
 import { RequireRole } from './RequireRole';
-import type { RouteHandle } from './route-title';
+import type { GuardHandle, RouteHandle } from './route-title';
 import { SECTIONS } from './sections';
 
 export const routes: RouteObject[] = [
@@ -23,12 +23,14 @@ export const routes: RouteObject[] = [
           { index: true, element: <LandingRedirect /> },
           ...SECTIONS.map(({ path, label, roles, element }) => ({
             element: <RequireRole roles={roles} />,
+            handle: { roles } satisfies GuardHandle,
             children: [{ path, element, handle: { title: label } satisfies RouteHandle }],
           })),
           // The detail of an incident opens from the inbox or the work queue, so it is not a section
           // of the navbar.
           {
             element: <RequireRole roles={INCIDENT_DETAIL_ROLES} />,
+            handle: { roles: INCIDENT_DETAIL_ROLES } satisfies GuardHandle,
             children: [
               {
                 path: PATHS.incident,
@@ -39,6 +41,7 @@ export const routes: RouteObject[] = [
           },
           {
             element: <RequireRole roles={['CITIZEN']} />,
+            handle: { roles: ['CITIZEN'] } satisfies GuardHandle,
             children: [
               {
                 path: PATHS.useMobile,

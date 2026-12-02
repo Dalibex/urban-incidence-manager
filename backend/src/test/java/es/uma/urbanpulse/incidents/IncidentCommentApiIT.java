@@ -89,9 +89,8 @@ class IncidentCommentApiIT {
     @AfterEach
     void deleteTheRowsOfTheTest() {
         for (UUID incident : createdIncidents) {
-            jdbc.update(
-                    "DELETE FROM comment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
-                    incident);
+            TestHistories.deleteComments(
+                    jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
             TestHistories.delete(
                     jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
             jdbc.update(

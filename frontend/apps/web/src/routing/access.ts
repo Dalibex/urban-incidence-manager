@@ -150,6 +150,7 @@ const LANDING_PATHS: Record<Role, string> = {
   TECHNICIAN: WORK_QUEUE_DEFAULT_PATH,
   ADMINISTRATOR: PATHS.users,
   ANALYST: PATHS.reports,
+  AUDITOR: PATHS.auditLog,
   CITIZEN: PATHS.useMobile,
 };
 

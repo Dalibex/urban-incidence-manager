@@ -1,7 +1,7 @@
 # 📊 Datasets and Measurements
 
-The sample data UrbanPulse loads for the demo and for the measurements, and the measurements taken
-with it.
+The sample data UrbanPulse loads for the demo and for the measurements, the measurements taken
+with it, and the open data of Málaga the backend keeps up to date.
 
 > [!NOTE]
 > **For** anyone who gives the demo or measures performance. The development dataset is in the
@@ -18,6 +18,7 @@ with it.
 
 - **[Demo Dataset](#-demo-dataset)**: the sample data of the demo, and how it is loaded.
 - **[Performance Dataset](#-performance-dataset)**: the large dataset for the measurements: what it generates and how to check it.
+- **[District and Neighbourhood Polygons](#-district-and-neighbourhood-polygons)**: the two files of the Málaga open data portal the backend keeps, with their source, licence, frequency and size.
 - **[Measurements](#-measurements)**: the query plans of the indexes, the load test of QA-1, the quality-attribute experiments, the metrics of the weather enrichment and the migration to numeric keys.
 
 ## 🎬 Demo Dataset
@@ -144,6 +145,52 @@ of them:
 - Draw new random values only as new columns of `perf_draw`, after the existing ones: a value drawn
   anywhere else, or in another order, changes every row that follows and the checksums with them.
 - Apart from `${perf_incidents}`, do not write `${` in the file.
+
+## 🧭 District and Neighbourhood Polygons
+
+The backend keeps a copy of two files of the Málaga open data portal in PostGIS, in the tables
+`boundary_file` and `boundary` (#350, [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)).
+#59 uses them for the district and neighbourhood of each incident; no report ever waits for the
+portal. Unlike the profiles above, they are real data, the same in every environment, and no
+profile turns them on: the backend downloads them by itself.
+
+| File | Source | Polygons | Size | Properties kept |
+| --- | --- | --- | --- | --- |
+| Districts | Dataset *Distrito Municipal* (`sistema-de-informacion-cartografica-distrito-municipal`), resource `da_cartografiaDistritoMunicipal-4326.geojson` | 11 | 560 KB | `NUMERO` and `NOMBRE` |
+| Neighbourhoods | Dataset *Barrio* (`sistema-de-informacion-cartografica-barrio`), resource `da_cartografiaBarrio-4326.geojson` | 419 | 1.8 MB | `NUMBARRIO` and `NOMBARRIO` |
+
+Both files are under `https://datosabiertos.malaga.eu/recursos/urbanismoEInfraestructura/planimetria/callejero/`,
+as GeoJSON in EPSG:4326 and UTF-8 (counted and measured on 2026-11-30; last changed by the portal on
+2026-10-08).
+
+- **Licence.** The portal labels both datasets CC BY 4.0, and the same entry links CC BY-SA 4.0. The
+  backend follows the stricter of the two: the apps credit "Ayuntamiento de Málaga,
+  datosabiertos.malaga.eu" where they show a district or a neighbourhood (#59), and the polygons are
+  never published.
+- **Frequency.** The backend checks each file at startup and then every hour, and downloads it only
+  when it has no copy or its last successful check is older than `OPEN_DATA_REFRESH_INTERVAL` (7 days,
+  [deployment guide](deployment.md#-configuration)). Each check is a `GET` with `If-None-Match`: a
+  `304`, or the same content under a new `ETag`, changes no polygon and only records the check.
+- **What changes in the copy.** The names are trimmed of the trailing spaces the portal adds, and
+  every geometry is stored as a two-dimensional `MultiPolygon`: the portal mixes `Polygon` and
+  `MultiPolygon` and adds a third coordinate. `ID_DISMUNI`, `ID_BARRIO` and `NOMCOMUNBAR` are not
+  kept.
+- **A file that is not used.** A download that fails, or a file that is not a `FeatureCollection` in
+  EPSG:4326 of closed `Polygon` or `MultiPolygon` features each with its number and name, or that has
+  fewer than half the polygons of the copy in use, never replaces it. The backend logs the cause as
+  `The district polygons ...` or `The neighbourhood polygons ...`, and tries again an hour later.
+- **Certificate.** The portal's certificate comes from the root of the FNMT, which the JDK does not
+  trust. The backend trusts it for this host alone (`backend/src/main/resources/tls/ac-raiz-fnmt-rcm.pem`,
+  valid until 2030-01-01); a portal that changes its certificate authority makes every check fail with a
+  certificate error in the log (`SunCertPathBuilderException`), and the copy in use stays.
+
+To see the copy in use:
+
+```sql
+SELECT f.kind, count(b.id) AS polygons, f.etag, f.last_modified, f.loaded_at, f.checked_at
+FROM boundary_file f LEFT JOIN boundary b ON b.boundary_file_id = f.id
+GROUP BY f.id ORDER BY f.kind;
+```
 
 ## 📏 Measurements
 
@@ -278,6 +325,34 @@ were added to each of its 100,000 incidents (200,000 entries) with an `INSERT ..
 `incident`, followed by `VACUUM ANALYZE audit_log`. Measured once each with the cache warm, on
 PostgreSQL 18.6 with PostGIS 3.6 in Docker on Linux (4 CPUs, 15 GB), on commit `284142a` plus this
 change, on 2026-11-05. The index takes 4.9 MB.
+
+#### Audit View
+
+`V28__identity_create_audit_entry_view.sql` (#355) adds the view `audit_entry`, which `GET /audit-entries`
+reads, and four indexes: `ix_audit_log_instant`, `ix_status_change_instant`, `ix_comment_created_at`
+and `ix_comment_incident_id`. The page is the query of the listing (newest first, the public id as
+the last criterion, an inner join with `users` for the actor) with `LIMIT 20`; the count is the one of
+the listing, without the join:
+
+| Filter | Page of 20 | Count | Plan |
+| --- | --- | --- | --- |
+| None | 936 ms (974 ms cold) | 245 ms | Parallel sequential scan of the four branches (measured before the information-request branch, the fifth), top-N sort; no index used |
+| `action=ASSIGN_INCIDENT` | 209 ms | 98 ms | Only the assignment branch and `audit_log` are read, the other branches are left out before they are read; sequential scan of 79,859 rows |
+| `incidentId` of one incident (8 entries) | 0.34 ms | 0.12 ms | Index scans: `ix_audit_log_target_id`, `uq_incident_public_id` with `ix_status_change_incident_id`, and `ix_comment_incident_id` |
+| One day of `from` and `to` (2,315 entries) | 41 ms | not measured | Bitmap scans of `ix_status_change_instant` and `ix_comment_created_at`, and a backward scan of `ix_audit_log_instant` |
+
+- The first two rows read every row they match before the sort: with no filter the page costs about
+  1 second on 717,049 entries. A narrow period or an `incidentId` makes it fast. Indexes on
+  `(instant DESC, public_id)` of the three tables did not change the plan of the unfiltered page
+  (914 ms), so they were not added. A faster unfiltered page needs another design, such as a
+  materialised table of entries, and only with an observed need.
+- Data: `perf` profile with the default volume, 100,000 incidents, 486,871 status changes, 30,178
+  comments, plus 200,000 `CLASSIFY_INCIDENT` entries (two per incident) added with an
+  `INSERT ... SELECT` over `incident`, as in *Classification Changes*, followed by `VACUUM ANALYZE`.
+  Total 717,049 entries.
+- Measured once each with the cache warm (`EXPLAIN (ANALYZE, BUFFERS)`), on PostgreSQL 18 with PostGIS
+  3.6 in Docker on Windows, on commit `24799a3` plus this change, on 2026-11-30. The migrations and
+  `R__perf_data.sql` ran with `psql` on an empty database, not through Flyway.
 
 #### Text Search
 

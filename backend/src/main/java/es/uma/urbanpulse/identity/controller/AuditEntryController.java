@@ -24,8 +24,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * {@code listAuditEntries}: the audit log screen of administrators (#41). The trail is append-only,
- * so this collection only has {@code GET}; entries are written by the operations they record.
+ * {@code listAuditEntries}: the audit log screen of administrators and auditors (#41, #355). The
+ * trail is append-only, so this collection only has {@code GET}; entries are written by the
+ * operations they record.
  */
 @RestController
 @RequestMapping("/api/v1/audit-entries")
@@ -38,9 +39,9 @@ class AuditEntryController {
     // Every query parameter of listAuditEntries in the contract; any other one is a 400. Only
     // action may repeat.
     private static final Set<String> LIST_PARAMETERS =
-            Set.of("page", "size", "sort", "from", "to", "actorId", "action");
+            Set.of("page", "size", "sort", "from", "to", "actorId", "action", "incidentId");
     private static final Set<String> SINGLE_PARAMETERS =
-            Set.of("page", "size", "sort", "from", "to", "actorId");
+            Set.of("page", "size", "sort", "from", "to", "actorId", "incidentId");
 
     private final AuditEntryQueryService auditEntries;
 
@@ -61,7 +62,8 @@ class AuditEntryController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                     OffsetDateTime to,
             @RequestParam(required = false) UUID actorId,
-            @RequestParam(required = false) List<AuditAction> action) {
+            @RequestParam(required = false) List<AuditAction> action,
+            @RequestParam(required = false) UUID incidentId) {
         QueryParameters.requireKnownAndFilled(parameters, LIST_PARAMETERS);
         QueryParameters.requireSingle(parameters, SINGLE_PARAMETERS);
         // Spring splits one value at its commas and turns an empty piece into null, so
@@ -74,7 +76,8 @@ class AuditEntryController {
                         storable("from", from),
                         storable("to", to),
                         actorId,
-                        action == null ? Set.of() : Set.copyOf(action));
+                        action == null ? Set.of() : Set.copyOf(action),
+                        incidentId);
         return auditEntries.list(filter, PageRequests.of(page, size, sort, SORTABLE, NEWEST_FIRST));
     }
 
