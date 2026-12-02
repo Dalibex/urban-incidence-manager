@@ -468,11 +468,11 @@ below about 280 pixels of map the page scrolls instead.
   filters, the search is not kept for the next time you open the map from the menu.
 - **Filters:** they are folded, so the map keeps the room. *Filters* opens and closes them, and
   says how many apply, for example *Filters (1)*; the search is not one of them. While folded, a
-  line next to it names them, the search included, with
-  *Clear filters*. The filters stay in the address, so a reload or a shared link keeps them.
-  *Reported in* sets the days in one click: *Today*, *Last 7 days* or *Last 30 days*, ending today
-  in Málaga; pressing the chosen one again removes the days. The inbox and the work queue have it
-  too.
+  line next to it names them, the search included, with *Clear filters*. Every *Clear filters* of
+  the map empties the search as well. The filters stay in the address, so a reload or a shared link
+  keeps them. *Reported in* sets the days in one click: *Today*, *Last 7 days* or *Last 30 days*,
+  ending today in Málaga; pressing the chosen one again removes the days. The inbox and the work
+  queue have it too.
 - **Summary:** at the side of the map (under it on a screen narrower than 800 pixels), the same
   incidents as the map, counted. It is read again with the map.
   - **What it shows:** how many there are, and then parts that each fold to their title: how many
