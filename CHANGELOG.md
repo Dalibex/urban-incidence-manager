@@ -47,6 +47,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - The web incident detail lets the operator assign a reopened incident to the same department, technician and team as before; *Assign the incident* stayed unavailable until something was changed (#383).
+- In the mobile app, choosing a place in the address search closes the keyboard, and *Send report* no longer waits for the GPS once you placed the pin by hand or with a chosen place (#492).
+- TalkBack reads the messages of the address search once (#492).
 
 ## [0.3.0] - 2026-11-28
 
