@@ -98,6 +98,16 @@ describe('audit log', () => {
     expect(rows[2]!.textContent).toContain('No longer exists');
   });
 
+  // #491: the table scrolls sideways in a narrow window, and a keyboard can only scroll it if the
+  // box takes the focus.
+  it('puts the table in a focusable region named by its caption', async () => {
+    renderAsAdmin(PATHS.auditLog);
+
+    const region = await screen.findByRole('region', { name: 'Audit entries, newest first' });
+    expect(region.tabIndex).toBe(0);
+    expect(within(region).getByRole('table')).toBeDefined();
+  });
+
   // #382: the changes read as the detail of an incident does, never as keys and ids.
   it('names the changed fields, the priority and the category of a classification', async () => {
     const LIGHTING = { id: '3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f', name: 'Street lighting' };
