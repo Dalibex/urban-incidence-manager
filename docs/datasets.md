@@ -326,6 +326,34 @@ were added to each of its 100,000 incidents (200,000 entries) with an `INSERT ..
 PostgreSQL 18.6 with PostGIS 3.6 in Docker on Linux (4 CPUs, 15 GB), on commit `284142a` plus this
 change, on 2026-11-05. The index takes 4.9 MB.
 
+#### Audit View
+
+`V28__identity_create_audit_entry_view.sql` (#355) adds the view `audit_entry`, which `GET /audit-entries`
+reads, and four indexes: `ix_audit_log_instant`, `ix_status_change_instant`, `ix_comment_created_at`
+and `ix_comment_incident_id`. The page is the query of the listing (newest first, the public id as
+the last criterion, an inner join with `users` for the actor) with `LIMIT 20`; the count is the one of
+the listing, without the join:
+
+| Filter | Page of 20 | Count | Plan |
+| --- | --- | --- | --- |
+| None | 936 ms (974 ms cold) | 245 ms | Parallel sequential scan of the four branches (measured before the information-request branch, the fifth), top-N sort; no index used |
+| `action=ASSIGN_INCIDENT` | 209 ms | 98 ms | Only the assignment branch and `audit_log` are read, the other branches are left out before they are read; sequential scan of 79,859 rows |
+| `incidentId` of one incident (8 entries) | 0.34 ms | 0.12 ms | Index scans: `ix_audit_log_target_id`, `uq_incident_public_id` with `ix_status_change_incident_id`, and `ix_comment_incident_id` |
+| One day of `from` and `to` (2,315 entries) | 41 ms | not measured | Bitmap scans of `ix_status_change_instant` and `ix_comment_created_at`, and a backward scan of `ix_audit_log_instant` |
+
+- The first two rows read every row they match before the sort: with no filter the page costs about
+  1 second on 717,049 entries. A narrow period or an `incidentId` makes it fast. Indexes on
+  `(instant DESC, public_id)` of the three tables did not change the plan of the unfiltered page
+  (914 ms), so they were not added. A faster unfiltered page needs another design, such as a
+  materialised table of entries, and only with an observed need.
+- Data: `perf` profile with the default volume, 100,000 incidents, 486,871 status changes, 30,178
+  comments, plus 200,000 `CLASSIFY_INCIDENT` entries (two per incident) added with an
+  `INSERT ... SELECT` over `incident`, as in *Classification Changes*, followed by `VACUUM ANALYZE`.
+  Total 717,049 entries.
+- Measured once each with the cache warm (`EXPLAIN (ANALYZE, BUFFERS)`), on PostgreSQL 18 with PostGIS
+  3.6 in Docker on Windows, on commit `24799a3` plus this change, on 2026-11-30. The migrations and
+  `R__perf_data.sql` ran with `psql` on an empty database, not through Flyway.
+
 #### Text Search
 
 `V21__incidents_index_text_search.sql` (#266) adds `ix_incident_title_search` and

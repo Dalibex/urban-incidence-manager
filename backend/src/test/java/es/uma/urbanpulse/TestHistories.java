@@ -5,10 +5,11 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Removes the history that a test wrote. The trigger of V17 refuses {@code DELETE} on {@code
- * status_change}, so the clean-up turns the triggers off for its own transaction only ({@code SET
- * LOCAL session_replication_role = replica}, which the superuser of the test database may do). It
- * also turns off the foreign keys of that transaction: delete the incidents after it, as before.
+ * Removes the history that a test wrote. The triggers of V17 and V28 refuse {@code DELETE} on
+ * {@code status_change} and {@code comment}, so the clean-up turns the triggers off for its own
+ * transaction only ({@code SET LOCAL session_replication_role = replica}, which the superuser of
+ * the test database may do). It also turns off the foreign keys of that transaction: delete the
+ * incidents after it, as before.
  */
 public final class TestHistories {
 
@@ -19,6 +20,16 @@ public final class TestHistories {
      * "incident_id = ?"}, with its arguments.
      */
     public static void delete(JdbcTemplate jdbc, String condition, Object... args) {
+        deleteFrom(jdbc, "status_change", condition, args);
+    }
+
+    /** The same for the entries of {@code comment}. */
+    public static void deleteComments(JdbcTemplate jdbc, String condition, Object... args) {
+        deleteFrom(jdbc, "comment", condition, args);
+    }
+
+    private static void deleteFrom(
+            JdbcTemplate jdbc, String table, String condition, Object... args) {
         jdbc.execute(
                 (ConnectionCallback<Void>)
                         connection -> {
@@ -27,7 +38,9 @@ public final class TestHistories {
                             try (var off = connection.createStatement();
                                     var delete =
                                             connection.prepareStatement(
-                                                    "DELETE FROM status_change WHERE "
+                                                    "DELETE FROM "
+                                                            + table
+                                                            + " WHERE "
                                                             + condition)) {
                                 off.execute("SET LOCAL session_replication_role = replica");
                                 for (int i = 0; i < args.length; i++) {

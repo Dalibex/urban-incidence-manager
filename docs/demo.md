@@ -17,7 +17,7 @@ it. The demo runs the same code as any other environment; only the `demo` profil
 
 ## 👥 Demo Data
 
-Five users, one per role, and fifteen incidents in Málaga reported by the citizen over the last two
+Six users, one per role, and fifteen incidents in Málaga reported by the citizen over the last two
 weeks, so that every status of the lifecycle has an example, each with a history allowed by
 [ADR-0020](adr/0020-incident-lifecycle-transitions.md).
 
@@ -28,10 +28,11 @@ weeks, so that every status of the lifecycle has an example, each with a history
 | `demo.technician@example.com` | Sergio Molina | `TECHNICIAN` |
 | `demo.admin@example.com` | Isabel Romero | `ADMINISTRATOR` |
 | `demo.analyst@example.com` | Diego Herrera | `ANALYST` |
+| `demo.auditor@example.com` | Irene Campos | `AUDITOR` |
 
 Every user signs in with the password in `DEMO_PASSWORD`. It is never written in the repository.
 
-The four staff users also need the second factor ([security guide](security.md#-second-factor)).
+The five staff users also need the second factor ([security guide](security.md#-second-factor)).
 Enrol them before the demo: sign in once with each one on the web, scan the QR code with an
 authenticator app on the presenter's phone (Google Authenticator, Microsoft Authenticator, Aegis…)
 and type the code it shows. From then on each sign-in asks for the current code of that account.
@@ -138,7 +139,7 @@ database without the demo dataset, gives the normal sign-in error.
 | 2 | Operator, web | Look at the inbox, then choose *Clear filters*. | It opens on the three `REPORTED` incidents, waiting for a review; without filters, the fifteen, newest first, with category, status and priority. | #46, #183 |
 | 3 | Operator, web | Open *Street light flickering on Calle Larios*. | An incident without category; address, neighbourhood and district are "not available", never empty or invented. | #46 |
 | 4 | Operator, web | Open *Leaking fountain in Plaza de la Constitución*. | The full history from the report to the reopening, with who made each change and the internal reasons (resolution notes, reopening). | #46 |
-| 5 | Citizen, phone | Sign in as `demo.citizen@example.com`. On the *New* tab, allow the location when the phone asks, write a title and a description, for example a bin knocked over on Calle Granada, and tap *Submit*. | Reporting from the phone with the device's position and accuracy; the app confirms with "Incident reported". | #43 |
+| 5 | Citizen, phone | Sign in as `demo.citizen@example.com`. On the *New* tab, allow the location when the phone asks, write a title and a description, for example a bin knocked over on Calle Granada, and tap *Send report*. | Reporting from the phone with the device's position and accuracy; the form confirms in place with "Report sent." | #43 |
 | 6 | Operator, web | Open *Inbox* again from the menu, not with the browser's reload, which signs you out, and open the new incident. | The report is first in the list, with its position; the address is "not available" until the context is resolved, and the report was accepted anyway. | #43, #46 |
 | 7 | Citizen, phone | Open *My reports*, then tap *Closed*. | It opens on *Open*, with the thirteen open incidents of the citizen and their status; *Closed* shows the other three, rejected or closed. | #45 |
 | 8 | Citizen, phone | On *Closed*, open *Loud music from a bar terrace*; then go back, tap *Open* and open *Leaking fountain in Plaza de la Constitución*. | The rejection reason, which the citizen sees; the history of the fountain without the internal resolution and reopening notes. | #45 |

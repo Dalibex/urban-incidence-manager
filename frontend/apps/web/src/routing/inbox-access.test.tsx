@@ -50,7 +50,7 @@ const SECTION_ROLES: Record<string, readonly Role[]> = {
   [PATHS.workQueue]: ['TECHNICIAN'],
   [PATHS.map]: ['MUNICIPAL_OPERATOR', 'ADMINISTRATOR', 'TECHNICIAN'],
   [PATHS.users]: ['ADMINISTRATOR'],
-  [PATHS.auditLog]: ['ADMINISTRATOR'],
+  [PATHS.auditLog]: ['ADMINISTRATOR', 'AUDITOR'],
   [PATHS.reports]: ['ANALYST', 'ADMINISTRATOR'],
 };
 
@@ -104,19 +104,21 @@ describe('incident inbox access (#127)', () => {
     expect(router.state.location.pathname).toBe(incidentPath(INCIDENT.id));
   });
 
-  // T5: the API would refuse them anyway; the web sends them to their own screen.
+  // T5: the API would refuse them anyway; the web says "No access" at the same address.
   it.each([
     ...OTHER_ROLES.map((role) => [role, PATHS.inbox] as const),
     ...ROLES_WITHOUT_DETAIL.map((role) => [role, incidentPath(INCIDENT.id)] as const),
-  ])('sends a %s from %s to their own screen', async (role, path) => {
+  ])('shows "No access" to a %s at %s, without loading the incident', async (role, path) => {
     const fetch = incidentsApi();
     const router = renderApp(path, { role, fetch });
 
-    await screen.findByRole('heading', { level: 1 });
+    expect(await screen.findByRole('heading', { level: 1, name: 'No access' })).toBeDefined();
     const { pathname, search } = router.state.location;
-    expect(pathname + search).toBe(landingPath(role));
-    // Their own screen may load its data (the work queue lists the technician's incidents, which
-    // the API scopes), but nothing of the incident they were sent away from.
+    expect(pathname + search).toBe(path);
+    expect(screen.getByRole('link', { name: 'Go to your home screen' }).getAttribute('href')).toBe(
+      landingPath(role),
+    );
+    // The screen of another role is not even requested.
     const requested = fetch.mock.calls.map(([request]) => new URL(request.url).pathname);
     expect(requested.filter((requestedPath) => requestedPath.includes(INCIDENT.id))).toEqual([]);
   });

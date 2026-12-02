@@ -8,6 +8,7 @@ import es.uma.urbanpulse.shared.web.MalformedRequestException;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class AuditEntryFilterTest {
@@ -17,7 +18,7 @@ class AuditEntryFilterTest {
 
     @Test
     void acceptsARangeWhoseStartIsBeforeItsEnd() {
-        var filter = new AuditEntryFilter(NOV_1, NOV_2, null, Set.of());
+        var filter = new AuditEntryFilter(NOV_1, NOV_2, null, Set.of(), null);
 
         assertThat(filter.from()).isEqualTo(NOV_1);
         assertThat(filter.to()).isEqualTo(NOV_2);
@@ -25,30 +26,39 @@ class AuditEntryFilterTest {
 
     @Test
     void acceptsAnOpenRange() {
-        assertThat(new AuditEntryFilter(NOV_1, null, null, Set.of()).to()).isNull();
-        assertThat(new AuditEntryFilter(null, NOV_2, null, Set.of()).from()).isNull();
+        assertThat(new AuditEntryFilter(NOV_1, null, null, Set.of(), null).to()).isNull();
+        assertThat(new AuditEntryFilter(null, NOV_2, null, Set.of(), null).from()).isNull();
     }
 
     // The range excludes `to`, so equal ends would select nothing: a mistake, not a filter.
     @Test
     void rejectsARangeWhoseStartIsItsEnd() {
-        assertThatThrownBy(() -> new AuditEntryFilter(NOV_1, NOV_1, null, Set.of()))
+        assertThatThrownBy(() -> new AuditEntryFilter(NOV_1, NOV_1, null, Set.of(), null))
                 .isInstanceOf(MalformedRequestException.class);
     }
 
     @Test
     void rejectsARangeWhoseStartIsAfterItsEnd() {
-        assertThatThrownBy(() -> new AuditEntryFilter(NOV_2, NOV_1, null, Set.of()))
+        assertThatThrownBy(() -> new AuditEntryFilter(NOV_2, NOV_1, null, Set.of(), null))
                 .isInstanceOf(MalformedRequestException.class);
     }
 
     @Test
     void keepsACopyOfTheActions() {
         var actions = new HashSet<>(Set.of(AuditAction.CREATE_USER));
-        var filter = new AuditEntryFilter(null, null, null, actions);
+        var filter = new AuditEntryFilter(null, null, null, actions, null);
 
         actions.add(AuditAction.CHANGE_ROLE);
 
         assertThat(filter.actions()).containsExactly(AuditAction.CREATE_USER);
+    }
+
+    @Test
+    void keepsTheIncidentIdAndAllowsNone() {
+        var incidentId = UUID.randomUUID();
+
+        assertThat(new AuditEntryFilter(null, null, null, Set.of(), incidentId).incidentId())
+                .isEqualTo(incidentId);
+        assertThat(new AuditEntryFilter(null, null, null, Set.of(), null).incidentId()).isNull();
     }
 }

@@ -1,7 +1,8 @@
 import type { AuditEntryListQuery } from '@urbanpulse/api-client';
 import { startOfDay } from '@urbanpulse/ui';
 
-import { isDay, nextDay } from '../incidents/filters/incident-filters';
+import { addDays, isDay, nextDay } from '../incidents/filters/incident-filters';
+import { DEFAULT_PERIOD_DAYS } from '../reports/report-period';
 import { AUDIT_ACTIONS, isAuditAction, type AuditAction } from './audit-labels';
 
 /**
@@ -13,6 +14,8 @@ export interface AuditFilters {
   /** Any of these actions, in the order of `AUDIT_ACTIONS` and never empty. */
   action?: readonly AuditAction[];
   actorId?: string;
+  /** Only the entries about this incident, kept by id like the actor. */
+  incidentId?: string;
   /** First day, `YYYY-MM-DD`, included. */
   from?: string;
   /** Last day, `YYYY-MM-DD`, included. */
@@ -22,7 +25,7 @@ export interface AuditFilters {
 type AuditFilterName = keyof AuditFilters;
 
 /** Every filter; also the names of the URL parameters. */
-const FILTER_NAMES: readonly AuditFilterName[] = ['action', 'actorId', 'from', 'to'];
+const FILTER_NAMES: readonly AuditFilterName[] = ['action', 'actorId', 'incidentId', 'from', 'to'];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35,6 +38,7 @@ export function filtersFrom(params: URLSearchParams): AuditFilters {
   const filters: AuditFilters = {
     action: actionsFrom(params.getAll('action').filter(isAuditAction)),
     actorId: params.getAll('actorId').find((value) => UUID.test(value)),
+    incidentId: params.getAll('incidentId').find((value) => UUID.test(value)),
     from: params.getAll('from').find(isDay),
     to: params.getAll('to').find(isDay),
   };
@@ -44,6 +48,18 @@ export function filtersFrom(params: URLSearchParams): AuditFilters {
     delete filters.to;
   }
   return withoutEmpty(filters);
+}
+
+/**
+ * The filters with the default period when they set no day: the last `DEFAULT_PERIOD_DAYS` days
+ * ending on `today` (a day in Málaga, `YYYY-MM-DD`). Setting any day replaces the default, and an
+ * incident shows its whole history.
+ */
+export function withDefaultPeriod(filters: AuditFilters, today: string): AuditFilters {
+  if (filters.from || filters.to || filters.incidentId) {
+    return filters;
+  }
+  return { ...filters, from: addDays(today, 1 - DEFAULT_PERIOD_DAYS), to: today };
 }
 
 /** The address of the filters: `params` with its filter parameters replaced by `filters`. */
@@ -70,10 +86,11 @@ export function actionsFrom(actions: readonly AuditAction[]): readonly AuditActi
 
 /** The filters as the query of `listAuditEntries`; the days become the instants they start at. */
 export function toListQuery(filters: AuditFilters): AuditEntryListQuery {
-  const { action, actorId, from, to } = filters;
+  const { action, actorId, incidentId, from, to } = filters;
   return {
     ...(action && { action: [...action] }),
     ...(actorId && { actorId }),
+    ...(incidentId && { incidentId }),
     ...(from && { from: startOfDay(from) }),
     // The API excludes `to`, so the last day ends where the next one starts.
     ...(to && { to: startOfDay(nextDay(to)) }),

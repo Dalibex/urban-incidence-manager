@@ -7,10 +7,15 @@ import {
   type components,
 } from '@urbanpulse/api-client';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
-import { SKELETON_DELAY_MS } from '@urbanpulse/ui';
+import { formatInstant, SKELETON_DELAY_MS, statusColor } from '@urbanpulse/ui';
 import type { ComponentProps } from 'react';
+import { AccessibilityInfo } from 'react-native';
 
-import { PENDING_POLL_CHECKS, PENDING_POLL_INTERVAL_MS } from '../incidents/incident-queries';
+import {
+  incidentKeys,
+  PENDING_POLL_CHECKS,
+  PENDING_POLL_INTERVAL_MS,
+} from '../incidents/incident-queries';
 import { failed, ok, onePage, renderWithQueries } from '../test-utils';
 import { IncidentDetailScreen } from './IncidentDetailScreen';
 
@@ -135,6 +140,29 @@ describe('IncidentDetailScreen', () => {
     expect(within(timeline).getByText('Which lamp post is it? Send its number.')).toBeOnTheScreen();
     expect(within(timeline).getByText('Reason')).toBeOnTheScreen();
     expect(within(timeline).getByText('It is the same as another report.')).toBeOnTheScreen();
+  });
+
+  // The same mark as the status above, so a status looks alike wherever it is shown.
+  it('marks each entry with the icon and colour of its status, hidden from screen readers and scaled with the text', async () => {
+    mockedListStatusChanges.mockResolvedValue(
+      ok(onePage([change('1', null, 'REPORTED'), change('2', 'REPORTED', 'VALIDATED')])),
+    );
+    await renderScreen();
+
+    const timeline = await screen.findByTestId('history-timeline');
+    const [reported, validated] = within(timeline).getAllByTestId('history-entry-icon');
+    expect(reported).toHaveStyle({ color: statusColor('REPORTED') });
+    expect(validated).toHaveStyle({ color: statusColor('VALIDATED') });
+    // Feather draws each icon as one glyph: the badge of the validated report draws the same one.
+    const glyph = (icon: { props: Record<string, unknown> }) => String(icon.props.children);
+    expect(glyph(validated)).toBe(glyph(screen.getByTestId('status-badge-icon')));
+    expect(glyph(reported)).not.toBe(glyph(validated));
+    for (const icon of [reported, validated]) {
+      expect(icon).toHaveProp('accessible', false);
+      expect(icon).toHaveProp('importantForAccessibility', 'no');
+      // Icons do not follow the system text size by default; this one stays the size of its title.
+      expect(icon).toHaveProp('allowFontScaling', true);
+    }
   });
 
   it("shows the city council instead of a person, and the report as the citizen's (#170 T2)", async () => {
@@ -320,7 +348,7 @@ describe('IncidentDetailScreen', () => {
       await advance(PENDING_POLL_INTERVAL_MS);
 
       expect(
-        screen.getByText('The report could not be refreshed. This is the last version loaded.'),
+        screen.getByText(/UrbanPulse cannot be reached. This is the report as loaded on/),
       ).toBeOnTheScreen();
       // It no longer reads the report, so it does not say the address is on its way.
       expect(screen.getByText(NOT_ARRIVED)).toBeOnTheScreen();
@@ -335,9 +363,39 @@ describe('IncidentDetailScreen', () => {
     mockedGetIncident.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
     await renderScreen();
 
-    expect(await screen.findByText(/This report was not found/)).toBeOnTheScreen();
+    expect(await screen.findByText('This report was not found')).toBeOnTheScreen();
     expect(screen.queryByText('Street light off')).not.toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
+  });
+
+  it('goes back to the list from the not found message', async () => {
+    mockedGetIncident.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
+    const navigation = { navigate: jest.fn(), popTo: jest.fn() };
+    await renderScreen(navigation as never);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Back to my reports' }));
+
+    expect(navigation.popTo).toHaveBeenCalledWith('ReportList');
+  });
+
+  it('announces that the report was not found, on opening and after a refresh', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    mockedGetIncident.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
+    const queryClient = await renderScreen();
+    await screen.findByText('This report was not found');
+    expect(announce).toHaveBeenCalledWith('This report was not found');
+
+    // A report that was there and is gone: the empty state replaces it.
+    announce.mockClear();
+    mockedGetIncident.mockResolvedValue(ok(INCIDENT));
+    await queryClient.invalidateQueries();
+    await screen.findByText('Street light off');
+    mockedGetIncident.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
+    await queryClient.invalidateQueries();
+    await screen.findByText('This report was not found');
+
+    expect(announce).toHaveBeenCalledWith('This report was not found');
+    announce.mockRestore();
   });
 
   // #174
@@ -384,8 +442,93 @@ describe('IncidentDetailScreen', () => {
 
     await queryClient.invalidateQueries();
 
-    expect(await screen.findByText(/could not be refreshed/)).toBeOnTheScreen();
+    expect(await screen.findByText(/UrbanPulse cannot be reached/)).toBeOnTheScreen();
     expect(screen.getByText('Street light off')).toBeOnTheScreen();
+  });
+
+  describe('when a refresh fails with the report on screen', () => {
+    const LOADED_AT = Date.parse('2026-11-02T09:00:00Z');
+    const A_DAY_LATER = LOADED_AT + 24 * 60 * 60 * 1000;
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([
+      [
+        'the network is down',
+        failed<never>({ kind: 'network' }),
+        'UrbanPulse cannot be reached. This is the report as loaded on',
+      ],
+      [
+        'the server fails',
+        failed<never>({ kind: 'problem', status: 500, code: undefined }),
+        'The report could not be refreshed. This is the version loaded on',
+      ],
+    ])('says when the report was loaded if %s', async (_case, failure, start) => {
+      jest.spyOn(Date, 'now').mockReturnValue(LOADED_AT);
+      const queryClient = await renderScreen();
+      await screen.findByText('Street light off');
+      jest.spyOn(Date, 'now').mockReturnValue(A_DAY_LATER);
+      mockedGetIncident.mockResolvedValue(failure);
+
+      await queryClient.invalidateQueries();
+
+      const when = formatInstant(new Date(LOADED_AT).toISOString());
+      expect(await screen.findByText(`${start} ${when}.`)).toBeOnTheScreen();
+      expect(screen.getByText('Street light off')).toBeOnTheScreen();
+    });
+
+    it('gives the time of the history that failed, not that of the fresher report', async () => {
+      jest.spyOn(Date, 'now').mockReturnValue(LOADED_AT);
+      const queryClient = await renderScreen();
+      await screen.findByText('Street light off');
+      await screen.findByText('History');
+      // The report is read again a day later and the history is not.
+      jest.spyOn(Date, 'now').mockReturnValue(A_DAY_LATER);
+      mockedListStatusChanges.mockResolvedValue(
+        failed({ kind: 'problem', status: 500, code: undefined }),
+      );
+
+      await queryClient.invalidateQueries();
+
+      const historyTime = formatInstant(new Date(LOADED_AT).toISOString());
+      expect(
+        await screen.findByText(
+          `The report could not be refreshed. This is the version loaded on ${historyTime}.`,
+        ),
+      ).toBeOnTheScreen();
+    });
+
+    it('gives the oldest time of the parts that failed, and says the network is down if one says so', async () => {
+      const A_HOUR_LATER = LOADED_AT + 60 * 60 * 1000;
+      jest.spyOn(Date, 'now').mockReturnValue(LOADED_AT);
+      const queryClient = await renderScreen();
+      await screen.findByText('History');
+      // The report is read again an hour later; the history keeps its first time.
+      jest.spyOn(Date, 'now').mockReturnValue(A_HOUR_LATER);
+      await queryClient.invalidateQueries({ queryKey: incidentKeys.detail('a'), exact: true });
+      jest.spyOn(Date, 'now').mockReturnValue(A_DAY_LATER);
+      mockedGetIncident.mockResolvedValue(
+        failed({ kind: 'problem', status: 500, code: undefined }),
+      );
+      mockedListStatusChanges.mockResolvedValue(failed({ kind: 'network' }));
+
+      await queryClient.invalidateQueries();
+
+      const oldest = formatInstant(new Date(LOADED_AT).toISOString());
+      expect(
+        await screen.findByText(
+          `UrbanPulse cannot be reached. This is the report as loaded on ${oldest}.`,
+        ),
+      ).toBeOnTheScreen();
+    });
+  });
+
+  it('draws the shape of the history while it loads, not a spinner', async () => {
+    mockedListStatusChanges.mockReturnValue(new Promise(() => undefined));
+    await renderScreen();
+
+    await screen.findByText('Street light off');
+    expect(screen.getByRole('progressbar', { name: 'Loading the history' })).toBeOnTheScreen();
   });
 
   it('offers to add photos while the report waits for review (#193)', async () => {
@@ -492,9 +635,23 @@ describe('IncidentDetailScreen', () => {
 
     await queryClient.invalidateQueries();
 
-    expect(await screen.findByText(/could not be refreshed/)).toBeOnTheScreen();
+    expect(await screen.findByText(/UrbanPulse cannot be reached/)).toBeOnTheScreen();
     expect(screen.getByLabelText('Photo 1 of 1')).toBeOnTheScreen();
     expect(screen.queryByText(/The photos could not be loaded/)).not.toBeOnTheScreen();
+  });
+
+  it('replaces "Try again" with the loading of the photo while it loads again, with one request', async () => {
+    mockedListAttachments.mockResolvedValue(ok([photo('p1')]));
+    mockedGetContent.mockResolvedValue(failed({ kind: 'problem', status: 500, code: undefined }));
+    await renderScreen();
+    await screen.findByText('This photo could not be loaded.');
+    mockedGetContent.mockClear().mockReturnValue(new Promise(() => undefined));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByLabelText('Loading photo 1 of 1')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeOnTheScreen();
+    expect(mockedGetContent).toHaveBeenCalledTimes(1);
   });
 
   it('loads again a photo that failed when the citizen pulls to refresh', async () => {

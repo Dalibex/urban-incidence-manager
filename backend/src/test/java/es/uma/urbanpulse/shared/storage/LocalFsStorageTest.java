@@ -129,4 +129,53 @@ class LocalFsStorageTest {
 
         assertThatThrownBy(() -> storage.put(PHOTO)).isInstanceOf(StorageException.class);
     }
+
+    @Test
+    void storesUnderAGivenKeyForTheCopyProcess() {
+        var storage = storage();
+        var key = UUID.randomUUID().toString();
+
+        storage.put(key, PHOTO);
+
+        assertThat(storage.get(key)).isEqualTo(PHOTO);
+    }
+
+    @Test
+    void neverReplacesTheContentOfAKey() {
+        var storage = storage();
+        var key = storage.put(PHOTO);
+
+        assertThatThrownBy(() -> storage.put(key, "other".getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOf(StorageException.class);
+        assertThat(storage.get(key)).isEqualTo(PHOTO);
+    }
+
+    @Test
+    void refusesToStoreUnderAKeyItCouldNotHaveGenerated() {
+        var storage = storage();
+
+        for (var key : new String[] {"../outside.txt", "outside.txt", "", "a/b"}) {
+            assertThatThrownBy(() -> storage.put(key, PHOTO))
+                    .as("put(%s)", key)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void listsOnlyTheFilesNamedByAKey() throws IOException {
+        var storage = storage();
+        var key = storage.put(PHOTO);
+        Files.writeString(basePath.resolve("notes.txt"), "not a key");
+        Files.writeString(basePath.resolve("." + UUID.randomUUID() + ".partial"), "cut halfway");
+
+        var listed = storage.list();
+
+        assertThat(listed).extracting(StoredFile::key).containsExactly(key);
+        assertThat(listed.getFirst().storedAt()).isNotNull();
+    }
+
+    @Test
+    void listsNothingBeforeTheFirstFile() {
+        assertThat(new LocalFsStorage(basePath.resolve("evidence")).list()).isEmpty();
+    }
 }

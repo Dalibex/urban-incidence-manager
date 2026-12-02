@@ -4,6 +4,7 @@ import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.identity.service.AccountSecurityProperties.AttemptLimit;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +56,17 @@ public record MfaProperties(
         }
         if (requiredRoles.isEmpty()) {
             log.warn("MFA_REQUIRED_ROLES is empty: no sign-in asks for a second factor");
+        } else {
+            var missing =
+                    EnumSet.complementOf(EnumSet.copyOf(requiredRoles)).stream()
+                            .filter(role -> role != Role.CITIZEN)
+                            .toList();
+            if (!missing.isEmpty()) {
+                log.warn(
+                        "MFA_REQUIRED_ROLES leaves out {}: these staff roles sign in without a"
+                                + " second factor",
+                        missing);
+            }
         }
         decodeKey(encryptionKey);
         if (issuer == null || issuer.isBlank()) {

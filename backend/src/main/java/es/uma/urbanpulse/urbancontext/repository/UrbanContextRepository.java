@@ -22,7 +22,7 @@ public interface UrbanContextRepository extends JpaRepository<UrbanContext, Long
     @Query(
             """
             SELECT new es.uma.urbanpulse.urbancontext.repository.PendingContext(
-                c.id, l.coordinates, i.reportedAt)
+                c.id, l.coordinates, i.reportedAt, i.publicId)
             FROM UrbanContext c JOIN c.incident i JOIN i.location l
             WHERE c.status = es.uma.urbanpulse.urbancontext.entity.UrbanContextStatus.PENDING
             ORDER BY i.reportedAt, c.id
