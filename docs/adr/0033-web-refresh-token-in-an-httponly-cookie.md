@@ -31,8 +31,10 @@ The constraints:
 - The API disables Spring's CSRF protection because no credential travels in a cookie
   ([security guide](../security.md#-csrf)); a cookie that carries a credential reopens CSRF for
   the endpoints that read it.
-- The demo on a LAN runs over plain HTTP ([deployment guide](../deployment.md)): a browser does not
-  store a `Secure` cookie there, nor does it run the page in a secure context.
+- The whole deployment runs over plain HTTP until HTTPS is set up (ADR-0017,
+  [deployment guide](../deployment.md)), the demo LAN included: a browser does not store a `Secure`
+  cookie there, and does not run the page in a secure context either. Only development on
+  `localhost` is a secure context today.
 - The services of the target architecture (#327, ADR-0026 planned in #330) validate the users'
   access tokens. Whatever ADR-0026 decides is about the access token, which does not change here:
   the refresh token only reaches the session endpoints of `identity`, and this ADR follows ADR-0026
@@ -87,8 +89,9 @@ rotation, revocation and the reuse detection.
   token. Inside a tab, concurrent requests still share one refresh, as today.
 - **Plain HTTP outside `localhost`:** the web app only asks for the cookie in a secure context
   (`window.isSecureContext`: HTTPS, or `localhost`). Elsewhere it asks for `BODY` and keeps the
-  token in memory, so the LAN demo behaves as before this ADR: a reload asks for sign-in again.
-  The API never sets the cookie without `Secure`. HTTPS for the deployment is still ADR-0017's.
+  token in memory, so the deployment behaves as before this ADR until it gets HTTPS: a reload asks
+  for sign-in again. The API never sets the cookie without `Secure`. HTTPS for the deployment is
+  still ADR-0017's.
 
 ## Considered Options
 
@@ -127,7 +130,8 @@ rotation, revocation and the reuse detection.
     now for every tab of the browser at once.
   - A browser that blocks cookies keeps working in the open tab, and on reload it asks for sign-in
     again, as before.
-  - On plain HTTP outside `localhost` the web app keeps the behaviour of memory only.
+  - On plain HTTP outside `localhost` the web app keeps the behaviour of memory only. That is the
+    whole deployment today, so its users only get the cookie once it has HTTPS.
   - Static analysis still flags the disabled CSRF protection. Its row in the security guide says
     today that no credential travels in a cookie; #310 changes its reason to the `Origin` check
     and `SameSite=Strict`.
@@ -137,9 +141,13 @@ rotation, revocation and the reuse detection.
 
 - **Metric:** sign-ins of a staff member in a working day of the web app, and refresh tokens that
   reach the page.
-- **Threshold:** one sign-in per `REFRESH_TOKEN_TTL` while the browser keeps the cookie, whatever
-  the reloads and tabs; 0 refresh tokens in any response body of the web app, and 0 refreshes
-  with the cookie accepted from a foreign `Origin` (`SessionCookieIT`, `session.test.ts`).
+- **Threshold:** in a secure context (HTTPS, or `localhost` in development and the tests), one
+  sign-in per `REFRESH_TOKEN_TTL` while the browser keeps the cookie, whatever the reloads and
+  tabs, and 0 refresh tokens in any response body of the web app; anywhere, 0 refreshes with the
+  cookie accepted from a foreign `Origin` (`SessionCookieIT`, `session.test.ts`). On plain HTTP the
+  web app asks for the body on purpose, so the first two are measured in the deployment only once
+  it has HTTPS.
+
 - **Review:** when ADR-0026 (#330) is accepted, to check that the services follow it, and
   when the deployment gets HTTPS (ADR-0017).
 
