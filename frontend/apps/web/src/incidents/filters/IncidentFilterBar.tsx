@@ -132,6 +132,7 @@ export function IncidentFilterBar({ filters, onChange, firstFilterRef }: Inciden
         query={districts}
         ids={filters.district ?? []}
         normalize={namesFrom}
+        nameUnknown={(names) => [...names]}
         onChange={(district) => set({ district })}
       />
 
@@ -256,7 +257,16 @@ interface OptionsFieldProps {
   ids: readonly string[];
   /** The chosen values as the address keeps them; the ids of the API by default. */
   normalize?: (ids: readonly string[]) => readonly string[] | undefined;
+  /**
+   * The labels of the chosen ids that are not among the options; *Unknown category* by default.
+   * A district needs no list to be named: its id is its name, as in the map's summary.
+   */
+  nameUnknown?: (ids: readonly string[], noun: string) => string[];
   onChange: (ids: readonly string[] | undefined) => void;
+}
+
+function unknownLabelsOf(ids: readonly string[], noun: string): string[] {
+  return unknownNames(ids.length, noun);
 }
 
 /**
@@ -272,12 +282,13 @@ function OptionsField({
   query,
   ids,
   normalize = idsFrom,
+  nameUnknown = unknownLabelsOf,
   onChange,
 }: OptionsFieldProps) {
   const options = query.data ?? [];
   const noun = label.toLowerCase();
   const unknown = ids.filter((id) => !options.some((option) => option.id === id));
-  const unknownLabels = unknownNames(unknown.length, noun);
+  const unknownLabels = nameUnknown(unknown, noun);
   const choices = [
     ...options.map((option) => ({
       id: option.id,

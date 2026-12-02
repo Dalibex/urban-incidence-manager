@@ -391,14 +391,22 @@ describe('IncidentFilterBar', () => {
       expect(screen.getByRole('button', { name: 'District: 2 districts' })).toBeDefined();
     });
 
-    it('shows a district of an old link that is not loaded as unknown, and unchecking removes it', async () => {
+    it('names a district of an old link that is not loaded by its own name, and unchecking removes it', async () => {
       const changes = renderBar({ district: ['CENTRO', 'Centro'] });
       await optionsLoaded();
 
       const list = await openOptions('District');
-      await userEvent.click(list.getByRole('checkbox', { name: 'Unknown district' }));
+      expect(list.queryByRole('checkbox', { name: /Unknown district/ })).toBeNull();
+      await userEvent.click(list.getByRole('checkbox', { name: 'Centro' }));
 
       expect(changes).toHaveBeenLastCalledWith({ district: ['CENTRO'] });
+    });
+
+    it('names a single district that is not loaded in the summary of the field', async () => {
+      renderBar({ district: ['BAILEN-MIRAFLORES OLD'] });
+      await optionsLoaded();
+
+      expect(screen.getByRole('button', { name: 'District: BAILEN-MIRAFLORES OLD' })).toBeDefined();
     });
 
     it('says "All districts" while the boundaries are not loaded yet, with nothing to choose', async () => {
