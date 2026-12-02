@@ -1164,7 +1164,9 @@ export interface paths {
          *     a missing percentile is an empty cell, decimals use a dot, lines end in CRLF, the encoding is
          *     UTF-8 with a BOM, and a text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage
          *     return is escaped with a leading `'`. Status and priority groups use the values of the API
-         *     (`IN_PROGRESS`), not the labels of a screen.
+         *     (`IN_PROGRESS`), not the labels of a screen. The last column, `source`, holds the
+         *     `attribution` of the row's `source` (empty when it has none), so the credit the licence of
+         *     the districts asks for stays with each row of the file.
          *
          *     Roles: `ANALYST`, `ADMINISTRATOR`.
          */
@@ -2215,6 +2217,8 @@ export interface components {
              * @example 40.25
              */
             resolutionHoursP95: number | null;
+            /** @description Where the name of the group comes from, when its licence asks to credit it wherever it is shown: the districts of the Málaga open data portal (#59). A client that shows the report shows its `attribution`, linked to `url`. `null` for the other groupings and for the group that is not available. */
+            source: components["schemas"]["ContextSource"] | null;
         };
         /** @description An operational report. Status and priority go in their declared order and the others alphabetically. It is not paginated: the groups are few by nature. */
         IncidentReportResponse: {
@@ -4129,9 +4133,9 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IncidentReportResponse"];
                     /**
-                     * @example group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95
-                     *     Street lighting,12,5,6,1,18.5,40.25
-                     *     Not available,3,3,0,0,,
+                     * @example group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95,source
+                     *     CENTRO,12,5,6,1,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
+                     *     Not available,3,3,0,0,,,
                      */
                     "text/csv": string;
                 };

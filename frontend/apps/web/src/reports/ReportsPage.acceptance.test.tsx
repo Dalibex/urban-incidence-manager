@@ -29,6 +29,7 @@ const ROWS = {
       rejected: 0,
       resolutionHoursP50: null,
       resolutionHoursP95: null,
+      source: null,
     },
     {
       group: 'CLOSED',
@@ -38,6 +39,7 @@ const ROWS = {
       rejected: 0,
       resolutionHoursP50: 20,
       resolutionHoursP95: 38.25,
+      source: null,
     },
   ],
 };
@@ -170,6 +172,7 @@ describe('reports screen', () => {
               rejected: 0,
               resolutionHoursP50: null,
               resolutionHoursP95: null,
+              source: null,
             },
           ],
         }),
@@ -177,6 +180,46 @@ describe('reports screen', () => {
     openReports(api, 'ANALYST');
 
     expect(await screen.findByRole('rowheader', { name: 'Not available' })).toBeDefined();
+  });
+
+  // #59: the licence of the districts asks for its credit wherever they are shown.
+  it('credits the source of the districts once under the table, linked to it', async () => {
+    const source = {
+      name: 'Open Data Málaga',
+      attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
+      url: 'https://datosabiertos.malaga.eu/',
+    };
+    const district = (group: string | null, credit: typeof source | null) => ({
+      group,
+      total: 1,
+      open: 1,
+      closed: 0,
+      rejected: 0,
+      resolutionHoursP50: null,
+      resolutionHoursP95: null,
+      source: credit,
+    });
+    const api = reportsApi({
+      report: () =>
+        json(200, {
+          rows: [district('CENTRO', source), district('ESTE', source), district(null, null)],
+        }),
+    });
+    openReports(api, 'ANALYST');
+
+    const link = await screen.findByRole('link', {
+      name: /^Ayuntamiento de Málaga, datosabiertos\.malaga\.eu/,
+    });
+    expect(link.getAttribute('href')).toBe('https://datosabiertos.malaga.eu/');
+    expect(screen.getAllByRole('link', { name: /datosabiertos/ })).toHaveLength(1);
+  });
+
+  it('credits no source when no group has one', async () => {
+    const api = reportsApi({ report: () => json(200, ROWS) });
+    openReports(api, 'ANALYST');
+
+    await screen.findByRole('table');
+    expect(screen.queryByText(/^Source:/)).toBeNull();
   });
 
   // T15: a 5xx, retried by the app, then shown with a retry that works.

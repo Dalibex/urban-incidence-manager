@@ -693,7 +693,10 @@ with the status they have now, and never shows who reported them or where exactl
    hours* count only the closed incidents; a dash means that none of the group is closed.
 3. *Not available* gathers the incidents without that information: no category, no priority yet,
    no active assignment to a department, or no district: outside Málaga, or reported before the
-   backend loaded the boundaries of the districts and not resolved yet (#59).
+   backend loaded the boundaries of the districts and not resolved yet (#59). Grouped by district,
+   the screen credits *Ayuntamiento de Málaga, datosabiertos.malaga.eu* under the table, as the
+   licence of the boundaries asks, and the file has it in its last column, `source`, on each
+   district.
 4. *Download CSV* saves the report on the screen as a file, with the same rows. The file
    separates its columns with commas and writes decimals with a dot. A spreadsheet in Spanish
    separates columns with semicolons, so opening the file with a double click puts each whole
