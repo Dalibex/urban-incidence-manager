@@ -108,9 +108,4 @@ public class Report {
     public Optional<IdempotencyKey> idempotencyKey() {
         return Optional.ofNullable(idempotencyKey);
     }
-
-    /** Whether this citizen sent it. */
-    public boolean isSentBy(UUID citizenId) {
-        return reporter.getPublicId().equals(citizenId);
-    }
 }

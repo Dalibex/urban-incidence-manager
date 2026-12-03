@@ -75,8 +75,7 @@ class IncidentController {
                             IncidentFilterParameters.SINGLE_NAMES.stream())
                     .collect(Collectors.toUnmodifiableSet());
 
-    // Every query parameter of listIncidentStatusChanges and listIncidentReports; any other one is
-    // a
+    // Every query parameter of listIncidentStatusChanges and listIncidentReports; any other is a
     // 400. None may repeat. There is no sort: each one has one order.
     private static final Set<String> HISTORY_PARAMETERS = Set.of("page", "size");
 

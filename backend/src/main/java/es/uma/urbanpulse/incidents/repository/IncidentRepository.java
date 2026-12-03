@@ -60,8 +60,9 @@ public interface IncidentRepository
     Optional<Incident> findLockedByPublicId(UUID publicId);
 
     /**
-     * Locks the incident row until the transaction ends, by its key: a merge locks both incidents
-     * in the order of their keys, so two merges in opposite directions cannot deadlock (ADR-0029).
+     * Locks the incident row until the transaction ends, by its key, as {@link
+     * #findLockedByPublicId}: a photo added to a citizen's report locks the incident the report
+     * belongs to now (ADR-0029).
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from Incident i where i.id = :id")
