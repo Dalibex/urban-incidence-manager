@@ -117,17 +117,28 @@ export function buildTimeline(
   );
 }
 
+/**
+ * What the staff history of the incident a merge joined says (ADR-0029, #338). Its entry keeps the
+ * status, so its pair can be the same as an information request's or a reassignment's; it is told
+ * apart because it is the only entry the citizen does not see.
+ */
+export const REPORTS_MERGED_LABEL = 'Reports of another incident merged in';
+
 function statusEntry(change: TimelineStatusChange): StatusTimelineEntry {
+  const internal = change.visibleToCitizen === false;
   return {
     kind: 'status',
     key: `status-${change.id}`,
     instant: change.instant,
-    title: historyEventLabel(change.previousStatus, change.newStatus),
+    title:
+      internal && change.previousStatus === change.newStatus
+        ? REPORTS_MERGED_LABEL
+        : historyEventLabel(change.previousStatus, change.newStatus),
     previousStatus: change.previousStatus,
     status: change.newStatus,
     actor: change.actor ?? null,
     reason: change.reason,
-    internal: change.visibleToCitizen === false,
+    internal,
   };
 }
 

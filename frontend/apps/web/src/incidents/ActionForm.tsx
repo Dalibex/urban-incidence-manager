@@ -1,6 +1,6 @@
 import type { components, FieldError, FormResult } from '@urbanpulse/api-client';
 import type { ButtonVariant } from '@urbanpulse/ui';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -82,6 +82,11 @@ interface ActionFormProps extends ActionCallbacks {
   done: string;
   /** What a `404` means for this role, followed by the reload button. */
   notFound: string;
+  /**
+   * Fields of the action other than the notes, shown before them, such as the incident a merge
+   * joins. `errorOf` gives what the API said of one of them after a `422`.
+   */
+  fields?: (errorOf: (field: string) => string | undefined) => ReactNode;
   /** Required notes, sent as `reason`; without it the action sends only the `version`. */
   notes?: { label: string; missing: string };
   /**
@@ -114,6 +119,7 @@ export function ActionForm({
   variant,
   done,
   notFound,
+  fields,
   notes,
   confirm,
   blocked,
@@ -128,10 +134,11 @@ export function ActionForm({
   const [text, setText] = useState('');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [asking, setAsking] = useState(false);
-  const notesError =
+  const errorOf = (field: string) =>
     outcome?.kind === 'invalid'
-      ? outcome.fieldErrors.find((error) => error.field === 'reason')?.message
+      ? outcome.fieldErrors.find((error) => error.field === field)?.message
       : undefined;
+  const notesError = errorOf('reason');
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -184,6 +191,7 @@ export function ActionForm({
         {title}
       </h3>
       <p className={styles.fieldNote}>{lead}</p>
+      {fields?.(errorOf)}
       {notes && (
         <ReasonField
           label={notes.label}
