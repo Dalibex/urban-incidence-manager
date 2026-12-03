@@ -45,7 +45,7 @@ interface Notice {
  * read again when the app comes back to the foreground, after the citizen visits the settings.
  */
 export function NotificationSettingsSection() {
-  const { api } = useSession();
+  const { api, pushSettingsChanged } = useSession();
   const queryClient = useQueryClient();
   const settings = useQuery({
     queryKey: SETTINGS_KEY,
@@ -97,7 +97,10 @@ export function NotificationSettingsSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pushOn, permission.data]);
 
+  // Each push change tells the session first, so a sync still waiting sends nothing: it cannot
+  // delete a token this change registers, nor register one this change deletes.
   async function registerThisPhone(): Promise<Notice | null> {
+    pushSettingsChanged();
     const token = await readPushToken();
     if (!token) {
       return { text: NO_TOKEN };
@@ -107,6 +110,7 @@ export function NotificationSettingsSection() {
   }
 
   async function allowOnThisPhone(): Promise<Notice | null> {
+    pushSettingsChanged();
     const answer = await askPushPermission();
     wasDenied.current = false;
     queryClient.setQueryData(PERMISSION_KEY, answer);
@@ -126,6 +130,7 @@ export function NotificationSettingsSection() {
   }
 
   async function turnPushOn(): Promise<Notice | null> {
+    pushSettingsChanged();
     if ((await askPushPermission()) !== 'granted') {
       return { text: PERMISSION_DENIED, openSettings: true };
     }
@@ -135,6 +140,7 @@ export function NotificationSettingsSection() {
   }
 
   async function turnPushOff(): Promise<Notice | null> {
+    pushSettingsChanged();
     const failure = await save({ push: false });
     if (failure) {
       return failure;

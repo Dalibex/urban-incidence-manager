@@ -84,6 +84,11 @@ interface SessionValue {
   signIn: (credentials: Credentials) => Promise<ApiResult<void>>;
   signUp: (registration: Registration) => Promise<ApiResult<void>>;
   signOut: () => Promise<void>;
+  /**
+   * Called when a change of the push setting starts, before it registers, deletes or saves: a push
+   * sync that began earlier then sends nothing.
+   */
+  pushSettingsChanged: () => void;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -155,11 +160,15 @@ function withinTime<T>(work: Promise<T>, ms: number, late: T): Promise<T> {
 
 /**
  * Keeps the push token of this device in line with the citizen's setting: registered when push is
- * on and the permission is granted; deleted at sign-in when push is off, because the token may be
- * the previous citizen's. It never breaks the session: the app works without push, so every
- * failure is only logged.
+ * on and the permission is granted; deleted when push is off, because the token may be the
+ * previous citizen's. The deletion runs at sign-in and at every start, so one that failed is
+ * repeated at the next start; an unknown token changes nothing. It never breaks the session: the
+ * app works without push, so every failure is only logged. It reads the settings and the token
+ * slowly, so a sign-in, a sign-out or a push change of the citizen may happen meanwhile: `isCurrent`
+ * says none did, and without it nothing is sent, or a late deletion would delete the token just
+ * registered.
  */
-async function syncPushToken(api: ApiClient, signingIn: boolean): Promise<void> {
+async function syncPushToken(api: ApiClient, isCurrent: () => boolean): Promise<void> {
   try {
     const settings = await getNotificationSettings(api);
     if (!settings.ok) {
@@ -170,12 +179,12 @@ async function syncPushToken(api: ApiClient, signingIn: boolean): Promise<void> 
         return;
       }
       const token = await readPushToken();
-      if (token) {
+      if (token && isCurrent()) {
         await registerPushToken(api, token);
       }
-    } else if (signingIn) {
+    } else {
       const token = await readPushToken();
-      if (token) {
+      if (token && isCurrent()) {
         await deletePushToken(api, token);
       }
     }
@@ -212,6 +221,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [expired, setExpired] = useState(false);
   // A ref, not state: two taps in the same render must not start two checks.
   const checking = useRef(false);
+  // Grows at every sign-in, sign-out and push change, so a push sync that started earlier sends nothing.
+  const pushGeneration = useRef(0);
+  const startPushSync = useCallback((api: ApiClient) => {
+    const started = ++pushGeneration.current;
+    void syncPushToken(api, () => pushGeneration.current === started);
+  }, []);
   const [api] = useState(() =>
     createApiClient(API_BASE_URL, {
       tokenStore: secureTokenStore,
@@ -224,6 +239,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
     }),
   );
+
+  // An expired session counts as a sign-out; the client reports it from outside React.
+  useEffect(() => {
+    if (expired) {
+      pushGeneration.current++;
+    }
+  }, [expired]);
 
   const checkSession = useCallback(async () => {
     if (checking.current) {
@@ -239,7 +261,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         case 'signedIn':
           setUser(outcome.user);
           setRestore(DONE);
-          void syncPushToken(api, false);
+          startPushSync(api);
           break;
         case 'signedOut':
           setRestore(DONE);
@@ -251,7 +273,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } finally {
       checking.current = false;
     }
-  }, [api]);
+  }, [api, startPushSync]);
 
   useEffect(() => {
     void checkSession();
@@ -300,7 +322,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
         setExpired(false);
         setUser(me.data);
-        void syncPushToken(api, true);
+        startPushSync(api);
         return { ok: true, data: undefined };
       },
       // Only creates the account: the contract does not sign in, so the screen signs in next and
@@ -309,7 +331,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const account = await signUpOnApi(api, registration);
         return account.ok ? { ok: true, data: undefined } : account;
       },
+      pushSettingsChanged: () => {
+        pushGeneration.current++;
+      },
       signOut: async () => {
+        pushGeneration.current++;
         // Read before signing out, which discards both; neither read may stop the sign-out.
         const deviceToken = readPushToken().catch(() => null);
         let accessToken = await secureTokenStore
@@ -331,7 +357,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await deleteDevicePushToken(api, deviceToken, accessToken);
       },
     }),
-    [api, queryClient, restore, retryRestore, user, expired],
+    [api, queryClient, restore, retryRestore, user, expired, startPushSync],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
