@@ -225,10 +225,23 @@ public class EvidenceService {
 
         @Override
         public Incident lockedIncident() {
-            var incidentId = ownReport(reportId, citizenId).getIncident().getId();
-            return incidents
-                    .findLockedById(incidentId)
-                    .orElseThrow(() -> new ReportNotFoundException(reportId));
+            var report = ownReport(reportId, citizenId);
+            var incidentId = report.getIncident().getId();
+            while (true) {
+                var locked =
+                        incidents
+                                .findLockedById(incidentId)
+                                .orElseThrow(() -> new ReportNotFoundException(reportId));
+                // Read again under the lock: a merge committed before it moved the report to
+                // another incident, which is the one to lock and check (ADR-0029).
+                var now =
+                        reports.findIncidentIdById(report.getId())
+                                .orElseThrow(() -> new ReportNotFoundException(reportId));
+                if (now.equals(incidentId)) {
+                    return locked;
+                }
+                incidentId = now;
+            }
         }
 
         @Override

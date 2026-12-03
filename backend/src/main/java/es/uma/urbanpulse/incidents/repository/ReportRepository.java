@@ -65,6 +65,13 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     /** The report that opened an incident. Every incident has one (V32). */
     Optional<Report> findByOriginIncidentId(Long incidentId);
 
+    /**
+     * The key of the incident the report belongs to now, read from the database and not from the
+     * report already loaded, so it sees a merge committed since.
+     */
+    @Query("select r.incident.id from Report r where r.id = :id")
+    Optional<Long> findIncidentIdById(@Param("id") Long id);
+
     /** The public ids of the reports of an incident, oldest first. */
     @Query(
             "select r.publicId from Report r where r.incident.id = :incidentId"
