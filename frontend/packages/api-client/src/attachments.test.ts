@@ -9,6 +9,7 @@ import {
   signIn,
   signOut,
   uploadIncidentAttachment,
+  uploadReportAttachment,
   type LocalFile,
   type SessionMark,
   type SessionTokens,
@@ -189,6 +190,24 @@ describe('uploadIncidentAttachment', () => {
     // No limit for the whole upload: only a stalled one ends (see the tests below).
     expect(request?.timeout).toBe(0);
     expect(request?.body).toBeInstanceOf(FormData);
+  });
+
+  it('posts a photo of a report to the report, not to its incident (ADR-0029)', async () => {
+    const tokenStore = memoryStore(tokens('access-1', 'refresh-1'));
+    const { client } = setUp(tokenStore);
+    const xhr = requests({ status: 201, body: ATTACHMENT });
+    const reportId = '0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b';
+
+    const result = await uploadReportAttachment(client, reportId, PHOTO, {
+      baseUrl: BASE_URL,
+      tokenStore,
+      now: BEFORE_EXPIRY,
+      createRequest: xhr.createRequest,
+    });
+
+    expect(result).toEqual({ ok: true, data: ATTACHMENT });
+    expect(xhr.sent[0]?.url).toBe(`https://api.test/api/v1/reports/${reportId}/attachments`);
+    expect(xhr.sent[0]?.headers.Authorization).toBe('Bearer access-1');
   });
 
   it('never reports more than the whole file, even when more bytes than the total are sent (#222)', async () => {

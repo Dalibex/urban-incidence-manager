@@ -78,9 +78,19 @@ export {
   getAttachmentThumbnail,
   listIncidentAttachments,
   uploadIncidentAttachment,
+  uploadReportAttachment,
   type LocalFile,
   type UploadOptions,
 } from './attachments';
+export {
+  createReport,
+  getReport,
+  listReportAttachments,
+  listReports,
+  listReportStatusChanges,
+  type ReportListQuery,
+  type ReportStatusChangeQuery,
+} from './citizen-reports';
 export { listPlaces, type Place } from './places';
 export {
   downloadIncidentReport,

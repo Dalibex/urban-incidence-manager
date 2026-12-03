@@ -69,13 +69,36 @@ const SESSION_ENDED: ApiResult<Attachment> = {
  * session has ended, by a sign-out or a rejected refresh, it is not sent with whatever the store
  * holds by then (#259).
  */
-export async function uploadIncidentAttachment(
+export function uploadIncidentAttachment(
   client: ApiClient,
   incidentId: string,
   file: LocalFile,
   options: UploadOptions,
 ): Promise<ApiResult<Attachment>> {
-  const url = `${withoutTrailingSlashes(options.baseUrl)}/incidents/${encodeURIComponent(incidentId)}/attachments`;
+  return upload(client, `/incidents/${encodeURIComponent(incidentId)}/attachments`, file, options);
+}
+
+/**
+ * Uploads one photo to one of the citizen's reports (`createReportAttachment`, ADR-0029), with the
+ * same progress, retry and session rules as {@link uploadIncidentAttachment}. The photo counts
+ * against the incident the report belongs to now, which must be `REPORTED`.
+ */
+export function uploadReportAttachment(
+  client: ApiClient,
+  reportId: string,
+  file: LocalFile,
+  options: UploadOptions,
+): Promise<ApiResult<Attachment>> {
+  return upload(client, `/reports/${encodeURIComponent(reportId)}/attachments`, file, options);
+}
+
+async function upload(
+  client: ApiClient,
+  path: string,
+  file: LocalFile,
+  options: UploadOptions,
+): Promise<ApiResult<Attachment>> {
+  const url = `${withoutTrailingSlashes(options.baseUrl)}${path}`;
   const now = options.now ?? (() => new Date());
   const session = options.session ?? markSession(options.tokenStore);
   let tokens = await options.tokenStore.load();
