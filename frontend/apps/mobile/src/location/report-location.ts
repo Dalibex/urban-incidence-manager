@@ -24,6 +24,11 @@ export type PinSource = 'gpsFix' | 'citizen' | 'startPoint';
  */
 export interface MapPin extends Coordinates {
   source: PinSource;
+  /**
+   * The `locationRequest` the citizen had made when they placed the pin: a fix answering that tap
+   * or an earlier one cannot move it. Only meaningful when `source` is `citizen`.
+   */
+  placedAtRequest?: number;
 }
 
 /** The order MapLibre uses for a point: longitude first, as in GeoJSON. */

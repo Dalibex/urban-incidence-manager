@@ -196,11 +196,12 @@ class NominatimClientTest {
         assertThat(client.lookUp(LATITUDE, LONGITUDE)).isEqualTo(new AddressLookup.OutsideArea());
     }
 
+    // #490: Nominatim knows no address there, which does not tell whether the point is in Málaga.
     @Test
-    void aPlaceNominatimCannotGeocodeIsOutsideTheArea() {
+    void aPlaceNominatimCannotGeocodeHasNoStreet() {
         body = "{\"error\": \"Unable to geocode\"}";
 
-        assertThat(client.lookUp(36.60, -4.40)).isEqualTo(new AddressLookup.OutsideArea());
+        assertThat(client.lookUp(36.60, -4.40)).isEqualTo(new AddressLookup.NoStreet());
     }
 
     @Test

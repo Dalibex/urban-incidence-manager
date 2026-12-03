@@ -31,6 +31,8 @@ const INCIDENT: Incident = {
     addressSource: null,
     neighborhood: null,
     district: null,
+    districtStatus: 'PENDING',
+    districtSource: null,
   },
   reportedAt: '2026-11-02T09:58:31Z',
   updatedAt: '2026-11-02T09:58:31Z',

@@ -4,7 +4,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { Button } from '../../components/Button';
-import { useCategories, useDepartments } from '../incident-queries';
+import { useCategories, useDepartments, useDistricts } from '../incident-queries';
 import { PRIORITY_LABELS } from '../labels';
 import styles from './IncidentFilterBar.module.css';
 import { cityDay } from '../../reports/report-period';
@@ -14,6 +14,7 @@ import {
   idsFrom,
   isDay,
   isPriority,
+  namesFrom,
   PRIORITIES,
   RANGE_SHORTCUTS,
   shortcutRange,
@@ -32,16 +33,27 @@ interface IncidentFilterBarProps {
    * empty state of the inbox): focusing it keeps a keyboard user in the bar.
    */
   firstFilterRef?: RefObject<HTMLInputElement | null>;
+  /**
+   * What its Clear filters does, when that is more than handing over no filters: the map also drops
+   * the text of its search then, which unticking the last box must not (#491). By default, `onChange({})`.
+   */
+  onClear?: () => void;
 }
 
 /**
- * The staff filters of an incident list (#58): status, category, priority, department and the days
- * it was reported. A change applies at once. The screen keeps the filters (the inbox keeps them in
+ * The staff filters of an incident list (#58): status, category, priority, department, district
+ * (#59) and the days it was reported. A change applies at once. The screen keeps the filters (the inbox keeps them in
  * its address), so the bar holds no state of its own.
  */
-export function IncidentFilterBar({ filters, onChange, firstFilterRef }: IncidentFilterBarProps) {
+export function IncidentFilterBar({
+  filters,
+  onChange,
+  firstFilterRef,
+  onClear,
+}: IncidentFilterBarProps) {
   const categories = useCategories();
   const departments = useDepartments();
+  const districts = useDistricts();
   const ownFirstFilter = useRef<HTMLInputElement>(null);
   const firstFilter = firstFilterRef ?? ownFirstFilter;
   const statuses = filters.status ?? [];
@@ -124,6 +136,16 @@ export function IncidentFilterBar({ filters, onChange, firstFilterRef }: Inciden
         onChange={(departmentId) => set({ departmentId })}
       />
 
+      <OptionsField
+        label="District"
+        plural="districts"
+        query={districts}
+        ids={filters.district ?? []}
+        normalize={namesFrom}
+        nameUnknown={(names) => [...names]}
+        onChange={(district) => set({ district })}
+      />
+
       <DayField
         label="Reported from"
         day={filters.reportedFrom}
@@ -170,7 +192,11 @@ export function IncidentFilterBar({ filters, onChange, firstFilterRef }: Inciden
         label="Clear filters"
         disabled={!hasFilters(filters)}
         onPress={() => {
-          onChange({});
+          if (onClear) {
+            onClear();
+          } else {
+            onChange({});
+          }
           // With nothing left to clear, the next filter to set is the first one (#78, T1).
           firstFilter.current?.focus();
         }}
@@ -243,7 +269,18 @@ interface OptionsFieldProps {
   plural: string;
   query: UseQueryResult<Option[]>;
   ids: readonly string[];
+  /** The chosen values as the address keeps them; the ids of the API by default. */
+  normalize?: (ids: readonly string[]) => readonly string[] | undefined;
+  /**
+   * The labels of the chosen ids that are not among the options; *Unknown category* by default.
+   * A district needs no list to be named: its id is its name, as in the map's summary.
+   */
+  nameUnknown?: (ids: readonly string[], noun: string) => string[];
   onChange: (ids: readonly string[] | undefined) => void;
+}
+
+function unknownLabelsOf(ids: readonly string[], noun: string): string[] {
+  return unknownNames(ids.length, noun);
 }
 
 /**
@@ -253,11 +290,19 @@ interface OptionsFieldProps {
  * visible, so the list never filters by something the user cannot see. Choosing every option is
  * still a filter: the API then leaves out the incidents that have none.
  */
-function OptionsField({ label, plural, query, ids, onChange }: OptionsFieldProps) {
+function OptionsField({
+  label,
+  plural,
+  query,
+  ids,
+  normalize = idsFrom,
+  nameUnknown = unknownLabelsOf,
+  onChange,
+}: OptionsFieldProps) {
   const options = query.data ?? [];
   const noun = label.toLowerCase();
   const unknown = ids.filter((id) => !options.some((option) => option.id === id));
-  const unknownLabels = unknownNames(unknown.length, noun);
+  const unknownLabels = nameUnknown(unknown, noun);
   const choices = [
     ...options.map((option) => ({
       id: option.id,
@@ -287,7 +332,7 @@ function OptionsField({ label, plural, query, ids, onChange }: OptionsFieldProps
       choices={choices}
       disabled={!query.isSuccess}
       onToggle={(id, checked) =>
-        onChange(idsFrom(checked ? [...ids, id] : ids.filter((chosen) => chosen !== id)))
+        onChange(normalize(checked ? [...ids, id] : ids.filter((chosen) => chosen !== id)))
       }
     />
   );

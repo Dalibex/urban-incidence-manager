@@ -18,6 +18,7 @@ describe('filterSummary', () => {
           categoryId: [CATEGORY.id],
           priority: 'HIGH',
           departmentId: [DEPARTMENT.id],
+          district: ['CENTRO', 'ESTE'],
           reportedFrom: '2026-11-01',
           reportedTo: '2026-11-05',
         },
@@ -29,6 +30,7 @@ describe('filterSummary', () => {
       'Category: Pavement',
       'Priority: High',
       'Department: Public works',
+      'District: CENTRO, ESTE',
       'Reported from 2026-11-01 to 2026-11-05',
     ]);
   });

@@ -251,9 +251,10 @@ class NominatimClient implements AddressProvider, PlaceProvider {
             throw new AddressAnswerRejectedException("Nominatim answered something else than JSON");
         }
         // Nominatim answers 200 with {"error": "Unable to geocode"} where it knows no place, such
-        // as the sea: there is no address of Málaga there.
+        // as the sea: there is no address there. Whether the point is in Málaga is told by the
+        // district polygons (#59), not by this answer.
         if (root.has("error")) {
-            return new AddressLookup.OutsideArea();
+            return new AddressLookup.NoStreet();
         }
         var address = root.path("address");
         if (!address.isObject()) {

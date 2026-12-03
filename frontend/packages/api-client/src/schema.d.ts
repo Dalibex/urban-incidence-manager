@@ -555,10 +555,11 @@ export interface paths {
          *     (#37, ADR-0020). The reporter is the user of the access token, never a property of the
          *     body.
          *
-         *     No external source is called while reporting (RF26): `address`, `neighborhood` and
-         *     `district` start as `null` ("not available yet"). The address starts with `addressStatus`
-         *     `PENDING` and is resolved from the position after the report (#375);
-         *     `neighborhood` and `district` are filled in later, when that enrichment exists.
+         *     No external source is called while reporting (RF26). The address starts as `null` with
+         *     `addressStatus` `PENDING` and is resolved from the position after the report (#375). The
+         *     `district` and `neighborhood` are looked up in the same transaction, in the copy of the
+         *     official boundaries of Málaga the backend keeps (#59): `districtStatus` is `AVAILABLE` or
+         *     `OUTSIDE_AREA` at once, or `PENDING` while the backend has not loaded the boundaries yet.
          *
          *     Retries (#289): a client that may retry the report sends an `Idempotency-Key`. A request
          *     with a key the same citizen already used, and the same body, creates nothing: it answers
@@ -1112,11 +1113,12 @@ export interface paths {
         };
         /**
          * List the districts of Málaga
-         * @description Planned: #59. The districts of Málaga whose official boundaries are loaded, ordered by name,
-         *     for the `district` filter of the staff lists, the map and the dashboard. Their names are the
-         *     values of `location.district` and of that filter. It is a short reference list (Málaga has
-         *     eleven districts) that changes only with a new import of the boundaries, so it is not
-         *     paginated.
+         * @description The districts of Málaga whose official boundaries are loaded, ordered by name, for the
+         *     `district` filter of the staff lists, the map and the dashboard. Their names are the values
+         *     of `location.district` and of that filter. It is a short reference list (Málaga has eleven
+         *     districts) that changes only with a new load of the boundaries, so it is not paginated.
+         *     Empty while the backend has not loaded the boundaries yet. The names are the official ones,
+         *     as the open data portal of Málaga writes them (`CENTRO`, `CIUDAD JARDIN`).
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN`, `ANALYST` and `AUDITOR`
          *     get `403`.
@@ -1199,7 +1201,9 @@ export interface paths {
          *     a missing percentile is an empty cell, decimals use a dot, lines end in CRLF, the encoding is
          *     UTF-8 with a BOM, and a text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage
          *     return is escaped with a leading `'`. Status and priority groups use the values of the API
-         *     (`IN_PROGRESS`), not the labels of a screen.
+         *     (`IN_PROGRESS`), not the labels of a screen. The last column, `source`, holds the
+         *     `attribution` of the row's `source` (empty when it has none), so the credit the licence of
+         *     the districts asks for stays with each row of the file.
          *
          *     Roles: `ANALYST`, `ADMINISTRATOR`.
          */
@@ -1804,12 +1808,12 @@ export interface components {
             longitude: number;
             /**
              * Format: double
-             * @description Accuracy radius in metres reported by the device. Absent when the device does not report it, or when the position was not measured by the device, such as a point the citizen chose on a map.
+             * @description Accuracy radius in metres reported by the device. Absent when the device does not report it, or when the position was not measured by the device, such as a point the citizen chose on a map. A finite number: a value too large for a double, such as `1e400`, returns `422`.
              * @example 12.5
              */
             accuracy?: number;
         };
-        /** @description Position of the incident and what is known about the place. `null` in `accuracy`, `address`, `neighborhood` or `district` means "not available": unknown or not looked up yet, never "none". `addressStatus` says why there is no `address`. */
+        /** @description Position of the incident and what is known about the place. `null` in `accuracy`, `address`, `neighborhood` or `district` means "not available": unknown or not looked up yet, never "none". `addressStatus` says why there is no `address`, and `districtStatus` why there is no `district`. */
         IncidentLocation: {
             /**
              * Format: double
@@ -1838,15 +1842,18 @@ export interface components {
             /** @description Where the address comes from, with the attribution its licence asks for: a client that shows the address shows the attribution next to it. `null` while there is no address. */
             addressSource: components["schemas"]["ContextSource"] | null;
             /**
-             * @description Neighbourhood of Málaga. `null` while not available.
-             * @example null
+             * @description Official name of the neighbourhood of Málaga whose boundary covers the position. Set only while `districtStatus` is `AVAILABLE`, and `null` then too when no neighbourhood covers it.
+             * @example CENTRO HISTORICO
              */
             neighborhood: string | null;
             /**
-             * @description District of Málaga. `null` while not available.
-             * @example null
+             * @description Official name of the district of Málaga whose boundary covers the position, as `listDistricts` returns it. Set only while `districtStatus` is `AVAILABLE`; `null` otherwise.
+             * @example CENTRO
              */
             district: string | null;
+            districtStatus: components["schemas"]["DistrictStatus"];
+            /** @description Where the district and the neighbourhood come from, with the attribution its licence asks for: a client that shows either shows the attribution next to it. `null` while there is no district. */
+            districtSource: components["schemas"]["ContextSource"] | null;
         };
         /** @description One incident in a listing. `priority`, `address` and `addressStatus` are staff-only: they are absent in the responses to a citizen. `thumbnailAttachmentId` is citizen-only: it is absent in the responses to staff. */
         IncidentSummaryResponse: {
@@ -2319,6 +2326,8 @@ export interface components {
              * @example 40.25
              */
             resolutionHoursP95: number | null;
+            /** @description Where the name of the group comes from, when its licence asks to credit it wherever it is shown: the districts of the Málaga open data portal (#59). A client that shows the report shows its `attribution`, linked to `url`. `null` for the other groupings and for the group that is not available. */
+            source: components["schemas"]["ContextSource"] | null;
         };
         /** @description An operational report. Status and priority go in their declared order and the others alphabetically. It is not paginated: the groups are few by nature. */
         IncidentReportResponse: {
@@ -2334,12 +2343,29 @@ export interface components {
          *     - `OUTSIDE_AREA`: the position is outside the municipality of Málaga, so there is no
          *       address to give.
          *     - `UNAVAILABLE`: there is no address: the source has no street at the position, refused
-         *       the request, or did not answer within a day of the report, or the incident was reported
-         *       before the addresses existed.
+         *       the request, or did not answer within a day of the report, resolving it failed
+         *       unexpectedly, or the incident was reported before the addresses existed.
          * @example AVAILABLE
          * @enum {string}
          */
         AddressStatus: "PENDING" | "AVAILABLE" | "OUTSIDE_AREA" | "UNAVAILABLE";
+        /**
+         * @description Whether the district and neighbourhood of an incident are there (#59). They come from the
+         *     copy of the official boundaries of Málaga the backend keeps, never from a call while
+         *     reporting, so a new incident gets them with the report.
+         *
+         *     - `PENDING`: the backend had not loaded the boundaries yet when the incident was
+         *       reported; it resolves it once they are loaded, within an hour.
+         *     - `AVAILABLE`: `district` and `districtSource` are set, and `neighborhood` when a
+         *       neighbourhood covers the position.
+         *     - `OUTSIDE_AREA`: no district of Málaga covers the position, so there is no district or
+         *       neighbourhood to give.
+         *
+         *     A new load of the boundaries never changes a district already resolved.
+         * @example AVAILABLE
+         * @enum {string}
+         */
+        DistrictStatus: "PENDING" | "AVAILABLE" | "OUTSIDE_AREA";
         /**
          * @description Whether the urban context of an incident is there (ADR-0018, ADR-0028). A new incident
          *     starts `PENDING`, and the enrichment ends it as `COMPLETE` or `UNAVAILABLE`; only the
@@ -2355,7 +2381,8 @@ export interface components {
          *     - `UNAVAILABLE`: there is no weather to give: no reading came before `WEATHER_MAX_DELAY`
          *       from the report, the incident is more than 6 km from every point of the grid, the
          *       source sent a weather code outside the mapping table or none for a step it never
-         *       sends again, or the incident was reported before the enrichment existed.
+         *       sends again, enriching it failed unexpectedly, or the incident was reported before the
+         *       enrichment existed.
          * @example COMPLETE
          * @enum {string}
          */
@@ -2395,7 +2422,7 @@ export interface components {
             /** @description `null` while there is no weather: always when `status` is `PENDING`, `ERROR` or `UNAVAILABLE`, and with `PARTIAL` when the weather is the part that is missing. */
             weather: components["schemas"]["WeatherContext"] | null;
         };
-        /** @description A district of Málaga, from its official boundaries (ADR-0009). Planned: #59. */
+        /** @description A district of Málaga, from its official boundaries (ADR-0028, */
         DistrictResponse: {
             /** @description The official name, as `location.district` and the `district` filter use it. */
             name: string;
@@ -2662,7 +2689,7 @@ export interface components {
         ReportedToFilter: string;
         /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
         DepartmentIdFilter: string[];
-        /** @description Planned: #59. Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+        /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
         DistrictFilter: string[];
         /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
         TextSearch: string;
@@ -3404,7 +3431,7 @@ export interface operations {
                 reportedTo?: components["parameters"]["ReportedToFilter"];
                 /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
                 departmentId?: components["parameters"]["DepartmentIdFilter"];
-                /** @description Planned: #59. Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+                /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
                 district?: components["parameters"]["DistrictFilter"];
                 /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
                 q?: components["parameters"]["TextSearch"];
@@ -4087,7 +4114,7 @@ export interface operations {
                 reportedTo?: components["parameters"]["ReportedToFilter"];
                 /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
                 departmentId?: components["parameters"]["DepartmentIdFilter"];
-                /** @description Planned: #59. Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+                /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
                 district?: components["parameters"]["DistrictFilter"];
                 /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
                 q?: components["parameters"]["TextSearch"];
@@ -4140,7 +4167,7 @@ export interface operations {
                 reportedTo?: components["parameters"]["ReportedToFilter"];
                 /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
                 departmentId?: components["parameters"]["DepartmentIdFilter"];
-                /** @description Planned: #59. Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+                /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
                 district?: components["parameters"]["DistrictFilter"];
                 /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
                 q?: components["parameters"]["TextSearch"];
@@ -4264,9 +4291,9 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IncidentReportResponse"];
                     /**
-                     * @example group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95
-                     *     Street lighting,12,5,6,1,18.5,40.25
-                     *     Not available,3,3,0,0,,
+                     * @example group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95,source
+                     *     CENTRO,12,5,6,1,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
+                     *     Not available,3,3,0,0,,,
                      */
                     "text/csv": string;
                 };

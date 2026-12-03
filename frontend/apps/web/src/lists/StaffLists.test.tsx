@@ -210,6 +210,24 @@ describe.each(LISTS)('$name list (#382)', (list) => {
       expect(screen.queryByTestId('skeleton')).toBeNull();
       expect(countLine()?.textContent).toBe(`3 ${plural}`);
     });
+
+    // #491: only the real table is a keyboard stop; the skeleton is a picture of it.
+    it('does not make the skeleton a focusable region', () => {
+      renderApp(list.path, {
+        role: list.role,
+        fetch: apiFor(list, () => new Promise<Response>(() => {})),
+      });
+      act(() => {
+        vi.advanceTimersByTime(SKELETON_DELAY_MS);
+      });
+
+      // The audit log also shows the skeleton of its Overview; the one of the list has the headers.
+      const skeleton = screen
+        .getAllByTestId('skeleton')
+        .find((candidate) => candidate.querySelector('thead'))!;
+      expect(skeleton.querySelector('[tabindex]')).toBeNull();
+      expect(skeleton.querySelector('[role="region"]')).toBeNull();
+    });
   });
 
   describe('the count', () => {

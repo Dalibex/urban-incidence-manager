@@ -1028,6 +1028,73 @@ class SecondFactorApiIT {
         assertThat(isSpent(challenge)).isTrue();
     }
 
+    // #490: a disabled account is told so even after it used up its wrong codes, not to wait.
+    @Test
+    void aDisabledAccountWithoutCodeAttemptsLeftIsToldItIsDisabled() throws Exception {
+        // Arrange
+        var enrolled = enrolled(Role.TECHNICIAN);
+        for (var i = 0; i < WRONG_CODES_PER_ACCOUNT / WRONG_CODES_PER_CHALLENGE; i++) {
+            sendWrongCodes(
+                    challenge(enrolled.email()), enrolled.secret(), WRONG_CODES_PER_CHALLENGE);
+        }
+        var challenge = challenge(enrolled.email());
+        jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", enrolled.id());
+
+        // Act
+        var result = verify(challenge, codeAt(enrolled.secret(), 0));
+
+        // Assert
+        expectProblem(result, 403, "ACCOUNT_DISABLED");
+        assertThat(isSpent(challenge)).isTrue();
+    }
+
+    // #490: the code sent while the account was disabled does not use one of its attempts.
+    @Test
+    void aCodeSentWhileTheAccountIsDisabledUsesNoAttempt() throws Exception {
+        // Arrange
+        var enrolled = enrolled(Role.TECHNICIAN);
+        sendWrongCodes(challenge(enrolled.email()), enrolled.secret(), WRONG_CODES_PER_CHALLENGE);
+        sendWrongCodes(
+                challenge(enrolled.email()),
+                enrolled.secret(),
+                WRONG_CODES_PER_ACCOUNT - WRONG_CODES_PER_CHALLENGE - 1);
+        var disabledChallenge = challenge(enrolled.email());
+        jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", enrolled.id());
+        expectProblem(
+                verify(disabledChallenge, codeAt(enrolled.secret(), 0)), 403, "ACCOUNT_DISABLED");
+        jdbc.update("UPDATE users SET enabled = true WHERE public_id = ?", enrolled.id());
+        var challenge = challenge(enrolled.email());
+
+        // Act
+        var result = verify(challenge, codeAt(enrolled.secret(), 0));
+
+        // Assert
+        result.andExpect(status().isCreated()).andExpect(jsonPath("$.accessToken").isNotEmpty());
+    }
+
+    // #490: telling a disabled account so does not give back the attempts it had used up.
+    @Test
+    void aCodeSentWhileTheAccountIsDisabledDoesNotResetItsAttempts() throws Exception {
+        // Arrange
+        var enrolled = enrolled(Role.TECHNICIAN);
+        for (var i = 0; i < WRONG_CODES_PER_ACCOUNT / WRONG_CODES_PER_CHALLENGE; i++) {
+            sendWrongCodes(
+                    challenge(enrolled.email()), enrolled.secret(), WRONG_CODES_PER_CHALLENGE);
+        }
+        var disabledChallenge = challenge(enrolled.email());
+        jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", enrolled.id());
+        expectProblem(
+                verify(disabledChallenge, codeAt(enrolled.secret(), 0)), 403, "ACCOUNT_DISABLED");
+        jdbc.update("UPDATE users SET enabled = true WHERE public_id = ?", enrolled.id());
+        var challenge = challenge(enrolled.email());
+
+        // Act
+        var result = verify(challenge, codeAt(enrolled.secret(), 0));
+
+        // Assert
+        expectProblem(result, 429, "TOO_MANY_ATTEMPTS");
+    }
+
     // An account whose role no longer needs the second factor goes back to the password step. The
     // properties are fixed for the whole context, so the role of the account changes instead of
     // the list: both reach the same check.

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 class IncidentStatisticsAssemblerTest {
 
     private static final IncidentFilter NO_FILTER =
-            new IncidentFilter(Set.of(), Set.of(), Set.of(), null, null, Set.of(), null);
+            new IncidentFilter(Set.of(), Set.of(), Set.of(), null, null, Set.of(), Set.of(), null);
 
     @Test
     void withoutAStatusFilterEveryStatusIsListedInDeclaredOrderWithRealZeros() {
@@ -49,6 +49,7 @@ class IncidentStatisticsAssemblerTest {
                         Set.of(),
                         null,
                         null,
+                        Set.of(),
                         Set.of(),
                         null);
 
@@ -93,6 +94,7 @@ class IncidentStatisticsAssemblerTest {
                         Set.of(Priority.LOW, Priority.HIGH),
                         null,
                         null,
+                        Set.of(),
                         Set.of(),
                         null);
 

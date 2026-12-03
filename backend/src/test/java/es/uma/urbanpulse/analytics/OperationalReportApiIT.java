@@ -61,7 +61,7 @@ class OperationalReportApiIT {
     private static final String TEXT_CSV = "text/csv";
     private static final String BOM = String.valueOf((char) 0xFEFF);
     private static final String HEADER =
-            "group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95";
+            "group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95,source";
 
     // The period of every report: March 2034, from included, to excluded.
     private static final Instant FROM = Instant.parse("2034-03-01T00:00:00Z");
@@ -174,6 +174,24 @@ class OperationalReportApiIT {
                         new Row(null, 3, 1, 1, 1, 5.0, 5.0));
     }
 
+    // #59: the licence of the districts asks for its credit wherever they are shown, the report
+    // too. The group that is not available names no district, so it credits nothing.
+    @Test
+    void eachDistrictCreditsTheOpenDataPortalAndNoOtherGroupDoes() throws Exception {
+        t2Dataset();
+
+        var districts = json("district");
+        assertThat((List<String>) JsonPath.read(districts, "$.rows[*].source.attribution"))
+                .containsExactly(
+                        "Ayuntamiento de Málaga, datosabiertos.malaga.eu",
+                        "Ayuntamiento de Málaga, datosabiertos.malaga.eu");
+        assertThat((List<String>) JsonPath.read(districts, "$.rows[*].source.url"))
+                .containsOnly("https://datosabiertos.malaga.eu/");
+        assertThat((Object) JsonPath.read(districts, "$.rows[2].source")).isNull();
+        assertThat((List<Object>) JsonPath.read(json("category"), "$.rows[*].source"))
+                .containsOnlyNulls();
+    }
+
     // T2: status, in the order of the lifecycle. Closed after 5, 10, 20 and 40 hours: P50 = 15;
     // P95 rank 2.85 = 20 + 0.85 * 20.
     @Test
@@ -268,10 +286,10 @@ class OperationalReportApiIT {
                                 + HEADER
                                 + "\r\n"
                                 + data.lamps()
-                                + ",5,1,3,1,20.0,38.0\r\n"
+                                + ",5,1,3,1,20.0,38.0,\r\n"
                                 + data.roads()
-                                + ",2,2,0,0,,\r\n"
-                                + "Not available,1,0,1,0,5.0,5.0\r\n");
+                                + ",2,2,0,0,,,\r\n"
+                                + "Not available,1,0,1,0,5.0,5.0,\r\n");
     }
 
     // T3: for every grouping, the CSV has the rows of the JSON, in the same order.
@@ -280,8 +298,10 @@ class OperationalReportApiIT {
     void everyGroupingHasTheSameRowsInBothRepresentations(String groupBy) throws Exception {
         t2Dataset();
 
+        List<String> sources = JsonPath.read(json(groupBy), "$.rows[*].source.attribution");
+        var rows = report(groupBy);
         var fromJson =
-                report(groupBy).stream()
+                rows.stream()
                         .map(
                                 row ->
                                         String.join(
@@ -292,7 +312,10 @@ class OperationalReportApiIT {
                                                 String.valueOf(row.closed()),
                                                 String.valueOf(row.rejected()),
                                                 decimal(row.resolutionHoursP50()),
-                                                decimal(row.resolutionHoursP95())))
+                                                decimal(row.resolutionHoursP95()),
+                                                row.group() == null || sources.isEmpty()
+                                                        ? ""
+                                                        : "\"" + sources.getFirst() + "\""))
                         .toList();
 
         assertThat(csvRows(groupBy)).isEqualTo(fromJson);
@@ -304,7 +327,7 @@ class OperationalReportApiIT {
         incident(parks.id(), "REPORTED", null, null, INSIDE, null);
 
         assertThat(csvRows("category"))
-                .containsExactly("\"" + parks.name().replace("\"", "\"\"") + "\",1,1,0,0,,");
+                .containsExactly("\"" + parks.name().replace("\"", "\"\"") + "\",1,1,0,0,,,");
     }
 
     // T3: without Accept, or with */*, the report is JSON (the contract's default).
@@ -500,8 +523,8 @@ class OperationalReportApiIT {
 
         assertThat(report("district")).containsExactly(new Row(null, 3, 3, 0, 0, null, null));
         assertThat(report("department")).containsExactly(new Row(null, 3, 3, 0, 0, null, null));
-        assertThat(csvRows("district")).containsExactly("Not available,3,3,0,0,,");
-        assertThat(csvRows("department")).containsExactly("Not available,3,3,0,0,,");
+        assertThat(csvRows("district")).containsExactly("Not available,3,3,0,0,,,");
+        assertThat(csvRows("department")).containsExactly("Not available,3,3,0,0,,,");
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -517,7 +540,7 @@ class OperationalReportApiIT {
 
         assertThat((Object) JsonPath.read(body, "$.rows[0].resolutionHoursP50")).isNull();
         assertThat((Object) JsonPath.read(body, "$.rows[0].resolutionHoursP95")).isNull();
-        assertThat(csvRows("category")).containsExactly(lamps.name() + ",2,1,0,1,,");
+        assertThat(csvRows("category")).containsExactly(lamps.name() + ",2,1,0,1,,,");
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -533,10 +556,10 @@ class OperationalReportApiIT {
         // The order of symbols is the collator's business, not this test's: only the escape counts.
         assertThat(csvRows("category"))
                 .containsExactlyInAnyOrder(
-                        "'=SUM(A1),1,1,0,0,,",
-                        "'+34,1,1,0,0,,",
-                        "'-1,1,1,0,0,,",
-                        "'@cmd,1,1,0,0,,");
+                        "'=SUM(A1),1,1,0,0,,,",
+                        "'+34,1,1,0,0,,,",
+                        "'-1,1,1,0,0,,,",
+                        "'@cmd,1,1,0,0,,,");
     }
 
     // T13: every text cell is escaped, not only the category: a district or a department too.
@@ -549,8 +572,11 @@ class OperationalReportApiIT {
                         Long.class);
         assign(incident, formula, true, INSIDE);
 
-        assertThat(csvRows("district")).containsExactly("\"'=HYPERLINK(\"\"x\"\")\",1,1,0,0,,");
-        assertThat(csvRows("department")).containsExactly("'@SUM(1),1,1,0,0,,");
+        assertThat(csvRows("district"))
+                .containsExactly(
+                        "\"'=HYPERLINK(\"\"x\"\")\",1,1,0,0,,,"
+                                + "\"Ayuntamiento de Málaga, datosabiertos.malaga.eu\"");
+        assertThat(csvRows("department")).containsExactly("'@SUM(1),1,1,0,0,,,");
     }
 
     // T13: the JSON keeps the real name; only the CSV, which a spreadsheet opens, escapes it.
@@ -582,7 +608,8 @@ class OperationalReportApiIT {
                                                 "closed",
                                                 "rejected",
                                                 "resolutionHoursP50",
-                                                "resolutionHoursP95"));
+                                                "resolutionHoursP95",
+                                                "source"));
         for (var body :
                 List.of(json(groupBy), csv(groupBy).getContentAsString(StandardCharsets.UTF_8))) {
             // The reporter's name and email, and the exact position, of every incident.
@@ -713,10 +740,11 @@ class OperationalReportApiIT {
                                 closedAfter == null ? reportedAt : reportedAt.plus(closedAfter)),
                         closedAfter == null ? null : Timestamp.from(reportedAt.plus(closedAfter)));
         jdbc.update(
-                "INSERT INTO location (incident_id, coordinates, district) VALUES"
-                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography, ?)",
+                "INSERT INTO location (incident_id, coordinates, district, district_status) VALUES"
+                        + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography, ?, ?)",
                 incident,
-                district);
+                district,
+                district == null ? "PENDING" : "AVAILABLE");
         return incident;
     }
 

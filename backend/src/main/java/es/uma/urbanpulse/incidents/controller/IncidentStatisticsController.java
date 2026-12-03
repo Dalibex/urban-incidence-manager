@@ -49,7 +49,14 @@ class IncidentStatisticsController {
         QueryParameters.requireSingle(parameters, IncidentFilterParameters.SINGLE_NAMES);
         var filter =
                 IncidentFilterParameters.toFilter(
-                        status, categoryId, priority, reportedFrom, reportedTo, departmentId, q);
+                        status,
+                        categoryId,
+                        priority,
+                        reportedFrom,
+                        reportedTo,
+                        departmentId,
+                        parameters.get("district"),
+                        q);
         return incidents.statistics(user.id(), user.role(), filter);
     }
 }

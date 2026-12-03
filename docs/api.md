@@ -244,7 +244,7 @@ Every listing is paginated, so no query runs without a limit (AGENTS.md, section
 Only the lists that do not grow with the use of the system return a plain array without pagination, and their `description` says why. They are not bulk reads, for the client to confirm in DD-001 (#412):
 
 - **`listCategories` and `listDepartments`**: short reference lists that administrators manage, a few dozen rows, which the clients need whole for their filters and forms.
-- **`listDistricts`** (Planned: #59): a short reference list, the eleven districts of Málaga, which changes only with a new import of the boundaries.
+- **`listDistricts`**: a short reference list, the eleven districts of Málaga, which changes only with a new load of the boundaries (#59).
 - **`listIncidentAttachments`**: bounded by the domain, at most five photos per incident.
 - **`listPlaces`**: bounded by the search, at most five places.
 - **`getIncidentStatistics` and `getIncidentReport`**: aggregates, a few groups per dimension whatever the number of incidents.

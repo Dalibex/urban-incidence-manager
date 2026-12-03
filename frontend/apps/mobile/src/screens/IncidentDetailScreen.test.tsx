@@ -64,6 +64,12 @@ const INCIDENT: Incident = {
     },
     neighborhood: 'Centro Histórico',
     district: 'Centro',
+    districtStatus: 'AVAILABLE',
+    districtSource: {
+      name: 'Open Data Málaga',
+      attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
+      url: 'https://datosabiertos.malaga.eu/',
+    },
   },
   reportedAt: '2026-11-02T09:58:31Z',
   updatedAt: '2026-11-02T11:00:00Z',
@@ -225,6 +231,8 @@ describe('IncidentDetailScreen', () => {
           addressSource: null,
           neighborhood: null,
           district: null,
+          districtStatus: 'PENDING',
+          districtSource: null,
         },
       }),
     );
@@ -233,6 +241,19 @@ describe('IncidentDetailScreen', () => {
     await screen.findByText('Street light off');
     expect(screen.getAllByText('Not available')).toHaveLength(3);
     expect(screen.getByText('36.72130, -4.42140')).toBeOnTheScreen();
+    expect(
+      screen.queryByText('Ayuntamiento de Málaga, datosabiertos.malaga.eu'),
+    ).not.toBeOnTheScreen();
+  });
+
+  // #59: the district and neighbourhood, with the attribution the Málaga open data asks for.
+  it('shows the district with its source', async () => {
+    await renderScreen();
+
+    await screen.findByText('Street light off');
+    expect(
+      screen.getByLabelText('District: Centro. Ayuntamiento de Málaga, datosabiertos.malaga.eu'),
+    ).toBeOnTheScreen();
   });
 
   // #378, T4: the address resolved from the position, with the attribution OpenStreetMap asks for.
