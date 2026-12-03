@@ -60,6 +60,13 @@ export interface paths {
          *     calls `createMfaEnrollment` first. `ACCOUNT_DISABLED` and `PASSWORD_CHANGE_REQUIRED` are
          *     checked before the challenge is created. Other roles get `201` as before.
          *
+         *     Refresh token in a cookie (ADR-0033). With `refreshTokenTransport: COOKIE` (the web app,
+         *     in a secure context) the `201` sets the `urbanpulse_refresh_token` cookie and leaves
+         *     `refreshToken` out of the body. Without the field, or with `BODY` (the mobile app), the
+         *     refresh token comes in the body and no cookie is set. A challenge (`202`) sets nothing: the
+         *     client asks again in `createMfaVerification`. The browser also sends the cookie here,
+         *     because of its path, and this operation ignores it.
+         *
          *     Roles: public.
          */
         post: operations["createSession"];
@@ -93,6 +100,18 @@ export interface paths {
          *     A client must not try to refresh again when this operation returns `401`: it signs the
          *     user out instead.
          *
+         *     Refresh token in a cookie (ADR-0033). The refresh token comes from the body (the mobile
+         *     app) or from the `urbanpulse_refresh_token` cookie (the web app), never both. With the
+         *     cookie the request has no body and the answer rotates the cookie, with no `refreshToken`
+         *     in the body. A body and a cookie together, or a cookie that is unknown, expired or
+         *     revoked, get `401 INVALID_REFRESH_TOKEN` and clear the cookie. A request with neither gets
+         *     the same `401`: that is how the web app learns at start that there is no session. A body
+         *     without `refreshToken` is still `422`.
+         *
+         *     CSRF: a request with the cookie whose `Origin` header is not the API's own origin (the
+         *     scheme, host and port the request reached), or that has no `Origin`, gets `403
+         *     FOREIGN_ORIGIN` and rotates nothing. A request with the body needs no `Origin`.
+         *
          *     Roles: public (the refresh token is the credential).
          */
         post: operations["refreshSession"];
@@ -122,6 +141,11 @@ export interface paths {
          *     It is idempotent: a session that is already revoked also returns `204`. If the access
          *     token has expired, the client refreshes first and then signs out, so the refresh token
          *     does not stay valid on the device.
+         *
+         *     Refresh token in a cookie (ADR-0033). When the request carries the
+         *     `urbanpulse_refresh_token` cookie, the answer clears it (`Max-Age=0`). A request with the
+         *     cookie whose `Origin` is not the API's own origin, or that has no `Origin`, gets `403
+         *     FOREIGN_ORIGIN` and revokes nothing.
          *
          *     Roles: any authenticated user.
          */
@@ -251,6 +275,10 @@ export interface paths {
          *     challenge with a valid code, one gets the tokens and the other `INVALID_MFA_CHALLENGE`. A
          *     challenge with `enrollmentRequired` and no `createMfaEnrollment` yet has no secret to match,
          *     so any code gets `INVALID_MFA_CODE`.
+         *
+         *     Refresh token in a cookie (ADR-0033): every web session of staff opens here, so
+         *     `refreshTokenTransport` works as in `createSession`. With `COOKIE`, the `201` sets the
+         *     `urbanpulse_refresh_token` cookie and leaves `refreshToken` out of the body.
          *
          *     Roles: public (the challenge and the code are the credentials).
          */
@@ -1357,6 +1385,7 @@ export interface components {
         };
         /** @description Credentials to sign in. */
         CreateSessionRequest: {
+            refreshTokenTransport?: components["schemas"]["RefreshTokenTransport"];
             /**
              * Format: email
              * @example lucia.martin@example.com
@@ -1368,12 +1397,18 @@ export interface components {
              */
             password: string;
         };
+        /**
+         * @description Where the client gets its refresh token (ADR-0033): `BODY`, the default and the mobile app, in `refreshToken` of the answer; `COOKIE`, the web app in a secure context, in the `HttpOnly` cookie `urbanpulse_refresh_token`, and not in the body.
+         * @default BODY
+         * @enum {string}
+         */
+        RefreshTokenTransport: "BODY" | "COOKIE";
         /** @description The refresh token received with the last token pair. */
         RefreshSessionRequest: {
             /** @example Yh2k7sQ9vX1mN4pR8tW3zB6cF0gJ5lD2 */
             refreshToken: string;
         };
-        /** @description Token pair of a session (ADR-0004). Each client keeps the refresh token in the storage agreed for it (#39) and sends the access token in `Authorization: Bearer`. */
+        /** @description Token pair of a session (ADR-0004). Each client keeps the refresh token in the storage agreed for it (#39) and sends the access token in `Authorization: Bearer`. A client that asked for the cookie of ADR-0033 gets no `refreshToken`: it travels in the cookie. */
         SessionResponse: {
             /**
              * @example Bearer
@@ -1392,10 +1427,10 @@ export interface components {
              */
             accessTokenExpiresAt: string;
             /**
-             * @description Opaque token for `refreshSession`. It works once.
+             * @description Opaque token for `refreshSession`. It works once. Absent when the client asked for the cookie (`refreshTokenTransport: COOKIE`).
              * @example Yh2k7sQ9vX1mN4pR8tW3zB6cF0gJ5lD2
              */
-            refreshToken: string;
+            refreshToken?: string;
             /**
              * Format: date-time
              * @description When the refresh token expires (UTC). After it, the user signs in again.
@@ -1436,6 +1471,7 @@ export interface components {
         };
         /** @description A code of the authenticator app for a sign-in challenge. */
         CreateMfaVerificationRequest: {
+            refreshTokenTransport?: components["schemas"]["RefreshTokenTransport"];
             challengeToken: string;
             /** @description The six digits the authenticator app shows now. */
             code: string;
@@ -2423,6 +2459,27 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The request carries the refresh token cookie of the web app, but its `Origin` is not the API's own origin, or it has none (ADR-0033). Nothing is rotated or revoked. Code: `FOREIGN_ORIGIN`. */
+        ForeignOrigin: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Forbidden",
+                 *       "status": 403,
+                 *       "code": "FOREIGN_ORIGIN",
+                 *       "detail": "This request does not come from the UrbanPulse web app.",
+                 *       "instance": "/api/v1/sessions/refresh",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The resource does not exist or the user is not allowed to know that it exists. */
         NotFound: {
             headers: {
@@ -2561,6 +2618,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
+        RefreshTokenCookie: string;
         /** @description Identifier of the incident. */
         IncidentId: string;
         /** @description Identifier of the user. */
@@ -2596,6 +2655,8 @@ export interface components {
     headers: {
         /** @description Id of the request, the same as `traceId` in an error body and in the backend logs. The client's own `X-Request-ID` when it was 1 to 64 letters, digits, `.`, `_` or `-`, otherwise a generated one. */
         XRequestId: string;
+        /** @description The `urbanpulse_refresh_token` cookie of the web app (ADR-0033): `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/sessions`, with `Max-Age` equal to `REFRESH_TOKEN_TTL`, or `Max-Age=0` to clear it. Only sent when the client asked for the cookie, or when the request carried it. */
+        RefreshTokenCookie: string;
         /** @description Seconds to wait before trying again. */
         RetryAfter: number;
     };
@@ -2664,9 +2725,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed in. The body holds the new token pair. */
+            /** @description Signed in. The body holds the new token pair, without `refreshToken` when the client asked for the cookie. */
             201: {
                 headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2722,17 +2784,21 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
+                urbanpulse_refresh_token?: components["parameters"]["RefreshTokenCookie"];
+            };
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["RefreshSessionRequest"];
             };
         };
         responses: {
-            /** @description The new token pair. */
+            /** @description The new token pair. With the cookie, the answer rotates it and the body has no `refreshToken`. */
             200: {
                 headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2740,9 +2806,10 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description The refresh token is unknown, expired, revoked or already used, the account is disabled, or its role needs a second factor its session was not opened with. Code: `INVALID_REFRESH_TOKEN`. */
+            /** @description The refresh token is unknown, expired, revoked or already used, the account is disabled, or its role needs a second factor its session was not opened with; or the request has a body and a cookie together, or neither. Code: `INVALID_REFRESH_TOKEN`. With the cookie, the answer clears it. */
             401: {
                 headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2760,6 +2827,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            403: components["responses"]["ForeignOrigin"];
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalServerError"];
         };
@@ -2769,18 +2837,23 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
+                urbanpulse_refresh_token?: components["parameters"]["RefreshTokenCookie"];
+            };
         };
         requestBody?: never;
         responses: {
-            /** @description Signed out. */
+            /** @description Signed out. With the cookie, the answer clears it. */
             204: {
                 headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
                     [name: string]: unknown;
                 };
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ForeignOrigin"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -2930,9 +3003,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed in. The body holds the new token pair. */
+            /** @description Signed in. The body holds the new token pair, without `refreshToken` when the client asked for the cookie. */
             201: {
                 headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
                     [name: string]: unknown;
                 };
                 content: {
