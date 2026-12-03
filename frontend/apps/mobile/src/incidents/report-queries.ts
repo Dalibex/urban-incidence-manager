@@ -7,12 +7,15 @@ import {
   listReports,
   listReportStatusChanges,
   readPages,
+  type components,
 } from '@urbanpulse/api-client';
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient, type QueryState } from '@tanstack/react-query';
 
 import { blobToDataUri } from '../attachments/blob-uri';
 import { dataOf } from '../query-client';
 import { useSession } from '../session/SessionContext';
+
+type Report = components['schemas']['ReportResponse'];
 
 export const categoryKeys = {
   active: ['categories'] as const,
@@ -51,13 +54,60 @@ export function useMyReports() {
   });
 }
 
-/** One of the citizen's reports, with the status, category and dates of its incident now. */
+/** How often a pending address is read again: the backend's worker runs every 30 s (#375). */
+export const PENDING_POLL_INTERVAL_MS = 15_000;
+
+/** Reads of a pending address before the screen stops on its own: two minutes in all. */
+export const PENDING_POLL_CHECKS = 8;
+
+/**
+ * One of the citizen's reports, with the status, category, dates and place of its incident now.
+ * While the address of that incident is `PENDING`, it is read again every 15 s, up to two minutes,
+ * so the address the worker resolves replaces *Looking up the address…* (#436); later, a pull to
+ * refresh or coming back to the app reads it, and {@link useReportDetail} tells the screen that it
+ * stopped.
+ */
 export function useReport(reportId: string) {
   const { api } = useSession();
   return useQuery({
     queryKey: reportKeys.detail(reportId),
     queryFn: () => dataOf(getReport(api, reportId)),
+    refetchInterval: (query) => (waitingForAddress(query.state) ? PENDING_POLL_INTERVAL_MS : false),
   });
+}
+
+/**
+ * The report of its detail screen, and whether the screen stopped reading it on its own while its
+ * address is still `PENDING`: after the last check, or after a failed read. The screen then says
+ * the address has not arrived yet, instead of a progress it no longer follows (#436).
+ */
+export function useReportDetail(reportId: string) {
+  const queryClient = useQueryClient();
+  const report = useReport(reportId);
+  // Read again on every answer and every failure (each changes one of the two), so the count and
+  // the status are current.
+  const state =
+    report.dataUpdatedAt > 0 || report.errorUpdatedAt > 0
+      ? queryClient.getQueryState<Report>(reportKeys.detail(reportId))
+      : undefined;
+  return {
+    report,
+    addressWaitEnded:
+      state?.data?.incident.place.addressStatus === 'PENDING' && !waitingForAddress(state),
+  };
+}
+
+/**
+ * Only successful reads count, and a failed read stops it too: the screen keeps the report with
+ * its notice, never a poll that keeps failing. The count belongs to the cached query, so it
+ * survives a navigation while it is kept.
+ */
+function waitingForAddress(state: QueryState<Report>): boolean {
+  return (
+    state.status === 'success' &&
+    state.data?.incident.place.addressStatus === 'PENDING' &&
+    state.dataUpdateCount <= PENDING_POLL_CHECKS
+  );
 }
 
 /**

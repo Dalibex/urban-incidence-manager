@@ -122,14 +122,14 @@ beforeEach(() => {
 
 describe('citizen reports (#68)', () => {
   // T5: the contract also sends a null accuracy when the device did not report it.
-  it('shows an unknown accuracy as "Not available"', async () => {
+  it('shows an unknown accuracy, address, neighbourhood and district as "Not available"', async () => {
     mockedGetReport.mockResolvedValue(
       ok({ ...FOUNTAIN, location: { ...FOUNTAIN.location, accuracy: null } }),
     );
     await renderDetail();
 
     await screen.findByText('Leaking fountain');
-    expect(screen.getAllByText('Not available')).toHaveLength(1);
+    expect(screen.getAllByText('Not available')).toHaveLength(4);
     expect(screenText()).not.toMatch(LEAKED_VALUE);
   });
 

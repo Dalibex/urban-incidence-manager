@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import type { components } from '@urbanpulse/api-client';
 import {
+  addressText,
   buildTimeline,
   CITY_COUNCIL,
   colors,
@@ -39,8 +40,8 @@ import {
   reportKeys,
   refetchFailedPhotos,
   useAttachmentContent,
-  useReport,
   useReportAttachments,
+  useReportDetail,
   useReportHistory,
 } from '../incidents/report-queries';
 import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
@@ -59,9 +60,9 @@ const SECTIONS = { details: 'Details', location: 'Location' } as const;
 
 /**
  * The fields every report has in each section, drawn while it loads: never a count to read.
- * Details: category, reported on and updated on. Location: the two of {@link ReportData}.
+ * Details: category, reported on and updated on. Location: the five of {@link ReportData}.
  */
-const SKELETON_FIELDS: Record<keyof typeof SECTIONS, number> = { details: 3, location: 2 };
+const SKELETON_FIELDS: Record<keyof typeof SECTIONS, number> = { details: 3, location: 5 };
 
 /**
  * One of the citizen's reports: what they sent, and the status of the incident it belongs to now
@@ -70,7 +71,7 @@ const SKELETON_FIELDS: Record<keyof typeof SECTIONS, number> = { details: 3, loc
  */
 export function ReportDetailScreen({ navigation, route }: Props) {
   const { reportId } = route.params;
-  const report = useReport(reportId);
+  const { report, addressWaitEnded } = useReportDetail(reportId);
   const history = useReportHistory(reportId);
   const photos = useReportAttachments(reportId);
   const queryClient = useQueryClient();
@@ -151,7 +152,7 @@ export function ReportDetailScreen({ navigation, route }: Props) {
       {failedRefetches.length > 0 && (
         <FormMessage message={refetchFailedMessage(failedRefetches)} />
       )}
-      <ReportData report={report.data} />
+      <ReportData report={report.data} addressWaitEnded={addressWaitEnded} />
       {/* The API lets the reporter add photos only while its incident waits for review (#44). */}
       {report.data.incident.status === 'REPORTED' && (
         <Button
@@ -273,13 +274,17 @@ function Photo({
   );
 }
 
+/** A `PENDING` address the screen no longer reads on its own (#436). */
+const ADDRESS_NOT_ARRIVED = 'The address has not arrived yet. Pull down to check again.';
+
 /**
- * What the citizen sent, with the status, category and dates of the incident it belongs to now.
- * The report never carries that incident's title, description or address, which may be another
- * citizen's (ADR-0029), so the position is the one the citizen sent.
+ * What the citizen sent, with the status, category, dates and place of the incident it belongs to
+ * now. The report never carries that incident's title or description, which may be another
+ * citizen's text (ADR-0029); the coordinates are the ones the citizen sent.
  */
-function ReportData({ report }: { report: Report }) {
+function ReportData({ report, addressWaitEnded }: { report: Report; addressWaitEnded: boolean }) {
   const { incident, location } = report;
+  const { place } = incident;
   return (
     <>
       <View style={styles.heading}>
@@ -298,6 +303,21 @@ function ReportData({ report }: { report: Report }) {
         )}
       </Section>
       <Section title={SECTIONS.location}>
+        <Field
+          label="Address"
+          value={
+            place.addressStatus === 'PENDING' && addressWaitEnded
+              ? ADDRESS_NOT_ARRIVED
+              : addressText(place.address, place.addressStatus).text
+          }
+          source={place.addressSource?.attribution}
+        />
+        <Field label="Neighbourhood" value={place.neighborhood ?? NOT_AVAILABLE} />
+        <Field
+          label="District"
+          value={place.district ?? NOT_AVAILABLE}
+          source={place.districtSource?.attribution}
+        />
         <Field
           label="Coordinates (latitude, longitude)"
           value={`${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`}
@@ -437,12 +457,18 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Field({ label, value }: { label: string; value: string }) {
+/**
+ * @param source the attribution the licence of the value asks for, shown under it, such as the
+ *   one of the address (#375)
+ */
+function Field({ label, value, source }: { label: string; value: string; source?: string }) {
+  const announced = source ? `${label}: ${value}. ${source}` : `${label}: ${value}`;
   return (
     // One element for screen readers, so the label and its value are read together.
-    <View style={styles.field} accessible accessibilityLabel={`${label}: ${value}`}>
+    <View style={styles.field} accessible accessibilityLabel={announced}>
       <Text style={screenStyles.note}>{label}</Text>
       <Text style={screenStyles.body}>{value}</Text>
+      {source && <Text style={screenStyles.note}>{source}</Text>}
     </View>
   );
 }

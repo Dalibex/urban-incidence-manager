@@ -1,7 +1,6 @@
 import {
   getAttachmentContent,
   getAttachmentThumbnail,
-  listReportAttachments,
   listReports,
   type components,
   type ReportListQuery,
@@ -18,7 +17,6 @@ jest.mock('@urbanpulse/api-client', () => ({
   readPages: jest.requireActual('@urbanpulse/api-client').readPages,
   getAttachmentContent: jest.fn(),
   getAttachmentThumbnail: jest.fn(),
-  listReportAttachments: jest.fn(),
   listReports: jest.fn(),
 }));
 // A Blob cannot be read here; what the conversion does is tested in its own file.
@@ -32,15 +30,18 @@ jest.mock('@react-navigation/native', () => ({ useFocusEffect: jest.fn() }));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null, Ionicons: () => null }));
 
 type Report = components['schemas']['ReportResponse'];
-type Attachment = components['schemas']['AttachmentResponse'];
 type Navigation = ComponentProps<typeof MyReportsScreen>['navigation'];
 
 const mockedListReports = jest.mocked(listReports);
-const mockedListAttachments = jest.mocked(listReportAttachments);
 const mockedGetContent = jest.mocked(getAttachmentContent);
 const mockedGetThumbnail = jest.mocked(getAttachmentThumbnail);
 
-function report(id: string, title: string, status: Report['incident']['status']): Report {
+function report(
+  id: string,
+  title: string,
+  status: Report['incident']['status'],
+  thumbnailAttachmentId: string | null = null,
+): Report {
   return {
     id,
     title,
@@ -48,7 +49,7 @@ function report(id: string, title: string, status: Report['incident']['status'])
     category: null,
     location: { latitude: 36.7213, longitude: -4.4214, accuracy: 12.5 },
     reportedAt: '2026-11-02T09:58:31Z',
-    thumbnailAttachmentId: null,
+    thumbnailAttachmentId,
     incident: {
       status,
       category: null,
@@ -65,16 +66,6 @@ function report(id: string, title: string, status: Report['incident']['status'])
       updatedAt: '2026-11-02T09:58:31Z',
       closedAt: null,
     },
-  };
-}
-
-function photo(id: string): Attachment {
-  return {
-    id,
-    fileName: `${id}.jpg`,
-    contentType: 'image/jpeg',
-    size: 1000,
-    uploadedAt: '2026-11-02T10:00:12Z',
   };
 }
 
@@ -95,11 +86,6 @@ function serve(pages: Report[][]) {
   });
 }
 
-/** The photos of each report, by its id; a report not listed has none. */
-function photosOf(photos: Record<string, Attachment[]>) {
-  mockedListAttachments.mockImplementation(async (_api, reportId) => ok(photos[reportId] ?? []));
-}
-
 async function renderScreen() {
   const navigation = { navigate: jest.fn() };
   const queryClient = await renderWithQueries(
@@ -118,7 +104,6 @@ function pending<T>(): Promise<T> {
 
 beforeEach(() => {
   mockedListReports.mockReset();
-  photosOf({});
   mockedGetContent.mockReset().mockResolvedValue(ok(new Blob(['x'])));
   mockedGetThumbnail.mockReset().mockResolvedValue(ok(new Blob(['x'])));
 });
@@ -276,15 +261,16 @@ describe('MyReportsScreen', () => {
     });
   });
 
-  // #279, T4 and #425, T2: the row shows the first photo of the report in its small version.
-  it('shows the first photo of a report that has one, and loads only its small version (#279 T4, #425 T2)', async () => {
-    serve([[report('a', 'Street light off', 'REPORTED'), report('b', 'Pothole', 'REPORTED')]]);
-    photosOf({ a: [photo('p1'), photo('p2')] });
+  // #279, T4: the app uses the id the API gives and never lists the photos of a row (#339).
+  // #425, T2: the row asks for the small version, never the whole photo.
+  it('shows the thumbnail of a report that has one, and loads only its small version (#279 T4, #425 T2)', async () => {
+    serve([
+      [report('a', 'Street light off', 'REPORTED', 'p1'), report('b', 'Pothole', 'REPORTED')],
+    ]);
     await renderScreen();
 
     expect(await screen.findByTestId('report-thumbnail')).toBeOnTheScreen();
     expect(screen.getAllByTestId('report-thumbnail')).toHaveLength(1);
-    expect(mockedListAttachments).toHaveBeenCalledWith(expect.anything(), 'a');
     expect(mockedGetThumbnail).toHaveBeenCalledTimes(1);
     expect(mockedGetThumbnail).toHaveBeenCalledWith(expect.anything(), 'p1');
     expect(mockedGetContent).not.toHaveBeenCalled();
@@ -296,7 +282,6 @@ describe('MyReportsScreen', () => {
     await renderScreen();
 
     expect(await screen.findByText('Street light off')).toBeOnTheScreen();
-    await waitFor(() => expect(mockedListAttachments).toHaveBeenCalled());
     expect(screen.queryByTestId('report-thumbnail')).not.toBeOnTheScreen();
     expect(mockedGetThumbnail).not.toHaveBeenCalled();
     expect(mockedGetContent).not.toHaveBeenCalled();
@@ -309,8 +294,7 @@ describe('MyReportsScreen', () => {
   ])(
     'keeps the row intact, without a message, when its thumbnail fails with %s (#279 T13, #425 T19)',
     async (_case, failure) => {
-      serve([[report('a', 'Street light off', 'REPORTED')]]);
-      photosOf({ a: [photo('p1')] });
+      serve([[report('a', 'Street light off', 'REPORTED', 'p1')]]);
       mockedGetThumbnail.mockResolvedValue(failure);
       await renderScreen();
 
@@ -324,8 +308,7 @@ describe('MyReportsScreen', () => {
   );
 
   it('loads a thumbnail that failed when the citizen pulls to refresh', async () => {
-    serve([[report('a', 'Street light off', 'REPORTED')]]);
-    photosOf({ a: [photo('p1')] });
+    serve([[report('a', 'Street light off', 'REPORTED', 'p1')]]);
     mockedGetThumbnail.mockResolvedValue(failed({ kind: 'problem', status: 500, code: undefined }));
     await renderScreen();
     await screen.findByRole('button', { name: /^Street light off, Reported/ });

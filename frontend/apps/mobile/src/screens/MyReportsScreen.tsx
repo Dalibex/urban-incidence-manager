@@ -40,7 +40,6 @@ import {
   refetchFailedPhotos,
   useAttachmentThumbnail,
   useMyReports,
-  useReportAttachments,
 } from '../incidents/report-queries';
 import type { MainTabsParamList } from '../navigation/MainTabs';
 import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
@@ -202,7 +201,9 @@ function ReportRow({ report, onPress }: { report: Report; onPress: () => void })
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
-      <FirstPhoto reportId={report.id} />
+      {typeof report.thumbnailAttachmentId === 'string' && (
+        <Thumbnail attachmentId={report.thumbnailAttachmentId} />
+      )}
       <View style={styles.rowContent}>
         <Text style={styles.rowTitle} numberOfLines={2}>
           {report.title}
@@ -218,17 +219,6 @@ function ReportRow({ report, onPress }: { report: Report; onPress: () => void })
       )}
     </Pressable>
   );
-}
-
-/**
- * The thumbnail of the first photo of the report, when it has one. The report carries no photo, so
- * each row reads the photos of its report, which the detail then reuses; only the rows on screen
- * are drawn, so only they ask.
- */
-function FirstPhoto({ reportId }: { reportId: string }) {
-  const photos = useReportAttachments(reportId);
-  const first = photos.data?.[0];
-  return first === undefined ? null : <Thumbnail attachmentId={first.id} />;
 }
 
 /**

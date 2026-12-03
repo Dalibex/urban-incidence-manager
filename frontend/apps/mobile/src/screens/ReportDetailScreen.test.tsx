@@ -13,7 +13,11 @@ import { formatInstant, SKELETON_DELAY_MS, statusColor } from '@urbanpulse/ui';
 import type { ComponentProps } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
-import { reportKeys } from '../incidents/report-queries';
+import {
+  reportKeys,
+  PENDING_POLL_CHECKS,
+  PENDING_POLL_INTERVAL_MS,
+} from '../incidents/report-queries';
 import { failed, ok, onePage, renderWithQueries } from '../test-utils';
 import { ReportDetailScreen } from './ReportDetailScreen';
 
@@ -85,6 +89,13 @@ function withStatus(status: Report['incident']['status']): Report {
   return { ...REPORT, incident: { ...REPORT.incident, status } };
 }
 
+function withPlace(place: Partial<Report['incident']['place']>): Report {
+  return {
+    ...REPORT,
+    incident: { ...REPORT.incident, place: { ...REPORT.incident.place, ...place } },
+  };
+}
+
 function photo(id: string): Attachment {
   return {
     id,
@@ -127,6 +138,7 @@ describe('ReportDetailScreen', () => {
     expect(await screen.findByText('Street light off')).toBeOnTheScreen();
     expect(screen.getByText('Validated')).toBeOnTheScreen();
     expect(screen.getByText('Street lighting')).toBeOnTheScreen();
+    expect(screen.getByText('Calle Larios 12')).toBeOnTheScreen();
     expect(screen.getByText('36.72130, -4.42140')).toBeOnTheScreen();
     expect(screen.getByText('± 13 m')).toBeOnTheScreen();
   });
@@ -237,6 +249,157 @@ describe('ReportDetailScreen', () => {
     await screen.findByText('Street light off');
     expect(screen.getAllByText('Not available')).toHaveLength(1);
     expect(screen.getByText('36.72130, -4.42140')).toBeOnTheScreen();
+  });
+
+  it('shows "Not available" for the place data that is not known (#68 T5)', async () => {
+    mockedGetReport.mockResolvedValue(
+      ok(
+        withPlace({
+          address: null,
+          addressStatus: 'UNAVAILABLE',
+          addressSource: null,
+          neighborhood: null,
+          district: null,
+          districtStatus: 'PENDING',
+          districtSource: null,
+        }),
+      ),
+    );
+    await renderScreen();
+
+    await screen.findByText('Street light off');
+    expect(screen.getAllByText('Not available')).toHaveLength(3);
+    expect(screen.getByText('36.72130, -4.42140')).toBeOnTheScreen();
+    expect(
+      screen.queryByText('Ayuntamiento de Málaga, datosabiertos.malaga.eu'),
+    ).not.toBeOnTheScreen();
+  });
+
+  // #59: the district and neighbourhood, with the attribution the Málaga open data asks for.
+  it('shows the district with its source', async () => {
+    await renderScreen();
+
+    await screen.findByText('Street light off');
+    expect(
+      screen.getByLabelText('District: Centro. Ayuntamiento de Málaga, datosabiertos.malaga.eu'),
+    ).toBeOnTheScreen();
+  });
+
+  // #378, T4: the address resolved from the position, with the attribution OpenStreetMap asks for.
+  it('shows the address with its source', async () => {
+    await renderScreen();
+
+    await screen.findByText('Street light off');
+    expect(screen.getByText('Calle Larios 12')).toBeOnTheScreen();
+    expect(screen.getByText('© OpenStreetMap contributors')).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('Address: Calle Larios 12. © OpenStreetMap contributors'),
+    ).toBeOnTheScreen();
+  });
+
+  // #378, T4: without an address the citizen is told why, and no source is shown.
+  it.each([
+    ['PENDING', 'Looking up the address…'],
+    ['OUTSIDE_AREA', 'No address: the position is outside Málaga'],
+  ] as const)('says why there is no address when it is %s', async (addressStatus, text) => {
+    mockedGetReport.mockResolvedValue(
+      ok(withPlace({ address: null, addressStatus, addressSource: null })),
+    );
+    await renderScreen();
+
+    await screen.findByText('Street light off');
+    expect(screen.getByText(text)).toBeOnTheScreen();
+    expect(screen.queryByText('© OpenStreetMap contributors')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Calle Larios 12')).not.toBeOnTheScreen();
+  });
+
+  // #436: the worker resolves the address some seconds after the report.
+  describe('while the address is being looked up', () => {
+    const PENDING_ADDRESS = withPlace({
+      address: null,
+      addressStatus: 'PENDING',
+      addressSource: null,
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    async function advance(ms: number) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(ms);
+      });
+    }
+
+    it('shows the address once the worker resolved it, and stops reading', async () => {
+      mockedGetReport.mockResolvedValue(ok(PENDING_ADDRESS));
+      await renderScreen();
+      expect(await screen.findByText('Looking up the address…')).toBeOnTheScreen();
+
+      mockedGetReport.mockResolvedValue(ok(REPORT));
+      await advance(PENDING_POLL_INTERVAL_MS);
+
+      expect(screen.getByText('Calle Larios 12')).toBeOnTheScreen();
+      expect(screen.queryByText('Looking up the address…')).not.toBeOnTheScreen();
+      const reads = mockedGetReport.mock.calls.length;
+      await advance(PENDING_POLL_INTERVAL_MS * 4);
+      expect(mockedGetReport).toHaveBeenCalledTimes(reads);
+    });
+
+    const NOT_ARRIVED = 'The address has not arrived yet. Pull down to check again.';
+
+    it('stops on its own after two minutes, and says the address has not arrived', async () => {
+      mockedGetReport.mockResolvedValue(ok(PENDING_ADDRESS));
+      await renderScreen();
+      await screen.findByText('Looking up the address…');
+
+      await advance(PENDING_POLL_INTERVAL_MS * PENDING_POLL_CHECKS);
+      expect(mockedGetReport).toHaveBeenCalledTimes(PENDING_POLL_CHECKS + 1);
+      expect(screen.getByText(NOT_ARRIVED)).toBeOnTheScreen();
+      expect(screen.queryByText('Looking up the address…')).not.toBeOnTheScreen();
+
+      await advance(PENDING_POLL_INTERVAL_MS * 4);
+      expect(mockedGetReport).toHaveBeenCalledTimes(PENDING_POLL_CHECKS + 1);
+    });
+
+    it('shows the address when a pull to refresh finds it after the wait', async () => {
+      mockedGetReport.mockResolvedValue(ok(PENDING_ADDRESS));
+      await renderScreen();
+      await screen.findByText('Looking up the address…');
+      await advance(PENDING_POLL_INTERVAL_MS * PENDING_POLL_CHECKS);
+      expect(screen.getByText(NOT_ARRIVED)).toBeOnTheScreen();
+
+      mockedGetReport.mockResolvedValue(ok(REPORT));
+      await act(async () => {
+        await screen.getByTestId('report-detail').props.refreshControl.props.onRefresh();
+      });
+
+      expect(screen.getByText('Calle Larios 12')).toBeOnTheScreen();
+      expect(screen.queryByText(NOT_ARRIVED)).not.toBeOnTheScreen();
+    });
+
+    it('keeps the report when a read fails, and stops reading', async () => {
+      mockedGetReport.mockResolvedValue(ok(PENDING_ADDRESS));
+      await renderScreen();
+      await screen.findByText('Looking up the address…');
+
+      mockedGetReport.mockResolvedValue(failed({ kind: 'network' }));
+      await advance(PENDING_POLL_INTERVAL_MS);
+
+      expect(
+        screen.getByText(/UrbanPulse cannot be reached. This is the report as loaded on/),
+      ).toBeOnTheScreen();
+      // It no longer reads the report, so it does not say the address is on its way.
+      expect(screen.getByText(NOT_ARRIVED)).toBeOnTheScreen();
+      expect(screen.queryByText('Looking up the address…')).not.toBeOnTheScreen();
+      const reads = mockedGetReport.mock.calls.length;
+      await advance(PENDING_POLL_INTERVAL_MS * 4);
+      expect(mockedGetReport).toHaveBeenCalledTimes(reads);
+    });
   });
 
   it('says the category is not set while the incident has none', async () => {
