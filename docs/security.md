@@ -606,6 +606,7 @@ Spring MVC: `GET /incidents/` matches `/incidents/*` with an empty segment, so a
 | `POST /incidents/{id}/closure` | | | ✓ | | ✓ | | |
 | `POST /incidents/{id}/reopening` | | | ✓ | | ✓ | | |
 | `POST /incidents/{id}/merge` | | | ✓ | | ✓ | | |
+| `GET /incidents/{id}/merge-suggestions` | | | ✓ | | ✓ | | |
 | `GET /incidents/{id}/reports` | | | ✓ | assigned | ✓ | | |
 | `GET /reports`, `POST /reports` | | own | | | | | |
 | `GET /reports/{id}`, `GET /reports/{id}/status-changes` | | own, citizen view | | | | | |
