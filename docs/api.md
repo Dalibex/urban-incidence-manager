@@ -180,7 +180,8 @@ Do not define a new error body. If an error needs extra information, add an opti
 | `INVALID_CREDENTIALS` | 401 | `createSession`, `createPasswordChange` | Wrong email or password (the same for both, so emails are not revealed) |
 | `ACCOUNT_DISABLED` | 403 | `createSession`, `createPasswordChange`, `createMfaVerification` | Right credentials, disabled account |
 | `TOO_MANY_ATTEMPTS` | 429 | `createSession`, `createRegistration`, `createPasswordChange`, `createMfaVerification`, `listPlaces`, `getAttachmentContent`, `getAttachmentThumbnail` | Rate limited; see `Retry-After` |
-| `INVALID_REFRESH_TOKEN` | 401 | `refreshSession` | Unknown, expired, revoked or reused refresh token, or a staff session opened without the second factor: sign in again |
+| `INVALID_REFRESH_TOKEN` | 401 | `refreshSession` | Unknown, expired, revoked or reused refresh token, or a staff session opened without the second factor; also no token at all, or a body and the cookie together (ADR-0033): sign in again |
+| `FOREIGN_ORIGIN` | 403 | `refreshSession`, `deleteCurrentSession` | The request carries the refresh token cookie of the web app from another origin, or without `Origin`: nothing changed (ADR-0033) |
 | `INVALID_TRANSITION` | 409 | Lifecycle actions (Sprint 2) | The transition is not allowed (ADR-0020) |
 | `CONCURRENT_MODIFICATION` | 409 | Lifecycle actions and `updateIncident` (Sprint 2) | The incident changed since the client read its `version`: reload it and decide again (ADR-0020) |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | `createSession` | Right credentials, but the password must change first |
@@ -248,6 +249,7 @@ Only the lists that do not grow with the use of the system return a plain array 
 - **`listIncidentAttachments`**: bounded by the domain, at most five photos per incident.
 - **`listPlaces`**: bounded by the search, at most five places.
 - **`getIncidentStatistics` and `getIncidentReport`**: aggregates, a few groups per dimension whatever the number of incidents.
+- **`getAuditStatistics`**: aggregates of the audit trail. The actors (the 10 with the most entries) and the statuses (8) have a fixed maximum. The days are one count per day of the period and action, so they are bounded only by the period the client sends: without `from` and `to` they grow with the use of the system, so a client asks for a period. The web asks for the last 30 days by default; when the person filtering sets only a last day, it asks for the whole history up to that day, as the audit list shows it.
 
 The map locations (`listIncidentLocations`) are paginated like any other listing, the newest reported first, so a client that stops at a limit keeps the newest. The pages are not a snapshot: an incident reported, or one whose status or priority changes, between two pages can make a position repeat or be skipped, and a client that reads several pages drops the repeats by `id`. The web map reads the pages of the part of the map on screen, up to ten (the 1,000 newest incidents), and says how many it left out (#360).
 

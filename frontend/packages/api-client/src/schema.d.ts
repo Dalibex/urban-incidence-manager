@@ -60,6 +60,13 @@ export interface paths {
          *     calls `createMfaEnrollment` first. `ACCOUNT_DISABLED` and `PASSWORD_CHANGE_REQUIRED` are
          *     checked before the challenge is created. Other roles get `201` as before.
          *
+         *     Refresh token in a cookie (ADR-0033). With `refreshTokenTransport: COOKIE` (the web app,
+         *     in a secure context) the `201` sets the `urbanpulse_refresh_token` cookie and leaves
+         *     `refreshToken` out of the body. Without the field, or with `BODY` (the mobile app), the
+         *     refresh token comes in the body and no cookie is set. A challenge (`202`) sets nothing: the
+         *     client asks again in `createMfaVerification`. The browser also sends the cookie here,
+         *     because of its path, and this operation ignores it.
+         *
          *     Roles: public.
          */
         post: operations["createSession"];
@@ -93,6 +100,18 @@ export interface paths {
          *     A client must not try to refresh again when this operation returns `401`: it signs the
          *     user out instead.
          *
+         *     Refresh token in a cookie (ADR-0033). The refresh token comes from the body (the mobile
+         *     app) or from the `urbanpulse_refresh_token` cookie (the web app), never both. With the
+         *     cookie the request has no body and the answer rotates the cookie, with no `refreshToken`
+         *     in the body. A body and a cookie together, or a cookie that is unknown, expired or
+         *     revoked, get `401 INVALID_REFRESH_TOKEN` and clear the cookie. A request with neither gets
+         *     the same `401`: that is how the web app learns at start that there is no session. A body
+         *     without `refreshToken` is still `422`.
+         *
+         *     CSRF: a request with the cookie whose `Origin` header is not the API's own origin (the
+         *     scheme, host and port the request reached), or that has no `Origin`, gets `403
+         *     FOREIGN_ORIGIN` and rotates nothing. A request with the body needs no `Origin`.
+         *
          *     Roles: public (the refresh token is the credential).
          */
         post: operations["refreshSession"];
@@ -122,6 +141,11 @@ export interface paths {
          *     It is idempotent: a session that is already revoked also returns `204`. If the access
          *     token has expired, the client refreshes first and then signs out, so the refresh token
          *     does not stay valid on the device.
+         *
+         *     Refresh token in a cookie (ADR-0033). When the request carries the
+         *     `urbanpulse_refresh_token` cookie, the answer clears it (`Max-Age=0`). A request with the
+         *     cookie whose `Origin` is not the API's own origin, or that has no `Origin`, gets `403
+         *     FOREIGN_ORIGIN` and revokes nothing.
          *
          *     Roles: any authenticated user.
          */
@@ -251,6 +275,10 @@ export interface paths {
          *     challenge with a valid code, one gets the tokens and the other `INVALID_MFA_CHALLENGE`. A
          *     challenge with `enrollmentRequired` and no `createMfaEnrollment` yet has no secret to match,
          *     so any code gets `INVALID_MFA_CODE`.
+         *
+         *     Refresh token in a cookie (ADR-0033): every web session of staff opens here, so
+         *     `refreshTokenTransport` works as in `createSession`. With `COOKIE`, the `201` sets the
+         *     `urbanpulse_refresh_token` cookie and leaves `refreshToken` out of the body.
          *
          *     Roles: public (the challenge and the code are the credentials).
          */
@@ -453,6 +481,44 @@ export interface paths {
          *     Roles: `ADMINISTRATOR`, `AUDITOR`.
          */
         get: operations["listAuditEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/audit-statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Aggregate the audit trail
+         * @description The figures of the audit dashboard (RF18, #358): how many entries match, how they spread by
+         *     day and by actor, how long the incidents stay in each status, and how many incidents were
+         *     rejected or reopened. It takes the same filters as `listAuditEntries`, without `page`,
+         *     `size` and `sort`, and counts the same entries: `total` equals the `totalElements` of
+         *     `listAuditEntries` for the same filters. The database computes every figure; it is not
+         *     paginated. `byActor` and `timeInStatus` have a fixed maximum; `byDay` is bounded by the
+         *     period the client sends (one item per day and action at most), so a client asks for a
+         *     period. The web asks for the last 30 days by default; when the person filtering sets only
+         *     a last day, it asks for the whole history up to that day, as the audit list shows it.
+         *
+         *     It holds only counts and durations, never free text: no reason, team or comment text.
+         *
+         *     An unknown parameter (`page`, `size` and `sort` included), one without a value, or a
+         *     repeated one other than `action` returns `400`, like `listAuditEntries`. Filters that match
+         *     nothing return `200` with `total` `0` and empty lists.
+         *
+         *     These data are live and are not cached.
+         *
+         *     Roles: `ADMINISTRATOR`, `AUDITOR`.
+         */
+        get: operations["getAuditStatistics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1357,6 +1423,7 @@ export interface components {
         };
         /** @description Credentials to sign in. */
         CreateSessionRequest: {
+            refreshTokenTransport?: components["schemas"]["RefreshTokenTransport"];
             /**
              * Format: email
              * @example lucia.martin@example.com
@@ -1368,12 +1435,18 @@ export interface components {
              */
             password: string;
         };
+        /**
+         * @description Where the client gets its refresh token (ADR-0033): `BODY`, the default and the mobile app, in `refreshToken` of the answer; `COOKIE`, the web app in a secure context, in the `HttpOnly` cookie `urbanpulse_refresh_token`, and not in the body.
+         * @default BODY
+         * @enum {string}
+         */
+        RefreshTokenTransport: "BODY" | "COOKIE";
         /** @description The refresh token received with the last token pair. */
         RefreshSessionRequest: {
             /** @example Yh2k7sQ9vX1mN4pR8tW3zB6cF0gJ5lD2 */
             refreshToken: string;
         };
-        /** @description Token pair of a session (ADR-0004). Each client keeps the refresh token in the storage agreed for it (#39) and sends the access token in `Authorization: Bearer`. */
+        /** @description Token pair of a session (ADR-0004). Each client keeps the refresh token in the storage agreed for it (#39) and sends the access token in `Authorization: Bearer`. A client that asked for the cookie of ADR-0033 gets no `refreshToken`: it travels in the cookie. */
         SessionResponse: {
             /**
              * @example Bearer
@@ -1392,10 +1465,10 @@ export interface components {
              */
             accessTokenExpiresAt: string;
             /**
-             * @description Opaque token for `refreshSession`. It works once.
+             * @description Opaque token for `refreshSession`. It works once. Absent when the client asked for the cookie (`refreshTokenTransport: COOKIE`).
              * @example Yh2k7sQ9vX1mN4pR8tW3zB6cF0gJ5lD2
              */
-            refreshToken: string;
+            refreshToken?: string;
             /**
              * Format: date-time
              * @description When the refresh token expires (UTC). After it, the user signs in again.
@@ -1436,6 +1509,7 @@ export interface components {
         };
         /** @description A code of the authenticator app for a sign-in challenge. */
         CreateMfaVerificationRequest: {
+            refreshTokenTransport?: components["schemas"]["RefreshTokenTransport"];
             challengeToken: string;
             /** @description The six digits the authenticator app shows now. */
             code: string;
@@ -1619,6 +1693,77 @@ export interface components {
             content: components["schemas"]["AuditEntryResponse"][];
             page: components["schemas"]["PageMetadata"];
         };
+        /** @description The aggregates of the audit dashboard for the entries that match the filters (`getAuditStatistics`). Only counts and durations, never free text. */
+        AuditStatisticsResponse: {
+            /**
+             * Format: int64
+             * @description Every entry that matches, with no cap: the `totalElements` of `listAuditEntries` for the same filters.
+             * @example 1250
+             */
+            total: number;
+            /** @description The entries per calendar day in Málaga (`Europe/Madrid`) and action, only the pairs with entries, by `day` and then by `action` in the order of `AuditAction`. A change at 00:30 in Málaga counts on its own day, although in UTC it is still the day before. The counts add up to `total`. At most one item per day of the period and action. */
+            byDay: components["schemas"]["AuditDayCount"][];
+            /** @description The 10 actors with the most entries, by `count` from most to fewest, then by `name` and then by `id`. The entries of the other actors are `total` minus the sum of these counts. */
+            byActor: components["schemas"]["AuditActorCount"][];
+            /** @description How long the incidents stay in each status. A stay is the time from one status change of an incident to its next one, read over the whole history of the incident, whatever the filters. A stay counts when the change that ends it matches the filters (a `CHANGE_INCIDENT_STATUS` or `ASSIGN_INCIDENT` entry), so the figures match the entries of the list. The current status of an incident is an open stay and does not count. A request for information keeps the status `REPORTED` and a reassignment keeps the status `ASSIGNED`, so neither ends nor starts a stay: an incident assigned on day 1, reassigned on day 3 and accepted on day 10 has one `ASSIGNED` stay of 9 days. Only the statuses with stays, in the order of `IncidentStatus`. */
+            timeInStatus: components["schemas"]["AuditStatusTime"][];
+            /**
+             * Format: int64
+             * @description The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REJECTED`.
+             * @example 12
+             */
+            rejectedIncidents: number;
+            /**
+             * Format: int64
+             * @description The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REOPENED`.
+             * @example 3
+             */
+            reopenedIncidents: number;
+        };
+        /** @description The entries of one action on one calendar day in Málaga. */
+        AuditDayCount: {
+            /**
+             * Format: date
+             * @description Calendar day in `Europe/Madrid`.
+             * @example 2026-11-02
+             */
+            day: string;
+            action: components["schemas"]["AuditAction"];
+            /**
+             * Format: int64
+             * @example 37
+             */
+            count: number;
+        };
+        /** @description The entries made by one actor. */
+        AuditActorCount: {
+            actor: components["schemas"]["AuditActor"];
+            /**
+             * Format: int64
+             * @example 214
+             */
+            count: number;
+        };
+        /** @description The closed stays in one status. Each duration is the one of a real stay, in whole seconds (rounded down): the shortest stay with at least half (`medianSeconds`) or 90 % (`p90Seconds`) of the stays at or below it. */
+        AuditStatusTime: {
+            status: components["schemas"]["IncidentStatus"];
+            /**
+             * Format: int64
+             * @description The closed stays counted.
+             * @example 96
+             */
+            stays: number;
+            /**
+             * Format: int64
+             * @example 86400
+             */
+            medianSeconds: number;
+            /**
+             * Format: int64
+             * @example 432000
+             */
+            p90Seconds: number;
+        };
         /**
          * @description Lifecycle status (ADR-0020). `IN_PROGRESS` is the "IN PROGRESS" status of the case study.
          * @example REPORTED
@@ -1700,7 +1845,7 @@ export interface components {
             longitude: number;
             /**
              * Format: double
-             * @description Accuracy radius in metres reported by the device. Absent when the device does not report it, or when the position was not measured by the device, such as a point the citizen chose on a map.
+             * @description Accuracy radius in metres reported by the device. Absent when the device does not report it, or when the position was not measured by the device, such as a point the citizen chose on a map. A finite number: a value too large for a double, such as `1e400`, returns `422`.
              * @example 12.5
              */
             accuracy?: number;
@@ -2235,8 +2380,8 @@ export interface components {
          *     - `OUTSIDE_AREA`: the position is outside the municipality of Málaga, so there is no
          *       address to give.
          *     - `UNAVAILABLE`: there is no address: the source has no street at the position, refused
-         *       the request, or did not answer within a day of the report, or the incident was reported
-         *       before the addresses existed.
+         *       the request, or did not answer within a day of the report, resolving it failed
+         *       unexpectedly, or the incident was reported before the addresses existed.
          * @example AVAILABLE
          * @enum {string}
          */
@@ -2273,7 +2418,8 @@ export interface components {
          *     - `UNAVAILABLE`: there is no weather to give: no reading came before `WEATHER_MAX_DELAY`
          *       from the report, the incident is more than 6 km from every point of the grid, the
          *       source sent a weather code outside the mapping table or none for a step it never
-         *       sends again, or the incident was reported before the enrichment existed.
+         *       sends again, enriching it failed unexpectedly, or the incident was reported before the
+         *       enrichment existed.
          * @example COMPLETE
          * @enum {string}
          */
@@ -2422,6 +2568,27 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The request carries the refresh token cookie of the web app, but its `Origin` is not the API's own origin, or it has none (ADR-0033). Nothing is rotated or revoked. Code: `FOREIGN_ORIGIN`. */
+        ForeignOrigin: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Forbidden",
+                 *       "status": 403,
+                 *       "code": "FOREIGN_ORIGIN",
+                 *       "detail": "This request does not come from the UrbanPulse web app.",
+                 *       "instance": "/api/v1/sessions/refresh",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The resource does not exist or the user is not allowed to know that it exists. */
         NotFound: {
             headers: {
@@ -2560,6 +2727,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
+        RefreshTokenCookie: string;
         /** @description Identifier of the incident. */
         IncidentId: string;
         /** @description Identifier of the user. */
@@ -2584,6 +2753,16 @@ export interface components {
         DistrictFilter: string[];
         /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
         TextSearch: string;
+        /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
+        AuditFromFilter: string;
+        /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
+        AuditToFilter: string;
+        /** @description Only entries made by this user. */
+        AuditActorIdFilter: string;
+        /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
+        AuditActionFilter: components["schemas"]["AuditAction"][];
+        /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
+        AuditIncidentIdFilter: string;
         /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
         Page: number;
         /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
@@ -2595,6 +2774,8 @@ export interface components {
     headers: {
         /** @description Id of the request, the same as `traceId` in an error body and in the backend logs. The client's own `X-Request-ID` when it was 1 to 64 letters, digits, `.`, `_` or `-`, otherwise a generated one. */
         XRequestId: string;
+        /** @description The `urbanpulse_refresh_token` cookie of the web app (ADR-0033): `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/sessions`, with `Max-Age` equal to `REFRESH_TOKEN_TTL`, or `Max-Age=0` to clear it. Only sent when the client asked for the cookie, or when the request carried it. */
+        RefreshTokenCookie: string;
         /** @description Seconds to wait before trying again. */
         RetryAfter: number;
     };
@@ -2663,9 +2844,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed in. The body holds the new token pair. */
+            /** @description Signed in. The body holds the new token pair, without `refreshToken` when the client asked for the cookie. */
             201: {
                 headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2721,17 +2903,21 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
+                urbanpulse_refresh_token?: components["parameters"]["RefreshTokenCookie"];
+            };
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["RefreshSessionRequest"];
             };
         };
         responses: {
-            /** @description The new token pair. */
+            /** @description The new token pair. With the cookie, the answer rotates it and the body has no `refreshToken`. */
             200: {
                 headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2739,9 +2925,10 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description The refresh token is unknown, expired, revoked or already used, the account is disabled, or its role needs a second factor its session was not opened with. Code: `INVALID_REFRESH_TOKEN`. */
+            /** @description The refresh token is unknown, expired, revoked or already used, the account is disabled, or its role needs a second factor its session was not opened with; or the request has a body and a cookie together, or neither. Code: `INVALID_REFRESH_TOKEN`. With the cookie, the answer clears it. */
             401: {
                 headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2759,6 +2946,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            403: components["responses"]["ForeignOrigin"];
             422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalServerError"];
         };
@@ -2768,18 +2956,23 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
+                urbanpulse_refresh_token?: components["parameters"]["RefreshTokenCookie"];
+            };
         };
         requestBody?: never;
         responses: {
-            /** @description Signed out. */
+            /** @description Signed out. With the cookie, the answer clears it. */
             204: {
                 headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
                     [name: string]: unknown;
                 };
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ForeignOrigin"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -2929,9 +3122,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed in. The body holds the new token pair. */
+            /** @description Signed in. The body holds the new token pair, without `refreshToken` when the client asked for the cookie. */
             201: {
                 headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -3203,15 +3397,15 @@ export interface operations {
                 /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
                 sort?: components["parameters"]["Sort"];
                 /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
-                from?: string;
+                from?: components["parameters"]["AuditFromFilter"];
                 /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
-                to?: string;
+                to?: components["parameters"]["AuditToFilter"];
                 /** @description Only entries made by this user. */
-                actorId?: string;
+                actorId?: components["parameters"]["AuditActorIdFilter"];
                 /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
-                action?: components["schemas"]["AuditAction"][];
+                action?: components["parameters"]["AuditActionFilter"];
                 /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
-                incidentId?: string;
+                incidentId?: components["parameters"]["AuditIncidentIdFilter"];
             };
             header?: never;
             path?: never;
@@ -3226,6 +3420,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEntryPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAuditStatistics: {
+        parameters: {
+            query?: {
+                /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
+                from?: components["parameters"]["AuditFromFilter"];
+                /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
+                to?: components["parameters"]["AuditToFilter"];
+                /** @description Only entries made by this user. */
+                actorId?: components["parameters"]["AuditActorIdFilter"];
+                /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
+                action?: components["parameters"]["AuditActionFilter"];
+                /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
+                incidentId?: components["parameters"]["AuditIncidentIdFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aggregates of the entries that match. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditStatisticsResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

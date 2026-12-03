@@ -7,8 +7,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The filters of {@code listAuditEntries} ({@code docs/api/openapi.yml}). A {@code null} value or
- * an empty set means that filter is not used.
+ * The filters of {@code listAuditEntries} and {@code getAuditStatistics} ({@code
+ * docs/api/openapi.yml}), so both read the same entries. A {@code null} value or an empty set means
+ * that filter is not used.
  *
  * @param from only entries at or after this instant
  * @param to only entries before this instant, so consecutive ranges never count an entry twice

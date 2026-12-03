@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { LoadingSkeleton, SkeletonLine } from '../components/LoadingSkeleton';
 import styles from './Table.module.css';
@@ -38,6 +38,25 @@ export const DATE_COLUMN_WIDTH = fitWidth(15);
  */
 function columnWidths({ width, narrowWidth = width }: Column): CSSProperties {
   return { '--column-width': width, '--column-width-narrow': narrowWidth } as CSSProperties;
+}
+
+/**
+ * The box a list table scrolls sideways in when the window is narrow (#491). A box that scrolls has
+ * to take the focus, or a keyboard cannot move it; it is named by the caption of the table, whose
+ * id is `labelledBy`.
+ */
+export function TableScroller({
+  labelledBy,
+  children,
+}: {
+  labelledBy: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.scroller} tabIndex={0} role="region" aria-labelledby={labelledBy}>
+      {children}
+    </div>
+  );
 }
 
 /** The widths and the header of a list table, the same for its rows and for its skeleton. */

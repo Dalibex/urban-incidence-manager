@@ -5,6 +5,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PATHS } from '../routing/access';
 import { fakeApi, json, renderApp } from '../test-utils';
+import { EMPTY_STATISTICS, STATISTICS } from './audit-statistics.fixtures';
+
+// Plotly needs SVG measurements jsdom lacks; the tables carry the figures.
+vi.mock('./AuditPlot', () => ({
+  DaysChart: () => null,
+  ActorsChart: () => null,
+  StatusTimeChart: () => null,
+}));
+
+const LIST_TABLE = { name: 'Audit entries, newest first' };
 
 const ANA = { id: '7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c', name: 'Ana Admin' };
 const INCIDENT_ID = '2b8d4f6a-1c3e-4a5b-9d7f-0e2c4a6b8d1f';
@@ -36,8 +46,27 @@ const ENTRIES = [
   },
 ];
 
-function auditApi(requests: URLSearchParams[], content: unknown[] = ENTRIES) {
+type Answer = (request: Request) => Response | Promise<Response>;
+
+interface StatisticsOptions {
+  /** Receives the query of every `GET /audit-statistics`. */
+  requests?: URLSearchParams[];
+  answer?: Answer;
+}
+
+function auditApi(
+  requests: URLSearchParams[],
+  content: unknown[] = ENTRIES,
+  {
+    requests: statisticsRequests = [],
+    answer = () => json(200, STATISTICS),
+  }: StatisticsOptions = {},
+) {
   return fakeApi({
+    'GET /audit-statistics': (request) => {
+      statisticsRequests.push(new URL(request.url).searchParams);
+      return answer(request);
+    },
     'GET /audit-entries': (request) => {
       requests.push(new URL(request.url).searchParams);
       return json(200, {
@@ -72,6 +101,7 @@ describe('audit log', () => {
       'GET /audit-entries': () => {
         throw new TypeError('Failed to fetch');
       },
+      'GET /audit-statistics': () => json(200, STATISTICS),
     });
     renderApp(PATHS.auditLog, { role: 'ADMINISTRATOR', fetch });
 
@@ -84,7 +114,7 @@ describe('audit log', () => {
   it('lists the entries with their actor, action, record and changes', async () => {
     renderAsAdmin(PATHS.auditLog);
 
-    const rows = within(await screen.findByRole('table'))
+    const rows = within(await screen.findByRole('table', LIST_TABLE))
       .getAllByRole('row')
       .slice(1);
     expect(rows).toHaveLength(3);
@@ -96,6 +126,16 @@ describe('audit log', () => {
     expect(within(rows[1]!).getByRole('link', { name: 'Broken streetlight' })).toBeDefined();
     expect(rows[1]!.textContent).toContain('No details');
     expect(rows[2]!.textContent).toContain('No longer exists');
+  });
+
+  // #491: the table scrolls sideways in a narrow window, and a keyboard can only scroll it if the
+  // box takes the focus.
+  it('puts the table in a focusable region named by its caption', async () => {
+    renderAsAdmin(PATHS.auditLog);
+
+    const region = await screen.findByRole('region', { name: 'Audit entries, newest first' });
+    expect(region.tabIndex).toBe(0);
+    expect(within(region).getByRole('table')).toBeDefined();
   });
 
   // #382: the changes read as the detail of an incident does, never as keys and ids.
@@ -115,10 +155,11 @@ describe('audit log', () => {
           page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
         }),
       'GET /categories': () => json(200, [LIGHTING]),
+      'GET /audit-statistics': () => json(200, STATISTICS),
     });
     renderApp(PATHS.auditLog, { role: 'ADMINISTRATOR', fetch });
 
-    const [, row] = within(await screen.findByRole('table')).getAllByRole('row');
+    const [, row] = within(await screen.findByRole('table', LIST_TABLE)).getAllByRole('row');
     expect(await within(row!).findByText(/Street lighting/)).toBeDefined();
     const changes = within(row!)
       .getAllByRole('listitem')
@@ -167,7 +208,7 @@ describe('audit log', () => {
       ],
     );
 
-    const rows = within(await screen.findByRole('table'))
+    const rows = within(await screen.findByRole('table', LIST_TABLE))
       .getAllByRole('row')
       .slice(1);
     expect(rows[0]!.textContent).toContain('Incident status: Assigned → changed to In progress');
@@ -195,7 +236,7 @@ describe('audit log', () => {
 
     // Act
     renderAsAdmin(PATHS.auditLog, [], [request]);
-    const [, row] = within(await screen.findByRole('table')).getAllByRole('row');
+    const [, row] = within(await screen.findByRole('table', LIST_TABLE)).getAllByRole('row');
 
     // Assert
     expect(row!.textContent).toContain('Information requested');
@@ -222,7 +263,7 @@ describe('audit log', () => {
 
     // Act
     renderAsAdmin(PATHS.auditLog, [], [assignment]);
-    const [, row] = within(await screen.findByRole('table')).getAllByRole('row');
+    const [, row] = within(await screen.findByRole('table', LIST_TABLE)).getAllByRole('row');
 
     // Assert
     expect(row!.textContent).toContain('Department: No longer exists');
@@ -286,7 +327,7 @@ describe('audit log', () => {
       renderAsAdmin(PATHS.auditLog);
 
       // Act
-      await screen.findByRole('table');
+      await screen.findByRole('table', LIST_TABLE);
 
       // Assert
       expect(screen.getAllByText('Show only this incident')).toHaveLength(1);
@@ -327,7 +368,7 @@ describe('audit log', () => {
 
       // Act
       renderAsAdmin(PATHS.auditLog, requests);
-      await screen.findByRole('table');
+      await screen.findByRole('table', LIST_TABLE);
 
       // Assert
       expect(requests[0]!.get('from')).toBe(DEFAULT_FROM);
@@ -340,7 +381,7 @@ describe('audit log', () => {
 
       // Act
       const router = renderAsAdmin(PATHS.auditLog);
-      await screen.findByRole('table');
+      await screen.findByRole('table', LIST_TABLE);
 
       // Assert
       expect((screen.getByLabelText('From') as HTMLInputElement).value).toBe('2026-10-14');
@@ -355,7 +396,7 @@ describe('audit log', () => {
 
       // Act
       renderAsAdmin(`${PATHS.auditLog}?from=2026-11-01&to=2026-11-05`, requests);
-      await screen.findByRole('table');
+      await screen.findByRole('table', LIST_TABLE);
 
       // Assert
       expect(requests[0]!.get('from')).toBe('2026-10-31T23:00:00.000Z');
@@ -367,7 +408,7 @@ describe('audit log', () => {
       vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
       const requests: URLSearchParams[] = [];
       const router = renderAsAdmin(`${PATHS.auditLog}?from=2026-11-01&to=2026-11-05`, requests);
-      await screen.findByRole('table');
+      await screen.findByRole('table', LIST_TABLE);
 
       // Act
       await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
@@ -408,7 +449,7 @@ describe('audit log', () => {
         vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
         const requests: URLSearchParams[] = [];
         const router = renderAsAdmin(PATHS.auditLog, requests);
-        await screen.findByRole('table');
+        await screen.findByRole('table', LIST_TABLE);
 
         // Act
         fireEvent.change(day(label), { target: { value } });
@@ -426,7 +467,7 @@ describe('audit log', () => {
         // Arrange
         vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
         const router = renderAsAdmin(PATHS.auditLog);
-        await screen.findByRole('table');
+        await screen.findByRole('table', LIST_TABLE);
 
         // Act
         fireEvent.change(day(label), { target: { value: '' } });
@@ -461,7 +502,7 @@ describe('audit log', () => {
     it('says the last 30 days are shown while the address has no days', async () => {
       // Arrange & Act
       renderAsAdmin(PATHS.auditLog);
-      await screen.findByRole('table');
+      await screen.findByRole('table', LIST_TABLE);
 
       // Assert
       expect(screen.getByText(/Showing the last 30 days\./)).toBeDefined();
@@ -470,7 +511,7 @@ describe('audit log', () => {
     it('is hidden when the address has a day', async () => {
       // Arrange & Act
       renderAsAdmin(`${PATHS.auditLog}?from=2026-11-01`);
-      await screen.findByRole('table');
+      await screen.findByRole('table', LIST_TABLE);
 
       // Assert
       expect(screen.queryByText(/Showing the last 30 days/)).toBeNull();
@@ -522,7 +563,7 @@ describe('audit log', () => {
     it('is text, not a link, for the auditor', async () => {
       // Arrange & Act
       renderApp(PATHS.auditLog, { role: 'AUDITOR', fetch: auditApi([]) });
-      const table = await screen.findByRole('table');
+      const table = await screen.findByRole('table', LIST_TABLE);
 
       // Assert
       expect(within(table).queryByRole('link', { name: 'Broken streetlight' })).toBeNull();
@@ -532,10 +573,294 @@ describe('audit log', () => {
     it('stays a link for the administrator', async () => {
       // Arrange & Act
       renderAsAdmin(PATHS.auditLog);
-      const table = await screen.findByRole('table');
+      const table = await screen.findByRole('table', LIST_TABLE);
 
       // Assert
       expect(within(table).getByRole('link', { name: 'Broken streetlight' })).toBeDefined();
+    });
+  });
+
+  describe('overview', () => {
+    const NO_NETWORK: Answer = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const SERVER_ERROR: Answer = () =>
+      json(500, { type: 'about:blank', title: 'Internal Server Error', status: 500 });
+
+    function renderOverview(
+      path: string = PATHS.auditLog,
+      statistics: StatisticsOptions = {},
+      role: 'ADMINISTRATOR' | 'AUDITOR' = 'ADMINISTRATOR',
+    ) {
+      return renderApp(path, { role, fetch: auditApi([], ENTRIES, statistics) });
+    }
+
+    /** The text beside a figure's label: its value. */
+    function figure(label: string): string {
+      return screen.getByText(label).parentElement!.textContent!.replace(label, '');
+    }
+
+    function cellsOf(name: string): string[][] {
+      return within(screen.getByRole('table', { name }))
+        .getAllByRole('row')
+        .map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent!));
+    }
+
+    describe('request', () => {
+      // Mutant: the statistics are asked without the filters of the list.
+      it('asks for the last 30 days of Málaga, and for no page, size or sort', async () => {
+        // Arrange
+        vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+        const requests: URLSearchParams[] = [];
+
+        // Act
+        renderOverview(`${PATHS.auditLog}?page=2`, { requests });
+        await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0));
+
+        // Assert
+        const query = requests[0]!;
+        expect(query.get('from')).toBe(DEFAULT_FROM);
+        expect(query.get('to')).toBe(DEFAULT_TO);
+        expect(['page', 'size', 'sort'].filter((name) => query.has(name))).toEqual([]);
+      });
+
+      it('sends the actor, the actions and the incident of the address', async () => {
+        // Arrange
+        const requests: URLSearchParams[] = [];
+        const search = `?from=2026-11-01&to=2026-11-05&actorId=${ANA.id}&action=CREATE_USER&action=CHANGE_ROLE&incidentId=${INCIDENT_ID}`;
+
+        // Act
+        renderOverview(`${PATHS.auditLog}${search}`, { requests });
+        await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0));
+
+        // Assert
+        const query = requests[0]!;
+        expect(query.get('from')).toBe('2026-10-31T23:00:00.000Z');
+        expect(query.get('to')).toBe('2026-11-05T23:00:00.000Z');
+        expect(query.get('actorId')).toBe(ANA.id);
+        expect(query.getAll('action')).toEqual(['CREATE_USER', 'CHANGE_ROLE']);
+        expect(query.get('incidentId')).toBe(INCIDENT_ID);
+      });
+
+      it('asks again with the new filter when the filters change', async () => {
+        // Arrange
+        const requests: URLSearchParams[] = [];
+        renderOverview(PATHS.auditLog, { requests });
+        const [first] = await screen.findAllByRole('button', {
+          name: 'Show only the entries of Ana Admin',
+        });
+
+        // Act
+        await userEvent.click(first!);
+
+        // Assert
+        await vi.waitFor(() => expect(requests.at(-1)!.get('actorId')).toBe(ANA.id));
+        expect(['page', 'size', 'sort'].filter((name) => requests.at(-1)!.has(name))).toEqual([]);
+      });
+    });
+
+    describe('with entries', () => {
+      it.each(['ADMINISTRATOR', 'AUDITOR'] as const)(
+        'shows the three figures to the %s',
+        async (role) => {
+          // Arrange & Act
+          renderOverview(PATHS.auditLog, {}, role);
+          await screen.findByRole('heading', { level: 2, name: 'Overview' });
+          await screen.findByText('Filtered entries');
+
+          // Assert
+          expect(figure('Filtered entries')).toBe('21');
+          expect(figure('Rejected incidents')).toBe('4');
+          expect(figure('Reopened incidents')).toBe('2');
+        },
+      );
+
+      it('names the three charts with a heading each', async () => {
+        // Arrange & Act
+        renderOverview();
+        await screen.findByRole('table', { name: 'Changes per day' });
+
+        // Assert
+        const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+        expect(headings).toEqual(['Changes per day', 'Changes per actor', 'Time in each status']);
+      });
+
+      it('gives the changes per day as a table with a row per day and a column per group', async () => {
+        // Arrange & Act
+        renderOverview();
+        await screen.findByRole('table', { name: 'Changes per day' });
+
+        // Assert
+        expect(cellsOf('Changes per day')).toEqual([
+          ['Day', 'Incidents', 'Users', 'Security'],
+          ['2026-11-02', '8', '4', '0'],
+          ['2026-11-03', '6', '1', '2'],
+        ]);
+      });
+
+      it('gives the changes per actor with a last row for the other actors', async () => {
+        // Arrange & Act
+        renderOverview();
+        await screen.findByRole('table', { name: 'Changes per actor' });
+
+        // Assert
+        expect(cellsOf('Changes per actor')).toEqual([
+          ['Actor', 'Entries'],
+          ['Ana Admin', '12'],
+          ['Sergio Molina', '6'],
+          ['Other actors', '3'],
+        ]);
+      });
+
+      it('has no row for the other actors when the first 10 cover every entry', async () => {
+        // Arrange
+        const answer = () => json(200, { ...STATISTICS, total: 18, byDay: [STATISTICS.byDay[0]!] });
+
+        // Act
+        renderOverview(PATHS.auditLog, { answer });
+        await screen.findByRole('table', { name: 'Changes per actor' });
+
+        // Assert
+        expect(cellsOf('Changes per actor').map(([actor]) => actor)).toEqual([
+          'Actor',
+          'Ana Admin',
+          'Sergio Molina',
+        ]);
+      });
+
+      it('gives the time in each status with the status words and readable durations', async () => {
+        // Arrange & Act
+        renderOverview();
+        await screen.findByRole('table', { name: 'Time in each status' });
+
+        // Assert
+        expect(cellsOf('Time in each status')).toEqual([
+          ['Status', 'Stays', 'Median', '90th percentile'],
+          ['Reported', '10', '1 h', '1 d 2 h'],
+          ['Assigned', '4', '2 min', '1 d 1 h'],
+        ]);
+      });
+    });
+
+    describe('with no entries', () => {
+      it('shows 0 in the figures and says there is nothing to chart, with no chart tables', async () => {
+        // Arrange
+        const answer = () => json(200, EMPTY_STATISTICS);
+
+        // Act
+        renderOverview(PATHS.auditLog, { answer });
+        await screen.findByText(
+          'No entries match these dates and filters, so there is nothing to chart. Change the dates or clear the filters.',
+        );
+
+        // Assert
+        expect(figure('Filtered entries')).toBe('0');
+        expect(figure('Rejected incidents')).toBe('0');
+        expect(figure('Reopened incidents')).toBe('0');
+        expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
+        expect(screen.queryByRole('table', { name: 'Changes per day' })).toBeNull();
+        expect(screen.queryByRole('table', { name: 'Changes per actor' })).toBeNull();
+        expect(screen.queryByRole('table', { name: 'Time in each status' })).toBeNull();
+      });
+    });
+
+    describe('with entries but no time in a status', () => {
+      it('says no incident changed status in the block and keeps the other two charts', async () => {
+        // Arrange
+        const answer = () => json(200, { ...STATISTICS, timeInStatus: [] });
+
+        // Act
+        renderOverview(PATHS.auditLog, { answer });
+        await screen.findByRole('table', { name: 'Changes per day' });
+
+        // Assert
+        expect(screen.getByText('No incident changed status in these entries.')).toBeDefined();
+        expect(screen.queryByRole('table', { name: 'Time in each status' })).toBeNull();
+        expect(screen.getByRole('table', { name: 'Changes per actor' })).toBeDefined();
+      });
+    });
+
+    describe('while the statistics of new filters load', () => {
+      function overviewSection(): HTMLElement {
+        return screen.getByRole('region', { name: 'Overview' });
+      }
+
+      it('is busy until they arrive, and not busy after', async () => {
+        // Arrange
+        let release: (response: Response) => void = () => {};
+        const held = new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+        const answer: Answer = (request) =>
+          new URL(request.url).searchParams.has('actorId') ? held : json(200, STATISTICS);
+        renderOverview(PATHS.auditLog, { answer });
+        const [first] = await screen.findAllByRole('button', {
+          name: 'Show only the entries of Ana Admin',
+        });
+        await screen.findByRole('table', { name: 'Changes per day' });
+        expect(overviewSection().getAttribute('aria-busy')).not.toBe('true');
+
+        // Act
+        await userEvent.click(first!);
+
+        // Assert
+        await vi.waitFor(() => expect(overviewSection().getAttribute('aria-busy')).toBe('true'));
+        release(json(200, { ...STATISTICS, total: 12 }));
+        await vi.waitFor(() => expect(figure('Filtered entries')).toBe('12'));
+        expect(overviewSection().getAttribute('aria-busy')).not.toBe('true');
+      });
+    });
+
+    describe('when the statistics cannot be loaded', () => {
+      // Mutant: the error replaces the whole page instead of the Overview section.
+      it.each([
+        ['answer 500', SERVER_ERROR, 'The charts could not be loaded. Try again in a moment.'],
+        [
+          'request throws',
+          NO_NETWORK,
+          'The server cannot be reached. Check your connection and try again.',
+        ],
+      ])(
+        'says so only in the Overview, keeps the list and loads on retry (%s)',
+        async (_case, failure, message) => {
+          // Arrange
+          let failing = true;
+          const requests: URLSearchParams[] = [];
+          const answer: Answer = (request) => (failing ? failure(request) : json(200, STATISTICS));
+          renderOverview(PATHS.auditLog, { requests, answer });
+
+          // Act
+          const alert = await screen.findByRole('alert');
+          const requestsBefore = requests.length;
+          failing = false;
+          await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+          // Assert
+          expect(alert.textContent).toContain(message);
+          expect(
+            within(screen.getByRole('table', LIST_TABLE)).getAllByRole('row').slice(1),
+          ).toHaveLength(3);
+          expect(await screen.findByText('Filtered entries')).toBeDefined();
+          expect(figure('Filtered entries')).toBe('21');
+          expect(requests.length).toBeGreaterThan(requestsBefore);
+          expect(screen.queryByRole('alert')).toBeNull();
+        },
+      );
+
+      it('leaves the entries of the list usable while the statistics fail', async () => {
+        // Arrange
+        const router = renderOverview(PATHS.auditLog, { answer: SERVER_ERROR });
+        await screen.findByRole('alert');
+        const [first] = screen.getAllByRole('button', {
+          name: 'Show only the entries of Ana Admin',
+        });
+
+        // Act
+        await userEvent.click(first!);
+
+        // Assert
+        expect(router.state.location.search).toBe(`?actorId=${ANA.id}`);
+      });
     });
   });
 });

@@ -274,8 +274,11 @@ pnpm dev:web
 
 The web app opens at `http://localhost:5173`. It calls the API on its own origin (`/api/v1`) and
 Vite forwards `/api` to the backend at `http://localhost:8080`, so the browser needs no CORS. To
-use another backend, set `API_PROXY_TARGET` before `pnpm dev:web`. The web keeps the session in
-memory only: reloading the page asks for sign-in again. To sign in as each demo user with one
+use another backend, set `API_PROXY_TARGET` before `pnpm dev:web`. `localhost` is a secure context,
+so the web keeps its refresh token in the `HttpOnly` cookie of
+[ADR-0033](adr/0033-web-refresh-token-in-an-httponly-cookie.md) and a reload or a new tab keeps the
+session. Opened from another address over plain HTTP, such as a phone on the local network, it keeps
+the session in memory only, and a reload asks for sign-in again. To sign in as each demo user with one
 click, see *Quick Sign-In* in the [demo script](demo.md); it is off by default.
 
 In the deployment, nginx plays the part of Vite: it serves the production build, the base map at

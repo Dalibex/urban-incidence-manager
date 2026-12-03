@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -100,6 +101,7 @@ class SecondFactorApiIT {
     private static final String VERIFICATIONS = "/api/v1/mfa-verifications";
     private static final String USERS = "/api/v1/users";
     private static final String PASSWORD_CHANGES = "/api/v1/password-changes";
+    private static final String REFRESH_COOKIE = "urbanpulse_refresh_token";
 
     private static final String PASSWORD = "Correct-Horse-Battery-9";
     private static final Duration STEP = Duration.ofSeconds(30);
@@ -207,6 +209,37 @@ class SecondFactorApiIT {
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.refreshToken").isNotEmpty());
         assertThat(activeRefreshTokens(enrolled.id())).isEqualTo(sessionsBefore + 1);
+    }
+
+    // ADR-0033: every web session of staff opens here, so the web app asks for the cookie here.
+    @Test
+    void aValidCodeOpensTheSessionWithTheRefreshTokenInTheCookieWhenAsked() throws Exception {
+        // Arrange
+        var enrolled = enrolled(Role.MUNICIPAL_OPERATOR);
+        var challenge = challenge(enrolled.email());
+
+        // Act
+        var result =
+                mvc.perform(
+                        post(VERIFICATIONS)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        ("{\"challengeToken\":\"%s\",\"code\":\"%s\","
+                                                        + "\"refreshTokenTransport\":\"COOKIE\"}")
+                                                .formatted(
+                                                        challenge, codeAt(enrolled.secret(), 0))));
+
+        // Assert
+        result.andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(cookie().httpOnly(REFRESH_COOKIE, true))
+                .andExpect(cookie().secure(REFRESH_COOKIE, true))
+                .andExpect(cookie().sameSite(REFRESH_COOKIE, "Strict"))
+                .andExpect(cookie().path(REFRESH_COOKIE, "/api/v1/sessions"));
+        var refreshToken = result.andReturn().getResponse().getCookie(REFRESH_COOKIE);
+        assertThat(refreshToken).isNotNull();
+        refresh(refreshToken.getValue()).andExpect(status().isOk());
     }
 
     // A password that must be changed is said before any challenge is created (#165).
@@ -1026,6 +1059,73 @@ class SecondFactorApiIT {
                 .andExpect(jsonPath("$.accessToken").doesNotExist());
         assertThat(activeRefreshTokens(enrolled.id())).isEqualTo(sessionsBefore);
         assertThat(isSpent(challenge)).isTrue();
+    }
+
+    // #490: a disabled account is told so even after it used up its wrong codes, not to wait.
+    @Test
+    void aDisabledAccountWithoutCodeAttemptsLeftIsToldItIsDisabled() throws Exception {
+        // Arrange
+        var enrolled = enrolled(Role.TECHNICIAN);
+        for (var i = 0; i < WRONG_CODES_PER_ACCOUNT / WRONG_CODES_PER_CHALLENGE; i++) {
+            sendWrongCodes(
+                    challenge(enrolled.email()), enrolled.secret(), WRONG_CODES_PER_CHALLENGE);
+        }
+        var challenge = challenge(enrolled.email());
+        jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", enrolled.id());
+
+        // Act
+        var result = verify(challenge, codeAt(enrolled.secret(), 0));
+
+        // Assert
+        expectProblem(result, 403, "ACCOUNT_DISABLED");
+        assertThat(isSpent(challenge)).isTrue();
+    }
+
+    // #490: the code sent while the account was disabled does not use one of its attempts.
+    @Test
+    void aCodeSentWhileTheAccountIsDisabledUsesNoAttempt() throws Exception {
+        // Arrange
+        var enrolled = enrolled(Role.TECHNICIAN);
+        sendWrongCodes(challenge(enrolled.email()), enrolled.secret(), WRONG_CODES_PER_CHALLENGE);
+        sendWrongCodes(
+                challenge(enrolled.email()),
+                enrolled.secret(),
+                WRONG_CODES_PER_ACCOUNT - WRONG_CODES_PER_CHALLENGE - 1);
+        var disabledChallenge = challenge(enrolled.email());
+        jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", enrolled.id());
+        expectProblem(
+                verify(disabledChallenge, codeAt(enrolled.secret(), 0)), 403, "ACCOUNT_DISABLED");
+        jdbc.update("UPDATE users SET enabled = true WHERE public_id = ?", enrolled.id());
+        var challenge = challenge(enrolled.email());
+
+        // Act
+        var result = verify(challenge, codeAt(enrolled.secret(), 0));
+
+        // Assert
+        result.andExpect(status().isCreated()).andExpect(jsonPath("$.accessToken").isNotEmpty());
+    }
+
+    // #490: telling a disabled account so does not give back the attempts it had used up.
+    @Test
+    void aCodeSentWhileTheAccountIsDisabledDoesNotResetItsAttempts() throws Exception {
+        // Arrange
+        var enrolled = enrolled(Role.TECHNICIAN);
+        for (var i = 0; i < WRONG_CODES_PER_ACCOUNT / WRONG_CODES_PER_CHALLENGE; i++) {
+            sendWrongCodes(
+                    challenge(enrolled.email()), enrolled.secret(), WRONG_CODES_PER_CHALLENGE);
+        }
+        var disabledChallenge = challenge(enrolled.email());
+        jdbc.update("UPDATE users SET enabled = false WHERE public_id = ?", enrolled.id());
+        expectProblem(
+                verify(disabledChallenge, codeAt(enrolled.secret(), 0)), 403, "ACCOUNT_DISABLED");
+        jdbc.update("UPDATE users SET enabled = true WHERE public_id = ?", enrolled.id());
+        var challenge = challenge(enrolled.email());
+
+        // Act
+        var result = verify(challenge, codeAt(enrolled.secret(), 0));
+
+        // Assert
+        expectProblem(result, 429, "TOO_MANY_ATTEMPTS");
     }
 
     // An account whose role no longer needs the second factor goes back to the password step. The

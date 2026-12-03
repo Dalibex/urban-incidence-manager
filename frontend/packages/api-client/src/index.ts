@@ -6,13 +6,20 @@ import { createSessionFetch, type SessionOptions } from './session';
 // schema.d.ts is generated from docs/api/openapi.yml with `pnpm generate:api` and committed.
 // Never edit it by hand: the `contract` CI job fails when it differs from the contract.
 export type { components, paths } from './schema';
-export type { SessionMark, SessionOptions, SessionTokens, TokenStore } from './session';
+export type {
+  RefreshLock,
+  SessionMark,
+  SessionOptions,
+  SessionTokens,
+  TokenStore,
+} from './session';
 export { hasSessionEnded, markSession } from './session';
 export {
   callApi,
   changePassword,
   enrollMfa,
   getCurrentUser,
+  restoreSession,
   signIn,
   signOut,
   signUp,
@@ -20,8 +27,15 @@ export {
   type ApiFailure,
   type ApiResult,
   type MfaChallenge,
+  type RefreshTokenTransport,
+  type RestoredSession,
 } from './account';
-export { listAuditEntries, type AuditEntryListQuery } from './audit';
+export {
+  getAuditStatistics,
+  listAuditEntries,
+  type AuditEntryListQuery,
+  type AuditStatisticsQuery,
+} from './audit';
 export { createUser, listUsers, resetUserMfa, updateUser, type UserListQuery } from './users';
 export {
   acceptIncident,

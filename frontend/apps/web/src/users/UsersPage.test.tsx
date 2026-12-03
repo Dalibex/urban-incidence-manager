@@ -81,6 +81,16 @@ describe('users screen', () => {
     expect(rows[2]!.textContent).toContain('Deactivated');
   });
 
+  // #491: the table scrolls sideways in a narrow window, and a keyboard can only scroll it if the
+  // box takes the focus.
+  it('puts the table in a focusable region named by its caption', async () => {
+    renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
+
+    const region = await screen.findByRole('region', { name: 'Users, by name' });
+    expect(region.tabIndex).toBe(0);
+    expect(within(region).getByRole('table')).toBeDefined();
+  });
+
   it('counts the accounts of the list', async () => {
     renderApp(PATHS.users, { role: 'ADMINISTRATOR', fetch: usersApi([]) });
 

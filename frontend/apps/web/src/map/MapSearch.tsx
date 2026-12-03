@@ -47,7 +47,13 @@ export function MapSearch({ value, onSearch }: MapSearchProps) {
   };
 
   return (
-    <form role="search" className={styles.search} onSubmit={submit} noValidate>
+    <form
+      role="search"
+      aria-label="Search incidents"
+      className={styles.search}
+      onSubmit={submit}
+      noValidate
+    >
       <label htmlFor={inputId} className={incidentStyles.visuallyHidden}>
         Search
       </label>

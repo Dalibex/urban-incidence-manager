@@ -15,9 +15,12 @@ public sealed interface AddressLookup {
         }
     }
 
-    /** The position is outside the municipality of Málaga, or the source knows no place there. */
+    /** The source places the position outside the municipality of Málaga. */
     record OutsideArea() implements AddressLookup {}
 
-    /** The position is in Málaga, but the source has no street there (a park, the port). */
+    /**
+     * The source has no street there: a place of Málaga without one (a park, the port), or no place
+     * at all (the sea).
+     */
     record NoStreet() implements AddressLookup {}
 }

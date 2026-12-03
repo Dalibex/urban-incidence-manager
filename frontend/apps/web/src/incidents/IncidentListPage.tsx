@@ -1,6 +1,6 @@
 import type { components } from '@urbanpulse/api-client';
 import { addressText, formatInstant } from '@urbanpulse/ui';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { EmptyState } from '../components/EmptyState';
@@ -15,6 +15,7 @@ import {
   DATE_COLUMN_WIDTH,
   fitWidth,
   TableColumns,
+  TableScroller,
   TableSkeleton,
   type Column,
 } from '../lists/Table';
@@ -174,6 +175,7 @@ export function IncidentListPage({
                 loading={incidents.isPlaceholderData}
                 detailReturn={detailReturn}
               />
+              <AddressCredit rows={incidents.data.content} />
               <Pagination
                 label={`Pages of the ${title.toLowerCase()}`}
                 page={page}
@@ -199,11 +201,14 @@ interface IncidentTableProps {
  * a click anywhere else on the row follows it too.
  */
 function IncidentTable({ rows, loading, detailReturn }: IncidentTableProps) {
+  const captionId = useId();
   return (
     <div className={tableStyles.tableBox}>
-      <div className={tableStyles.scroller}>
+      <TableScroller labelledBy={captionId}>
         <table className={tableStyles.table} aria-busy={loading}>
-          <caption className={styles.visuallyHidden}>Incidents, newest first</caption>
+          <caption id={captionId} className={styles.visuallyHidden}>
+            Incidents, newest first
+          </caption>
           <TableColumns columns={COLUMNS} />
           <tbody>
             {rows.map((incident) => {
@@ -242,7 +247,7 @@ function IncidentTable({ rows, loading, detailReturn }: IncidentTableProps) {
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroller>
     </div>
   );
 }
@@ -258,4 +263,29 @@ function AddressCell({ incident }: { incident: IncidentSummary }) {
     incident.addressStatus ?? 'UNAVAILABLE',
   );
   return <td title={text}>{missing ? <span className={tableStyles.muted}>{text}</span> : text}</td>;
+}
+
+/**
+ * The attribution the licence of OpenStreetMap asks for (#491), once under the table and only when
+ * a row shows an address. The summary of the API has no `addressSource`, so the text is a constant;
+ * it mirrors `ContextSource.OPENSTREETMAP` of the backend, which the addresses come from.
+ */
+function AddressCredit({ rows }: { rows: IncidentSummary[] }) {
+  if (!rows.some((row) => row.addressStatus === 'AVAILABLE' && row.address)) {
+    return null;
+  }
+  return (
+    <p className={tableStyles.source}>
+      Addresses:{' '}
+      <a
+        className={tableStyles.sourceLink}
+        href="https://www.openstreetmap.org/copyright"
+        target="_blank"
+        rel="noreferrer"
+      >
+        © OpenStreetMap contributors
+        <span className={styles.visuallyHidden}> (opens in a new tab)</span>
+      </a>
+    </p>
+  );
 }

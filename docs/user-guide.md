@@ -25,7 +25,7 @@ How each role uses UrbanPulse: where to sign in, what each screen shows and what
 | [Technician](#-technician-web) | Web | Built | The work queue, and accepting and resolving incidents |
 | [Administrator](#-administrator-web) | Web | Built | The users and the audit log |
 | [Analyst](#-analyst-web) | Web | Built | The operational reports and their CSV |
-| [Auditor](#-auditor-web) | Web | Partial | The audit log, its filters and the *No access* page |
+| [Auditor](#-auditor-web) | Web | Built | The Overview, the audit log, its filters and the *No access* page |
 | [Keeping This Guide Up to Date](#-keeping-this-guide-up-to-date) | — | — | When and how this guide changes |
 
 ## 🚪 Before You Start
@@ -109,9 +109,13 @@ on the UrbanPulse website. The mobile app is for citizens.*
 
 **How long you stay signed in:**
 
-- **Website:** while the tab is open. The session is kept in memory only, so reloading the page,
-  opening a link in a new tab or closing the browser signs you out. This is on purpose: no other
-  script on the page can read a session that is not stored ([security guide](security.md)).
+- **Website:** in that browser, across reloads and tabs, until you sign out or the session ends
+  (14 days after the last sign-in or refresh, by default). Reloading the page or opening an
+  incident in a new tab (Ctrl+click) keeps you signed in on the same screen, without the password
+  or a code. The part of the session that renews it lives in a cookie no script of the page can
+  read ([security guide](security.md)). This needs HTTPS, or the website on `localhost`: opened as
+  `http://<an address>`, as in the demo on a local network, the session is kept in memory only, and
+  reloading the page, opening a new tab or closing the browser signs you out.
 - **Mobile app:** on that phone until you sign out from *Profile*; the session is kept in the
   phone's secure storage. If the app starts without a connection, or the server fails or takes
   more than 10 seconds to answer, it keeps the session and offers *Try again* instead of asking you
@@ -119,11 +123,14 @@ on the UrbanPulse website. The mobile app is for citizens.*
   read it.
 
 > [!NOTE]
-> **On the website, reloading the page signs you out.** Move between screens with the menu and
-> the links of the app instead.
+> **On the website opened as `http://<an address>`, reloading the page signs you out.** Move
+> between screens with the menu and the links of the app instead, or use HTTPS or `localhost`.
 
 *Sign out* (at the bottom of the side panel of the website, in *Profile* on the phone) ends the
-session on that device only; your other devices stay signed in.
+session on that device only; your other devices stay signed in. If the website cannot reach the
+server when you sign out, it finishes the sign-out the next time you open it in that browser, and
+asks you to sign in. If another person signs in on another tab of the same browser, your tabs ask
+you to sign in again instead of showing their account.
 
 **The menu of the website** is the dark panel on the left: the sections of your role, each with its
 icon, the section you are in shown in white (on an incident, the section you opened it from), and
@@ -297,7 +304,9 @@ classified* or *Not set*; an address that is not there yet says *Looking up the 
 list loads again, and one outside Málaga or not found says so. Each incident takes one line: a text
 too long for its column ends in *…*, and shows whole when you rest the mouse on it or reach its row
 with the keyboard. Above the list, a count says how many incidents match and which page is shown,
-such as *24 incidents, page 2 of 3*.
+such as *24 incidents, page 2 of 3*. Under the list, when a row shows an address, *Addresses: ©
+OpenStreetMap contributors* credits the source of the addresses and opens it. On a narrow window the
+list scrolls sideways: press *Tab* until the list is focused, then the arrow keys.
 
 The menu and the sign-in open it with the filters you last used on it in this browser, and on the
 reports waiting for a review the first time: the status *Reported* is ticked. *Clear filters* lists
@@ -465,11 +474,12 @@ below about 280 pixels of map the page scrolls instead.
   screen as well. Only the map searches: the inbox and the work queue have no search. Unlike the
   filters, the search is not kept for the next time you open the map from the menu.
 - **Filters:** they are folded, so the map keeps the room. *Filters* opens and closes them, and
-  says how many apply, for example *Filters (1)*. While folded, a line next to it names them, with
-  *Clear filters*. The filters stay in the address, so a reload or a shared link keeps them.
-  *Reported in* sets the days in one click: *Today*, *Last 7 days* or *Last 30 days*, ending today
-  in Málaga; pressing the chosen one again removes the days. The inbox and the work queue have it
-  too.
+  says how many apply, for example *Filters (1)*; the search is not one of them. While folded, a
+  line next to it names them, the search included, with *Clear filters*. Every *Clear filters* of
+  the map empties the search as well. The filters stay in the address, so a reload or a shared link
+  keeps them. *Reported in* sets the days in one click: *Today*, *Last 7 days* or *Last 30 days*,
+  ending today in Málaga; pressing the chosen one again removes the days. The inbox and the work
+  queue have it too.
 - **Summary:** at the side of the map (under it on a screen narrower than 800 pixels), the same
   incidents as the map, counted. It is read again with the map.
   - **What it shows:** how many there are, and then parts that each fold to their title: how many
@@ -627,7 +637,8 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   ([ADR-0020](adr/0020-incident-lifecycle-transitions.md)), so see
   [Municipal Operator](#-municipal-operator-web).
 - **Users:** every account, staff and citizens, sorted by name, 20 per page, with its role and
-  whether it is *Active* or *Deactivated*. Your own row says *(you)*.
+  whether it is *Active* or *Deactivated*. Your own row says *(you)*. On a narrow window the list
+  scrolls sideways with the keyboard, as the [inbox](#inbox) does.
   - Filter with *Name contains*, *Email contains* (the text anywhere in it, capitals or not) and
     one or several *Roles*. The filters and the page stay in the address.
   - **New staff account:** name, email, initial password (at least 8 characters) and role
@@ -668,7 +679,8 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   actor, the action, the record it was about and, one line per field, the value the change
   replaced and the one it set, in words (*Role: Technician → Municipal operator*, *Category: none
   → Street lighting*). Names and incident titles are the current ones; a record that no longer
-  exists says so, and so does a category that was deactivated. An incident links to its detail.
+  exists says so, and so does a category that was deactivated. An incident links to its detail. On
+  a narrow window the list scrolls sideways with the keyboard, as the [inbox](#inbox) does.
   - The log opens on the last 30 days, today included (see *Audit log* in [Auditor](#-auditor-web)).
   - If the list cannot be read again, it stays on screen under a notice with *Try again*.
   - Filter by one or several actions and by days (both included, in Málaga time). Click an
@@ -676,6 +688,21 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     *Show only this incident*, on a row about an incident, does the same for that incident.
   - The filters and the page stay in the address, so reloading or going back keeps them.
   - The log is read-only: nobody can change or delete an entry.
+- **Overview:** above the list, three figures and three charts of the entries that match the
+  filters, so they change when you change them and open on the last 30 days like the list.
+  - *Filtered entries* counts every entry that matches, not only the page you see. *Rejected
+    incidents* and *Reopened incidents* count the incidents with a status change to that status.
+  - *Changes per day* is a column per day, in Málaga time, stacked by *Incidents*, *Users* and
+    *Security*; each group has its own colour and fill pattern. A day with no entries has no column.
+  - *Changes per actor* is a bar per person for the 10 with the most entries, with the count at
+    its end. *Other actors* adds the entries of the rest.
+  - *Time in each status* shows, for each status, how long incidents stayed in it: the bar is the
+    median and the mark the 90th percentile (nine in ten stays took this long or less). The time
+    of an incident in its current status does not count yet.
+  - Each chart has a table with the same figures for a screen reader. If a chart cannot load or
+    draw, its table shows in its place.
+  - If no entry matches, the figures show 0 and a note says there is nothing to chart.
+  - If the Overview cannot be read, it shows a notice with *Try again*; the list keeps working.
 - **Reports:** the same screen as the analyst's, see [Analyst](#-analyst-web).
 
 ## 📊 Analyst (Web)
@@ -731,6 +758,8 @@ auditor only reads: nothing on the screen changes a record.
   - An incident appears as its title, not as a link: the auditor cannot open its detail.
   - Filter by actions, including *Incident status changed*, *Incident assigned*, *Information
     requested* and *Comment added*, and by actor, as the administrator does.
+  - The *Overview* above the list, with its figures and charts, is the same as the
+    administrator's (see [Administrator](#-administrator-web)).
 
 ## 📝 Keeping This Guide Up to Date
 

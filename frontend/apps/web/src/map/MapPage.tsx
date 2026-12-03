@@ -54,6 +54,15 @@ const NO_POSITIONS: readonly IncidentPosition[] = [];
 
 const incidents = (count: number) => (count === 1 ? 'incident' : 'incidents');
 
+/** What matched nothing: the search, the filters of the bar, or both (#491). */
+function emptyTitle(search: string | undefined, barFilters: boolean): string {
+  const nothing = 'No incidents in this part of the map match';
+  if (!search) {
+    return `${nothing} these filters.`;
+  }
+  return `${nothing} “${search}”${barFilters ? ' and these filters' : ''}.`;
+}
+
 /**
  * The live map of incidents (#53, #196): the incidents the user may see that match the filters, the
  * same filters as the lists, kept in the address. The API decides which ones the user may see: an
@@ -173,7 +182,9 @@ export function MapPage() {
     // Only when the map recovers: the function changes with every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recoveries]);
+  // The summary line names the search too; the count of the Filters button is only the bar's (#491).
   const activeFilters = filterSummary(filters, categories.data, departments.data);
+  const barFilterCount = filterSummary(listFilters, categories.data, departments.data).length;
 
   // Drawn at once (`flushSync`), not as a transition: the filter bar builds each change on the
   // filters it shows, so a second box ticked before the map redrew would drop the first one.
@@ -248,14 +259,6 @@ export function MapPage() {
     (firstFilter.current ?? filtersButton.current)?.focus();
   };
 
-  // The filter bar has its own Clear filters, which hands over no filters at all.
-  const changeFromFilterBar = (next: IncidentFilters) => {
-    if (!hasFilters(next)) {
-      setSearchKey((key) => key + 1);
-    }
-    changeFilters(next);
-  };
-
   return (
     // The whole screen fills the height under the navbar (AppLayout), and the full-screen button
     // of the map takes all of it, filters included (map-config.ts).
@@ -284,7 +287,7 @@ export function MapPage() {
           aria-controls={FILTERS_ID}
           onClick={() => setFiltersOpen((open) => !open)}
         >
-          {activeFilters.length > 0 ? `Filters (${activeFilters.length})` : 'Filters'}
+          {barFilterCount > 0 ? `Filters (${barFilterCount})` : 'Filters'}
         </button>
         {!filtersOpen &&
           (activeFilters.length > 0 ? (
@@ -301,7 +304,8 @@ export function MapPage() {
         <div id={FILTERS_ID} className={styles.filters}>
           <IncidentFilterBar
             filters={filters}
-            onChange={changeFromFilterBar}
+            onChange={changeFilters}
+            onClear={clearFilters}
             firstFilterRef={firstFilter}
           />
         </div>
@@ -365,8 +369,12 @@ export function MapPage() {
               newCount === 0 &&
               (hasFilters(filters) ? (
                 <EmptyState
-                  title="No incidents in this part of the map match these filters."
-                  description="Change the filters, or clear them to see every incident you can see."
+                  title={emptyTitle(filters.q, hasFilters(listFilters))}
+                  description={
+                    filters.q
+                      ? 'Change the search or the filters, or clear them to see every incident you can see.'
+                      : 'Change the filters, or clear them to see every incident you can see.'
+                  }
                   action={{ label: 'Clear filters', onPress: clearFilters }}
                 />
               ) : (

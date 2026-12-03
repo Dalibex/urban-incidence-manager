@@ -15,7 +15,6 @@ import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -74,15 +73,18 @@ class AuditLogApiIT {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private TestTokens tokens;
 
+    private AuditTestData data;
+
     private UUID administrator;
     private UUID otherAdministrator;
     private UUID technician;
 
     @BeforeEach
     void createUsers() {
-        administrator = user("Isabel Admin", Role.ADMINISTRATOR);
-        otherAdministrator = user("Pedro Admin", Role.ADMINISTRATOR);
-        technician = user("Sergio Technician", Role.TECHNICIAN);
+        data = new AuditTestData(jdbc, MONDAY);
+        administrator = data.user("Isabel Admin", Role.ADMINISTRATOR);
+        otherAdministrator = data.user("Pedro Admin", Role.ADMINISTRATOR);
+        technician = data.user("Sergio Technician", Role.TECHNICIAN);
     }
 
     // T2: only administrators read the trail.
@@ -91,7 +93,7 @@ class AuditLogApiIT {
             value = Role.class,
             names = {"CITIZEN", "MUNICIPAL_OPERATOR", "TECHNICIAN", "ANALYST"})
     void everyOtherRoleIsForbidden(Role role) throws Exception {
-        entry(administrator, "CHANGE_ROLE", MONDAY, technician);
+        data.entry(administrator, "CHANGE_ROLE", MONDAY, technician);
 
         mvc.perform(
                         get(AUDIT_ENTRIES)
@@ -105,7 +107,7 @@ class AuditLogApiIT {
     // T2: the administrator reads the entry: who, what, when and on which record.
     @Test
     void administratorReadsWhoDidWhatWhenAndOnWhichRecord() throws Exception {
-        var id = entry(administrator, "CHANGE_ROLE", MONDAY, technician);
+        var id = data.entry(administrator, "CHANGE_ROLE", MONDAY, technician);
 
         list("actorId", administrator.toString())
                 .andExpect(status().isOk())
@@ -125,9 +127,9 @@ class AuditLogApiIT {
     // T2: the names are the current ones, and a record that no longer exists has no label.
     @Test
     void namesAreTheCurrentOnesAndAMissingRecordHasNoLabel() throws Exception {
-        entry(administrator, "CHANGE_ROLE", MONDAY, technician);
+        data.entry(administrator, "CHANGE_ROLE", MONDAY, technician);
         var gone = UUID.randomUUID();
-        entry(administrator, "DISABLE_USER", TUESDAY, gone);
+        data.entry(administrator, "DISABLE_USER", TUESDAY, gone);
         jdbc.update("UPDATE users SET name = 'Isabel Romero' WHERE public_id = ?", administrator);
         jdbc.update("UPDATE users SET name = 'Sergio Molina' WHERE public_id = ?", technician);
 
@@ -142,11 +144,11 @@ class AuditLogApiIT {
     // T3: actor, actions and range together; `from` is included and `to` is not.
     @Test
     void filtersByActorActionsAndRangeTogether() throws Exception {
-        entry(administrator, "CREATE_USER", MONDAY, technician);
-        var wanted = entry(administrator, "CHANGE_ROLE", TUESDAY, technician);
-        entry(administrator, "DISABLE_USER", WEDNESDAY, technician);
-        entry(administrator, "UPDATE_USER", TUESDAY, technician);
-        entry(otherAdministrator, "CHANGE_ROLE", TUESDAY, technician);
+        data.entry(administrator, "CREATE_USER", MONDAY, technician);
+        var wanted = data.entry(administrator, "CHANGE_ROLE", TUESDAY, technician);
+        data.entry(administrator, "DISABLE_USER", WEDNESDAY, technician);
+        data.entry(administrator, "UPDATE_USER", TUESDAY, technician);
+        data.entry(otherAdministrator, "CHANGE_ROLE", TUESDAY, technician);
 
         list(
                         "actorId", administrator.toString(),
@@ -162,9 +164,9 @@ class AuditLogApiIT {
     // T3: consecutive ranges never count an entry twice, and together they hold every entry.
     @Test
     void consecutiveRangesCountEachEntryOnce() throws Exception {
-        entry(administrator, "CREATE_USER", MONDAY, technician);
-        entry(administrator, "CHANGE_ROLE", TUESDAY, technician);
-        entry(administrator, "DISABLE_USER", WEDNESDAY, technician);
+        data.entry(administrator, "CREATE_USER", MONDAY, technician);
+        data.entry(administrator, "CHANGE_ROLE", TUESDAY, technician);
+        data.entry(administrator, "DISABLE_USER", WEDNESDAY, technician);
 
         var first = ids("from", "2026-11-02T00:00:00Z", "to", "2026-11-03T09:00:00Z");
         var second = ids("from", "2026-11-03T09:00:00Z", "to", "2026-11-05T00:00:00Z");
@@ -176,9 +178,9 @@ class AuditLogApiIT {
     // T3: newest first by default, and the opposite with sort.
     @Test
     void newestFirstByDefaultAndOldestFirstOnRequest() throws Exception {
-        var monday = entry(administrator, "CREATE_USER", MONDAY, technician);
-        var wednesday = entry(administrator, "DISABLE_USER", WEDNESDAY, technician);
-        var tuesday = entry(administrator, "CHANGE_ROLE", TUESDAY, technician);
+        var monday = data.entry(administrator, "CREATE_USER", MONDAY, technician);
+        var wednesday = data.entry(administrator, "DISABLE_USER", WEDNESDAY, technician);
+        var tuesday = data.entry(administrator, "CHANGE_ROLE", TUESDAY, technician);
 
         assertThat(ids()).containsExactly(wednesday, tuesday, monday);
         assertThat(ids("sort", "instant,asc")).containsExactly(monday, tuesday, wednesday);
@@ -189,7 +191,7 @@ class AuditLogApiIT {
     void pagesOfEntriesWithTheSameInstantHoldEachEntryOnce() throws Exception {
         var all = new ArrayList<UUID>();
         for (int i = 0; i < 5; i++) {
-            all.add(entry(administrator, "UPDATE_USER", THURSDAY, technician));
+            all.add(data.entry(administrator, "UPDATE_USER", THURSDAY, technician));
         }
 
         var pages = new ArrayList<UUID>();
@@ -213,7 +215,7 @@ class AuditLogApiIT {
     // T4: the trail has no operation to create, change or delete an entry.
     @Test
     void noRequestCreatesChangesOrDeletesAnEntry() throws Exception {
-        var id = entry(administrator, "CHANGE_ROLE", MONDAY, technician);
+        var id = data.entry(administrator, "CHANGE_ROLE", MONDAY, technician);
         var admin = tokens.bearer(administrator, Role.ADMINISTRATOR);
         var body = "{\"action\":\"CREATE_USER\"}";
 
@@ -335,7 +337,7 @@ class AuditLogApiIT {
     // T9: filters that match nothing, an actor who never acted included, are an empty page.
     @Test
     void filtersThatMatchNothingAreAnEmptyPage() throws Exception {
-        entry(administrator, "CHANGE_ROLE", MONDAY, technician);
+        data.entry(administrator, "CHANGE_ROLE", MONDAY, technician);
 
         for (var query :
                 List.of(
@@ -357,14 +359,14 @@ class AuditLogApiIT {
     // T11: the entry of a real change holds the values it changed, never personal data.
     @Test
     void anEntryOfARealChangeHoldsNoPersonalData() throws Exception {
-        var operator = user("Raúl Operator", Role.MUNICIPAL_OPERATOR);
-        var citizen = user("Ana Citizen", Role.CITIZEN);
+        var operator = data.user("Raúl Operator", Role.MUNICIPAL_OPERATOR);
+        var citizen = data.user("Ana Citizen", Role.CITIZEN);
         var category =
                 jdbc.queryForObject(
                         "INSERT INTO category (name, is_active) VALUES (?, true) RETURNING public_id",
                         UUID.class,
                         "Lighting " + UUID.randomUUID());
-        var incident = incident(citizen);
+        var incident = data.incident(citizen);
 
         mvc.perform(
                         patch("/api/v1/incidents/" + incident)
@@ -409,7 +411,7 @@ class AuditLogApiIT {
     // T11: no response holds the email or the hash of the actor or of the target.
     @Test
     void theListHoldsNoEmailHashOrToken() throws Exception {
-        entry(administrator, "CHANGE_ROLE", MONDAY, technician);
+        data.entry(administrator, "CHANGE_ROLE", MONDAY, technician);
 
         var body =
                 list("actorId", administrator.toString())
@@ -442,9 +444,9 @@ class AuditLogApiIT {
 
         @BeforeEach
         void createIncident() {
-            citizen = user("Ana Citizen", Role.CITIZEN);
-            operator = user("Raúl Operator", Role.MUNICIPAL_OPERATOR);
-            incidentId = incident(citizen);
+            citizen = data.user("Ana Citizen", Role.CITIZEN);
+            operator = data.user("Raúl Operator", Role.MUNICIPAL_OPERATOR);
+            incidentId = data.incident(citizen);
         }
 
         // One entry per source: the action, the actor, the instant and the incident as target.
@@ -452,7 +454,7 @@ class AuditLogApiIT {
         @Test
         @DisplayName("the creation of an incident is a status change of its citizen")
         void creationIsAStatusChangeOfTheCitizen() throws Exception {
-            var id = statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
+            var id = data.statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
 
             expectOneEntry(id, "CHANGE_INCIDENT_STATUS", citizen, "2026-11-02T09:00:00Z");
         }
@@ -461,7 +463,7 @@ class AuditLogApiIT {
         @DisplayName("a status change with a reason is a status change entry")
         void statusChangeWithAReasonIsAStatusChange() throws Exception {
             var id =
-                    statusChange(
+                    data.statusChange(
                             incidentId,
                             operator,
                             TUESDAY,
@@ -477,7 +479,7 @@ class AuditLogApiIT {
         @DisplayName("an assignment with a team is an assignment entry")
         void assignmentIsAnAssignmentEntry() throws Exception {
             var id =
-                    statusChange(
+                    data.statusChange(
                             incidentId,
                             operator,
                             WEDNESDAY,
@@ -492,7 +494,7 @@ class AuditLogApiIT {
         @Test
         @DisplayName("an internal comment is a comment entry of its author")
         void commentIsACommentEntryOfItsAuthor() throws Exception {
-            var id = comment(incidentId, operator, "Called the owner", THURSDAY, false);
+            var id = data.comment(incidentId, operator, "Called the owner", THURSDAY, false);
 
             expectOneEntry(id, "COMMENT_INCIDENT", operator, "2026-11-05T09:00:00Z");
         }
@@ -500,7 +502,7 @@ class AuditLogApiIT {
         @Test
         @DisplayName("a classification is a classification entry that audit_log already holds")
         void classificationIsAClassificationEntry() throws Exception {
-            var id = classification(operator, FRIDAY, incidentId);
+            var id = data.classification(operator, FRIDAY, incidentId);
 
             expectOneEntry(id, "CLASSIFY_INCIDENT", operator, "2026-11-06T09:00:00Z");
         }
@@ -510,7 +512,7 @@ class AuditLogApiIT {
         @Test
         @DisplayName("a creation has an empty before and REPORTED after, without a reason")
         void creationDetails() throws Exception {
-            statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
+            data.statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
 
             forIncident()
                     .andExpect(jsonPath("$.content[0].details.before").isEmpty())
@@ -522,7 +524,8 @@ class AuditLogApiIT {
         @DisplayName(
                 "a status change holds the status before and after and that a reason was given")
         void statusChangeDetails() throws Exception {
-            statusChange(incidentId, operator, TUESDAY, "REPORTED", "VALIDATED", "Checked", null);
+            data.statusChange(
+                    incidentId, operator, TUESDAY, "REPORTED", "VALIDATED", "Checked", null);
 
             forIncident()
                     .andExpect(jsonPath("$.content[0].details.before.status").value("REPORTED"))
@@ -534,7 +537,7 @@ class AuditLogApiIT {
         @NullAndEmptySource
         @DisplayName("a missing or empty reason is not a reason given")
         void noReasonIsNotAReasonGiven(String reason) throws Exception {
-            statusChange(incidentId, operator, TUESDAY, "REPORTED", "VALIDATED", reason, null);
+            data.statusChange(incidentId, operator, TUESDAY, "REPORTED", "VALIDATED", reason, null);
 
             forIncident()
                     .andExpect(jsonPath("$.content[0].details.after.reasonGiven").value(false));
@@ -545,7 +548,7 @@ class AuditLogApiIT {
                 "an information request, REPORTED to REPORTED, has its own action and no status before or"
                         + " after")
         void informationRequestDetails() throws Exception {
-            statusChange(
+            data.statusChange(
                     incidentId,
                     operator,
                     TUESDAY,
@@ -574,7 +577,7 @@ class AuditLogApiIT {
                             UUID.class,
                             departmentName);
             var assignee = technician;
-            statusChange(
+            data.statusChange(
                     incidentId,
                     operator,
                     WEDNESDAY,
@@ -604,7 +607,7 @@ class AuditLogApiIT {
         @Test
         @DisplayName("a reassignment keeps ASSIGNED as the status before and after")
         void reassignmentDetails() throws Exception {
-            statusChange(
+            data.statusChange(
                     incidentId,
                     operator,
                     WEDNESDAY,
@@ -623,7 +626,7 @@ class AuditLogApiIT {
         @DisplayName("an assignment to a department alone has no technician and no team")
         void assignmentWithoutTechnicianNorTeamDetails() throws Exception {
             var department = UUID.randomUUID();
-            statusChange(
+            data.statusChange(
                     incidentId,
                     operator,
                     WEDNESDAY,
@@ -647,7 +650,7 @@ class AuditLogApiIT {
         @DisplayName(
                 "an assignment without associated data is an entry with no keys, not a failure")
         void assignmentWithoutAssociatedDataDetails() throws Exception {
-            statusChange(incidentId, operator, WEDNESDAY, "VALIDATED", "ASSIGNED", null, null);
+            data.statusChange(incidentId, operator, WEDNESDAY, "VALIDATED", "ASSIGNED", null, null);
 
             forIncident()
                     .andExpect(jsonPath("$.content[0].action").value("ASSIGN_INCIDENT"))
@@ -660,7 +663,7 @@ class AuditLogApiIT {
         @CsvSource({"false,true", "true,false"})
         @DisplayName("a comment holds only whether it is internal")
         void commentDetails(boolean visibleToCitizen, boolean internal) throws Exception {
-            comment(incidentId, operator, "A note", THURSDAY, visibleToCitizen);
+            data.comment(incidentId, operator, "A note", THURSDAY, visibleToCitizen);
 
             forIncident()
                     .andExpect(jsonPath("$.content[0].details.after.internal").value(internal))
@@ -672,7 +675,7 @@ class AuditLogApiIT {
         @Test
         @DisplayName("the response holds neither the comment, nor the reason, nor the team")
         void noFreeTextOfTheIncidentIsInTheResponse() throws Exception {
-            statusChange(
+            data.statusChange(
                     incidentId,
                     operator,
                     TUESDAY,
@@ -680,7 +683,7 @@ class AuditLogApiIT {
                     "REJECTED",
                     "REASON-TEXT-7731",
                     null);
-            statusChange(
+            data.statusChange(
                     incidentId,
                     operator,
                     WEDNESDAY,
@@ -688,7 +691,7 @@ class AuditLogApiIT {
                     "ASSIGNED",
                     null,
                     assignmentData(UUID.randomUUID(), null, "TEAM-TEXT-7731"));
-            comment(incidentId, operator, "COMMENT-TEXT-7731", THURSDAY, false);
+            data.comment(incidentId, operator, "COMMENT-TEXT-7731", THURSDAY, false);
 
             var body =
                     forIncident()
@@ -707,9 +710,10 @@ class AuditLogApiIT {
         @DisplayName("incidentId returns the entries about that incident and no other")
         void incidentIdReturnsOnlyThatIncident() throws Exception {
             var entries = seed();
-            var otherIncident = incident(citizen);
-            statusChange(otherIncident, operator, TUESDAY, "REPORTED", "VALIDATED", null, null);
-            comment(otherIncident, operator, "Another one", THURSDAY, false);
+            var otherIncident = data.incident(citizen);
+            data.statusChange(
+                    otherIncident, operator, TUESDAY, "REPORTED", "VALIDATED", null, null);
+            data.comment(otherIncident, operator, "Another one", THURSDAY, false);
 
             var found = forIncidentIds();
 
@@ -725,9 +729,10 @@ class AuditLogApiIT {
         @Test
         @DisplayName("incidentId does not match an entry about a user with that id")
         void incidentIdDoesNotMatchAUserTarget() throws Exception {
-            var statusId = statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
+            var statusId =
+                    data.statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
             // An entry whose target is a user that happens to have the incident's id.
-            entry(administrator, "CHANGE_ROLE", TUESDAY, incidentId);
+            data.entry(administrator, "CHANGE_ROLE", TUESDAY, incidentId);
 
             assertThat(forIncidentIds()).containsExactly(statusId);
         }
@@ -773,7 +778,8 @@ class AuditLogApiIT {
         @DisplayName("the status change action does not return the information request")
         void statusChangeActionExcludesTheInformationRequest() throws Exception {
             informationRequest();
-            var creation = statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
+            var creation =
+                    data.statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
 
             assertThat(forIncidentIds("action", "CHANGE_INCIDENT_STATUS"))
                     .containsExactly(creation);
@@ -803,8 +809,9 @@ class AuditLogApiIT {
         @DisplayName("the incident, the actor, the actions and the period apply together")
         void filtersApplyTogether() throws Exception {
             var entries = seed();
-            var otherIncident = incident(citizen);
-            statusChange(otherIncident, operator, WEDNESDAY, "VALIDATED", "ASSIGNED", null, null);
+            var otherIncident = data.incident(citizen);
+            data.statusChange(
+                    otherIncident, operator, WEDNESDAY, "VALIDATED", "ASSIGNED", null, null);
 
             assertThat(
                             forIncidentIds(
@@ -848,10 +855,10 @@ class AuditLogApiIT {
             var all = new ArrayList<UUID>();
             for (int i = 0; i < 2; i++) {
                 all.add(
-                        statusChange(
+                        data.statusChange(
                                 incidentId, operator, FRIDAY, "REPORTED", "VALIDATED", null, null));
-                all.add(comment(incidentId, operator, "Note " + i, FRIDAY, false));
-                all.add(classification(operator, FRIDAY, incidentId));
+                all.add(data.comment(incidentId, operator, "Note " + i, FRIDAY, false));
+                all.add(data.classification(operator, FRIDAY, incidentId));
             }
 
             var pages = new ArrayList<UUID>();
@@ -988,7 +995,7 @@ class AuditLogApiIT {
         @DisplayName("an auditor and an administrator get the same details of the same entries")
         void auditorAndAdministratorGetTheSameDetails() throws Exception {
             seed();
-            var auditor = user("Alba Auditor", Role.AUDITOR);
+            var auditor = data.user("Alba Auditor", Role.AUDITOR);
 
             var asAdministrator = detailsOf(listBody(administrator, Role.ADMINISTRATOR));
             var asAuditor = detailsOf(listBody(auditor, Role.AUDITOR));
@@ -1001,9 +1008,10 @@ class AuditLogApiIT {
 
         /** One entry of each source, a day apart. */
         private Entries seed() {
-            var creation = statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
+            var creation =
+                    data.statusChange(incidentId, citizen, MONDAY, null, "REPORTED", null, null);
             var status =
-                    statusChange(
+                    data.statusChange(
                             incidentId,
                             operator,
                             TUESDAY,
@@ -1012,7 +1020,7 @@ class AuditLogApiIT {
                             "Checked",
                             null);
             var assignment =
-                    statusChange(
+                    data.statusChange(
                             incidentId,
                             operator,
                             WEDNESDAY,
@@ -1020,13 +1028,13 @@ class AuditLogApiIT {
                             "ASSIGNED",
                             null,
                             assignmentData(UUID.randomUUID(), technician, "Night crew"));
-            var comment = comment(incidentId, technician, "On my way", THURSDAY, false);
-            var classification = classification(operator, FRIDAY, incidentId);
+            var comment = data.comment(incidentId, technician, "On my way", THURSDAY, false);
+            var classification = data.classification(operator, FRIDAY, incidentId);
             return new Entries(creation, status, assignment, comment, classification);
         }
 
         private UUID informationRequest() {
-            return statusChange(
+            return data.statusChange(
                     incidentId,
                     operator,
                     TUESDAY,
@@ -1140,46 +1148,6 @@ class AuditLogApiIT {
                                 .value("Invalid value of the parameter " + parameter + "."));
     }
 
-    /** An entry about a user, as the services write it: the role before and after. */
-    private UUID entry(UUID actor, String action, Instant instant, UUID targetUser) {
-        return jdbc.queryForObject(
-                "INSERT INTO audit_log (actor_id, instant, action, target_id, target_type, details)"
-                        + " VALUES ((SELECT id FROM users WHERE public_id = ?), ?, ?, ?, 'USER',"
-                        + " '{\"before\": {\"role\": \"TECHNICIAN\"},"
-                        + " \"after\": {\"role\": \"MUNICIPAL_OPERATOR\"}}'::jsonb)"
-                        + " RETURNING public_id",
-                UUID.class,
-                actor,
-                Timestamp.from(instant),
-                action,
-                targetUser);
-    }
-
-    /** A row of {@code status_change}; {@code associatedData} is JSON text or {@code null}. */
-    private UUID statusChange(
-            UUID incident,
-            UUID actor,
-            Instant instant,
-            String previous,
-            String next,
-            String reason,
-            String associatedData) {
-        return jdbc.queryForObject(
-                "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
-                        + " new_status, reason, associated_data, visible_to_citizen) VALUES"
-                        + " ((SELECT id FROM incident WHERE public_id = ?),"
-                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?, ?, ?, ?::jsonb, true)"
-                        + " RETURNING public_id",
-                UUID.class,
-                incident,
-                actor,
-                Timestamp.from(instant),
-                previous,
-                next,
-                reason,
-                associatedData);
-    }
-
     /** The {@code associated_data} of an assignment, as {@code Incident.changeStatus} writes it. */
     private static String assignmentData(UUID department, UUID technician, String team) {
         var data = new StringBuilder("{\"departmentId\": \"" + department + "\"");
@@ -1192,47 +1160,6 @@ class AuditLogApiIT {
         return data.append('}').toString();
     }
 
-    private UUID comment(
-            UUID incident, UUID author, String text, Instant createdAt, boolean visibleToCitizen) {
-        return jdbc.queryForObject(
-                "INSERT INTO comment (incident_id, author_id, text, created_at,"
-                        + " visible_to_citizen) VALUES"
-                        + " ((SELECT id FROM incident WHERE public_id = ?),"
-                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?, ?)"
-                        + " RETURNING public_id",
-                UUID.class,
-                incident,
-                author,
-                text,
-                Timestamp.from(createdAt),
-                visibleToCitizen);
-    }
-
-    /** A classification entry about an incident, as the classification service writes it. */
-    private UUID classification(UUID actor, Instant instant, UUID incident) {
-        return jdbc.queryForObject(
-                "INSERT INTO audit_log (actor_id, instant, action, target_id, target_type, details)"
-                        + " VALUES ((SELECT id FROM users WHERE public_id = ?), ?,"
-                        + " 'CLASSIFY_INCIDENT', ?, 'INCIDENT',"
-                        + " '{\"before\": {}, \"after\": {\"priority\": \"HIGH\"}}'::jsonb)"
-                        + " RETURNING public_id",
-                UUID.class,
-                actor,
-                Timestamp.from(instant),
-                incident);
-    }
-
-    private UUID user(String name, Role role) {
-        return jdbc.queryForObject(
-                "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)"
-                        + " RETURNING public_id",
-                UUID.class,
-                name,
-                role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
-                "{bcrypt}hash-" + UUID.randomUUID(),
-                role.name());
-    }
-
     private String emailOf(UUID user) {
         return jdbc.queryForObject(
                 "SELECT email FROM users WHERE public_id = ?", String.class, user);
@@ -1241,25 +1168,5 @@ class AuditLogApiIT {
     private String passwordHashOf(UUID user) {
         return jdbc.queryForObject(
                 "SELECT password_hash FROM users WHERE public_id = ?", String.class, user);
-    }
-
-    private UUID incident(UUID reporter) {
-        var incident =
-                jdbc.queryForObject(
-                        "INSERT INTO incident (reporter_id, title, description, status,"
-                                + " reported_at, updated_at)"
-                                + " VALUES ((SELECT id FROM users WHERE public_id = ?), 'Broken bench',"
-                                + " 'Two slats are missing.', 'REPORTED',"
-                                + " ?, ?) RETURNING public_id",
-                        UUID.class,
-                        reporter,
-                        Timestamp.from(MONDAY),
-                        Timestamp.from(MONDAY));
-        jdbc.update(
-                "INSERT INTO location (incident_id, coordinates) VALUES"
-                        + " ((SELECT id FROM incident WHERE public_id = ?),"
-                        + " ST_SetSRID(ST_MakePoint(-4.42, 36.7196), 4326)::geography)",
-                incident);
-        return incident;
     }
 }

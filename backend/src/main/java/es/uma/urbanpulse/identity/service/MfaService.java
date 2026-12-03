@@ -119,13 +119,15 @@ public class MfaService {
         var challenge = locked.challenge();
         var now = now();
 
-        var limiterKey = user.getPublicId().toString();
-        limiter.acquire(limiterKey);
-
+        // Before the limit (#490): a disabled account is told so, and the code uses no attempt.
         if (!Boolean.TRUE.equals(user.getEnabled())) {
             challenge.setSpentAt(now);
             throw new AccountDisabledException();
         }
+
+        var limiterKey = user.getPublicId().toString();
+        limiter.acquire(limiterKey);
+
         if (!properties.requiredFor(user.getRole())) {
             challenge.setSpentAt(now);
             throw new InvalidMfaChallengeException();

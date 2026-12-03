@@ -1,5 +1,5 @@
 import type { components } from '@urbanpulse/api-client';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { Button } from '../components/Button';
@@ -12,7 +12,7 @@ import { listCountOf, ResultCount } from '../lists/ResultCount';
 import { useResultsFocus } from '../lists/results-focus';
 import { followRowPrimary, ROW_PRIMARY } from '../lists/row-click';
 import { useShownParams } from '../lists/shown-params';
-import { TableColumns, TableSkeleton, type Column } from '../lists/Table';
+import { TableColumns, TableScroller, TableSkeleton, type Column } from '../lists/Table';
 import tableStyles from '../lists/Table.module.css';
 import { useSession } from '../session/SessionContext';
 import { CreateUserForm } from './CreateUserForm';
@@ -268,6 +268,8 @@ function UserTable({
   };
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
 
+  const captionId = useId();
+
   const close = (userId: string) => {
     onEdit(null);
     // The panel took the focus when it opened; it goes back to the row that opened it.
@@ -277,9 +279,11 @@ function UserTable({
 
   return (
     <div className={tableStyles.tableBox}>
-      <div className={tableStyles.scroller}>
+      <TableScroller labelledBy={captionId}>
         <table className={tableStyles.table} aria-busy={loading}>
-          <caption className={styles.visuallyHidden}>Users, by name</caption>
+          <caption id={captionId} className={styles.visuallyHidden}>
+            Users, by name
+          </caption>
           <TableColumns columns={COLUMNS} />
           <tbody>
             {rows.map((user) => {
@@ -350,7 +354,7 @@ function UserTable({
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroller>
     </div>
   );
 }

@@ -145,6 +145,13 @@ paths:
         calls `createMfaEnrollment` first. `ACCOUNT_DISABLED` and `PASSWORD_CHANGE_REQUIRED` are
         checked before the challenge is created. Other roles get `201` as before.
 
+        Refresh token in a cookie (ADR-0033). With `refreshTokenTransport: COOKIE` (the web app,
+        in a secure context) the `201` sets the `urbanpulse_refresh_token` cookie and leaves
+        `refreshToken` out of the body. Without the field, or with `BODY` (the mobile app), the
+        refresh token comes in the body and no cookie is set. A challenge (`202`) sets nothing: the
+        client asks again in `createMfaVerification`. The browser also sends the cookie here,
+        because of its path, and this operation ignores it.
+
         Roles: public.
       security: []
       requestBody:
@@ -155,7 +162,12 @@ paths:
               $ref: "#/components/schemas/CreateSessionRequest"
       responses:
         "201":
-          description: Signed in. The body holds the new token pair.
+          description: >-
+            Signed in. The body holds the new token pair, without `refreshToken` when the client
+            asked for the cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/RefreshTokenCookie"
           content:
             application/json:
               schema:
@@ -239,17 +251,36 @@ paths:
         A client must not try to refresh again when this operation returns `401`: it signs the
         user out instead.
 
+        Refresh token in a cookie (ADR-0033). The refresh token comes from the body (the mobile
+        app) or from the `urbanpulse_refresh_token` cookie (the web app), never both. With the
+        cookie the request has no body and the answer rotates the cookie, with no `refreshToken`
+        in the body. A body and a cookie together, or a cookie that is unknown, expired or
+        revoked, get `401 INVALID_REFRESH_TOKEN` and clear the cookie. A request with neither gets
+        the same `401`: that is how the web app learns at start that there is no session. A body
+        without `refreshToken` is still `422`.
+
+        CSRF: a request with the cookie whose `Origin` header is not the API's own origin (the
+        scheme, host and port the request reached), or that has no `Origin`, gets `403
+        FOREIGN_ORIGIN` and rotates nothing. A request with the body needs no `Origin`.
+
         Roles: public (the refresh token is the credential).
       security: []
+      parameters:
+        - $ref: "#/components/parameters/RefreshTokenCookie"
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/RefreshSessionRequest"
       responses:
         "200":
-          description: The new token pair.
+          description: >-
+            The new token pair. With the cookie, the answer rotates it and the body has no
+            `refreshToken`.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/RefreshTokenCookie"
           content:
             application/json:
               schema:
@@ -259,8 +290,12 @@ paths:
         "401":
           description: >-
             The refresh token is unknown, expired, revoked or already used, the account is
-            disabled, or its role needs a second factor its session was not opened with. Code:
-            `INVALID_REFRESH_TOKEN`.
+            disabled, or its role needs a second factor its session was not opened with; or the
+            request has a body and a cookie together, or neither. Code: `INVALID_REFRESH_TOKEN`.
+            With the cookie, the answer clears it.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/RefreshTokenCookie"
           content:
             application/problem+json:
               schema:
@@ -273,6 +308,8 @@ paths:
                 detail: The session has expired. Sign in again.
                 instance: /api/v1/sessions/refresh
                 traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+        "403":
+          $ref: "#/components/responses/ForeignOrigin"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
         "500":
@@ -293,12 +330,24 @@ paths:
         token has expired, the client refreshes first and then signs out, so the refresh token
         does not stay valid on the device.
 
+        Refresh token in a cookie (ADR-0033). When the request carries the
+        `urbanpulse_refresh_token` cookie, the answer clears it (`Max-Age=0`). A request with the
+        cookie whose `Origin` is not the API's own origin, or that has no `Origin`, gets `403
+        FOREIGN_ORIGIN` and revokes nothing.
+
         Roles: any authenticated user.
+      parameters:
+        - $ref: "#/components/parameters/RefreshTokenCookie"
       responses:
         "204":
-          description: Signed out.
+          description: Signed out. With the cookie, the answer clears it.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/RefreshTokenCookie"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForeignOrigin"
         "500":
           $ref: "#/components/responses/InternalServerError"
 
@@ -495,6 +544,10 @@ paths:
         challenge with `enrollmentRequired` and no `createMfaEnrollment` yet has no secret to match,
         so any code gets `INVALID_MFA_CODE`.
 
+        Refresh token in a cookie (ADR-0033): every web session of staff opens here, so
+        `refreshTokenTransport` works as in `createSession`. With `COOKIE`, the `201` sets the
+        `urbanpulse_refresh_token` cookie and leaves `refreshToken` out of the body.
+
         Roles: public (the challenge and the code are the credentials).
       security: []
       requestBody:
@@ -505,7 +558,12 @@ paths:
               $ref: "#/components/schemas/CreateMfaVerificationRequest"
       responses:
         "201":
-          description: Signed in. The body holds the new token pair.
+          description: >-
+            Signed in. The body holds the new token pair, without `refreshToken` when the client
+            asked for the cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/RefreshTokenCookie"
           content:
             application/json:
               schema:
@@ -904,54 +962,11 @@ paths:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/Size"
         - $ref: "#/components/parameters/Sort"
-        - name: from
-          in: query
-          description: >-
-            Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it
-            returns `400`. Together with `to` it must be earlier than `to`, or the request returns
-            `400`.
-          schema:
-            type: string
-            format: date-time
-            examples: ["2026-11-01T00:00:00Z"]
-        - name: to
-          in: query
-          description: >-
-            Only entries before this instant (UTC, excluded), so consecutive ranges
-            (`to` of one equal to `from` of the next) never count an entry twice. Outside the
-            years 1 to 9999 it returns `400`.
-          schema:
-            type: string
-            format: date-time
-            examples: ["2026-11-02T00:00:00Z"]
-        - name: actorId
-          in: query
-          description: Only entries made by this user.
-          schema:
-            type: string
-            format: uuid
-            examples: [7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c]
-        - name: action
-          in: query
-          description: >-
-            Only entries of one of these actions. Repeat it for several values
-            (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action.
-          schema:
-            type: array
-            items:
-              $ref: "#/components/schemas/AuditAction"
-          style: form
-          explode: true
-        - name: incidentId
-          in: query
-          description: >-
-            Only the entries about this incident: its status changes, assignments, information
-            requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not
-            a UUID, returns `400`.
-          schema:
-            type: string
-            format: uuid
-            examples: [2b8d4f6a-1c3e-4a5b-9d7f-0e2c4a6b8d1f]
+        - $ref: "#/components/parameters/AuditFromFilter"
+        - $ref: "#/components/parameters/AuditToFilter"
+        - $ref: "#/components/parameters/AuditActorIdFilter"
+        - $ref: "#/components/parameters/AuditActionFilter"
+        - $ref: "#/components/parameters/AuditIncidentIdFilter"
       responses:
         "200":
           description: One page of audit entries.
@@ -959,6 +974,53 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuditEntryPageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /audit-statistics:
+    get:
+      tags: [identity]
+      operationId: getAuditStatistics
+      summary: Aggregate the audit trail
+      description: |
+        The figures of the audit dashboard (RF18, #358): how many entries match, how they spread by
+        day and by actor, how long the incidents stay in each status, and how many incidents were
+        rejected or reopened. It takes the same filters as `listAuditEntries`, without `page`,
+        `size` and `sort`, and counts the same entries: `total` equals the `totalElements` of
+        `listAuditEntries` for the same filters. The database computes every figure; it is not
+        paginated. `byActor` and `timeInStatus` have a fixed maximum; `byDay` is bounded by the
+        period the client sends (one item per day and action at most), so a client asks for a
+        period. The web asks for the last 30 days by default; when the person filtering sets only
+        a last day, it asks for the whole history up to that day, as the audit list shows it.
+
+        It holds only counts and durations, never free text: no reason, team or comment text.
+
+        An unknown parameter (`page`, `size` and `sort` included), one without a value, or a
+        repeated one other than `action` returns `400`, like `listAuditEntries`. Filters that match
+        nothing return `200` with `total` `0` and empty lists.
+
+        These data are live and are not cached.
+
+        Roles: `ADMINISTRATOR`, `AUDITOR`.
+      parameters:
+        - $ref: "#/components/parameters/AuditFromFilter"
+        - $ref: "#/components/parameters/AuditToFilter"
+        - $ref: "#/components/parameters/AuditActorIdFilter"
+        - $ref: "#/components/parameters/AuditActionFilter"
+        - $ref: "#/components/parameters/AuditIncidentIdFilter"
+      responses:
+        "200":
+          description: The aggregates of the entries that match.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditStatisticsResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2361,6 +2423,17 @@ components:
         rotating refresh token (ADR-0004).
 
   parameters:
+    RefreshTokenCookie:
+      name: urbanpulse_refresh_token
+      in: cookie
+      required: false
+      description: >-
+        The refresh token of the web app (ADR-0033), set by `createSession` or
+        `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and
+        `deleteCurrentSession` read it, and only from the API's own origin.
+      schema:
+        type: string
+
     IncidentId:
       name: incidentId
       in: path
@@ -2518,6 +2591,64 @@ components:
         maxLength: 100
         examples: [farola]
 
+    AuditFromFilter:
+      name: from
+      in: query
+      description: >-
+        Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it
+        returns `400`. Together with `to` it must be earlier than `to`, or the request returns
+        `400`.
+      schema:
+        type: string
+        format: date-time
+        examples: ["2026-11-01T00:00:00Z"]
+
+    AuditToFilter:
+      name: to
+      in: query
+      description: >-
+        Only entries before this instant (UTC, excluded), so consecutive ranges
+        (`to` of one equal to `from` of the next) never count an entry twice. Outside the
+        years 1 to 9999 it returns `400`.
+      schema:
+        type: string
+        format: date-time
+        examples: ["2026-11-02T00:00:00Z"]
+
+    AuditActorIdFilter:
+      name: actorId
+      in: query
+      description: Only entries made by this user.
+      schema:
+        type: string
+        format: uuid
+        examples: [7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c]
+
+    AuditActionFilter:
+      name: action
+      in: query
+      description: >-
+        Only entries of one of these actions. Repeat it for several values
+        (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action.
+      schema:
+        type: array
+        items:
+          $ref: "#/components/schemas/AuditAction"
+      style: form
+      explode: true
+
+    AuditIncidentIdFilter:
+      name: incidentId
+      in: query
+      description: >-
+        Only the entries about this incident: its status changes, assignments, information
+        requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not
+        a UUID, returns `400`.
+      schema:
+        type: string
+        format: uuid
+        examples: [2b8d4f6a-1c3e-4a5b-9d7f-0e2c4a6b8d1f]
+
     Page:
       name: page
       in: query
@@ -2562,6 +2693,20 @@ components:
         type: string
         pattern: "^[A-Za-z0-9._-]{1,64}$"
         examples: [4bf92f3577b34da6a3ce929d0e0e4736]
+
+    RefreshTokenCookie:
+      description: >-
+        The `urbanpulse_refresh_token` cookie of the web app (ADR-0033): `HttpOnly; Secure;
+        SameSite=Strict; Path=/api/v1/sessions`, with `Max-Age` equal to `REFRESH_TOKEN_TTL`, or
+        `Max-Age=0` to clear it. Only sent when the client asked for the cookie, or when the
+        request carried it.
+      schema:
+        type: string
+        examples:
+          - >-
+            urbanpulse_refresh_token=Yh2k7sQ9vX1mN4pR8tW3zB6cF0gJ5lD2; Path=/api/v1/sessions;
+            Max-Age=1209600; Expires=Mon, 16 Nov 2026 10:00:00 GMT; Secure; HttpOnly;
+            SameSite=Strict
 
     RetryAfter:
       description: Seconds to wait before trying again.
@@ -2713,6 +2858,8 @@ components:
       description: Credentials to sign in.
       required: [email, password]
       properties:
+        refreshTokenTransport:
+          $ref: "#/components/schemas/RefreshTokenTransport"
         email:
           type: string
           format: email
@@ -2724,6 +2871,15 @@ components:
           minLength: 1
           maxLength: 72
           examples: [correct-horse-battery]
+
+    RefreshTokenTransport:
+      type: string
+      enum: [BODY, COOKIE]
+      default: BODY
+      description: >-
+        Where the client gets its refresh token (ADR-0033): `BODY`, the default and the mobile
+        app, in `refreshToken` of the answer; `COOKIE`, the web app in a secure context, in the
+        `HttpOnly` cookie `urbanpulse_refresh_token`, and not in the body.
 
     RefreshSessionRequest:
       type: object
@@ -2739,8 +2895,9 @@ components:
       type: object
       description: >-
         Token pair of a session (ADR-0004). Each client keeps the refresh token in the storage
-        agreed for it (#39) and sends the access token in `Authorization: Bearer`.
-      required: [tokenType, accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt]
+        agreed for it (#39) and sends the access token in `Authorization: Bearer`. A client that
+        asked for the cookie of ADR-0033 gets no `refreshToken`: it travels in the cookie.
+      required: [tokenType, accessToken, accessTokenExpiresAt, refreshTokenExpiresAt]
       properties:
         tokenType:
           type: string
@@ -2757,7 +2914,9 @@ components:
           examples: ["2026-11-02T10:15:00Z"]
         refreshToken:
           type: string
-          description: Opaque token for `refreshSession`. It works once.
+          description: >-
+            Opaque token for `refreshSession`. It works once. Absent when the client asked for
+            the cookie (`refreshTokenTransport: COOKIE`).
           examples: [Yh2k7sQ9vX1mN4pR8tW3zB6cF0gJ5lD2]
         refreshTokenExpiresAt:
           type: string
@@ -2834,6 +2993,8 @@ components:
       description: "A code of the authenticator app for a sign-in challenge."
       required: [challengeToken, code]
       properties:
+        refreshTokenTransport:
+          $ref: "#/components/schemas/RefreshTokenTransport"
         challengeToken:
           type: string
           minLength: 1
@@ -3120,6 +3281,127 @@ components:
         page:
           $ref: "#/components/schemas/PageMetadata"
 
+    AuditStatisticsResponse:
+      type: object
+      description: >-
+        The aggregates of the audit dashboard for the entries that match the filters
+        (`getAuditStatistics`). Only counts and durations, never free text.
+      required: [total, byDay, byActor, timeInStatus, rejectedIncidents, reopenedIncidents]
+      properties:
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Every entry that matches, with no cap: the `totalElements` of `listAuditEntries` for
+            the same filters.
+          examples: [1250]
+        byDay:
+          type: array
+          description: >-
+            The entries per calendar day in Málaga (`Europe/Madrid`) and action, only the pairs
+            with entries, by `day` and then by `action` in the order of `AuditAction`. A change at
+            00:30 in Málaga counts on its own day, although in UTC it is still the day before. The
+            counts add up to `total`. At most one item per day of the period and action.
+          items:
+            $ref: "#/components/schemas/AuditDayCount"
+        byActor:
+          type: array
+          description: >-
+            The 10 actors with the most entries, by `count` from most to fewest, then by `name`
+            and then by `id`. The entries of the other actors are `total` minus the sum of these
+            counts.
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/AuditActorCount"
+        timeInStatus:
+          type: array
+          description: >-
+            How long the incidents stay in each status. A stay is the time from one status change
+            of an incident to its next one, read over the whole history of the incident, whatever
+            the filters. A stay counts when the change that ends it matches the filters (a
+            `CHANGE_INCIDENT_STATUS` or `ASSIGN_INCIDENT` entry), so the figures match the entries
+            of the list. The current status of an incident is an open stay and does not count. A
+            request for information keeps the status `REPORTED` and a reassignment keeps the status
+            `ASSIGNED`, so neither ends nor starts a stay: an incident assigned on day 1,
+            reassigned on day 3 and accepted on day 10 has one `ASSIGNED` stay of 9 days. Only the
+            statuses with stays, in the order of `IncidentStatus`.
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/AuditStatusTime"
+        rejectedIncidents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REJECTED`.
+          examples: [12]
+        reopenedIncidents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REOPENED`.
+          examples: [3]
+
+    AuditDayCount:
+      type: object
+      description: The entries of one action on one calendar day in Málaga.
+      required: [day, action, count]
+      properties:
+        day:
+          type: string
+          format: date
+          description: Calendar day in `Europe/Madrid`.
+          examples: ["2026-11-02"]
+        action:
+          $ref: "#/components/schemas/AuditAction"
+        count:
+          type: integer
+          format: int64
+          minimum: 1
+          examples: [37]
+
+    AuditActorCount:
+      type: object
+      description: The entries made by one actor.
+      required: [actor, count]
+      properties:
+        actor:
+          $ref: "#/components/schemas/AuditActor"
+        count:
+          type: integer
+          format: int64
+          minimum: 1
+          examples: [214]
+
+    AuditStatusTime:
+      type: object
+      description: >-
+        The closed stays in one status. Each duration is the one of a real stay, in whole seconds
+        (rounded down): the shortest stay with at least half (`medianSeconds`) or 90 %
+        (`p90Seconds`) of the stays at or below it.
+      required: [status, stays, medianSeconds, p90Seconds]
+      properties:
+        status:
+          $ref: "#/components/schemas/IncidentStatus"
+        stays:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The closed stays counted.
+          examples: [96]
+        medianSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          examples: [86400]
+        p90Seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          examples: [432000]
+
     IncidentStatus:
       type: string
       description: >-
@@ -3237,7 +3519,8 @@ components:
           description: >-
             Accuracy radius in metres reported by the device. Absent when the device does not
             report it, or when the position was not measured by the device, such as a point the
-            citizen chose on a map.
+            citizen chose on a map. A finite number: a value too large for a double, such as
+            `1e400`, returns `422`.
           examples: [12.5]
 
     IncidentLocation:
@@ -4030,8 +4313,8 @@ components:
         - `OUTSIDE_AREA`: the position is outside the municipality of Málaga, so there is no
           address to give.
         - `UNAVAILABLE`: there is no address: the source has no street at the position, refused
-          the request, or did not answer within a day of the report, or the incident was reported
-          before the addresses existed.
+          the request, or did not answer within a day of the report, resolving it failed
+          unexpectedly, or the incident was reported before the addresses existed.
       enum: [PENDING, AVAILABLE, OUTSIDE_AREA, UNAVAILABLE]
       examples: [AVAILABLE]
 
@@ -4070,7 +4353,8 @@ components:
         - `UNAVAILABLE`: there is no weather to give: no reading came before `WEATHER_MAX_DELAY`
           from the report, the incident is more than 6 km from every point of the grid, the
           source sent a weather code outside the mapping table or none for a step it never
-          sends again, or the incident was reported before the enrichment existed.
+          sends again, enriching it failed unexpectedly, or the incident was reported before the
+          enrichment existed.
       enum: [PENDING, COMPLETE, PARTIAL, ERROR, UNAVAILABLE]
       examples: [COMPLETE]
 
@@ -4244,6 +4528,27 @@ components:
             status: 403
             detail: You are not allowed to perform this action.
             instance: /api/v1/incidents
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
+
+    ForeignOrigin:
+      description: >-
+        The request carries the refresh token cookie of the web app, but its `Origin` is not the
+        API's own origin, or it has none (ADR-0033). Nothing is rotated or revoked. Code:
+        `FOREIGN_ORIGIN`.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/XRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Forbidden
+            status: 403
+            code: FOREIGN_ORIGIN
+            detail: This request does not come from the UrbanPulse web app.
+            instance: /api/v1/sessions/refresh
             traceId: 4bf92f3577b34da6a3ce929d0e0e4736
 
     NotFound:
