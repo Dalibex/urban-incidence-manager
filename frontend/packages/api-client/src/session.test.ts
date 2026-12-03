@@ -16,7 +16,16 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createApiClient, signIn, signOut, type SessionTokens, type TokenStore } from './index';
+import {
+  createApiClient,
+  restoreSession,
+  signIn,
+  signOut,
+  verifyMfa,
+  type RefreshLock,
+  type SessionTokens,
+  type TokenStore,
+} from './index';
 
 const BASE_URL = 'https://api.test/api/v1';
 
@@ -1164,5 +1173,148 @@ describe('#260: a request rejected after a sign-out never runs with another sess
     expect(aRequestTokens(context)).toEqual([`Bearer ${OLD_TOKENS.accessToken}`]);
     expect(context.api.calls('POST', '/sessions/refresh')).toHaveLength(0);
     expect(context.tokens.current()).toBeNull();
+  });
+});
+
+describe('#310: the refresh token of the web app in a cookie (ADR-0033)', () => {
+  const COOKIE_TOKENS: SessionTokens = {
+    tokenType: 'Bearer',
+    accessToken: 'expired-access',
+    accessTokenExpiresAt: '2026-11-02T10:15:00Z',
+    refreshTokenExpiresAt: '2026-11-16T10:00:00Z',
+  };
+  const FRESH_COOKIE_TOKENS: SessionTokens = {
+    tokenType: 'Bearer',
+    accessToken: NEW_TOKENS.accessToken,
+    accessTokenExpiresAt: '2026-11-02T10:30:00Z',
+    refreshTokenExpiresAt: '2026-11-16T10:15:00Z',
+  };
+
+  /** One lock for every "tab", like `navigator.locks` in one browser. */
+  function sharedLock(): RefreshLock {
+    let queue: Promise<unknown> = Promise.resolve();
+    return <T>(refresh: () => Promise<T>) => {
+      const run = queue.then(refresh, refresh);
+      queue = run.catch(() => undefined);
+      return run;
+    };
+  }
+
+  it('refreshes with no body and never stores a refresh token', async () => {
+    const api = fakeApi({
+      'GET /users/me': onlyFreshToken,
+      'POST /sessions/refresh': () => json(200, FRESH_COOKIE_TOKENS),
+    });
+    const tokens = memoryTokenStore(COOKIE_TOKENS);
+    const client = createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch });
+
+    const { response } = await client.GET('/users/me');
+
+    expect(response.status).toBe(200);
+    expect(api.calls('POST', '/sessions/refresh')[0]?.body).toBe('');
+    expect(tokens.current()).toEqual(FRESH_COOKIE_TOKENS);
+    expect(tokens.current()).not.toHaveProperty('refreshToken');
+  });
+
+  it('sends the refreshes of two tabs one at a time', async () => {
+    let inFlight = 0;
+    let mostInFlight = 0;
+    const api = fakeApi({
+      'GET /users/me': onlyFreshToken,
+      'POST /sessions/refresh': async () => {
+        inFlight += 1;
+        mostInFlight = Math.max(mostInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        inFlight -= 1;
+        return json(200, FRESH_COOKIE_TOKENS);
+      },
+    });
+    const lockRefresh = sharedLock();
+    const tabs = [memoryTokenStore(COOKIE_TOKENS), memoryTokenStore(COOKIE_TOKENS)].map((tokens) =>
+      createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch, lockRefresh }),
+    );
+
+    const answers = await Promise.all(tabs.map((client) => client.GET('/users/me')));
+
+    expect(answers.map(({ response }) => response.status)).toEqual([200, 200]);
+    expect(api.calls('POST', '/sessions/refresh')).toHaveLength(2);
+    expect(mostInFlight).toBe(1);
+  });
+
+  it('restores the session of the cookie when the app starts', async () => {
+    const api = fakeApi({ 'POST /sessions/refresh': () => json(200, FRESH_COOKIE_TOKENS) });
+    const tokens = memoryTokenStore(null);
+    const client = createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch });
+
+    await expect(restoreSession(client, tokens.store)).resolves.toBe('restored');
+
+    expect(api.calls('POST', '/sessions/refresh')[0]?.body).toBe('');
+    expect(api.calls('POST', '/sessions/refresh')[0]?.authorization).toBeNull();
+    expect(tokens.current()).toEqual(FRESH_COOKIE_TOKENS);
+  });
+
+  it('starts signed out when there is no valid cookie', async () => {
+    const api = fakeApi({
+      'POST /sessions/refresh': () => problem(401, 'INVALID_REFRESH_TOKEN'),
+    });
+    const tokens = memoryTokenStore(null);
+    const client = createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch });
+
+    await expect(restoreSession(client, tokens.store)).resolves.toBe('signed-out');
+
+    expect(tokens.current()).toBeNull();
+  });
+
+  it('starts signed out without the network, and does not take it for a missing cookie', async () => {
+    const api = fakeApi({
+      'POST /sessions/refresh': () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const tokens = memoryTokenStore(null);
+    const client = createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch });
+
+    await expect(restoreSession(client, tokens.store)).resolves.toBe('unavailable');
+
+    expect(tokens.current()).toBeNull();
+  });
+
+  it('asks for the cookie on sign-in and on the code of the second factor', async () => {
+    const api = fakeApi({
+      'POST /sessions': () => json(201, FRESH_COOKIE_TOKENS),
+      'POST /mfa-verifications': () => json(201, FRESH_COOKIE_TOKENS),
+    });
+    const tokens = memoryTokenStore(null);
+    const client = createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch });
+
+    await signIn(client, tokens.store, {
+      email: 'lucia@example.com',
+      password: 'correct-horse-battery',
+      refreshTokenTransport: 'COOKIE',
+    });
+    await verifyMfa(client, tokens.store, 'challenge', '123456', 'COOKIE');
+
+    expect(JSON.parse(api.calls('POST', '/sessions')[0]?.body ?? '')).toMatchObject({
+      refreshTokenTransport: 'COOKIE',
+    });
+    expect(JSON.parse(api.calls('POST', '/mfa-verifications')[0]?.body ?? '')).toEqual({
+      challengeToken: 'challenge',
+      code: '123456',
+      refreshTokenTransport: 'COOKIE',
+    });
+    expect(tokens.current()).toEqual(FRESH_COOKIE_TOKENS);
+  });
+
+  it('leaves the second factor as before when the app does not ask for the cookie', async () => {
+    const api = fakeApi({ 'POST /mfa-verifications': () => json(201, NEW_TOKENS) });
+    const tokens = memoryTokenStore(null);
+    const client = createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch });
+
+    await verifyMfa(client, tokens.store, 'challenge', '123456');
+
+    expect(JSON.parse(api.calls('POST', '/mfa-verifications')[0]?.body ?? '')).toEqual({
+      challengeToken: 'challenge',
+      code: '123456',
+    });
   });
 });

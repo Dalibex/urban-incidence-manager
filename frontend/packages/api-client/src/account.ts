@@ -1,8 +1,14 @@
 import type { ApiClient } from './index';
 import type { components } from './schema';
-import { finishSignOut, startSignOut, type TokenStore } from './session';
+import { finishSignOut, startSignOut, type RefreshLock, type TokenStore } from './session';
 
 type Problem = components['schemas']['Problem'];
+
+/**
+ * Where the app gets its refresh token (ADR-0033): `BODY` (the default, the mobile app) or `COOKIE`
+ * (the web app in a secure context, which never sees it).
+ */
+export type RefreshTokenTransport = components['schemas']['RefreshTokenTransport'];
 
 /**
  * Why a call failed. Clients choose their message from `status` and `code` (for example
@@ -110,15 +116,46 @@ export async function verifyMfa(
   tokenStore: TokenStore,
   challengeToken: string,
   code: string,
+  refreshTokenTransport?: RefreshTokenTransport,
 ): Promise<ApiResult<void>> {
   const result = await callApi(() =>
-    client.POST('/mfa-verifications', { body: { challengeToken, code } }),
+    client.POST('/mfa-verifications', {
+      body: { challengeToken, code, ...(refreshTokenTransport && { refreshTokenTransport }) },
+    }),
   );
   if (!result.ok) {
     return result;
   }
   await tokenStore.save(result.data);
   return { ok: true, data: undefined };
+}
+
+/** How a start of the web app with the cookie of ADR-0033 ended. */
+export type RestoredSession = 'restored' | 'signed-out' | 'unavailable';
+
+/**
+ * Restores the session of the refresh token cookie (ADR-0033) when the web app starts with nothing
+ * in memory: a reload or a new tab. `restored` stores the new tokens; `signed-out` means there is
+ * no valid cookie (`401`), so the app shows the sign-in screen; `unavailable` means the API could
+ * not answer (#161), so the app shows the sign-in screen too but the cookie is kept for the next
+ * start. Runs under the same lock as every refresh, so two tabs that start together never present
+ * the same token.
+ */
+export function restoreSession(
+  client: ApiClient,
+  tokenStore: TokenStore,
+  lockRefresh: RefreshLock = (refresh) => refresh(),
+): Promise<RestoredSession> {
+  return lockRefresh(async () => {
+    const result = await callApi(() => client.POST('/sessions/refresh', {}));
+    if (result.ok) {
+      await tokenStore.save(result.data);
+      return 'restored';
+    }
+    return result.failure.kind === 'problem' && result.failure.status === 401
+      ? 'signed-out'
+      : 'unavailable';
+  });
 }
 
 /** Creates a citizen account. It does not sign in: the contract asks for `signIn` afterwards. */
