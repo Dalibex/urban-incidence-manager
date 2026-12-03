@@ -19,7 +19,7 @@ with it, and the open data of Málaga the backend keeps up to date.
 - **[Demo Dataset](#-demo-dataset)**: the sample data of the demo, and how it is loaded.
 - **[Performance Dataset](#-performance-dataset)**: the large dataset for the measurements: what it generates and how to check it.
 - **[District and Neighbourhood Polygons](#-district-and-neighbourhood-polygons)**: the two files of the Málaga open data portal the backend keeps, with their source, licence, frequency and size.
-- **[Measurements](#-measurements)**: the query plans of the indexes, the load test of QA-1, the quality-attribute experiments, the metrics of the weather enrichment, the migration to numeric keys and the district lookup.
+- **[Measurements](#-measurements)**: the query plans of the indexes, the audit statistics, the load test of QA-1, the quality-attribute experiments, the metrics of the weather enrichment, the migration to numeric keys and the district lookup.
 
 ## 🎬 Demo Dataset
 

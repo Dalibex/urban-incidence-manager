@@ -25,7 +25,7 @@ How each role uses UrbanPulse: where to sign in, what each screen shows and what
 | [Technician](#-technician-web) | Web | Built | The work queue, and accepting and resolving incidents |
 | [Administrator](#-administrator-web) | Web | Built | The users and the audit log |
 | [Analyst](#-analyst-web) | Web | Built | The operational reports and their CSV |
-| [Auditor](#-auditor-web) | Web | Partial | The audit log, its filters and the *No access* page |
+| [Auditor](#-auditor-web) | Web | Built | The Overview, the audit log, its filters and the *No access* page |
 | [Keeping This Guide Up to Date](#-keeping-this-guide-up-to-date) | — | — | When and how this guide changes |
 
 ## 🚪 Before You Start
