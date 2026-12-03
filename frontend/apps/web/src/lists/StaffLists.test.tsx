@@ -3,9 +3,17 @@ import userEvent from '@testing-library/user-event';
 import { SKELETON_DELAY_MS } from '@urbanpulse/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { STATISTICS } from '../audit/audit-statistics.fixtures';
 import { createQueryClient } from '../query-client';
 import { PATHS } from '../routing/access';
 import { fakeApi, json, renderApp } from '../test-utils';
+
+// Plotly needs SVG measurements jsdom lacks; the tables carry the figures.
+vi.mock('../audit/AuditPlot', () => ({
+  DaysChart: () => null,
+  ActorsChart: () => null,
+  StatusTimeChart: () => null,
+}));
 
 /**
  * What the three staff lists (incidents, users, audit log) share (#382), through the real route
@@ -25,6 +33,8 @@ interface ListUnderTest {
   endpoint: string;
   /** What else the screen asks for on its own. */
   others: Record<string, () => Response>;
+  /** How the table of the list is named, apart from the tables of the charts of its screen. */
+  table: { name?: string };
   columns: string[];
   noun: [string, string];
   row: (index: number) => unknown;
@@ -42,6 +52,7 @@ const LISTS: ListUnderTest[] = [
     role: 'MUNICIPAL_OPERATOR',
     endpoint: 'GET /incidents',
     others: { 'GET /categories': () => json(200, []), 'GET /departments': () => json(200, []) },
+    table: {},
     columns: ['Title', 'Address', 'Category', 'Status', 'Priority', 'Reported'],
     noun: ['incident', 'incidents'],
     row: (index) => ({
@@ -66,6 +77,7 @@ const LISTS: ListUnderTest[] = [
     role: 'ADMINISTRATOR',
     endpoint: 'GET /users',
     others: {},
+    table: {},
     columns: ['Name', 'Email', 'Role', 'Status'],
     noun: ['user', 'users'],
     row: (index) => ({
@@ -85,7 +97,8 @@ const LISTS: ListUnderTest[] = [
     path: PATHS.auditLog,
     role: 'ADMINISTRATOR',
     endpoint: 'GET /audit-entries',
-    others: {},
+    others: { 'GET /audit-statistics': () => json(200, STATISTICS) },
+    table: { name: 'Audit entries, newest first' },
     columns: ['Actor', 'Action', 'Record', 'Changes', 'When'],
     noun: ['entry', 'entries'],
     row: (index) => ({
@@ -180,18 +193,20 @@ describe.each(LISTS)('$name list (#382)', (list) => {
       });
 
       // Hidden from screen readers, which hear "Loading …" instead, so it is read from the DOM.
-      const skeleton = screen.getByTestId('skeleton');
+      const skeleton = screen
+        .getAllByTestId('skeleton')
+        .find((candidate) => candidate.querySelector('thead'))!;
       const headers = [...skeleton.querySelectorAll('thead th')].map((th) => th.textContent);
       expect(headers).toEqual(list.columns);
       expect(skeleton.querySelectorAll('tbody tr')).toHaveLength(PAGE_SIZE);
-      expect(screen.queryByRole('table')).toBeNull();
+      expect(screen.queryByRole('table', list.table)).toBeNull();
       expect(countLine()?.textContent ?? '').toBe('');
 
       await act(async () => {
         release(answerWith(list, 3, new URLSearchParams()));
       });
 
-      expect(await screen.findByRole('table')).toBeDefined();
+      expect(await screen.findByRole('table', list.table)).toBeDefined();
       expect(screen.queryByTestId('skeleton')).toBeNull();
       expect(countLine()?.textContent).toBe(`3 ${plural}`);
     });
@@ -206,7 +221,10 @@ describe.each(LISTS)('$name list (#382)', (list) => {
         vi.advanceTimersByTime(SKELETON_DELAY_MS);
       });
 
-      const skeleton = screen.getByTestId('skeleton');
+      // The audit log also shows the skeleton of its Overview; the one of the list has the headers.
+      const skeleton = screen
+        .getAllByTestId('skeleton')
+        .find((candidate) => candidate.querySelector('thead'))!;
       expect(skeleton.querySelector('[tabindex]')).toBeNull();
       expect(skeleton.querySelector('[role="region"]')).toBeNull();
     });
@@ -313,7 +331,7 @@ describe.each(LISTS)('$name list (#382)', (list) => {
         within(title.parentElement!).getByRole('button', { name: 'Clear filters' }),
       );
 
-      expect(await screen.findByRole('table')).toBeDefined();
+      expect(await screen.findByRole('table', list.table)).toBeDefined();
       expect(router.state.location.search).toBe('');
       expect(document.activeElement).toBe(list.firstFilter());
     });
@@ -330,7 +348,7 @@ describe.each(LISTS)('$name list (#382)', (list) => {
         within(title.parentElement!).getByRole('button', { name: 'Go to the first page' }),
       );
 
-      expect(await screen.findByRole('table')).toBeDefined();
+      expect(await screen.findByRole('table', list.table)).toBeDefined();
       expect(router.state.location.search).toBe('');
       expect(requests.at(-1)!.get('page')).toBe('0');
       expect(document.activeElement).toBe(list.firstFilter());
@@ -354,14 +372,14 @@ describe.each(LISTS)('$name list (#382)', (list) => {
       queryClient,
       fetch: apiFor(list, (q) => (failing ? json(503, { status: 503 }) : answerWith(list, 3, q))),
     });
-    const table = await screen.findByRole('table');
+    const table = await screen.findByRole('table', list.table);
 
     failing = true;
     await act(() => queryClient.refetchQueries({ type: 'active' }));
 
     const notice = await screen.findByRole('alert');
     expect(notice.textContent).toMatch(/could not be refreshed\./);
-    expect(screen.getByRole('table')).toBe(table);
+    expect(screen.getByRole('table', list.table)).toBe(table);
     expect(within(table).getAllByRole('row')).toHaveLength(4);
     expect(countLine()?.textContent).toBe(`3 ${plural}`);
     // The notice is inside the results, so its button going away leaves the focus there.
@@ -372,7 +390,7 @@ describe.each(LISTS)('$name list (#382)', (list) => {
     await userEvent.keyboard('{Enter}');
 
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(document.activeElement).toBe(resultsBox(screen.getByRole('table')));
+    expect(document.activeElement).toBe(resultsBox(screen.getByRole('table', list.table)));
   });
 
   describe('the focus when the results change under it', () => {
@@ -388,7 +406,7 @@ describe.each(LISTS)('$name list (#382)', (list) => {
       retry.focus();
       await userEvent.keyboard('{Enter}');
 
-      const table = await screen.findByRole('table');
+      const table = await screen.findByRole('table', list.table);
       expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
       expect(document.activeElement).toBe(resultsBox(table));
     });
@@ -432,7 +450,7 @@ describe.each(LISTS)('$name list (#382)', (list) => {
         role: list.role,
         fetch: apiFor(list, (q) => answerWith(list, isFiltered(q) ? 0 : 3, q)),
       });
-      const table = await screen.findByRole('table');
+      const table = await screen.findByRole('table', list.table);
       table.querySelector<HTMLElement>('tbody :is(a, button)')!.focus();
 
       // The user moves to the filters, the rows go away, and then they click on the page.
@@ -474,7 +492,7 @@ describe.each(LISTS)('$name list (#382)', (list) => {
       await act(async () => {
         release(answerWith(list, 3, new URLSearchParams()));
       });
-      expect(await screen.findByRole('table')).toBeDefined();
+      expect(await screen.findByRole('table', list.table)).toBeDefined();
       expect(screen.queryByText(list.unfilteredTitle)).toBeNull();
     });
 
@@ -501,7 +519,7 @@ describe.each(LISTS)('$name list (#382)', (list) => {
       await act(async () => {
         release(answerWith(list, 25, new URLSearchParams()));
       });
-      expect(await screen.findByRole('table')).toBeDefined();
+      expect(await screen.findByRole('table', list.table)).toBeDefined();
     });
   });
 });

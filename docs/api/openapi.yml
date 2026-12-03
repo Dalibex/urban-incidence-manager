@@ -962,54 +962,11 @@ paths:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/Size"
         - $ref: "#/components/parameters/Sort"
-        - name: from
-          in: query
-          description: >-
-            Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it
-            returns `400`. Together with `to` it must be earlier than `to`, or the request returns
-            `400`.
-          schema:
-            type: string
-            format: date-time
-            examples: ["2026-11-01T00:00:00Z"]
-        - name: to
-          in: query
-          description: >-
-            Only entries before this instant (UTC, excluded), so consecutive ranges
-            (`to` of one equal to `from` of the next) never count an entry twice. Outside the
-            years 1 to 9999 it returns `400`.
-          schema:
-            type: string
-            format: date-time
-            examples: ["2026-11-02T00:00:00Z"]
-        - name: actorId
-          in: query
-          description: Only entries made by this user.
-          schema:
-            type: string
-            format: uuid
-            examples: [7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c]
-        - name: action
-          in: query
-          description: >-
-            Only entries of one of these actions. Repeat it for several values
-            (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action.
-          schema:
-            type: array
-            items:
-              $ref: "#/components/schemas/AuditAction"
-          style: form
-          explode: true
-        - name: incidentId
-          in: query
-          description: >-
-            Only the entries about this incident: its status changes, assignments, information
-            requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not
-            a UUID, returns `400`.
-          schema:
-            type: string
-            format: uuid
-            examples: [2b8d4f6a-1c3e-4a5b-9d7f-0e2c4a6b8d1f]
+        - $ref: "#/components/parameters/AuditFromFilter"
+        - $ref: "#/components/parameters/AuditToFilter"
+        - $ref: "#/components/parameters/AuditActorIdFilter"
+        - $ref: "#/components/parameters/AuditActionFilter"
+        - $ref: "#/components/parameters/AuditIncidentIdFilter"
       responses:
         "200":
           description: One page of audit entries.
@@ -1017,6 +974,53 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuditEntryPageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /audit-statistics:
+    get:
+      tags: [identity]
+      operationId: getAuditStatistics
+      summary: Aggregate the audit trail
+      description: |
+        The figures of the audit dashboard (RF18, #358): how many entries match, how they spread by
+        day and by actor, how long the incidents stay in each status, and how many incidents were
+        rejected or reopened. It takes the same filters as `listAuditEntries`, without `page`,
+        `size` and `sort`, and counts the same entries: `total` equals the `totalElements` of
+        `listAuditEntries` for the same filters. The database computes every figure; it is not
+        paginated. `byActor` and `timeInStatus` have a fixed maximum; `byDay` is bounded by the
+        period the client sends (one item per day and action at most), so a client asks for a
+        period. The web asks for the last 30 days by default; when the person filtering sets only
+        a last day, it asks for the whole history up to that day, as the audit list shows it.
+
+        It holds only counts and durations, never free text: no reason, team or comment text.
+
+        An unknown parameter (`page`, `size` and `sort` included), one without a value, or a
+        repeated one other than `action` returns `400`, like `listAuditEntries`. Filters that match
+        nothing return `200` with `total` `0` and empty lists.
+
+        These data are live and are not cached.
+
+        Roles: `ADMINISTRATOR`, `AUDITOR`.
+      parameters:
+        - $ref: "#/components/parameters/AuditFromFilter"
+        - $ref: "#/components/parameters/AuditToFilter"
+        - $ref: "#/components/parameters/AuditActorIdFilter"
+        - $ref: "#/components/parameters/AuditActionFilter"
+        - $ref: "#/components/parameters/AuditIncidentIdFilter"
+      responses:
+        "200":
+          description: The aggregates of the entries that match.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditStatisticsResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2587,6 +2591,64 @@ components:
         maxLength: 100
         examples: [farola]
 
+    AuditFromFilter:
+      name: from
+      in: query
+      description: >-
+        Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it
+        returns `400`. Together with `to` it must be earlier than `to`, or the request returns
+        `400`.
+      schema:
+        type: string
+        format: date-time
+        examples: ["2026-11-01T00:00:00Z"]
+
+    AuditToFilter:
+      name: to
+      in: query
+      description: >-
+        Only entries before this instant (UTC, excluded), so consecutive ranges
+        (`to` of one equal to `from` of the next) never count an entry twice. Outside the
+        years 1 to 9999 it returns `400`.
+      schema:
+        type: string
+        format: date-time
+        examples: ["2026-11-02T00:00:00Z"]
+
+    AuditActorIdFilter:
+      name: actorId
+      in: query
+      description: Only entries made by this user.
+      schema:
+        type: string
+        format: uuid
+        examples: [7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c]
+
+    AuditActionFilter:
+      name: action
+      in: query
+      description: >-
+        Only entries of one of these actions. Repeat it for several values
+        (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action.
+      schema:
+        type: array
+        items:
+          $ref: "#/components/schemas/AuditAction"
+      style: form
+      explode: true
+
+    AuditIncidentIdFilter:
+      name: incidentId
+      in: query
+      description: >-
+        Only the entries about this incident: its status changes, assignments, information
+        requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not
+        a UUID, returns `400`.
+      schema:
+        type: string
+        format: uuid
+        examples: [2b8d4f6a-1c3e-4a5b-9d7f-0e2c4a6b8d1f]
+
     Page:
       name: page
       in: query
@@ -3218,6 +3280,127 @@ components:
             $ref: "#/components/schemas/AuditEntryResponse"
         page:
           $ref: "#/components/schemas/PageMetadata"
+
+    AuditStatisticsResponse:
+      type: object
+      description: >-
+        The aggregates of the audit dashboard for the entries that match the filters
+        (`getAuditStatistics`). Only counts and durations, never free text.
+      required: [total, byDay, byActor, timeInStatus, rejectedIncidents, reopenedIncidents]
+      properties:
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Every entry that matches, with no cap: the `totalElements` of `listAuditEntries` for
+            the same filters.
+          examples: [1250]
+        byDay:
+          type: array
+          description: >-
+            The entries per calendar day in Málaga (`Europe/Madrid`) and action, only the pairs
+            with entries, by `day` and then by `action` in the order of `AuditAction`. A change at
+            00:30 in Málaga counts on its own day, although in UTC it is still the day before. The
+            counts add up to `total`. At most one item per day of the period and action.
+          items:
+            $ref: "#/components/schemas/AuditDayCount"
+        byActor:
+          type: array
+          description: >-
+            The 10 actors with the most entries, by `count` from most to fewest, then by `name`
+            and then by `id`. The entries of the other actors are `total` minus the sum of these
+            counts.
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/AuditActorCount"
+        timeInStatus:
+          type: array
+          description: >-
+            How long the incidents stay in each status. A stay is the time from one status change
+            of an incident to its next one, read over the whole history of the incident, whatever
+            the filters. A stay counts when the change that ends it matches the filters (a
+            `CHANGE_INCIDENT_STATUS` or `ASSIGN_INCIDENT` entry), so the figures match the entries
+            of the list. The current status of an incident is an open stay and does not count. A
+            request for information keeps the status `REPORTED` and a reassignment keeps the status
+            `ASSIGNED`, so neither ends nor starts a stay: an incident assigned on day 1,
+            reassigned on day 3 and accepted on day 10 has one `ASSIGNED` stay of 9 days. Only the
+            statuses with stays, in the order of `IncidentStatus`.
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/AuditStatusTime"
+        rejectedIncidents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REJECTED`.
+          examples: [12]
+        reopenedIncidents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REOPENED`.
+          examples: [3]
+
+    AuditDayCount:
+      type: object
+      description: The entries of one action on one calendar day in Málaga.
+      required: [day, action, count]
+      properties:
+        day:
+          type: string
+          format: date
+          description: Calendar day in `Europe/Madrid`.
+          examples: ["2026-11-02"]
+        action:
+          $ref: "#/components/schemas/AuditAction"
+        count:
+          type: integer
+          format: int64
+          minimum: 1
+          examples: [37]
+
+    AuditActorCount:
+      type: object
+      description: The entries made by one actor.
+      required: [actor, count]
+      properties:
+        actor:
+          $ref: "#/components/schemas/AuditActor"
+        count:
+          type: integer
+          format: int64
+          minimum: 1
+          examples: [214]
+
+    AuditStatusTime:
+      type: object
+      description: >-
+        The closed stays in one status. Each duration is the one of a real stay, in whole seconds
+        (rounded down): the shortest stay with at least half (`medianSeconds`) or 90 %
+        (`p90Seconds`) of the stays at or below it.
+      required: [status, stays, medianSeconds, p90Seconds]
+      properties:
+        status:
+          $ref: "#/components/schemas/IncidentStatus"
+        stays:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The closed stays counted.
+          examples: [96]
+        medianSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          examples: [86400]
+        p90Seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          examples: [432000]
 
     IncidentStatus:
       type: string

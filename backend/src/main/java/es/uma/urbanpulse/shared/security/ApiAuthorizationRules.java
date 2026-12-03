@@ -54,6 +54,7 @@ final class ApiAuthorizationRules {
         auth.requestMatchers(POST, API + "/users/*/mfa-resets").hasRole(ADMINISTRATOR);
         auth.requestMatchers(GET, API + "/technicians").hasAnyRole(OPERATORS);
         auth.requestMatchers(GET, API + "/audit-entries").hasAnyRole(ADMINISTRATOR, AUDITOR);
+        auth.requestMatchers(GET, API + "/audit-statistics").hasAnyRole(ADMINISTRATOR, AUDITOR);
 
         // Catalogues.
         auth.requestMatchers(GET, API + "/categories").authenticated();

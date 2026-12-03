@@ -30,7 +30,12 @@ export {
   type RefreshTokenTransport,
   type RestoredSession,
 } from './account';
-export { listAuditEntries, type AuditEntryListQuery } from './audit';
+export {
+  getAuditStatistics,
+  listAuditEntries,
+  type AuditEntryListQuery,
+  type AuditStatisticsQuery,
+} from './audit';
 export { createUser, listUsers, resetUserMfa, updateUser, type UserListQuery } from './users';
 export {
   acceptIncident,

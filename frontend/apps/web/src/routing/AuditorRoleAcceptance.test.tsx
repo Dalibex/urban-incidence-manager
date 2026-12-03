@@ -1,7 +1,8 @@
 import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { STATISTICS } from '../audit/audit-statistics.fixtures';
 import { fakeApi, json, renderApp } from '../test-utils';
 import { PATHS } from './access';
 
@@ -9,11 +10,19 @@ import { PATHS } from './access';
 // T12 stays manual for the sign-in with the code, a real reload of the browser and the loading rows
 // of the audit log. The API side of the role (T1, T2, T9) is in AuditorRoleAcceptanceIT.
 
+// Plotly needs SVG measurements jsdom lacks; the tables carry the figures.
+vi.mock('../audit/AuditPlot', () => ({
+  DaysChart: () => null,
+  ActorsChart: () => null,
+  StatusTimeChart: () => null,
+}));
+
 const EMPTY_PAGE = { content: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 } };
 
 function auditorApi() {
   return fakeApi({
     'GET /audit-entries': () => json(200, EMPTY_PAGE),
+    'GET /audit-statistics': () => json(200, STATISTICS),
     'GET /categories': () => json(200, []),
   });
 }
@@ -89,5 +98,18 @@ describe('the auditor in the web (#359)', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Audit log' })).toBeDefined();
     expect(router.state.location.pathname).toBe(PATHS.auditLog);
+  });
+
+  it('T12 shows the auditor the overview figures above the audit log', async () => {
+    // Arrange & Act
+    renderApp(PATHS.auditLog, { role: 'AUDITOR', fetch: auditorApi() });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Overview' });
+    const total = (await screen.findByText('Filtered entries')).parentElement!;
+
+    // Assert
+    expect(heading).toBeDefined();
+    expect(total.textContent).toContain('21');
+    expect(screen.getByText('Rejected incidents').parentElement!.textContent).toContain('4');
+    expect(screen.getByText('Reopened incidents').parentElement!.textContent).toContain('2');
   });
 });
