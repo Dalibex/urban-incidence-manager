@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
+import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -111,11 +112,13 @@ class JwtAuthenticationIT {
     }
 
     /**
-     * Disabling CSRF is safe only while no credential travels in a cookie (docs/security.md, CSRF).
-     * If a change makes the API set a cookie or keep a session, this test fails on purpose.
+     * Disabling CSRF is safe only while the only credential that travels in a cookie is the refresh
+     * token of the web app, which only the session endpoints set and read, behind the {@code
+     * Origin} check (ADR-0033, docs/security.md, CSRF; {@code SessionCookieIT}). If a change makes
+     * another endpoint set a cookie, read one or keep a session, this test fails on purpose.
      */
     @Test
-    void neverSetsCookiesNorKeepsASession() throws Exception {
+    void setsNoCookieOutsideTheSessionEndpointsNorKeepsASession() throws Exception {
         var authenticated =
                 mvc.perform(get(ME).header(AUTHORIZATION, tokens.bearer(Role.CITIZEN)))
                         .andExpect(status().isOk())
@@ -129,6 +132,21 @@ class JwtAuthenticationIT {
 
         assertThat(authenticated.getRequest().getSession(false)).isNull();
         assertThat(anonymous.getRequest().getSession(false)).isNull();
+    }
+
+    /** The refresh token cookie is no credential outside the session endpoints. */
+    @Test
+    void theRefreshTokenCookieAuthenticatesNothing() throws Exception {
+        mvc.perform(get(ME).cookie(new Cookie("urbanpulse_refresh_token", "any-refresh-token")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist(SET_COOKIE));
+        mvc.perform(
+                        get(ADMIN_ONLY)
+                                .cookie(
+                                        new Cookie(
+                                                "urbanpulse_refresh_token", "any-refresh-token")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist(SET_COOKIE));
     }
 
     @Test
