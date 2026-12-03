@@ -21,16 +21,17 @@ class IncidentReportCsvTest {
         var csv =
                 csv(
                         List.of(
-                                new IncidentReportRow("Street lighting", 12, 5, 6, 1, 18.5, 40.25),
-                                new IncidentReportRow("Waste", 2, 0, 2, 0, 3.0, 7.0)));
+                                new IncidentReportRow(
+                                        "Street lighting", 12, 5, 6, 1, 0, 18.5, 40.25),
+                                new IncidentReportRow("Waste", 2, 0, 2, 0, 0, 3.0, 7.0)));
 
         assertThat(csv)
                 .isEqualTo(
                         BOM
                                 + IncidentReportCsv.HEADER
                                 + "\r\n"
-                                + "Street lighting,12,5,6,1,18.5,40.25,\r\n"
-                                + "Waste,2,0,2,0,3.0,7.0,\r\n");
+                                + "Street lighting,12,5,6,1,0,18.5,40.25,\r\n"
+                                + "Waste,2,0,2,0,0,3.0,7.0,\r\n");
     }
 
     @Test
@@ -40,9 +41,9 @@ class IncidentReportCsvTest {
 
     @Test
     void aGroupThatIsNotAvailableAndMissingPercentilesAreNeverZero() {
-        var csv = csv(List.of(new IncidentReportRow(null, 3, 3, 0, 0, null, null)));
+        var csv = csv(List.of(new IncidentReportRow(null, 3, 3, 0, 0, 0, null, null)));
 
-        assertThat(csv).endsWith("\r\nNot available,3,3,0,0,,,\r\n");
+        assertThat(csv).endsWith("\r\nNot available,3,3,0,0,0,,,\r\n");
     }
 
     @Test
@@ -56,20 +57,21 @@ class IncidentReportCsvTest {
                                         1,
                                         0,
                                         0,
+                                        0,
                                         null,
                                         null,
                                         ContextSource.OPEN_DATA_MALAGA)));
 
         assertThat(csv)
                 .endsWith(
-                        "\r\nCENTRO,1,1,0,0,,,\"Ayuntamiento de Málaga, datosabiertos.malaga.eu\"\r\n");
+                        "\r\nCENTRO,1,1,0,0,0,,,\"Ayuntamiento de Málaga, datosabiertos.malaga.eu\"\r\n");
     }
 
     @Test
     void isEncodedInUtf8WithAByteOrderMark() {
         var bytes =
                 IncidentReportCsv.write(
-                        List.of(new IncidentReportRow("Árboles", 1, 1, 0, 0, null, null)));
+                        List.of(new IncidentReportRow("Árboles", 1, 1, 0, 0, 0, null, null)));
 
         assertThat(bytes).startsWith(0xEF, 0xBB, 0xBF);
         assertThat(new String(bytes, StandardCharsets.UTF_8)).contains("Árboles,1");

@@ -2522,7 +2522,7 @@ export interface components {
          * @enum {string}
          */
         IncidentReportGrouping: "status" | "category" | "priority" | "department" | "district";
-        /** @description One group of a report, only for groups with incidents. `total` is the sum of `open`, `closed` and `rejected`; `open` counts every status that is not final, including `RESOLVED`. */
+        /** @description One group of a report, only for groups with incidents. `total` is the sum of `open`, `closed`, `rejected` and `merged`; `open` counts every status that is not final, including `RESOLVED`. */
         IncidentReportRow: {
             /**
              * @description The status, priority, or name of the category, department or district. `null` means "not available", for example an incident without a district; it goes last.
@@ -2549,6 +2549,12 @@ export interface components {
              * @example 1
              */
             rejected: number;
+            /**
+             * Format: int64
+             * @description Incidents merged into another one (ADR-0029). Their reports are counted with the incident that remains, which has its own row.
+             * @example 0
+             */
+            merged: number;
             /**
              * Format: double
              * @description Median hours from reported to closed, of the closed incidents, rounded to two decimals (continuous percentile, as `PERCENTILE.INC` of a spreadsheet). `null` when none is closed, never `0`.
@@ -4588,9 +4594,9 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IncidentReportResponse"];
                     /**
-                     * @example group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95,source
-                     *     CENTRO,12,5,6,1,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
-                     *     Not available,3,3,0,0,,,
+                     * @example group,total,open,closed,rejected,merged,resolutionHoursP50,resolutionHoursP95,source
+                     *     CENTRO,12,5,6,1,0,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
+                     *     Not available,3,3,0,0,0,,,
                      */
                     "text/csv": string;
                 };

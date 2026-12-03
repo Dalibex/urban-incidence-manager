@@ -2411,9 +2411,9 @@ paths:
               schema:
                 type: string
               example: |
-                group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95,source
-                CENTRO,12,5,6,1,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
-                Not available,3,3,0,0,,,
+                group,total,open,closed,rejected,merged,resolutionHoursP50,resolutionHoursP95,source
+                CENTRO,12,5,6,1,0,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
+                Not available,3,3,0,0,0,,,
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4577,10 +4577,11 @@ components:
     IncidentReportRow:
       type: object
       description: >-
-        One group of a report, only for groups with incidents. `total` is the sum of `open`, `closed`
-        and `rejected`; `open` counts every status that is not final, including `RESOLVED`.
+        One group of a report, only for groups with incidents. `total` is the sum of `open`,
+        `closed`, `rejected` and `merged`; `open` counts every status that is not final, including
+        `RESOLVED`.
       required:
-        [group, total, open, closed, rejected, resolutionHoursP50, resolutionHoursP95, source]
+        [group, total, open, closed, rejected, merged, resolutionHoursP50, resolutionHoursP95, source]
       properties:
         group:
           type: [string, "null"]
@@ -4608,6 +4609,14 @@ components:
           format: int64
           minimum: 0
           examples: [1]
+        merged:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Incidents merged into another one (ADR-0029). Their reports are counted with the
+            incident that remains, which has its own row.
+          examples: [0]
         resolutionHoursP50:
           type: [number, "null"]
           format: double

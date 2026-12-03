@@ -62,7 +62,7 @@ class OperationalReportApiIT {
     private static final String TEXT_CSV = "text/csv";
     private static final String BOM = String.valueOf((char) 0xFEFF);
     private static final String HEADER =
-            "group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95,source";
+            "group,total,open,closed,rejected,merged,resolutionHoursP50,resolutionHoursP95,source";
 
     // The period of every report: March 2034, from included, to excluded.
     private static final Instant FROM = Instant.parse("2034-03-01T00:00:00Z");
@@ -150,6 +150,27 @@ class OperationalReportApiIT {
         return new Dataset(lamps.name(), roads.name(), lighting.name(), works.name());
     }
 
+    // ADR-0029: a merged incident is neither open nor closed. It has its own column, so the total
+    // is still open + closed + rejected + merged, and the incident it joined counts as open.
+    @Test
+    void aMergedIncidentCountsAsMergedNotAsOpen() throws Exception {
+        var lamps = category("Lamps");
+        var remains = incident(lamps.id(), "VALIDATED", "LOW", null, INSIDE, null);
+        var merged = incident(lamps.id(), "REPORTED", null, null, INSIDE, null);
+        jdbc.update(
+                "UPDATE incident SET status = 'MERGED', merged_into_id = ? WHERE id = ?",
+                remains,
+                merged);
+
+        assertThat(report("category"))
+                .containsExactly(new Row(lamps.name(), 2, 1, 0, 0, 1, null, null));
+        assertThat(report("status"))
+                .containsExactly(
+                        new Row("VALIDATED", 1, 1, 0, 0, 0, null, null),
+                        new Row("MERGED", 1, 0, 0, 0, 1, null, null));
+        assertThat(csvRows("category")).containsExactly(lamps.name() + ",2,1,0,0,1,,,");
+    }
+
     // T2: category. Lamps closed after 10, 20 and 40 hours: P50 = 20; P95 rank 1.9 = 20 + 0.9 * 20.
     @Test
     void groupsByCategoryWithItsTotalsAndPercentiles() throws Exception {
@@ -157,9 +178,9 @@ class OperationalReportApiIT {
 
         assertThat(report("category"))
                 .containsExactly(
-                        new Row(data.lamps(), 5, 1, 3, 1, 20.0, 38.0),
-                        new Row(data.roads(), 2, 2, 0, 0, null, null),
-                        new Row(null, 1, 0, 1, 0, 5.0, 5.0));
+                        new Row(data.lamps(), 5, 1, 3, 1, 0, 20.0, 38.0),
+                        new Row(data.roads(), 2, 2, 0, 0, 0, null, null),
+                        new Row(null, 1, 0, 1, 0, 0, 5.0, 5.0));
     }
 
     // T2: district. Centro closed after 10 and 20 hours: P95 rank 0.95 = 10 + 0.95 * 10. A blank
@@ -170,9 +191,9 @@ class OperationalReportApiIT {
 
         assertThat(report("district"))
                 .containsExactly(
-                        new Row("Centro", 3, 1, 2, 0, 15.0, 19.5),
-                        new Row("Este", 2, 1, 1, 0, 40.0, 40.0),
-                        new Row(null, 3, 1, 1, 1, 5.0, 5.0));
+                        new Row("Centro", 3, 1, 2, 0, 0, 15.0, 19.5),
+                        new Row("Este", 2, 1, 1, 0, 0, 40.0, 40.0),
+                        new Row(null, 3, 1, 1, 1, 0, 5.0, 5.0));
     }
 
     // #59: the licence of the districts asks for its credit wherever they are shown, the report
@@ -201,11 +222,11 @@ class OperationalReportApiIT {
 
         assertThat(report("status"))
                 .containsExactly(
-                        new Row("REPORTED", 1, 1, 0, 0, null, null),
-                        new Row("REJECTED", 1, 0, 0, 1, null, null),
-                        new Row("IN_PROGRESS", 1, 1, 0, 0, null, null),
-                        new Row("RESOLVED", 1, 1, 0, 0, null, null),
-                        new Row("CLOSED", 4, 0, 4, 0, 15.0, 37.0));
+                        new Row("REPORTED", 1, 1, 0, 0, 0, null, null),
+                        new Row("REJECTED", 1, 0, 0, 1, 0, null, null),
+                        new Row("IN_PROGRESS", 1, 1, 0, 0, 0, null, null),
+                        new Row("RESOLVED", 1, 1, 0, 0, 0, null, null),
+                        new Row("CLOSED", 4, 0, 4, 0, 0, 15.0, 37.0));
     }
 
     // T2: priority, in its declared order and the unclassified last. LOW closed after 5 and 40
@@ -216,10 +237,10 @@ class OperationalReportApiIT {
 
         assertThat(report("priority"))
                 .containsExactly(
-                        new Row("LOW", 2, 0, 2, 0, 22.5, 38.25),
-                        new Row("MEDIUM", 2, 2, 0, 0, null, null),
-                        new Row("HIGH", 2, 0, 2, 0, 15.0, 19.5),
-                        new Row(null, 2, 1, 0, 1, null, null));
+                        new Row("LOW", 2, 0, 2, 0, 0, 22.5, 38.25),
+                        new Row("MEDIUM", 2, 2, 0, 0, 0, null, null),
+                        new Row("HIGH", 2, 0, 2, 0, 0, 15.0, 19.5),
+                        new Row(null, 2, 1, 0, 1, 0, null, null));
     }
 
     // T2: department, by the active assignment only: N1 was in Lighting before, and is in Works
@@ -230,9 +251,9 @@ class OperationalReportApiIT {
 
         assertThat(report("department"))
                 .containsExactly(
-                        new Row(data.lighting(), 4, 1, 3, 0, 20.0, 38.0),
-                        new Row(data.works(), 2, 1, 1, 0, 5.0, 5.0),
-                        new Row(null, 2, 1, 0, 1, null, null));
+                        new Row(data.lighting(), 4, 1, 3, 0, 0, 20.0, 38.0),
+                        new Row(data.works(), 2, 1, 1, 0, 0, 5.0, 5.0),
+                        new Row(null, 2, 1, 0, 1, 0, null, null));
     }
 
     // T2: the hours keep two decimals, rounded: 1 h 40 min is 1.6667 hours, so 1.67 (1.66 would be
@@ -243,7 +264,7 @@ class OperationalReportApiIT {
         incident(lamps.id(), "CLOSED", "LOW", null, INSIDE, Duration.ofMinutes(100));
 
         assertThat(report("category"))
-                .containsExactly(new Row(lamps.name(), 1, 0, 1, 0, 1.67, 1.67));
+                .containsExactly(new Row(lamps.name(), 1, 0, 1, 0, 0, 1.67, 1.67));
     }
 
     // T2: an incident reported in the period and closed after it counts as closed, with its hours.
@@ -253,7 +274,7 @@ class OperationalReportApiIT {
         incident(lamps.id(), "CLOSED", "LOW", null, TO.minusSeconds(3600), Duration.ofHours(30));
 
         assertThat(report("category"))
-                .containsExactly(new Row(lamps.name(), 1, 0, 1, 0, 30.0, 30.0));
+                .containsExactly(new Row(lamps.name(), 1, 0, 1, 0, 0, 30.0, 30.0));
     }
 
     // T2: names go alphabetically with accents and lowercase in their place, which neither the
@@ -287,10 +308,10 @@ class OperationalReportApiIT {
                                 + HEADER
                                 + "\r\n"
                                 + data.lamps()
-                                + ",5,1,3,1,20.0,38.0,\r\n"
+                                + ",5,1,3,1,0,20.0,38.0,\r\n"
                                 + data.roads()
-                                + ",2,2,0,0,,,\r\n"
-                                + "Not available,1,0,1,0,5.0,5.0,\r\n");
+                                + ",2,2,0,0,0,,,\r\n"
+                                + "Not available,1,0,1,0,0,5.0,5.0,\r\n");
     }
 
     // T3: for every grouping, the CSV has the rows of the JSON, in the same order.
@@ -312,6 +333,7 @@ class OperationalReportApiIT {
                                                 String.valueOf(row.open()),
                                                 String.valueOf(row.closed()),
                                                 String.valueOf(row.rejected()),
+                                                String.valueOf(row.merged()),
                                                 decimal(row.resolutionHoursP50()),
                                                 decimal(row.resolutionHoursP95()),
                                                 row.group() == null || sources.isEmpty()
@@ -328,7 +350,7 @@ class OperationalReportApiIT {
         incident(parks.id(), "REPORTED", null, null, INSIDE, null);
 
         assertThat(csvRows("category"))
-                .containsExactly("\"" + parks.name().replace("\"", "\"\"") + "\",1,1,0,0,,,");
+                .containsExactly("\"" + parks.name().replace("\"", "\"\"") + "\",1,1,0,0,0,,,");
     }
 
     // T3: without Accept, or with */*, the report is JSON (the contract's default).
@@ -522,10 +544,10 @@ class OperationalReportApiIT {
         var unassigned = incident(null, "VALIDATED", null, null, INSIDE, null);
         assign(unassigned, department("Roads").id(), false, INSIDE);
 
-        assertThat(report("district")).containsExactly(new Row(null, 3, 3, 0, 0, null, null));
-        assertThat(report("department")).containsExactly(new Row(null, 3, 3, 0, 0, null, null));
-        assertThat(csvRows("district")).containsExactly("Not available,3,3,0,0,,,");
-        assertThat(csvRows("department")).containsExactly("Not available,3,3,0,0,,,");
+        assertThat(report("district")).containsExactly(new Row(null, 3, 3, 0, 0, 0, null, null));
+        assertThat(report("department")).containsExactly(new Row(null, 3, 3, 0, 0, 0, null, null));
+        assertThat(csvRows("district")).containsExactly("Not available,3,3,0,0,0,,,");
+        assertThat(csvRows("department")).containsExactly("Not available,3,3,0,0,0,,,");
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -541,7 +563,7 @@ class OperationalReportApiIT {
 
         assertThat((Object) JsonPath.read(body, "$.rows[0].resolutionHoursP50")).isNull();
         assertThat((Object) JsonPath.read(body, "$.rows[0].resolutionHoursP95")).isNull();
-        assertThat(csvRows("category")).containsExactly(lamps.name() + ",2,1,0,1,,,");
+        assertThat(csvRows("category")).containsExactly(lamps.name() + ",2,1,0,1,0,,,");
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -557,10 +579,10 @@ class OperationalReportApiIT {
         // The order of symbols is the collator's business, not this test's: only the escape counts.
         assertThat(csvRows("category"))
                 .containsExactlyInAnyOrder(
-                        "'=SUM(A1),1,1,0,0,,,",
-                        "'+34,1,1,0,0,,,",
-                        "'-1,1,1,0,0,,,",
-                        "'@cmd,1,1,0,0,,,");
+                        "'=SUM(A1),1,1,0,0,0,,,",
+                        "'+34,1,1,0,0,0,,,",
+                        "'-1,1,1,0,0,0,,,",
+                        "'@cmd,1,1,0,0,0,,,");
     }
 
     // T13: every text cell is escaped, not only the category: a district or a department too.
@@ -575,9 +597,9 @@ class OperationalReportApiIT {
 
         assertThat(csvRows("district"))
                 .containsExactly(
-                        "\"'=HYPERLINK(\"\"x\"\")\",1,1,0,0,,,"
+                        "\"'=HYPERLINK(\"\"x\"\")\",1,1,0,0,0,,,"
                                 + "\"Ayuntamiento de Málaga, datosabiertos.malaga.eu\"");
-        assertThat(csvRows("department")).containsExactly("'@SUM(1),1,1,0,0,,,");
+        assertThat(csvRows("department")).containsExactly("'@SUM(1),1,1,0,0,0,,,");
     }
 
     // T13: the JSON keeps the real name; only the CSV, which a spreadsheet opens, escapes it.
@@ -586,7 +608,7 @@ class OperationalReportApiIT {
         var formula = categoryNamed("=1+1");
         incident(formula, "REPORTED", null, null, INSIDE, null);
 
-        assertThat(report("category")).containsExactly(new Row("=1+1", 1, 1, 0, 0, null, null));
+        assertThat(report("category")).containsExactly(new Row("=1+1", 1, 1, 0, 0, 0, null, null));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -608,6 +630,7 @@ class OperationalReportApiIT {
                                                 "open",
                                                 "closed",
                                                 "rejected",
+                                                "merged",
                                                 "resolutionHoursP50",
                                                 "resolutionHoursP95",
                                                 "source"));
@@ -681,6 +704,7 @@ class OperationalReportApiIT {
             long open,
             long closed,
             long rejected,
+            long merged,
             Double resolutionHoursP50,
             Double resolutionHoursP95) {}
 
@@ -807,6 +831,7 @@ class OperationalReportApiIT {
                                         ((Number) row.get("open")).longValue(),
                                         ((Number) row.get("closed")).longValue(),
                                         ((Number) row.get("rejected")).longValue(),
+                                        ((Number) row.get("merged")).longValue(),
                                         hours(row.get("resolutionHoursP50")),
                                         hours(row.get("resolutionHoursP95"))))
                 .toList();

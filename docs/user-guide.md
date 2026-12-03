@@ -703,7 +703,8 @@ with the status they have now, and never shows who reported them or where exactl
    exactly 366 days that starts in summer time and ends in winter time is one hour too long:
    choose one day less.
 2. Each row is a group, with its *Total* and how many are *Open* (any status that is not final,
-   *Resolved* included), *Closed* and *Rejected*. *Median hours to close* and *95th percentile
+   *Resolved* included), *Closed*, *Rejected* and *Merged* (joined to another incident of the same
+   problem, whose row counts its reports from then on). *Median hours to close* and *95th percentile
    hours* count only the closed incidents; a dash means that none of the group is closed.
 3. *Not available* gathers the incidents without that information: no category, no priority yet,
    no active assignment to a department, or no district: outside Málaga, or reported before the

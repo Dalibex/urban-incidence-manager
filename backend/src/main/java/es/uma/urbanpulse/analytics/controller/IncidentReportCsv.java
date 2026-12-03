@@ -26,7 +26,7 @@ final class IncidentReportCsv {
 
     static final String NOT_AVAILABLE = "Not available";
     static final String HEADER =
-            "group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95,source";
+            "group,total,open,closed,rejected,merged,resolutionHoursP50,resolutionHoursP95,source";
 
     // Written as a number: the formatter would turn the escape into an invisible character.
     private static final char BYTE_ORDER_MARK = 0xFEFF;
@@ -47,6 +47,8 @@ final class IncidentReportCsv {
                     .append(row.closed())
                     .append(',')
                     .append(row.rejected())
+                    .append(',')
+                    .append(row.merged())
                     .append(',')
                     .append(decimal(row.resolutionHoursP50()))
                     .append(',')
