@@ -249,30 +249,40 @@ Málaga*, and an address that cannot be found says *Not available*.
 
 ### Follow your reports
 
-*My reports* lists your incidents, newest first, in two groups:
+*My reports* lists your reports, newest first, in two groups, by the status of the incident each one
+belongs to now:
 
 - **Open:** still being handled.
-- **Closed:** finished: closed, rejected, or joined to another report of the same problem.
+- **Closed:** finished: closed or rejected.
+
+When the city council finds that your report and another citizen's are about the same problem, it
+joins them into one incident. Your report stays yours, with what you wrote and your photos, and
+from then on shows the status of that incident: a report joined to an incident still being handled
+stays in *Open*. You never see the other citizen's report, their name or what they wrote.
 
 A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
-a small version of it, so it loads quickly on a slow connection. Scroll down to load more, and
-pull down to refresh. With no open reports, the list says so and offers *Report an incident*. If
-the list cannot be refreshed, it keeps the reports it has and says when they were loaded, and
+a small version of it, so it loads quickly on a slow connection. The list loads all your reports at
+once; pull down to refresh. With no open reports, the list says so and offers *Report an incident*.
+If the list cannot be refreshed, it keeps the reports it has and says when they were loaded, and
 whether UrbanPulse could not be reached. Tap a report to see:
 
-- **Details:** its category (*Not set yet* when nobody has classified it), when it was reported,
-  when it was last updated and, once closed, when it was closed.
-- **Location:** address, neighbourhood, district, coordinates and accuracy; *Not available* when
-  a value is not known. The district shows *Ayuntamiento de Málaga, datosabiertos.malaga.eu*
-  under it, the source of the district and neighbourhood (#59). The address shows *© OpenStreetMap
-  contributors* under it, the source it comes from, or why there is none: *Looking up the
-  address…* or *outside Málaga*. While it is being looked up, the report checks again on its own
-  for two minutes; then it says *The address has not arrived yet. Pull down to check again.*
+- **Details:** the category of the incident (*Not set yet* when nobody has classified it), when you
+  sent the report, when the incident was last updated and, once closed, when it was closed.
+- **Location:** the address, neighbourhood and district of the incident, and the coordinates
+  and accuracy of the pin you placed; *Not available* when a value is not known. After your report
+  is joined to another one, the address, neighbourhood and district are those of the incident it
+  joined. The district shows *Ayuntamiento de Málaga, datosabiertos.malaga.eu* under it, the source
+  of the district and neighbourhood (#59). The address shows *© OpenStreetMap contributors* under
+  it, the source it comes from, or why there is none: *Looking up the address…* or *outside
+  Málaga*. While it is being looked up, the report checks again on its own for two minutes; then
+  it says *The address has not arrived yet. Pull down to check again.*
 - **History:** a timeline of each change of status, oldest first, with its date and time, each
   marked with the icon and colour of its status, as at the top of the report. Your report shows
   as yours (*You*) and every other change as the *City council*'s. A rejection shows
   its **reason**. When the city needs more details, the entry shows a *Message from the city
-  council*.
+  council*. If your report was joined to another one, the timeline says *Joined to another report
+  of the same problem* at that moment, without the reason, and goes on with the changes of the
+  incident it joined.
 - **Photos:** the photos you uploaded, oldest first, after the location; a report without photos
   has no *Photos* section. A photo you add later appears when you go back to the report. If the
   photos cannot be loaded, the section says so with *Try again*, and the rest of the report still
@@ -280,6 +290,8 @@ whether UrbanPulse could not be reached. Tap a report to see:
   *Try again*, and one that was removed says *This photo is no longer available.* Pulling down to
   refresh tries the photos that failed again. Photos added by the city council's staff are not
   shown to you.
+
+*Add photos* shows while the incident your report belongs to waits for review.
 
 A report that was removed, or that is not yours, says *This report was not found* with *Back to
 my reports*. A report that cannot be refreshed stays on screen and says when it was loaded.
