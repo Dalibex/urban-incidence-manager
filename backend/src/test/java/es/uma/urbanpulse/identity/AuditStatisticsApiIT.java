@@ -494,6 +494,34 @@ class AuditStatisticsApiIT {
         }
 
         @Test
+        @DisplayName("the reports merged into an incident keep its stay")
+        void aMergeIntoTheIncidentKeepsTheStay() throws Exception {
+            // Arrange
+            var incident = data.incident(citizen);
+            data.statusChange(incident, citizen, T0, null, "REPORTED", null, null);
+            data.statusChange(incident, operator, after(2), "REPORTED", "VALIDATED", null, null);
+            data.statusChange(
+                    incident,
+                    operator,
+                    after(3),
+                    "VALIDATED",
+                    "VALIDATED",
+                    null,
+                    "{\"action\": \"REPORTS_MERGED\"}");
+            data.statusChange(
+                    incident, operator, after(5), "VALIDATED", "ASSIGNED", null, assigned());
+
+            // Act
+            var body = statsBody("incidentId", incident.toString());
+
+            // Assert
+            assertThat((List<Object>) JsonPath.read(body, "$.timeInStatus"))
+                    .containsExactly(
+                            stay("REPORTED", 1, 172800, 172800),
+                            stay("VALIDATED", 1, 259200, 259200));
+        }
+
+        @Test
         @DisplayName("takes the median and the 90th percentile of real stays")
         void takesMedianAndPercentile() throws Exception {
             // Arrange
