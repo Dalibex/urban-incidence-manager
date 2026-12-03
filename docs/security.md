@@ -311,6 +311,7 @@ an operational log: the application logs on stdout never replace it.
 | `CREATE_USER`, `UPDATE_USER`, `CHANGE_ROLE`, `DISABLE_USER`, `ENABLE_USER` | User management (#40) |
 | `CHANGE_PASSWORD` | Password change (#165), with the account as its own actor: only its owner knows the password. `details` holds `passwordChangeRequired`, never a password or hash |
 | `CLASSIFY_INCIDENT` | Incident classification (#47) |
+| `MERGE_INCIDENT` | An operator merges a duplicate incident into another one (#336, [ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)), on the merged incident: `before` holds its `status`, `after` the `status` `MERGED`, the `mergedIntoId` of the incident that remains, the `reason` and how many reports moved (`reportsMoved`). The two history entries of the merge are not derived as `CHANGE_INCIDENT_STATUS`: this entry is the one of the merge |
 | `ENROLL_MFA` | The first valid code of an enrolment (#57), with the account as its own actor. `details` never holds the secret |
 | `RESET_MFA` | An administrator resets a user's second factor (#57), which also unlocks a code step locked by wrong codes (#435); `after` holds the `reason` |
 | `LOCK_MFA` | The wrong code that reaches the limit of consecutive wrong codes locks the code step (#435), with the account as its own actor; `after` holds `consecutiveWrongCodes`, never a code |
@@ -364,8 +365,9 @@ of the incidents, so the incidents module keeps no second copy of them (#355):
   internal notes, and the others may hold personal data, so the audit shows *that* a reason was
   given, never the reason itself. The free text that does appear is the title of the incident,
   as the label of an incident target; the `priorityReason` of a classification
-  (`CLASSIFY_INCIDENT`, written to `audit_log`); and the `reason` of `RESET_MFA`. The merge of
-  incidents has no entry yet: Planned: #336.
+  (`CLASSIFY_INCIDENT`, written to `audit_log`); the `reason` of `RESET_MFA`; and the `reason` of
+  `MERGE_INCIDENT`, which only operators and administrators write and the citizen never reads
+  ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)).
 - **The citizen's name.** The auditor reads a citizen's name, the only personal data of a citizen
   the trail stores besides what the citizen wrote in an incident title, in these entries:
   - the creation of each incident (`CHANGE_INCIDENT_STATUS` with an empty `before`), where the
@@ -546,7 +548,7 @@ Spring MVC: `GET /incidents/` matches `/incidents/*` with an empty segment, so a
 | `GET /technicians` | | | ✓ | | ✓ | | |
 | `GET /districts` | | | ✓ | ✓ | ✓ | | |
 | `GET /incidents` | | own | ✓ | assigned | ✓ | | |
-| `POST /incidents` | | ✓ | | | | | |
+| `POST /incidents` (deprecated, ADR-0029) | | ✓ | | | | | |
 | `GET /incidents/{id}` | | own | ✓ | assigned | ✓ | | |
 | `PATCH /incidents/{id}` | | | ✓ | | ✓ | | |
 | `GET /incidents/{id}/classification-changes` | | | ✓ | assigned | ✓ | | |
@@ -559,6 +561,12 @@ Spring MVC: `GET /incidents/` matches `/incidents/*` with an empty segment, so a
 | `POST /incidents/{id}/resolution` | | | | assigned | | | |
 | `POST /incidents/{id}/closure` | | | ✓ | | ✓ | | |
 | `POST /incidents/{id}/reopening` | | | ✓ | | ✓ | | |
+| `POST /incidents/{id}/merge` | | | ✓ | | ✓ | | |
+| `GET /incidents/{id}/reports` | | | ✓ | assigned | ✓ | | |
+| `GET /reports`, `POST /reports` | | own | | | | | |
+| `GET /reports/{id}`, `GET /reports/{id}/status-changes` | | own, citizen view | | | | | |
+| `GET /reports/{id}/attachments` | | own, only their photos | | | | | |
+| `POST /reports/{id}/attachments` | | own, only while its incident is `REPORTED` | | | | | |
 | `GET /incidents/{id}/attachments` | | own, only their photos | ✓ | assigned | ✓ | | |
 | `POST /incidents/{id}/attachments` | | own, only while `REPORTED` | ✓ | assigned | ✓ | | |
 | `GET /attachments/{id}/content` | | own, only their photos | ✓ | assigned | ✓ | | |

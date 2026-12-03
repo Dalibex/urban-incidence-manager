@@ -39,7 +39,8 @@ points to it:
   `id`; a lookup by an id of the API is a lookup by `public_id`.
 - The tables with a public id are `users`, `refresh_token` (its id is the `sid` of the access
   token, [ADR-0004](adr/0004-authentication-strategy.md)), `audit_log`, `category`,
-  `department`, `incident`, `status_change`, `assignment`, `comment` and `attachment`. The others
+  `department`, `incident`, `report` (since V32), `status_change`, `assignment`, `comment` and
+  `attachment`. The others
   (`location`, `urban_context`, `external_observation`, `urban_asset`, `incident_asset`,
   `data_source_config`, `notification`, `mfa_challenges`, since V29 `boundary_file` and
   `boundary`, and since V30 `weather_grid_point` and `weather_grid_reading`) have only the numeric key.
@@ -128,6 +129,9 @@ constraints, the schema has these indexes:
 | `ix_location_address_pending` | V19 (#375) | The address worker: the next pending addresses and their expiry. Partial, only the `PENDING` locations |
 | `ix_audit_log_instant`, `ix_status_change_instant`, `ix_comment_created_at` | V28 (#355) | The period filter of the audit read, which reads three tables; without a filter the page reads every row of them. See *Audit View* in the [datasets guide](datasets.md#audit-view) |
 | `ix_comment_incident_id` | V28 | The comments of one incident, for the audit read by incident |
+| `ix_report_incident_id` | V32 (#336) | The reports of one incident, in the order they were made: the staff list of its reports and the merge, which moves them all. Like the other indexes on a foreign key of `incident` |
+| `ix_report_reporter_reported_at` | V32 | The citizen's own reports and their count, newest first, as `ix_incident_reporter_reported_at` serves *My reports* |
+| `ix_attachment_report_id` | V32 | The photos of one report, and moving them with it in a merge |
 | `ix_incident_title_search`, `ix_incident_description_search` | V21 (#266) | The text search `q`: trigram (`pg_trgm`) GIN indexes on `search_text(title)` and `search_text(description)`, the function of V21 that folds case and accents with `unaccent`; `search_pattern` folds the searched text the same way and escapes it for `LIKE` |
 | `ix_location_coordinates_geometry` | V26 (#360) | The area of the map: a GiST index on `coordinates::geometry`, which the bounding box of `listIncidentLocations` compares with an envelope (`&&`); `ix_location_coordinates` is on the geography and cannot serve it |
 | `ix_boundary_geometry` | V31 (#59) | Which district and neighbourhood cover a position (`ST_Covers`): the lookup of each report and the boundary job that resolves the `PENDING` locations |
@@ -188,6 +192,8 @@ three tables collide, so the page sort breaks ties by that one.
 - Every branch casts its columns to the same types, so the `UNION ALL` has one type for each column.
 - The three `status_change` branches each return their action as a literal, so a filter by action
   reads only the branches that can hold it.
+- Since V32 (#336) they leave out the two entries of a merge (`associated_data.action` `MERGED` and
+  `REPORTS_MERGED`): the merge is its `MERGE_INCIDENT` entry of `audit_log`, with its reason.
 
 ## 📚 Reference Data
 

@@ -80,6 +80,7 @@ like the Sprint 2 ones:
 | `incidents`, `geospatial` | `listDistricts`, and the `district` filter of `listIncidents`, `listIncidentLocations` and `getIncidentStatistics` | #59 |
 | `incidents` | The text search `q` of `listIncidents`, `listIncidentLocations` and `getIncidentStatistics` | #266 |
 | `incidents` | `icon` in `CategoryResponse`, and `categoryId` in `IncidentPosition` | #267 |
+| `incidents` | `createReport`, `listReports`, `getReport`, `listReportStatusChanges`, `listReportAttachments`, `createReportAttachment`, `createIncidentMerge`, `listIncidentReports`, the status `MERGED`, `mergedIntoId` in `IncidentResponse` and the audit action `MERGE_INCIDENT` ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)); `createIncident` is deprecated | #336 |
 
 ## 📏 Conventions
 
@@ -181,13 +182,13 @@ Do not define a new error body. If an error needs extra information, add an opti
 | `ACCOUNT_DISABLED` | 403 | `createSession`, `createPasswordChange`, `createMfaVerification` | Right credentials, disabled account |
 | `TOO_MANY_ATTEMPTS` | 429 | `createSession`, `createRegistration`, `createPasswordChange`, `createMfaVerification`, `listPlaces`, `getAttachmentContent`, `getAttachmentThumbnail` | Rate limited; see `Retry-After` |
 | `INVALID_REFRESH_TOKEN` | 401 | `refreshSession` | Unknown, expired, revoked or reused refresh token, or a staff session opened without the second factor: sign in again |
-| `INVALID_TRANSITION` | 409 | Lifecycle actions (Sprint 2) | The transition is not allowed (ADR-0020) |
-| `CONCURRENT_MODIFICATION` | 409 | Lifecycle actions and `updateIncident` (Sprint 2) | The incident changed since the client read its `version`: reload it and decide again (ADR-0020) |
+| `INVALID_TRANSITION` | 409 | Lifecycle actions (Sprint 2) and `createIncidentMerge` | The transition is not allowed (ADR-0020); for a merge, also when the incident that would remain is `RESOLVED`, `REJECTED`, `CLOSED` or `MERGED` (ADR-0029) |
+| `CONCURRENT_MODIFICATION` | 409 | Lifecycle actions and `updateIncident` (Sprint 2), `createIncidentMerge` | The incident changed since the client read its `version`: reload it and decide again (ADR-0020); a merge checks `version` and `targetVersion` |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | `createSession` | Right credentials, but the password must change first |
-| `CLASSIFICATION_NOT_ALLOWED` | 409 | `updateIncident` | The incident is `REJECTED` or `CLOSED` |
-| `ATTACHMENT_NOT_ALLOWED` | 409 | `createIncidentAttachment` | A citizen can only upload while the incident is `REPORTED` |
+| `CLASSIFICATION_NOT_ALLOWED` | 409 | `updateIncident` | The incident is `REJECTED`, `CLOSED` or `MERGED` |
+| `ATTACHMENT_NOT_ALLOWED` | 409 | `createIncidentAttachment`, `createReportAttachment` | A citizen can only upload while the incident is `REPORTED` |
 | `FILE_TOO_LARGE` | 413 | `createIncidentAttachment` | The file is over the size limit |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | `createIncident` | The citizen already used this `Idempotency-Key` for a different report: send a new key |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | `createReport`, `createIncident` | The citizen already used this `Idempotency-Key` for a different report: send a new key |
 | `INVALID_MFA_CHALLENGE` | 401 | `createMfaEnrollment`, `createMfaVerification` | The sign-in challenge is unknown, expired or used: sign in again |
 | `INVALID_MFA_CODE` | 401 | `createMfaVerification` | The code is wrong, outside its time window or already used: type another one (five per challenge) |
 | `MFA_ALREADY_ENROLLED` | 409 | `createMfaEnrollment` | The account already has a second factor: send a code instead |
@@ -209,17 +210,20 @@ Every response carries an `X-Request-ID` header (`components.headers.XRequestId`
 
 ### Retries of a report
 
-`createIncident` is the one operation whose retry must not repeat its effect: a citizen on a weak
-connection taps *Send report* again when the answer is lost, and a second incident would reach the
-operators (#289). It takes an optional `Idempotency-Key` header
-(`components.parameters.IdempotencyKey`):
+`createReport`, and the deprecated `createIncident` it replaces, are the operations whose retry must
+not repeat its effect: a citizen on a weak connection taps *Send report* again when the answer is
+lost, and a second incident would reach the operators (#289). They take an optional
+`Idempotency-Key` header (`components.parameters.IdempotencyKey`), and share the keys: since
+ADR-0029 the key is kept with the report, so a retry through either operation finds it:
 
 - The client creates a UUID once per report and sends it unchanged on every retry of that report. A
   report whose data changed is a new report and gets a new key; a report saved successfully, too.
-- A key the same citizen already used with the same body answers `201` with that incident and
-  creates nothing; with another body, `422` `IDEMPOTENCY_KEY_REUSED`. Each key is kept with its
-  incident for as long as the incident exists, and is unique per citizen.
-- Without the header every request creates an incident. No other operation takes the header.
+- A key the same citizen already used with the same body answers `201` with that report (or its
+  incident, for `createIncident`) and creates nothing; with another body, `422`
+  `IDEMPOTENCY_KEY_REUSED`. Each key is kept with its report for as long as the report exists, even
+  after a merge moves it to another incident, and is unique per citizen.
+- Without the header every request creates a report and its incident. No other operation takes the
+  header.
 
 ### Domain errors
 
