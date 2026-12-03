@@ -127,7 +127,10 @@ on the UrbanPulse website. The mobile app is for citizens.*
 > between screens with the menu and the links of the app instead, or use HTTPS or `localhost`.
 
 *Sign out* (at the bottom of the side panel of the website, in *Profile* on the phone) ends the
-session on that device only; your other devices stay signed in.
+session on that device only; your other devices stay signed in. If the website cannot reach the
+server when you sign out, it finishes the sign-out the next time you open it in that browser, and
+asks you to sign in. If another person signs in on another tab of the same browser, your tabs ask
+you to sign in again instead of showing their account.
 
 **The menu of the website** is the dark panel on the left: the sections of your role, each with its
 icon, the section you are in shown in white (on an incident, the section you opened it from), and

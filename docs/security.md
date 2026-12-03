@@ -74,6 +74,21 @@ any user and role.
   sign-out read it (see [CSRF](#-csrf)). The refresh rotates the cookie, and the sign-out, or a
   cookie the refresh refuses, clears it. On plain HTTP outside `localhost` the browser would not
   store a `Secure` cookie, so the web app asks for the body there and keeps the token in memory.
+  - **A sign-out the API does not confirm** (it cannot be reached, or it fails) leaves the cookie,
+    which no script can delete, so the web app marks it in `localStorage`
+    (`urbanpulse.sign-out-pending`, see [Browser Storage](#-browser-storage)). Its next start then
+    does not restore the session: it takes the session of the cookie, revokes it, which also clears
+    the cookie, and shows the sign-in screen. The mark stays while the API cannot be reached, and a
+    sign-in removes it. A browser that refuses its storage cannot keep the mark, and there a reload
+    after a failed sign-out still opens the session.
+  - **A start that cannot read the user** after restoring the session (the API cannot be reached, or
+    answers `5xx`) keeps the session of the cookie for the next start and shows the sign-in screen,
+    as a refresh without network does (#161). Any other failure revokes it.
+  - **Another user in another tab.** The tabs of a browser share the cookie, so after one tab signs
+    out and in as someone else, the refresh of another tab answers that user's session. The client
+    compares the subject of the new access token with the one it replaces and, when they differ,
+    ends the session of that tab instead of taking the other one: it never repeats a request as
+    another user. The subject is only compared; the role always comes from the API.
 - **Rotation:** each refresh revokes the token used and issues a new pair. The refresh locks the row
   of the user and then the one of the token (`SELECT ... FOR UPDATE`), so the refreshes of one user
   run one after another: two requests with the same token cannot both succeed, and revoking every
@@ -440,9 +455,11 @@ request comes from:
   `SameSite=Strict` already keeps the browser from sending it with a request started by another
   site. `createSession` also receives it, because of its path, and ignores it. `SessionCookieIT`
   checks the cookie and the `Origin` check.
-- There is no HTTP session: the filter chains are stateless. `JwtAuthenticationIT` checks that no
-  endpoint outside the sessions sets or reads a cookie, so a change that adds another one breaks a
-  test.
+- There is no HTTP session: the filter chains are stateless. `JwtAuthenticationIT` sends the
+  cookie, with a foreign `Origin`, to every mapped operation of the API, and checks that no endpoint
+  outside `/api/v1/sessions` and `createMfaVerification` sets a cookie, that only the refresh and the
+  sign-out read it, and that no request rotates or revokes it, so a change that adds another one
+  breaks a test.
 
 Static analysis flags the disabled protection anyway (CodeQL `java/spring-disabled-csrf-protection`):
 it cannot see that the only cookie is read by two endpoints that check the `Origin`. The alert is
@@ -464,7 +481,8 @@ memory, and a reload asks for sign-in again. A script running in the page (XSS) 
 session while the page is open, but it cannot take the refresh token to another machine. The challenge of a sign-in with a
 second factor and the secret of an enrolment are kept in memory too, and only while that sign-in
 lasts. The only things it writes there are
-which parts of the map screen each user folded or opened, under a key with the user's id
+whether a sign-out with the cookie is still to finish (`urbanpulse.sign-out-pending`, only `true`,
+#310; see *Sessions and Passwords*), which parts of the map screen each user folded or opened, under a key with the user's id
 (`urbanpulse.map-preferences.<user id>`, #177), and the filters each user last used on the inbox,
 the work queue and the map (`urbanpulse.list-filters.<list>.<user id>`, #263), and whether the
 side panel is folded (`urbanpulse.side-panel-collapsed`, #381), which is one choice for the
