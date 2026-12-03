@@ -166,8 +166,11 @@ by the pre-commit hook; `./mvnw spotless:apply` formats it by hand ([CI guide](c
 
 The `dev` Spring profile loads a shared development dataset (#83): a user of every role, incidents
 in every status of the lifecycle with their history, and the assignments, comments, attachment
-metadata, urban context, external observations, urban assets and notifications around them. Use it
-to try the API and the clients without creating data by hand.
+metadata, urban context, external observations, urban assets and notifications around them. Each
+incident has the report that opened it; incident 11, a second report of the pothole of incident 3
+by another citizen, was merged into it, so incident 3 has two reports
+([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)). Use it to try the API and the
+clients without creating data by hand.
 
 Its urban contexts cover every status of the schema, but the `PENDING` one belongs to an incident
 reported weeks ago: the first run of the weather worker, 30 seconds after start-up, marks it

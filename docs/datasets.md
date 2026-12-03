@@ -23,9 +23,12 @@ with it, and the open data of Málaga the backend keeps up to date.
 
 ## 🎬 Demo Dataset
 
-The `demo` Spring profile loads the sample data of the demo (#54): one user per role and fifteen
+The `demo` Spring profile loads the sample data of the demo (#54): one user per role and sixteen
 incidents in Málaga covering every status, each with a history allowed by
-[ADR-0020](adr/0020-incident-lifecycle-transitions.md). The [demo script](demo.md) lists its users
+[ADR-0020](adr/0020-incident-lifecycle-transitions.md). Each incident has the report that opened
+it, with the citizen's photos ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md));
+the sixteenth, a second report of the pothole on Avenida de Andalucía, was merged into it by the
+operator, so that incident has two reports and the merged one is `MERGED` (#336). The [demo script](demo.md) lists its users
 and incidents and how to walk through them. It is separate from the development dataset: the
 development data keeps the cases developers need (several citizens and technicians, an urban context
 of each status, assets, notifications); the demo data is small and easy to follow in front of an
@@ -83,9 +86,10 @@ With the default volume of 100,000 incidents:
 | Table | Rows | Distribution |
 | --- | --- | --- |
 | `users` | 5,055 | 5,000 citizens (one per twenty incidents) and a fixed staff of 10 operators, 40 technicians, 2 administrators and 3 analysts. A few citizens report many incidents: the top tenth reports about half of them. |
-| `incident` | 100,000 | Reported between November 2025 and mid-October 2026. Older incidents are mostly closed (about 59% closed, 10% rejected overall), recent ones still in progress. Categories in realistic proportions; a quarter of the unvalidated incidents have none. |
+| `incident` | 100,000 | Reported between November 2025 and mid-October 2026. Older incidents are mostly closed (about 59% closed, 10% rejected overall), recent ones still in progress. About 0.5% of the older incidents and 3% of the recent ones are `MERGED` into an earlier incident of the same category when there is one ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)); a merge that finds no incident it could join stays `REPORTED`. Categories in realistic proportions; a quarter of the unvalidated incidents have none. |
+| `report` | 100,000 | The report that opened each incident, with what its citizen sent. The reports of a merged incident belong to the one it joined, which then has several. |
 | `location` | 100,000 | Clustered around twelve places of Málaga, the city centre the busiest. About 8% without address (`UNAVAILABLE`), and 5% without accuracy ("not available"). The rest have their address `AVAILABLE`, stored 30 seconds after the report, so the address worker has nothing pending. Every district and neighbourhood is `PENDING` until the backend resolves them from the official boundaries (#59), about 24 s after it loads them (*District Lookup* in *Measurements*). |
-| `status_change` | about 487,000 | The history of each incident, only transitions of [ADR-0020](adr/0020-incident-lifecycle-transitions.md); 12% include an information request. |
+| `status_change` | about 487,000 | The history of each incident, only transitions of [ADR-0020](adr/0020-incident-lifecycle-transitions.md); 12% include an information request. Each merge writes two: `MERGED` on the merged incident, and an internal `REPORTS_MERGED` entry on the one it joined. |
 | `assignment`, `comment`, `attachment`, `notification` | about 80,000, 30,000, 40,000 and 94,000 | One assignment per assigned incident, a comment on 30% of the incidents, attachment metadata on 40%, and a notification of the last change. |
 
 Every user signs in with the password `urbanpulse-perf`, with emails such as

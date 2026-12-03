@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -399,6 +400,7 @@ class IncidentLocationApiIT {
                 incident,
                 longitude,
                 latitude);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         return incident;
     }
 
@@ -424,6 +426,7 @@ class IncidentLocationApiIT {
                 Timestamp.from(from),
                 Timestamp.from(from),
                 count);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
     }
 
     private void assign(UUID incident, UUID assignedTechnician, boolean active) {

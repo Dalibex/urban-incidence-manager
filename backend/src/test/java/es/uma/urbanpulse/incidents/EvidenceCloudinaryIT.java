@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.incidents.entity.ImageHeaders;
@@ -387,6 +388,7 @@ class EvidenceCloudinaryIT {
                         + " ((SELECT id FROM incident WHERE public_id = ?),"
                         + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         return incident;
     }
 

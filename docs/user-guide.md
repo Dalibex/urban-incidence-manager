@@ -252,7 +252,7 @@ Málaga*, and an address that cannot be found says *Not available*.
 *My reports* lists your incidents, newest first, in two groups:
 
 - **Open:** still being handled.
-- **Closed:** finished, either closed or rejected.
+- **Closed:** finished: closed, rejected, or joined to another report of the same problem.
 
 A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
 a small version of it, so it loads quickly on a slow connection. Scroll down to load more, and
@@ -374,7 +374,7 @@ every incident, and the menu and the sign-in then open it that way.
   internal. If they cannot be loaded, the status changes stay on screen with *Try again* for the
   rest.
 - **Actions:** the actions allowed for the status of the incident. When there are none, as on a
-  rejected or closed incident, it says *Only comments are available for this incident.*
+  rejected, closed or merged incident, it says *Only comments are available for this incident.*
 - **Classification:** choose the category and the priority, write why the incident has that
   priority and press *Save classification*. A priority always needs its reason; you can change
   only the category, only the priority or both. The button stays disabled until you change
@@ -458,8 +458,8 @@ Dates are shown in Málaga time.
 
 The incidents on the base map of Málaga, with the same filters as the inbox, and beside it a
 summary of how many they are. The menu opens it with the filters you last used on it in this
-browser, and the first time on every status that can still change: everything except *Rejected*
-and *Closed*. The screen fills the window, so the whole map is seen without
+browser, and the first time on every status that can still change: everything except *Rejected*,
+*Closed* and *Merged*. The screen fills the window, so the whole map is seen without
 scrolling on a window at least 800 pixels wide and about 560 tall, also with the browser zoomed
 (a 1,280-pixel laptop screen at 150 % is 853). With the filters open, the map shrinks to make room;
 below about 280 pixels of map the page scrolls instead.
@@ -718,7 +718,8 @@ with the status they have now, and never shows who reported them or where exactl
    exactly 366 days that starts in summer time and ends in winter time is one hour too long:
    choose one day less.
 2. Each row is a group, with its *Total* and how many are *Open* (any status that is not final,
-   *Resolved* included), *Closed* and *Rejected*. *Median hours to close* and *95th percentile
+   *Resolved* included), *Closed*, *Rejected* and *Merged* (joined to another incident of the same
+   problem, whose row counts its reports from then on). *Median hours to close* and *95th percentile
    hours* count only the closed incidents; a dash means that none of the group is closed.
 3. *Not available* gathers the incidents without that information: no category, no priority yet,
    no active assignment to a department, or no district: outside Málaga, or reported before the

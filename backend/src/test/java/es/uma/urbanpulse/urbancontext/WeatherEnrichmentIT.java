@@ -2,6 +2,7 @@ package es.uma.urbanpulse.urbancontext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import es.uma.urbanpulse.urbancontext.FakeOpenMeteo.GridStep;
@@ -575,6 +576,7 @@ class WeatherEnrichmentIT {
                 incident,
                 longitude,
                 latitude);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         jdbc.update(
                 "INSERT INTO urban_context (incident_id, status) VALUES"
                         + " ((SELECT id FROM incident WHERE public_id = ?), 'PENDING')",

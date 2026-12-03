@@ -51,12 +51,16 @@ const INCIDENT: Incident = {
   reportedAt: '2026-11-02T09:58:31Z',
   updatedAt: '2026-11-03T08:00:00Z',
   closedAt: null,
+  mergedIntoId: null,
   assignment: null,
   version: 4,
 };
 
-/** The title of the form of each transition, as the user reads it. */
-const PANEL_TITLES: Record<TransitionName, (status: IncidentStatus) => string> = {
+/**
+ * The title of the form of each transition, as the user reads it. The merge has no panel yet: it
+ * comes with #338.
+ */
+const PANEL_TITLES: Record<Exclude<TransitionName, 'MERGE'>, (status: IncidentStatus) => string> = {
   INFORMATION_REQUEST: () => 'Request information',
   VALIDATION: () => 'Validate',
   REJECTION: () => 'Reject',
@@ -117,7 +121,7 @@ function actionForms(): string[] {
 }
 
 const OPERATOR_ROLES = ['MUNICIPAL_OPERATOR', 'ADMINISTRATOR'] as const;
-const FINAL: readonly IncidentStatus[] = ['REJECTED', 'CLOSED'];
+const FINAL: readonly IncidentStatus[] = ['REJECTED', 'CLOSED', 'MERGED'];
 
 const cases = INCIDENT_STATUSES.flatMap((status) =>
   [...OPERATOR_ROLES, 'TECHNICIAN' as const].map((role) => [status, role] as const),
@@ -144,7 +148,7 @@ describe('the action panels follow the transition table (#277)', () => {
     const transitions = availableTransitions(status, {
       role,
       isAssignedTechnician: role === 'TECHNICIAN',
-    }).map(({ name }) => PANEL_TITLES[name](status));
+    }).flatMap(({ name }) => (name === 'MERGE' ? [] : [PANEL_TITLES[name](status)]));
     const classification =
       role !== 'TECHNICIAN' && !FINAL.includes(status) ? ['Classification'] : [];
     const expected = inDetailOrder([...classification, ...transitions]);

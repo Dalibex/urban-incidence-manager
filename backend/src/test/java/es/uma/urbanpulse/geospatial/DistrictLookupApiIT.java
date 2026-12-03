@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -199,6 +200,7 @@ class DistrictLookupApiIT {
                         + " FROM incident i WHERE i.title LIKE 'Batch %'"
                         + " AND i.reporter_id = (SELECT id FROM users WHERE public_id = ?)",
                 citizen);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         loadBoth();
 
         job.refreshDue();

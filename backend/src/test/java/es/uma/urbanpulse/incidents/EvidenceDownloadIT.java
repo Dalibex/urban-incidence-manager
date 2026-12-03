@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -72,6 +73,7 @@ class EvidenceDownloadIT {
                                 + " 'REPORTED', now(), now()) RETURNING public_id",
                         UUID.class,
                         citizen);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
     }
 
     @AfterEach
@@ -80,6 +82,7 @@ class EvidenceDownloadIT {
                 "DELETE FROM attachment WHERE incident_id = (SELECT id FROM incident WHERE"
                         + " public_id = ?)",
                 incident);
+        TestReports.deleteOfIncidents(jdbc, "public_id = ?", incident);
         jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
         users.forEach(user -> jdbc.update("DELETE FROM users WHERE public_id = ?", user));
     }

@@ -159,7 +159,7 @@ and B still points to A, so the chain B → A → C stays readable.
 
 ### Change to ADR-0020
 
-The table of ADR-0020 gets one row, marked *Planned: #336* until it is built, and `MERGED` joins
+The table of ADR-0020 gets one row, built in #336, and `MERGED` joins
 `REJECTED` and `CLOSED` as a final status:
 
 | From | To | Domain action (sub-resource) | Who | Required data | Citizen sees |

@@ -25,6 +25,11 @@ public class InvalidTransitionException extends RuleViolationException {
                 "You are not allowed to make the " + transition + " of this incident.");
     }
 
+    static InvalidTransitionException notAMergeTarget(IncidentStatus target) {
+        return new InvalidTransitionException(
+                "An incident cannot be merged into an incident in status " + target + ".");
+    }
+
     static InvalidTransitionException reportOnlyByCitizens() {
         return new InvalidTransitionException("Only citizens report incidents.");
     }

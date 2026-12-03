@@ -1,5 +1,6 @@
 package es.uma.urbanpulse.identity;
 
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.identity.entity.Role;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -122,6 +123,7 @@ final class AuditTestData {
                         + " ((SELECT id FROM incident WHERE public_id = ?),"
                         + " ST_SetSRID(ST_MakePoint(-4.42, 36.7196), 4326)::geography)",
                 incident);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         return incident;
     }
 }

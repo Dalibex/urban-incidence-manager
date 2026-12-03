@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -121,6 +122,7 @@ class IncidentClosureApiIT {
             jdbc.update(
                     "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                     incident);
+            TestReports.deleteOfIncidents(jdbc, "public_id = ?", incident);
             jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
         }
         jdbc.update("DELETE FROM category WHERE public_id = ?", category);
@@ -463,6 +465,7 @@ class IncidentClosureApiIT {
                         + " ((SELECT id FROM incident WHERE public_id = ?),"
                         + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         jdbc.update(
                 "INSERT INTO assignment (incident_id, department_id, technician_id,"
                         + " assigned_at, is_active) VALUES"

@@ -37,6 +37,7 @@ const INCIDENT: Incident = {
   reportedAt: '2026-11-02T09:58:31Z',
   updatedAt: '2026-11-02T09:58:31Z',
   closedAt: null,
+  mergedIntoId: null,
   version: 2,
 };
 

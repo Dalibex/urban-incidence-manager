@@ -43,7 +43,7 @@ class OperationalReportServiceTest {
 
     private static List<String> sorted(ReportGrouping grouping, String... groups) {
         return Stream.of(groups)
-                .map(group -> new IncidentReportRow(group, 1, 1, 0, 0, null, null))
+                .map(group -> new IncidentReportRow(group, 1, 1, 0, 0, 0, null, null))
                 .sorted(OperationalReportService.order(grouping))
                 .map(IncidentReportRow::group)
                 .toList();

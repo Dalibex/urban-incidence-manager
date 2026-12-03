@@ -11,6 +11,8 @@ export const INCIDENT_STATUSES = [
   'RESOLVED',
   'REOPENED',
   'CLOSED',
+  // An operator merged it into another incident, which keeps its reports (ADR-0029).
+  'MERGED',
 ] as const;
 
 export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];

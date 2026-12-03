@@ -6,6 +6,7 @@ import {
   Archive,
   CircleCheck,
   CircleX,
+  GitMerge,
   Inbox,
   RotateCcw,
   ThumbsUp,
@@ -26,6 +27,7 @@ const DRAWINGS: Record<StatusIcon, IconNode> = {
   'check-circle': CircleCheck,
   'rotate-ccw': RotateCcw,
   archive: Archive,
+  'git-merge': GitMerge,
 };
 
 /** The shapes of the icon of a status, in a 24 × 24 box, for an inline SVG. */

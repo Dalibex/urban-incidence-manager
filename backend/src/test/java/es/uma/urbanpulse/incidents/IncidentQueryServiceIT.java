@@ -17,6 +17,7 @@ import es.uma.urbanpulse.incidents.entity.IncidentTransition;
 import es.uma.urbanpulse.incidents.entity.Location;
 import es.uma.urbanpulse.incidents.entity.Priority;
 import es.uma.urbanpulse.incidents.entity.PrioritySource;
+import es.uma.urbanpulse.incidents.entity.Report;
 import es.uma.urbanpulse.incidents.entity.TransitionDetails;
 import es.uma.urbanpulse.incidents.service.IncidentFilter;
 import es.uma.urbanpulse.incidents.service.IncidentNotFoundException;
@@ -288,6 +289,8 @@ class IncidentQueryServiceIT extends PersistenceTestSupport {
                 Priority.LOW, "Side street", PrioritySource.MANUAL, operator, reportedAt);
         // The report cascades to its location.
         entityManager.persist(incident);
+        // What the citizen sent, through which they see the incident (ADR-0029).
+        entityManager.persist(Report.opening(incident, null));
         return incident;
     }
 

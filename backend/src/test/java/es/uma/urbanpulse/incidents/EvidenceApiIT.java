@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.incidents.entity.ImageHeaders;
@@ -953,13 +954,19 @@ class EvidenceApiIT {
             UUID incident, UUID uploader, String fileName, String contentType, Instant uploadedAt) {
         String key = storage.put(JPEG);
         return jdbc.queryForObject(
-                "INSERT INTO attachment (incident_id, uploader_id, file_name,"
+                "INSERT INTO attachment (incident_id, report_id, uploader_id, file_name,"
                         + " file_type, file_size, storage_key, content_hash, uploaded_at) VALUES"
                         + " ((SELECT id FROM incident WHERE public_id = ?),"
+                        // A photo of the reporter belongs to the report that opened the incident.
+                        + " (SELECT r.id FROM report r JOIN incident i ON i.id = r.origin_incident_id"
+                        + " JOIN users u ON u.id = r.reporter_id"
+                        + " WHERE i.public_id = ? AND u.public_id = ?),"
                         + " (SELECT id FROM users WHERE public_id = ?), ?, ?, ?, ?, ?, ?)"
                         + " RETURNING public_id",
                 UUID.class,
                 incident,
+                incident,
+                uploader,
                 uploader,
                 fileName,
                 contentType,
@@ -1003,6 +1010,7 @@ class EvidenceApiIT {
                         + " ((SELECT id FROM incident WHERE public_id = ?),"
                         + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         return incident;
     }
 

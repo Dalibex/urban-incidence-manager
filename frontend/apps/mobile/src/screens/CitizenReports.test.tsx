@@ -73,6 +73,7 @@ const FOUNTAIN: Incident = {
   reportedAt: '2026-10-20T11:00:00Z',
   updatedAt: '2026-10-23T09:15:00Z',
   closedAt: null,
+  mergedIntoId: null,
 };
 
 function change(
@@ -210,7 +211,7 @@ describe('citizen reports (#68)', () => {
       'RESOLVED',
       'VALIDATED',
     ]);
-    expect([...(closedQuery.status ?? [])].sort()).toEqual(['CLOSED', 'REJECTED']);
+    expect([...(closedQuery.status ?? [])].sort()).toEqual(['CLOSED', 'MERGED', 'REJECTED']);
     expect(closedQuery.page ?? 0).toBe(0);
     expect(screen.queryByText('Open report 1')).not.toBeOnTheScreen();
     expect(screen.queryByText('Open report 2')).not.toBeOnTheScreen();

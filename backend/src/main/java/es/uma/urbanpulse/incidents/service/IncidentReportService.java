@@ -9,8 +9,10 @@ import es.uma.urbanpulse.incidents.entity.IdempotencyKey;
 import es.uma.urbanpulse.incidents.entity.Incident;
 import es.uma.urbanpulse.incidents.entity.InvalidIncidentDataException;
 import es.uma.urbanpulse.incidents.entity.Location;
+import es.uma.urbanpulse.incidents.entity.Report;
 import es.uma.urbanpulse.incidents.repository.CategoryRepository;
 import es.uma.urbanpulse.incidents.repository.IncidentRepository;
+import es.uma.urbanpulse.incidents.repository.ReportRepository;
 import es.uma.urbanpulse.urbancontext.service.UrbanContextService;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -29,6 +31,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class IncidentReportService {
 
     private final IncidentRepository incidents;
+    private final ReportRepository reports;
     private final CategoryRepository categories;
     private final UserRepository users;
     private final UrbanContextService urbanContexts;
@@ -40,6 +43,7 @@ public class IncidentReportService {
 
     public IncidentReportService(
             IncidentRepository incidents,
+            ReportRepository reports,
             CategoryRepository categories,
             UserRepository users,
             UrbanContextService urbanContexts,
@@ -47,6 +51,7 @@ public class IncidentReportService {
             Clock clock,
             MeterRegistry meterRegistry) {
         this.incidents = incidents;
+        this.reports = reports;
         this.urbanContexts = urbanContexts;
         this.districts = districts;
         this.categories = categories;
@@ -59,9 +64,12 @@ public class IncidentReportService {
                         .register(meterRegistry);
     }
 
-    /** A report sent without an {@code Idempotency-Key}: every call creates an incident. */
+    /**
+     * The citizen operation of ADR-0029, {@code createReport}: a report sent without an {@code
+     * Idempotency-Key}. Every call creates a report and the incident it opens.
+     */
     @Transactional
-    public Incident createIncident(CreateIncidentRequest request, UUID reporterId) {
+    public Report createReport(CreateIncidentRequest request, UUID reporterId) {
         User reporter =
                 users.findByPublicId(reporterId).orElseThrow(IncidentReportService::unknownUser);
         return report(request, reporter, null);
@@ -69,23 +77,23 @@ public class IncidentReportService {
 
     /**
      * A report sent with an {@code Idempotency-Key} (#289). A key this citizen already used with
-     * the same report returns that incident, as it is now, and creates nothing; with a different
+     * the same report returns that report, as it is now, and creates nothing; with a different
      * report it is refused.
      *
      * @throws IdempotencyKeyReusedException if the key was used for a different report
      */
     @Transactional
-    public Incident createIncident(
+    public Report createReport(
             CreateIncidentRequest request, UUID reporterId, UUID idempotencyKey) {
         Objects.requireNonNull(idempotencyKey, "idempotencyKey");
         // Locked until the transaction ends: two requests with the same key at once are checked
-        // one after the other, so the second finds the incident of the first instead of creating
-        // another. The unique constraint of V18 is the database rule behind it.
+        // one after the other, so the second finds the report of the first instead of creating
+        // another. The unique constraint of V32 is the database rule behind it.
         User reporter =
                 users.findLockedByPublicId(reporterId)
                         .orElseThrow(IncidentReportService::unknownUser);
         var key = new IdempotencyKey(idempotencyKey, ReportFingerprint.of(request));
-        var previous = incidents.findByIdempotencyKey(reporter.getId(), idempotencyKey);
+        var previous = reports.findByIdempotencyKey(reporter.getId(), idempotencyKey);
         if (previous.isPresent()) {
             var stored = previous.get();
             // Found by its key, so it has one.
@@ -98,9 +106,32 @@ public class IncidentReportService {
     }
 
     /**
+     * {@code createIncident}, the citizen operation of before ADR-0029, kept for one release so the
+     * installed mobile app does not break: it creates a report too, and answers with the incident
+     * the report opened.
+     */
+    @Transactional
+    public Incident createIncident(CreateIncidentRequest request, UUID reporterId) {
+        return createReport(request, reporterId).getOriginIncident();
+    }
+
+    /**
+     * The same with an {@code Idempotency-Key}. A retry answers with the incident the report
+     * opened, as it is now: {@code MERGED} and pointing to the incident it joined, if an operator
+     * merged it meanwhile, never that other incident (ADR-0029, "A retry after a merge").
+     *
+     * @throws IdempotencyKeyReusedException if the key was used for a different report
+     */
+    @Transactional
+    public Incident createIncident(
+            CreateIncidentRequest request, UUID reporterId, UUID idempotencyKey) {
+        return createReport(request, reporterId, idempotencyKey).getOriginIncident();
+    }
+
+    /**
      * @param key {@code null} for a report sent without an {@code Idempotency-Key}
      */
-    private Incident report(CreateIncidentRequest request, User reporter, IdempotencyKey key) {
+    private Report report(CreateIncidentRequest request, User reporter, IdempotencyKey key) {
         Category category = null;
         if (request.categoryId() != null) {
             category =
@@ -124,23 +155,12 @@ public class IncidentReportService {
 
         Instant now = Instant.now(clock);
         var incident =
-                key == null
-                        ? Incident.report(
-                                reporter,
-                                request.title(),
-                                request.description(),
-                                category,
-                                location,
-                                now)
-                        : Incident.report(
-                                reporter,
-                                request.title(),
-                                request.description(),
-                                category,
-                                location,
-                                now,
-                                key);
+                Incident.report(
+                        reporter, request.title(), request.description(), category, location, now);
         Incident saved = incidents.saveAndFlush(incident);
+        // The report that opens it, in the same transaction (ADR-0029). The incident keeps no key:
+        // a retry finds the report.
+        var report = reports.saveAndFlush(Report.opening(saved, key));
         // Only a PENDING row in the same transaction: the weather is fetched after the report, so a
         // source that is down never delays or fails it (RF26, ADR-0018).
         urbanContexts.createPending(saved);
@@ -153,7 +173,7 @@ public class IncidentReportService {
                         incidentsCreated.increment();
                     }
                 });
-        return saved;
+        return report;
     }
 
     private static InsufficientAuthenticationException unknownUser() {

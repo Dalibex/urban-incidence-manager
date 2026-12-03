@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -104,6 +105,7 @@ class EvidenceConcurrentUploadIT {
                         citizen,
                         Timestamp.from(Instant.parse("2026-11-02T09:00:00Z")),
                         Timestamp.from(Instant.parse("2026-11-02T09:00:00Z")));
+        TestReports.openTheIncidentsWithoutOne(jdbc);
     }
 
     @AfterEach
@@ -111,6 +113,7 @@ class EvidenceConcurrentUploadIT {
         jdbc.update(
                 "DELETE FROM attachment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                 incident);
+        TestReports.deleteOfIncidents(jdbc, "public_id = ?", incident);
         jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
         jdbc.update("DELETE FROM users WHERE public_id = ?", citizen);
     }

@@ -5,7 +5,7 @@
 - **Date:** 2026-11-02
 - **Amended by:** [ADR-0029](0029-citizen-reports-and-normalized-incidents.md): a final status
   `MERGED` and a transition `MERGE` from `REPORTED` or `VALIDATED`, when an operator merges a
-  duplicate incident into another one. Its row in the table is *Planned: #336* until it is built.
+  duplicate incident into another one (#336).
 
 ## Context
 
@@ -57,12 +57,11 @@ not expired yet can no longer accept or resolve it (`409`, #274).
 | `IN_PROGRESS` | `RESOLVED` | `POST /incidents/{incidentId}/resolution` | Assigned technician | Resolution notes | Status |
 | `RESOLVED` | `CLOSED` | `POST /incidents/{incidentId}/closure` | Operator | — (sets `closed_at`) | Status |
 | `RESOLVED` | `REOPENED` | `POST /incidents/{incidentId}/reopening` | Operator | Reason | Status |
-| `REPORTED`, `VALIDATED` | `MERGED` | `POST /incidents/{incidentId}/merge` (on the merged incident; ADR-0029, *Planned: #336*) | Operator | Target incident, the versions of both incidents, reason | *Joined to another report of the same problem*; never the reason |
+| `REPORTED`, `VALIDATED` | `MERGED` | `POST /incidents/{incidentId}/merge` (on the merged incident; ADR-0029, #336) | Operator | Target incident, the versions of both incidents, reason | *Joined to another report of the same problem*; never the reason |
 
 Of the 81 origin/destination pairs between the nine states (the eight of the case study and
 `MERGED`), these 11 are allowed and the other 70 are forbidden. `REJECTED`, `CLOSED` and `MERGED`
-are final. Until #336 builds `MERGED`, the code has the first eight states: 64 pairs, 10 allowed and
-54 forbidden.
+are final.
 
 ```mermaid
 stateDiagram-v2
@@ -163,8 +162,8 @@ Each of them needs a new or superseding ADR.
 - If the allowed transitions are one explicit table owned by the `incidents` module, with the role
   and the data each one needs, then every feature reuses it and no forbidden transition reaches
   the database.
-- **Metric:** a parameterised test over the origin/destination pairs per role (#37): 64, and 81
-  once #336 adds `MERGED`.
+- **Metric:** a parameterised test over the origin/destination pairs per role (#37): 81 since
+  #336 added `MERGED`.
 - **Threshold:** 100 % of the pairs covered and 0 forbidden transitions accepted.
 - **Review:** at the end of Sprint 2, after the lifecycle features (#47–#52). Revert to option A if
   operators cannot tell which incidents are waiting for the citizen.

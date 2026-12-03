@@ -1,6 +1,7 @@
 package es.uma.urbanpulse.incidents.controller;
 
 import es.uma.urbanpulse.incidents.dto.CreateIncidentRequest;
+import es.uma.urbanpulse.incidents.dto.IncidentReportEntryResponse;
 import es.uma.urbanpulse.incidents.dto.IncidentResponse;
 import es.uma.urbanpulse.incidents.dto.IncidentSummaryResponse;
 import es.uma.urbanpulse.incidents.dto.StatusChangeResponse;
@@ -8,6 +9,7 @@ import es.uma.urbanpulse.incidents.entity.IncidentStatus;
 import es.uma.urbanpulse.incidents.entity.Priority;
 import es.uma.urbanpulse.incidents.service.IncidentQueryService;
 import es.uma.urbanpulse.incidents.service.IncidentReportService;
+import es.uma.urbanpulse.incidents.service.ReportQueryService;
 import es.uma.urbanpulse.shared.security.AuthenticatedUser;
 import es.uma.urbanpulse.shared.web.MalformedRequestException;
 import es.uma.urbanpulse.shared.web.PageRequests;
@@ -40,10 +42,11 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 /**
- * {@code listIncidents}, {@code getIncident}, {@code listIncidentStatusChanges} and {@code
- * createIncident}. The role is checked by the security filters ({@code ApiAuthorizationRules});
- * which incidents the caller may see, and which filters a citizen may use, are checked by the
- * service, which answers {@code 404} for the incidents the caller may not see (docs/security.md).
+ * {@code listIncidents}, {@code getIncident}, {@code listIncidentStatusChanges}, {@code
+ * listIncidentReports} and {@code createIncident}. The role is checked by the security filters
+ * ({@code ApiAuthorizationRules}); which incidents the caller may see, and which filters a citizen
+ * may use, are checked by the service, which answers {@code 404} for the incidents the caller may
+ * not see (docs/security.md).
  */
 @RestController
 @RequestMapping("/api/v1/incidents")
@@ -54,7 +57,7 @@ class IncidentController {
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "reportedAt");
 
     // The header of createIncident in the contract (#289), and the form of its value.
-    private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+    static final String IDEMPOTENCY_KEY = "Idempotency-Key";
     private static final Pattern CANONICAL_UUID =
             Pattern.compile(
                     "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
@@ -72,18 +75,21 @@ class IncidentController {
                             IncidentFilterParameters.SINGLE_NAMES.stream())
                     .collect(Collectors.toUnmodifiableSet());
 
-    // Every query parameter of listIncidentStatusChanges; any other one is a 400. None may repeat.
-    // There is no sort: the history has one order (IncidentQueryService.HISTORY_ORDER).
+    // Every query parameter of listIncidentStatusChanges and listIncidentReports; any other is a
+    // 400. None may repeat. There is no sort: each one has one order.
     private static final Set<String> HISTORY_PARAMETERS = Set.of("page", "size");
 
     private final IncidentQueryService incidents;
     private final IncidentReportService incidentReportService;
+    private final ReportQueryService reports;
 
     public IncidentController(
             IncidentReportService incidentReportService,
-            IncidentQueryService incidentQueryService) {
+            IncidentQueryService incidentQueryService,
+            ReportQueryService reports) {
         this.incidentReportService = incidentReportService;
         this.incidents = incidentQueryService;
+        this.reports = reports;
     }
 
     @GetMapping
@@ -145,6 +151,20 @@ class IncidentController {
                 PageRequests.of(page, size, IncidentQueryService.HISTORY_ORDER));
     }
 
+    /** The reports of an incident, oldest first (ADR-0029). Staff only, by the security filters. */
+    @GetMapping("/{incidentId}/reports")
+    PageResponse<IncidentReportEntryResponse> reports(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID incidentId,
+            @RequestParam MultiValueMap<String, String> parameters,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        QueryParameters.requireKnownAndFilled(parameters, HISTORY_PARAMETERS);
+        QueryParameters.requireSingle(parameters, HISTORY_PARAMETERS);
+        return reports.ofIncident(
+                incidentId, user.id(), user.role(), PageRequests.of(page, size, Sort.unsorted()));
+    }
+
     /**
      * A retry with the same {@code Idempotency-Key} answers {@code 201} with the incident already
      * created (#289), so the client handles a first answer and a repeated one in the same way.
@@ -174,7 +194,7 @@ class IncidentController {
      * The key in the canonical form the contract asks for. {@link UUID#fromString} alone also takes
      * shortened forms such as {@code 1-2-3-4-5}, so the same key could arrive written in two ways.
      */
-    private static UUID parseIdempotencyKey(String value) {
+    static UUID parseIdempotencyKey(String value) {
         if (!CANONICAL_UUID.matcher(value).matches()) {
             throw new MalformedRequestException(
                     "Invalid value of the header " + IDEMPOTENCY_KEY + ".");

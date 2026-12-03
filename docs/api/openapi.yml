@@ -1112,8 +1112,11 @@ paths:
       summary: Report an incident
       description: |
         Creates an incident in `REPORTED` status with its first history entry, in one transaction
-        (#37, ADR-0020). The reporter is the user of the access token, never a property of the
-        body.
+        (#37, ADR-0020), and the report that opened it (ADR-0029). The reporter is the user of the
+        access token, never a property of the body.
+
+        Deprecated: `createReport` replaces it. It keeps working for one release, so the installed
+        mobile app does not break, and it is removed once the app uses `/reports` (#339).
 
         No external source is called while reporting (RF26). The address starts as `null` with
         `addressStatus` `PENDING` and is resolved from the position after the report (#375). The
@@ -1128,9 +1131,12 @@ paths:
         body answers `422` with `IDEMPOTENCY_KEY_REUSED` and leaves the stored incident as it was,
         so a client creates a new key when the citizen changes the report. A request that failed
         (`4xx`, `5xx`) stored nothing, so its retry with the same key, once the cause of the failure
-        is gone, creates the incident. Without the header every request creates an incident.
+        is gone, creates the incident. Without the header every request creates an incident. The
+        key is kept with the report, and shared with `createReport`: a retry finds the report and
+        answers with the incident it opened, also after an operator merged it (`MERGED`).
 
         Roles: `CITIZEN`.
+      deprecated: true
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1249,7 +1255,8 @@ paths:
         A priority needs its justification in `priorityReason`, or the request returns `422`.
 
         `409` with `CONCURRENT_MODIFICATION` if `version` is stale, or with
-        `CLASSIFICATION_NOT_ALLOWED` if the incident is `REJECTED` or `CLOSED`. Nothing changes.
+        `CLASSIFICATION_NOT_ALLOWED` if the incident is `REJECTED`, `CLOSED` or `MERGED`. Nothing
+        changes.
 
         Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
       parameters:
@@ -1664,6 +1671,98 @@ paths:
           $ref: "#/components/responses/InternalServerError"
 
   # --- incidents: comments (#50) -----------------------------------------------------------------
+
+  /incidents/{incidentId}/merge:
+    post:
+      tags: [incidents]
+      operationId: createIncidentMerge
+      summary: Merge an incident into another one
+      description: |
+        `REPORTED` or `VALIDATED` to `MERGED`, which is final (ADR-0029): the incident of the path
+        is a duplicate of `targetIncidentId`, which remains. Its reports, with the photos their
+        citizens uploaded, move to the target, so they are worked on there; the staff photos and
+        comments stay. The target must be `REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` or
+        `REOPENED`, and not the incident itself. Everything happens in one transaction.
+
+        Both histories say it: the merged incident gets the transition `MERGE`, with the reason,
+        which the citizen sees as *Joined to another report of the same problem*, never the reason;
+        the target gets an entry only staff see (`associated_data.action` `REPORTS_MERGED`), with
+        no change of status. The audit trail gets one `MERGE_INCIDENT`.
+
+        The client sends the `version` of both incidents as it read them: if either changed, it
+        returns `409` with `CONCURRENT_MODIFICATION`, and nothing changes. Two merges at the same
+        time lock both incidents in the same order, so one waits for the other and then sees its
+        result. Errors come in this order: `403` for the role, `404` for an incident the user may
+        not see, `409 CONCURRENT_MODIFICATION`, `409 INVALID_TRANSITION` for a status rule, `422`
+        for missing or invalid data, with every field at once. There is no `Idempotency-Key`: a
+        repeated merge finds the incident `MERGED` and answers `409`.
+
+        Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MergeIncidentRequest"
+      responses:
+        "200":
+          description: >-
+            The merged incident, now `MERGED` with `mergedIntoId`, and its new `version`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /incidents/{incidentId}/reports:
+    get:
+      tags: [incidents]
+      operationId: listIncidentReports
+      summary: List the reports of an incident
+      description: |
+        One page of the reports that belong to the incident, oldest first and then by id (ADR-0029,
+        #360): the one that opened it, and those of the incidents merged into it. Each one has what
+        its citizen sent and the incident it opened (`originIncidentId`), never who sent it. There
+        is no `sort`, which returns `400`.
+
+        Roles: `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`. An incident
+        the user may not see returns `404`.
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: One page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentReportEntryPageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /incidents/{incidentId}/comments:
     get:
@@ -2316,9 +2415,9 @@ paths:
               schema:
                 type: string
               example: |
-                group,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95,source
-                CENTRO,12,5,6,1,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
-                Not available,3,3,0,0,,,
+                group,total,open,closed,rejected,merged,resolutionHoursP50,resolutionHoursP95,source
+                CENTRO,12,5,6,1,0,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
+                Not available,3,3,0,0,0,,,
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2370,6 +2469,246 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalServerError"
+
+  # --- incidents: the citizen's reports (ADR-0029) -------------------------------------------------
+
+  /reports:
+    get:
+      tags: [incidents]
+      operationId: listReports
+      summary: List the citizen's own reports
+      description: |
+        One page of the reports the citizen sent, newest first and then by id (#360). Each one
+        shows the status, category and dates of the incident it belongs to now. There is no `sort`,
+        which returns `400`.
+
+        Roles: `CITIZEN`.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: One page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportPageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    post:
+      tags: [incidents]
+      operationId: createReport
+      summary: Send a report
+      description: |
+        Creates the report and the incident it opens, in `REPORTED` status with its first history
+        entry, in one transaction (ADR-0029), with the same body and rules as `createIncident`,
+        which it replaces. The reporter is the user of the access token.
+
+        Retries (#289): with an `Idempotency-Key` the citizen already used and the same body, it
+        creates nothing and answers `201` with that report as it is now, the same `Location`, also
+        after an operator merged its incident (the report then shows the status of the incident it
+        belongs to now). The same key with a different body answers `422` with
+        `IDEMPOTENCY_KEY_REUSED`. The keys are shared with `createIncident`.
+
+        Roles: `CITIZEN`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateIncidentRequest"
+      responses:
+        "201":
+          description: >-
+            The report was created, or it already existed with this `Idempotency-Key` and body.
+            `Location` points to it and the body repeats it.
+          headers:
+            Location:
+              description: URL of the report.
+              schema:
+                type: string
+                format: uri-reference
+                examples: [/api/v1/reports/0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /reports/{reportId}:
+    get:
+      tags: [incidents]
+      operationId: getReport
+      summary: Get one of the citizen's reports
+      description: |
+        What the citizen sent, and the status, category and dates of the incident it belongs to
+        now. Another citizen's report, or one that does not exist, returns `404`.
+
+        Roles: `CITIZEN`.
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /reports/{reportId}/status-changes:
+    get:
+      tags: [incidents]
+      operationId: listReportStatusChanges
+      summary: Get the timeline of one of the citizen's reports
+      description: |
+        One page of the citizen view of the history of every incident the report belonged to,
+        each while it belonged to it, oldest first (ADR-0029): the incident it opened until the
+        merge, whose entry `MERGED` says it joined another report of the same problem, then the
+        entries of the next incident after the merge. The entries of that incident from before the
+        merge were written for its own citizen and are left out; the report shows its current
+        status. The entries have no staff-only properties. There is no `sort`, which returns `400`.
+
+        Roles: `CITIZEN`, with the same `404` rule as `getReport`.
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: One page of the timeline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusChangePageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /reports/{reportId}/attachments:
+    get:
+      tags: [incidents]
+      operationId: listReportAttachments
+      summary: List the photos of one of the citizen's reports
+      description: |
+        Metadata of the photos the citizen uploaded to the report, oldest first; they follow the
+        report when its incident is merged. The limit of files per incident bounds it, so it is not
+        paginated. The files are read with `getAttachmentContent` and `getAttachmentThumbnail`.
+
+        Roles: `CITIZEN`, with the same `404` rule as `getReport`.
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+      responses:
+        "200":
+          description: The metadata of the photos.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AttachmentResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    post:
+      tags: [incidents]
+      operationId: createReportAttachment
+      summary: Upload a photo to one of the citizen's reports
+      description: |
+        The same rules as `createIncidentAttachment` for a citizen: the incident the report belongs
+        to now must be `REPORTED` (otherwise `409` with the code `ATTACHMENT_NOT_ALLOWED`), and the
+        photo counts against the limit of that incident. The same content uploaded again returns
+        `200` with the existing attachment.
+
+        Roles: `CITIZEN`, with the same `404` rule as `getReport`.
+      parameters:
+        - $ref: "#/components/parameters/ReportId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CreateAttachmentRequest"
+      responses:
+        "200":
+          description: This content was already attached. Nothing new was stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttachmentResponse"
+        "201":
+          description: The photo was stored. `Location` points to its content.
+          headers:
+            Location:
+              description: URL of the content of the new attachment.
+              schema:
+                type: string
+                format: uri-reference
+                examples: [/api/v1/attachments/c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f/content]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttachmentResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
 
   # --- urbancontext: urban context of an incident (#306) -----------------------------------------
 
@@ -2453,6 +2792,16 @@ components:
         type: string
         format: uuid
         examples: [7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c]
+
+    ReportId:
+      name: reportId
+      in: path
+      required: true
+      description: Identifier of one of the citizen's reports.
+      schema:
+        type: string
+        format: uuid
+        examples: [0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b]
 
     AttachmentId:
       name: attachmentId
@@ -3147,7 +3496,8 @@ components:
         removed, because old entries keep it; new ones are added with the feature that records
         them. `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `REQUEST_INCIDENT_INFORMATION` and
         `COMMENT_INCIDENT` are derived when the trail is read, from the changes of the incidents;
-        nothing records them.
+        nothing records them. `MERGE_INCIDENT` is recorded once per merge, on the merged incident
+        (ADR-0029); the two history entries of a merge are not derived again.
       enum:
         [
           CREATE_USER,
@@ -3160,6 +3510,7 @@ components:
           ENROLL_MFA,
           RESET_MFA,
           LOCK_MFA,
+          MERGE_INCIDENT,
           CHANGE_INCIDENT_STATUS,
           ASSIGN_INCIDENT,
           REQUEST_INCIDENT_INFORMATION,
@@ -3406,7 +3757,10 @@ components:
       type: string
       description: >-
         Lifecycle status (ADR-0020). `IN_PROGRESS` is the "IN PROGRESS" status of the case study.
-      enum: [REPORTED, VALIDATED, REJECTED, ASSIGNED, IN_PROGRESS, RESOLVED, REOPENED, CLOSED]
+        `MERGED` is final: an operator merged the incident into another one, which keeps its
+        reports (ADR-0029).
+      enum:
+        [REPORTED, VALIDATED, REJECTED, ASSIGNED, IN_PROGRESS, RESOLVED, REOPENED, CLOSED, MERGED]
       examples: [REPORTED]
 
     Priority:
@@ -3677,7 +4031,18 @@ components:
         Full incident. `priority`, `priorityReason`, `assignment` and `version` are staff-only: they
         are absent in the responses to a citizen.
       required:
-        [id, title, description, status, category, location, reportedAt, updatedAt, closedAt]
+        [
+          id,
+          title,
+          description,
+          status,
+          category,
+          location,
+          reportedAt,
+          updatedAt,
+          closedAt,
+          mergedIntoId,
+        ]
       properties:
         id:
           type: string
@@ -3736,6 +4101,14 @@ components:
             version the client read; if the incident changed since then, they answer `409` with
             the code `CONCURRENT_MODIFICATION` (ADR-0020).
           examples: [3]
+        mergedIntoId:
+          type: [string, "null"]
+          format: uuid
+          description: >-
+            The incident this one was merged into, which keeps its reports (ADR-0029). `null` unless
+            the status is `MERGED`, and always `null` for a citizen, who never sees the other
+            incident, as in the reports.
+          examples: [null]
 
     StatusChangeActor:
       type: object
@@ -3917,6 +4290,163 @@ components:
           pattern: "\\S"
           description: The reason, the message to the citizen or the resolution notes. Blank returns `422`.
           examples: [Duplicate of the report at number 12.]
+
+    MergeIncidentRequest:
+      type: object
+      description: >-
+        The incident the one of the path joins, the versions of both as the client read them, and
+        the reason, which only staff see (ADR-0029). A missing field returns `422`.
+      required: [version, targetIncidentId, targetVersion, reason]
+      properties:
+        version:
+          $ref: "#/components/schemas/IncidentVersion"
+        targetIncidentId:
+          type: string
+          format: uuid
+          description: The incident that remains. Not the incident of the path.
+          examples: [8a1b2c3d-4e5f-4a6b-9c7d-0e1f2a3b4c5d]
+        targetVersion:
+          $ref: "#/components/schemas/IncidentVersion"
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          pattern: "\\S"
+          description: Why they are the same problem. Blank returns `422`.
+          examples: [The same broken street light, reported twice.]
+
+    ReportPosition:
+      type: object
+      description: The position as the citizen sent it, in WGS 84 decimal degrees.
+      required: [latitude, longitude, accuracy]
+      properties:
+        latitude:
+          type: number
+          examples: [36.7213]
+        longitude:
+          type: number
+          examples: [-4.4214]
+        accuracy:
+          type: [number, "null"]
+          description: In metres. `null` when the device did not report one.
+          examples: [12.5]
+
+    ReportIncident:
+      type: object
+      description: >-
+        The incident a report belongs to now, as its citizen sees it: never its title or
+        description, which may be another citizen's text.
+      required: [status, category, reportedAt, updatedAt, closedAt]
+      properties:
+        status:
+          $ref: "#/components/schemas/IncidentStatus"
+        category:
+          description: "`null` while the incident has no category."
+          oneOf:
+            - $ref: "#/components/schemas/CategorySummary"
+            - type: "null"
+        reportedAt:
+          type: string
+          format: date-time
+          examples: ["2026-11-02T09:58:31Z"]
+        updatedAt:
+          type: string
+          format: date-time
+          examples: ["2026-11-03T08:00:00Z"]
+        closedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When the incident was closed. `null` while it is not closed.
+          examples: [null]
+
+    ReportResponse:
+      type: object
+      description: >-
+        A citizen's own report (ADR-0029): what they sent, and the incident it belongs to now.
+      required: [id, title, description, category, location, reportedAt, incident]
+      properties:
+        id:
+          type: string
+          format: uuid
+          examples: [0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b]
+        title:
+          type: string
+          examples: [Street light off]
+        description:
+          type: string
+          examples: [The street light in front of number 12 has been off for three days.]
+        category:
+          description: The category the citizen chose. `null` when they chose none.
+          oneOf:
+            - $ref: "#/components/schemas/CategorySummary"
+            - type: "null"
+        location:
+          $ref: "#/components/schemas/ReportPosition"
+        reportedAt:
+          type: string
+          format: date-time
+          examples: ["2026-11-02T09:58:31Z"]
+        incident:
+          $ref: "#/components/schemas/ReportIncident"
+
+    ReportPageResponse:
+      type: object
+      description: One page of the citizen's reports.
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportResponse"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+
+    IncidentReportEntryResponse:
+      type: object
+      description: >-
+        One report of an incident, for staff (ADR-0029): what its citizen sent, never who they are.
+      required: [id, title, description, category, location, reportedAt, originIncidentId]
+      properties:
+        id:
+          type: string
+          format: uuid
+          examples: [0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b]
+        title:
+          type: string
+          examples: [Street light off]
+        description:
+          type: string
+          examples: [The street light in front of number 12 has been off for three days.]
+        category:
+          description: The category the citizen chose. `null` when they chose none.
+          oneOf:
+            - $ref: "#/components/schemas/CategorySummary"
+            - type: "null"
+        location:
+          $ref: "#/components/schemas/ReportPosition"
+        reportedAt:
+          type: string
+          format: date-time
+          examples: ["2026-11-02T09:58:31Z"]
+        originIncidentId:
+          type: string
+          format: uuid
+          description: >-
+            The incident the report opened. Another incident than the one of the path when that
+            incident was merged into it.
+          examples: [3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e]
+
+    IncidentReportEntryPageResponse:
+      type: object
+      description: One page of the reports of an incident.
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncidentReportEntryResponse"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
 
     DepartmentResponse:
       type: object
@@ -4231,10 +4761,11 @@ components:
     IncidentReportRow:
       type: object
       description: >-
-        One group of a report, only for groups with incidents. `total` is the sum of `open`, `closed`
-        and `rejected`; `open` counts every status that is not final, including `RESOLVED`.
+        One group of a report, only for groups with incidents. `total` is the sum of `open`,
+        `closed`, `rejected` and `merged`; `open` counts every status that is not final, including
+        `RESOLVED`.
       required:
-        [group, total, open, closed, rejected, resolutionHoursP50, resolutionHoursP95, source]
+        [group, total, open, closed, rejected, merged, resolutionHoursP50, resolutionHoursP95, source]
       properties:
         group:
           type: [string, "null"]
@@ -4262,6 +4793,14 @@ components:
           format: int64
           minimum: 0
           examples: [1]
+        merged:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Incidents merged into another one (ADR-0029). Their reports are counted with the
+            incident that remains, which has its own row.
+          examples: [0]
         resolutionHoursP50:
           type: [number, "null"]
           format: double

@@ -34,6 +34,7 @@ const INCIDENT: components['schemas']['IncidentResponse'] = {
   reportedAt: '2026-11-02T09:00:00Z',
   updatedAt: '2026-11-02T09:00:00Z',
   closedAt: null,
+  mergedIntoId: null,
 };
 
 function attachment(id: string, fileName: string): Attachment {

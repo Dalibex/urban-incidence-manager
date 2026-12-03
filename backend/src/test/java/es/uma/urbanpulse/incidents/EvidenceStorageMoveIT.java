@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariDataSource;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.UrbanpulseApplication;
 import es.uma.urbanpulse.incidents.repository.AttachmentRepository;
@@ -108,6 +109,7 @@ class EvidenceStorageMoveIT {
     @AfterEach
     void deleteTheRowsOfTheTest() {
         jdbc.update("DELETE FROM attachment WHERE incident_id = ?", incident);
+        TestReports.deleteOfIncidents(jdbc, "id = ?", incident);
         jdbc.update("DELETE FROM incident WHERE id = ?", incident);
         jdbc.update("DELETE FROM users WHERE id = ?", citizen);
     }

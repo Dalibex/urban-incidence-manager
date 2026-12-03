@@ -52,6 +52,7 @@ const VALIDATED: Incident = {
   reportedAt: '2026-11-02T09:58:31Z',
   updatedAt: '2026-11-03T08:00:00Z',
   closedAt: null,
+  mergedIntoId: null,
   assignment: null,
   version: 2,
 };

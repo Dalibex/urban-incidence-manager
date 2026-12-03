@@ -72,8 +72,9 @@ public class AuditStatisticsQueries {
     // A stay is measured over the whole history of the incident, whatever the filters, and counts
     // when the change that ends it matches. So the window reads every change of the incidents in
     // `ending`, and the filter on incident_id sits inside `history`, before the window, so the
-    // other incidents are never read. A request for information keeps REPORTED and a reassignment
-    // keeps ASSIGNED, so neither ends nor starts a stay. The last change of an incident has no
+    // other incidents are never read. A request for information keeps REPORTED, a reassignment
+    // keeps ASSIGNED and the reports merged into an incident keep its status (ADR-0029), so none
+    // of them ends or starts a stay. The last change of an incident has no
     // next one: it is an open stay and drops out by itself.
     private static final String TIME_IN_STATUS =
             """
@@ -88,6 +89,7 @@ public class AuditStatisticsQueries {
                 FROM status_change sc
                 WHERE sc.incident_id IN (SELECT incident_id FROM ending)
                   AND (sc.associated_data ->> 'action') IS DISTINCT FROM 'INFORMATION_REQUESTED'
+                  AND (sc.associated_data ->> 'action') IS DISTINCT FROM 'REPORTS_MERGED'
                   AND NOT (sc.previous_status IS NOT DISTINCT FROM 'ASSIGNED'
                            AND sc.new_status = 'ASSIGNED')
                 WINDOW w AS (PARTITION BY sc.incident_id ORDER BY sc.instant, sc.id))
