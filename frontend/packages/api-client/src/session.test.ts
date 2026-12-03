@@ -1305,6 +1305,28 @@ describe('#310: the refresh token of the web app in a cookie (ADR-0033)', () => 
     expect(results).toEqual([true, true, false, false]);
   });
 
+  it('does not count a 401 as the end of the session when its refresh could not reach the API', async () => {
+    const results = [];
+    for (const refreshAnswer of [
+      () => problem(503),
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ]) {
+      const api = fakeApi({
+        'DELETE /sessions/current': () => problem(401),
+        'POST /sessions/refresh': refreshAnswer,
+      });
+      const tokens = memoryTokenStore(FRESH_COOKIE_TOKENS);
+      const client = createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch });
+      results.push(await signOut(client, tokens.store));
+      expect(api.calls('POST', '/sessions/refresh')).toHaveLength(1);
+      expect(tokens.current()).toBeNull();
+    }
+
+    expect(results).toEqual([false, false]);
+  });
+
   it('restores the session of the cookie when the app starts', async () => {
     const api = fakeApi({ 'POST /sessions/refresh': () => json(200, FRESH_COOKIE_TOKENS) });
     const tokens = memoryTokenStore(null);

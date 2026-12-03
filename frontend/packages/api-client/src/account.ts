@@ -1,6 +1,13 @@
 import type { ApiClient } from './index';
 import type { components } from './schema';
-import { finishSignOut, startSignOut, type RefreshLock, type TokenStore } from './session';
+import {
+  finishSignOut,
+  hasSessionEnded,
+  markSession,
+  startSignOut,
+  type RefreshLock,
+  type TokenStore,
+} from './session';
 
 type Problem = components['schemas']['Problem'];
 
@@ -186,20 +193,26 @@ export function getCurrentUser(
 /**
  * Revokes the session on the server and always discards the tokens, even when the server cannot
  * be reached: the user asked to sign out, and the device must not keep a usable session. Resolves
- * to whether the server ended it: `true` once it answers `204`, or `401` because the session had
- * already ended; `false` when it could not be reached or failed, so a web app that keeps its refresh
- * token in the cookie of ADR-0033, which no script can delete, knows it must finish the sign-out at
- * its next start. A refresh
- * still in flight when the tokens are discarded does not bring them back (#237); one that answers
+ * to whether the server ended it: `true` once it answers `204`, or `401` when there was no token
+ * to send or the refresh made for that `401` was refused too, so the session had already ended;
+ * `false` when it could not be reached or failed, so a web app that keeps its refresh token in the
+ * cookie of ADR-0033, which no script can delete, knows it must finish the sign-out at its next
+ * start. A `401` whose refresh could not reach the API or failed only rejected an expired access
+ * token, not the session, so it is `false` too. A refresh still in flight when the tokens are
+ * discarded does not bring them back (#237); one that answers
  * before, while `DELETE` waits for it, gives the fresh token that revokes the session. A refresh
  * that sign-out could not use to revoke the session (it answers later, or the `DELETE` itself
  * fails) leaves that session alive on the server until its refresh token expires.
  */
 export async function signOut(client: ApiClient, tokenStore: TokenStore): Promise<boolean> {
   startSignOut(tokenStore);
+  const session = markSession(tokenStore);
   try {
+    // Without an access token the 401 starts no refresh: there was no session left to end.
+    const hadTokens = (await tokenStore.load()) !== null;
     const { response } = await client.DELETE('/sessions/current');
-    return response.ok || response.status === 401;
+    // With one, the session fetch ends the session only when the refresh itself answers 401.
+    return response.ok || (response.status === 401 && (!hadTokens || hasSessionEnded(session)));
   } catch (error) {
     if (!isNetworkFailure(error)) {
       throw error;
