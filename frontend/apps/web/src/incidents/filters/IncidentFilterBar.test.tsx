@@ -106,6 +106,7 @@ describe('IncidentFilterBar', () => {
       'Resolved',
       'Reopened',
       'Closed',
+      'Merged',
     ]);
     expect(priorities).toEqual(['All priorities', 'High', 'Medium', 'Low']);
   });

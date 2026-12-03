@@ -17,7 +17,8 @@ export type TransitionName =
   | 'ACCEPTANCE'
   | 'RESOLUTION'
   | 'CLOSURE'
-  | 'REOPENING';
+  | 'REOPENING'
+  | 'MERGE';
 
 export interface IncidentTransition {
   readonly name: TransitionName;
@@ -46,11 +47,13 @@ export const INCIDENT_TRANSITIONS: readonly IncidentTransition[] = [
   { name: 'RESOLUTION', from: ['IN_PROGRESS'], to: 'RESOLVED', performer: 'ASSIGNED_TECHNICIAN' },
   { name: 'CLOSURE', from: ['RESOLVED'], to: 'CLOSED', performer: 'OPERATOR' },
   { name: 'REOPENING', from: ['RESOLVED'], to: 'REOPENED', performer: 'OPERATOR' },
+  // Into another incident, which keeps its reports (ADR-0029).
+  { name: 'MERGE', from: ['REPORTED', 'VALIDATED'], to: 'MERGED', performer: 'OPERATOR' },
 ];
 
 /**
- * The states no transition leaves (`REJECTED`, `CLOSED` in ADR-0020): for the citizen, the closed
- * incidents. Derived from the table, so a new transition out of a state reopens it here too.
+ * The states no transition leaves (`REJECTED`, `CLOSED`, `MERGED` in ADR-0020): for the citizen, the
+ * closed incidents. Derived from the table, so a new transition out of a state reopens it here too.
  */
 export const FINAL_STATUSES: readonly IncidentStatus[] = INCIDENT_STATUSES.filter(
   (status) => !INCIDENT_TRANSITIONS.some((transition) => transition.from.includes(status)),

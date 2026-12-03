@@ -514,9 +514,13 @@ export interface paths {
         put?: never;
         /**
          * Report an incident
+         * @deprecated
          * @description Creates an incident in `REPORTED` status with its first history entry, in one transaction
-         *     (#37, ADR-0020). The reporter is the user of the access token, never a property of the
-         *     body.
+         *     (#37, ADR-0020), and the report that opened it (ADR-0029). The reporter is the user of the
+         *     access token, never a property of the body.
+         *
+         *     Deprecated: `createReport` replaces it. It keeps working for one release, so the installed
+         *     mobile app does not break, and it is removed once the app uses `/reports` (#339).
          *
          *     No external source is called while reporting (RF26). The address starts as `null` with
          *     `addressStatus` `PENDING` and is resolved from the position after the report (#375). The
@@ -531,7 +535,10 @@ export interface paths {
          *     body answers `422` with `IDEMPOTENCY_KEY_REUSED` and leaves the stored incident as it was,
          *     so a client creates a new key when the citizen changes the report. A request that failed
          *     (`4xx`, `5xx`) stored nothing, so its retry with the same key, once the cause of the failure
-         *     is gone, creates the incident. Without the header every request creates an incident.
+         *     is gone, creates the incident. Without the header every request creates an incident. The
+         *     key is kept with the report, and shared with `createReport`: a retry finds the report and
+         *     answers with the incident it opened, also after an operator merged it (`MERGED`, with
+         *     `mergedIntoId`).
          *
          *     Roles: `CITIZEN`.
          */
@@ -805,6 +812,71 @@ export interface paths {
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
          */
         post: operations["createIncidentReopening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incidents/{incidentId}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge an incident into another one
+         * @description `REPORTED` or `VALIDATED` to `MERGED`, which is final (ADR-0029): the incident of the path
+         *     is a duplicate of `targetIncidentId`, which remains. Its reports, with the photos their
+         *     citizens uploaded, move to the target, so they are worked on there; the staff photos and
+         *     comments stay. The target must be `REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` or
+         *     `REOPENED`, and not the incident itself. Everything happens in one transaction.
+         *
+         *     Both histories say it: the merged incident gets the transition `MERGE`, with the reason,
+         *     which the citizen sees as *Joined to another report of the same problem*, never the reason;
+         *     the target gets an entry only staff see (`associated_data.action` `REPORTS_MERGED`), with
+         *     no change of status. The audit trail gets one `MERGE_INCIDENT`.
+         *
+         *     The client sends the `version` of both incidents as it read them: if either changed, it
+         *     returns `409` with `CONCURRENT_MODIFICATION`, and nothing changes. Two merges at the same
+         *     time lock both incidents in the same order, so one waits for the other and then sees its
+         *     result. Errors come in this order: `403` for the role, `404` for an incident the user may
+         *     not see, `409 CONCURRENT_MODIFICATION`, `409 INVALID_TRANSITION` for a status rule, `422`
+         *     for missing or invalid data, with every field at once. There is no `Idempotency-Key`: a
+         *     repeated merge finds the incident `MERGED` and answers `409`.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+         */
+        post: operations["createIncidentMerge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incidents/{incidentId}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the reports of an incident
+         * @description One page of the reports that belong to the incident, oldest first and then by id (ADR-0029,
+         *     #360): the one that opened it, and those of the incidents merged into it. Each one has what
+         *     its citizen sent and the incident it opened (`originIncidentId`), never who sent it. There
+         *     is no `sort`, which returns `400`.
+         *
+         *     Roles: `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`. An incident
+         *     the user may not see returns `404`.
+         */
+        get: operations["listIncidentReports"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1209,6 +1281,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the citizen's own reports
+         * @description One page of the reports the citizen sent, newest first and then by id (#360). Each one
+         *     shows the status, category and dates of the incident it belongs to now. There is no `sort`,
+         *     which returns `400`.
+         *
+         *     Roles: `CITIZEN`.
+         */
+        get: operations["listReports"];
+        put?: never;
+        /**
+         * Send a report
+         * @description Creates the report and the incident it opens, in `REPORTED` status with its first history
+         *     entry, in one transaction (ADR-0029), with the same body and rules as `createIncident`,
+         *     which it replaces. The reporter is the user of the access token.
+         *
+         *     Retries (#289): with an `Idempotency-Key` the citizen already used and the same body, it
+         *     creates nothing and answers `201` with that report as it is now, the same `Location`, also
+         *     after an operator merged its incident (the report then shows the status of the incident it
+         *     belongs to now). The same key with a different body answers `422` with
+         *     `IDEMPOTENCY_KEY_REUSED`. The keys are shared with `createIncident`.
+         *
+         *     Roles: `CITIZEN`.
+         */
+        post: operations["createReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{reportId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one of the citizen's reports
+         * @description What the citizen sent, and the status, category and dates of the incident it belongs to
+         *     now. Another citizen's report, or one that does not exist, returns `404`.
+         *
+         *     Roles: `CITIZEN`.
+         */
+        get: operations["getReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{reportId}/status-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the timeline of one of the citizen's reports
+         * @description One page of the citizen view of the history of every incident the report belonged to,
+         *     each while it belonged to it, oldest first (ADR-0029): the incident it opened until the
+         *     merge, whose entry `MERGED` says it joined another report of the same problem, then the
+         *     entries of the next incident after the merge. The entries of that incident from before the
+         *     merge were written for its own citizen and are left out; the report shows its current
+         *     status. The entries have no staff-only properties. There is no `sort`, which returns `400`.
+         *
+         *     Roles: `CITIZEN`, with the same `404` rule as `getReport`.
+         */
+        get: operations["listReportStatusChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{reportId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the photos of one of the citizen's reports
+         * @description Metadata of the photos the citizen uploaded to the report, oldest first; they follow the
+         *     report when its incident is merged. The limit of files per incident bounds it, so it is not
+         *     paginated. The files are read with `getAttachmentContent` and `getAttachmentThumbnail`.
+         *
+         *     Roles: `CITIZEN`, with the same `404` rule as `getReport`.
+         */
+        get: operations["listReportAttachments"];
+        put?: never;
+        /**
+         * Upload a photo to one of the citizen's reports
+         * @description The same rules as `createIncidentAttachment` for a citizen: the incident the report belongs
+         *     to now must be `REPORTED` (otherwise `409` with the code `ATTACHMENT_NOT_ALLOWED`), and the
+         *     photo counts against the limit of that incident. The same content uploaded again returns
+         *     `200` with the existing attachment.
+         *
+         *     Roles: `CITIZEN`, with the same `404` rule as `getReport`.
+         */
+        post: operations["createReportAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/incidents/{incidentId}/urban-context": {
         parameters: {
             query?: never;
@@ -1538,11 +1731,11 @@ export interface components {
             newPassword: string;
         };
         /**
-         * @description What an audit entry records (docs/security.md, "Audit trail"). A value is never renamed or removed, because old entries keep it; new ones are added with the feature that records them. `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `REQUEST_INCIDENT_INFORMATION` and `COMMENT_INCIDENT` are derived when the trail is read, from the changes of the incidents; nothing records them.
+         * @description What an audit entry records (docs/security.md, "Audit trail"). A value is never renamed or removed, because old entries keep it; new ones are added with the feature that records them. `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `REQUEST_INCIDENT_INFORMATION` and `COMMENT_INCIDENT` are derived when the trail is read, from the changes of the incidents; nothing records them. `MERGE_INCIDENT` is recorded once per merge, on the merged incident (ADR-0029); the two history entries of a merge are not derived again.
          * @example CHANGE_ROLE
          * @enum {string}
          */
-        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA" | "LOCK_MFA" | "CHANGE_INCIDENT_STATUS" | "ASSIGN_INCIDENT" | "REQUEST_INCIDENT_INFORMATION" | "COMMENT_INCIDENT";
+        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA" | "LOCK_MFA" | "MERGE_INCIDENT" | "CHANGE_INCIDENT_STATUS" | "ASSIGN_INCIDENT" | "REQUEST_INCIDENT_INFORMATION" | "COMMENT_INCIDENT";
         /**
          * @description The kind of record an audit entry is about.
          * @example USER
@@ -1620,11 +1813,11 @@ export interface components {
             page: components["schemas"]["PageMetadata"];
         };
         /**
-         * @description Lifecycle status (ADR-0020). `IN_PROGRESS` is the "IN PROGRESS" status of the case study.
+         * @description Lifecycle status (ADR-0020). `IN_PROGRESS` is the "IN PROGRESS" status of the case study. `MERGED` is final: an operator merged the incident into another one, which keeps its reports (ADR-0029).
          * @example REPORTED
          * @enum {string}
          */
-        IncidentStatus: "REPORTED" | "VALIDATED" | "REJECTED" | "ASSIGNED" | "IN_PROGRESS" | "RESOLVED" | "REOPENED" | "CLOSED";
+        IncidentStatus: "REPORTED" | "VALIDATED" | "REJECTED" | "ASSIGNED" | "IN_PROGRESS" | "RESOLVED" | "REOPENED" | "CLOSED" | "MERGED";
         /**
          * @description Priority set by an operator.
          * @example HIGH
@@ -1833,6 +2026,12 @@ export interface components {
              * @example 3
              */
             version?: number;
+            /**
+             * Format: uuid
+             * @description The incident this one was merged into, which keeps its reports (ADR-0029). `null` unless the status is `MERGED`.
+             * @example null
+             */
+            mergedIntoId: string | null;
         };
         /** @description Who made a status change. */
         StatusChangeActor: {
@@ -1949,6 +2148,114 @@ export interface components {
              * @example Duplicate of the report at number 12.
              */
             reason: string;
+        };
+        /** @description The incident the one of the path joins, the versions of both as the client read them, and the reason, which only staff see (ADR-0029). A missing field returns `422`. */
+        MergeIncidentRequest: {
+            version: components["schemas"]["IncidentVersion"];
+            /**
+             * Format: uuid
+             * @description The incident that remains. Not the incident of the path.
+             * @example 8a1b2c3d-4e5f-4a6b-9c7d-0e1f2a3b4c5d
+             */
+            targetIncidentId: string;
+            targetVersion: components["schemas"]["IncidentVersion"];
+            /**
+             * @description Why they are the same problem. Blank returns `422`.
+             * @example The same broken street light
+             * @example reported twice.
+             */
+            reason: string;
+        };
+        /** @description The position as the citizen sent it, in WGS 84 decimal degrees. */
+        ReportPosition: {
+            /** @example 36.7213 */
+            latitude: number;
+            /** @example -4.4214 */
+            longitude: number;
+            /**
+             * @description In metres. `null` when the device did not report one.
+             * @example 12.5
+             */
+            accuracy: number | null;
+        };
+        /** @description The incident a report belongs to now, as its citizen sees it: never its title or description, which may be another citizen's text. */
+        ReportIncident: {
+            status: components["schemas"]["IncidentStatus"];
+            /** @description `null` while the incident has no category. */
+            category: components["schemas"]["CategorySummary"] | null;
+            /**
+             * Format: date-time
+             * @example 2026-11-02T09:58:31Z
+             */
+            reportedAt: string;
+            /**
+             * Format: date-time
+             * @example 2026-11-03T08:00:00Z
+             */
+            updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When the incident was closed. `null` while it is not closed.
+             * @example null
+             */
+            closedAt: string | null;
+        };
+        /** @description A citizen's own report (ADR-0029): what they sent, and the incident it belongs to now. */
+        ReportResponse: {
+            /**
+             * Format: uuid
+             * @example 0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b
+             */
+            id: string;
+            /** @example Street light off */
+            title: string;
+            /** @example The street light in front of number 12 has been off for three days. */
+            description: string;
+            /** @description The category the citizen chose. `null` when they chose none. */
+            category: components["schemas"]["CategorySummary"] | null;
+            location: components["schemas"]["ReportPosition"];
+            /**
+             * Format: date-time
+             * @example 2026-11-02T09:58:31Z
+             */
+            reportedAt: string;
+            incident: components["schemas"]["ReportIncident"];
+        };
+        /** @description One page of the citizen's reports. */
+        ReportPageResponse: {
+            content: components["schemas"]["ReportResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        /** @description One report of an incident, for staff (ADR-0029): what its citizen sent, never who they are. */
+        IncidentReportEntryResponse: {
+            /**
+             * Format: uuid
+             * @example 0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b
+             */
+            id: string;
+            /** @example Street light off */
+            title: string;
+            /** @example The street light in front of number 12 has been off for three days. */
+            description: string;
+            /** @description The category the citizen chose. `null` when they chose none. */
+            category: components["schemas"]["CategorySummary"] | null;
+            location: components["schemas"]["ReportPosition"];
+            /**
+             * Format: date-time
+             * @example 2026-11-02T09:58:31Z
+             */
+            reportedAt: string;
+            /**
+             * Format: uuid
+             * @description The incident the report opened. Another incident than the one of the path when that incident was merged into it.
+             * @example 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
+             */
+            originIncidentId: string;
+        };
+        /** @description One page of the reports of an incident. */
+        IncidentReportEntryPageResponse: {
+            content: components["schemas"]["IncidentReportEntryResponse"][];
+            page: components["schemas"]["PageMetadata"];
         };
         /** @description Department that incidents can be assigned to. */
         DepartmentResponse: {
@@ -2565,6 +2872,8 @@ export interface components {
         IncidentId: string;
         /** @description Identifier of the user. */
         UserId: string;
+        /** @description Identifier of one of the citizen's reports. */
+        ReportId: string;
         /** @description Identifier of the attachment. */
         AttachmentId: string;
         /** @description A UUID the client creates once per report and sends again, unchanged, on every retry of that report, so a retry after a lost answer returns the incident already created instead of a second one (#289). It is kept with the incident for as long as the incident exists, and it is unique per reporter: another citizen who sends the same key gets their own incident. A value that is not a UUID in its canonical form (36 characters, with hyphens) returns `400`. */
@@ -3716,6 +4025,73 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    createIncidentMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description The merged incident, now `MERGED` with `mergedIntoId`, and its new `version`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listIncidentReports: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentReportEntryPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     listIncidentComments: {
         parameters: {
             query?: {
@@ -4183,6 +4559,205 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
+        };
+    };
+    listReports: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createReport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A UUID the client creates once per report and sends again, unchanged, on every retry of that report, so a retry after a lost answer returns the incident already created instead of a second one (#289). It is kept with the incident for as long as the incident exists, and it is unique per reporter: another citizen who sends the same key gets their own incident. A value that is not a UUID in its canonical form (36 characters, with hyphens) returns `400`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description The report was created, or it already existed with this `Idempotency-Key` and body. `Location` points to it and the body repeats it. */
+            201: {
+                headers: {
+                    /** @description URL of the report. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of one of the citizen's reports. */
+                reportId: components["parameters"]["ReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listReportStatusChanges: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                /** @description Identifier of one of the citizen's reports. */
+                reportId: components["parameters"]["ReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the timeline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusChangePageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listReportAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of one of the citizen's reports. */
+                reportId: components["parameters"]["ReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata of the photos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResponse"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createReportAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of one of the citizen's reports. */
+                reportId: components["parameters"]["ReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CreateAttachmentRequest"];
+            };
+        };
+        responses: {
+            /** @description This content was already attached. Nothing new was stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResponse"];
+                };
+            };
+            /** @description The photo was stored. `Location` points to its content. */
+            201: {
+                headers: {
+                    /** @description URL of the content of the new attachment. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["ContentTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
         };
     };
     getIncidentUrbanContext: {

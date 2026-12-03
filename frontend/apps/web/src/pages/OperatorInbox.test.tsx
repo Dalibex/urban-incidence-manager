@@ -73,6 +73,7 @@ const STREETLIGHT: Incident = {
     },
   },
   closedAt: null,
+  mergedIntoId: null,
   version: 2,
 };
 

@@ -12,7 +12,7 @@ import { ROLES } from './role';
 type Who = 'OPERATOR' | 'ASSIGNED_TECHNICIAN';
 
 // ADR-0020, "Transition table", written out again so a change in INCIDENT_TRANSITIONS that the ADR
-// does not have makes these tests fail: the 10 allowed pairs; the other 54 are forbidden.
+// does not have makes these tests fail: the 11 allowed pairs; the other 70 are forbidden.
 const ADR_0020: readonly (readonly [IncidentStatus, IncidentStatus, Who])[] = [
   ['REPORTED', 'REPORTED', 'OPERATOR'],
   ['REPORTED', 'VALIDATED', 'OPERATOR'],
@@ -24,6 +24,9 @@ const ADR_0020: readonly (readonly [IncidentStatus, IncidentStatus, Who])[] = [
   ['IN_PROGRESS', 'RESOLVED', 'ASSIGNED_TECHNICIAN'],
   ['RESOLVED', 'CLOSED', 'OPERATOR'],
   ['RESOLVED', 'REOPENED', 'OPERATOR'],
+  // ADR-0029: the merge, one action from two statuses.
+  ['REPORTED', 'MERGED', 'OPERATOR'],
+  ['VALIDATED', 'MERGED', 'OPERATOR'],
 ];
 
 function allowedBy(who: Who | undefined, actor: TransitionActor): boolean {
@@ -78,23 +81,25 @@ describe('availableTransitions', () => {
       'INFORMATION_REQUEST',
       'VALIDATION',
       'REJECTION',
+      'MERGE',
     ]);
     expect(availableTransitions('REPORTED', analyst)).toEqual([]);
   });
 
-  it('keeps REJECTED and CLOSED final', () => {
+  it('keeps REJECTED, CLOSED and MERGED final', () => {
     const administrator = { role: 'ADMINISTRATOR', isAssignedTechnician: false } as const;
 
     for (const to of INCIDENT_STATUSES) {
       expect(allows('REJECTED', to, administrator)).toBe(false);
       expect(allows('CLOSED', to, administrator)).toBe(false);
+      expect(allows('MERGED', to, administrator)).toBe(false);
     }
   });
 });
 
 describe('FINAL_STATUSES and OPEN_STATUSES', () => {
-  it('make REJECTED and CLOSED the only final states, as ADR-0020 says', () => {
-    expect(FINAL_STATUSES).toEqual(['REJECTED', 'CLOSED']);
+  it('make REJECTED, CLOSED and MERGED the only final states, as ADR-0020 says', () => {
+    expect(FINAL_STATUSES).toEqual(['REJECTED', 'CLOSED', 'MERGED']);
   });
 
   it('split every status into exactly one of the two groups', () => {

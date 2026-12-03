@@ -29,9 +29,10 @@ export const ACTIONS_TITLE = 'Actions';
  * The panel of each transition of ADR-0020, in the order the detail shows them. The detail shows
  * the panels of the transitions that `availableTransitions` (`@urbanpulse/domain`) allows, so a
  * change of the table there changes the panels here; a new transition does not compile until it
- * has its panel.
+ * has its panel. The merge (ADR-0029) has none yet: its panel, with the suggested incidents, comes
+ * with #338.
  */
-const TRANSITION_PANELS: Record<TransitionName, ComponentType<PanelProps>> = {
+const TRANSITION_PANELS: Record<Exclude<TransitionName, 'MERGE'>, ComponentType<PanelProps>> = {
   // The operator classifies the report and then decides on it (#189).
   VALIDATION: ValidatePanel,
   INFORMATION_REQUEST: RequestInformationPanel,
@@ -63,8 +64,8 @@ export function IncidentActions({ incident }: { incident: Incident }) {
   const callbacks: ActionCallbacks = { onSending: () => setDone(null), onDone: setDone };
   const classifies = role !== undefined && classifiesIn(incident.status, role);
   const transitions = role === undefined ? [] : availableTransitions(incident.status, actor(role));
-  const panelNames = (Object.keys(TRANSITION_PANELS) as TransitionName[]).filter((name) =>
-    transitions.some((transition) => transition.name === name),
+  const panelNames = (Object.keys(TRANSITION_PANELS) as (keyof typeof TRANSITION_PANELS)[]).filter(
+    (name) => transitions.some((transition) => transition.name === name),
   );
   const hasPanels = classifies || panelNames.length > 0;
 
@@ -117,7 +118,10 @@ function actor(role: Role): TransitionActor {
   return { role, isAssignedTechnician: role === 'TECHNICIAN' };
 }
 
-/** Operators classify in every status but the final ones, `REJECTED` and `CLOSED` (ADR-0020). */
+/**
+ * Operators classify in every status but the final ones, `REJECTED`, `CLOSED` and `MERGED`
+ * (ADR-0020).
+ */
 function classifiesIn(status: Incident['status'], role: Role): boolean {
   return OPERATOR_ROLES.includes(role) && OPEN_STATUSES.includes(status);
 }
