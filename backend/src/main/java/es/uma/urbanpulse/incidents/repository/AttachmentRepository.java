@@ -26,22 +26,27 @@ public interface AttachmentRepository extends JpaRepository<Attachment, Long> {
     /** The photos of an incident, oldest first; the id breaks ties, so the order is stable. */
     List<Attachment> findByIncidentIdOrderByUploadedAtAscIdAsc(Long incidentId);
 
-    /** The photos of an incident that this user uploaded, in the same order (#284). */
-    List<Attachment> findByIncidentIdAndUploaderPublicIdOrderByUploadedAtAscIdAsc(
-            Long incidentId, UUID uploaderPublicId);
+    /**
+     * The photos this user uploaded to the report that opened an incident, in the same order
+     * (#284). They follow the report when a merge moves it to another incident (ADR-0029), so the
+     * incident the report opened still finds them.
+     */
+    List<Attachment> findByReportOriginIncidentIdAndUploaderPublicIdOrderByUploadedAtAscIdAsc(
+            Long originIncidentId, UUID uploaderPublicId);
 
     /**
-     * The photos this user uploaded to any of these incidents, as {@code (incident id, attachment
-     * public id)} pairs: per incident, the oldest first with the id breaking ties, as in {@link
-     * #findByIncidentIdAndUploaderPublicIdOrderByUploadedAtAscIdAsc}. One query for a whole page
-     * (#279).
+     * The photos this user uploaded to the reports that opened any of these incidents, as {@code
+     * (incident id, attachment public id)} pairs: per incident, the oldest first with the id
+     * breaking ties, as in {@link
+     * #findByReportOriginIncidentIdAndUploaderPublicIdOrderByUploadedAtAscIdAsc}. One query for a
+     * whole page (#279).
      */
     @Query(
             """
             select new es.uma.urbanpulse.incidents.repository.AttachmentRepository$OwnPhoto(
-                a.incident.id, a.publicId)
+                a.report.originIncident.id, a.publicId)
             from Attachment a
-            where a.incident.id in :incidentIds and a.uploader.publicId = :uploaderId
+            where a.report.originIncident.id in :incidentIds and a.uploader.publicId = :uploaderId
             order by a.uploadedAt asc, a.id asc
             """)
     List<OwnPhoto> findPhotosOfIncidentsUploadedBy(

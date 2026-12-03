@@ -717,15 +717,21 @@ class IncidentReadApiIT {
 
     private UUID photo(UUID id, UUID incident, UUID uploader, Instant uploadedAt) {
         return jdbc.queryForObject(
-                "INSERT INTO attachment (public_id, incident_id, uploader_id,"
+                "INSERT INTO attachment (public_id, incident_id, report_id, uploader_id,"
                         + " file_name, file_type, file_size, storage_key, content_hash,"
                         + " uploaded_at) VALUES (?,"
                         + " (SELECT id FROM incident WHERE public_id = ?),"
+                        // A photo of the reporter belongs to the report that opened the incident.
+                        + " (SELECT r.id FROM report r JOIN incident i ON i.id = r.origin_incident_id"
+                        + " JOIN users u ON u.id = r.reporter_id"
+                        + " WHERE i.public_id = ? AND u.public_id = ?),"
                         + " (SELECT id FROM users WHERE public_id = ?), 'photo.jpg',"
                         + " 'image/jpeg', 4, ?, ?, ?) RETURNING public_id",
                 UUID.class,
                 id,
                 incident,
+                incident,
+                uploader,
                 uploader,
                 UUID.randomUUID().toString(),
                 (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", ""),

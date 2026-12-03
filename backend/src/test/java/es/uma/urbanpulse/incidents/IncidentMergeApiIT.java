@@ -192,6 +192,18 @@ class IncidentMergeApiIT {
         perform(get(API + "/reports/" + duplicate.report() + "/attachments"), citizen)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].id", contains(citizenPhoto.toString())));
+        // The installed app reads them by the incident the report opened, now MERGED, and its
+        // list of reports shows the first one (ADR-0029 keeps the old operations for a release).
+        perform(get(API + "/incidents/" + duplicate.incident() + "/attachments"), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", contains(citizenPhoto.toString())));
+        perform(get(API + "/incidents"), citizen)
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(
+                                "$.content[?(@.id == '%s')].thumbnailAttachmentId"
+                                        .formatted(duplicate.incident()),
+                                contains(citizenPhoto.toString())));
         perform(get(API + "/incidents/" + remains.incident() + "/attachments"), operator)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].id", contains(citizenPhoto.toString())));

@@ -94,8 +94,10 @@ public class EvidenceService {
         var incident = visibleIncident(incidentId, userId, role);
         var photos =
                 role == Role.CITIZEN
-                        ? attachments.findByIncidentIdAndUploaderPublicIdOrderByUploadedAtAscIdAsc(
-                                incident.getId(), userId)
+                        // By the report that opened it, whose photos a merge moves (ADR-0029).
+                        ? attachments
+                                .findByReportOriginIncidentIdAndUploaderPublicIdOrderByUploadedAtAscIdAsc(
+                                        incident.getId(), userId)
                         : attachments.findByIncidentIdOrderByUploadedAtAscIdAsc(incident.getId());
         return photos.stream().map(AttachmentResponse::of).toList();
     }
