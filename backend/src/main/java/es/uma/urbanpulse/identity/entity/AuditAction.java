@@ -30,6 +30,10 @@ public enum AuditAction {
     // The code step locked after too many consecutive wrong codes (#435).
     LOCK_MFA,
 
+    // An operator merged an incident into another one (ADR-0029, #336). Its two status changes
+    // are left out of the audit view (V32), so the merge is this one entry.
+    MERGE_INCIDENT,
+
     // Derived on read from the status changes and comments of the incidents (#355, view
     // audit_entry, migration V28); AuditService never writes them.
     CHANGE_INCIDENT_STATUS,

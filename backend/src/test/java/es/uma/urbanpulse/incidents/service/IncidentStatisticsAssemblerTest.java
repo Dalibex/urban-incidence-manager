@@ -37,7 +37,7 @@ class IncidentStatisticsAssemblerTest {
                 .containsExactly(IncidentStatus.values());
         assertThat(response.byStatus())
                 .extracting(StatusCount::count)
-                .containsExactly(0L, 2L, 0L, 0L, 0L, 0L, 0L, 3L);
+                .containsExactly(0L, 2L, 0L, 0L, 0L, 0L, 0L, 3L, 0L);
     }
 
     @Test

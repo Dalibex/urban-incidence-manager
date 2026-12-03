@@ -16,8 +16,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * Checks that the incidents a dataset writes straight into the database have the history the
  * application would have written: only transitions of the ADR-0020 table, made by who may make
- * them, consistent with the incident and its assignments. Shared by the development (#83) and demo
- * (#54) datasets, which insert their rows with SQL instead of going through {@code
+ * them, consistent with the incident and its assignments, and the merges of ADR-0029: the merged
+ * incident points to the one that remains, which got an internal entry without a change of status
+ * at the same instant, and owns the reports. Shared by the development (#83) and demo (#54)
+ * datasets, which insert their rows with SQL instead of going through {@code
  * Incident.changeStatus}.
  */
 final class DatasetHistories {
@@ -34,13 +36,21 @@ final class DatasetHistories {
             IncidentStatus next,
             Long actor,
             Role actorRole,
-            String reason) {}
+            String reason,
+            String action,
+            boolean visibleToCitizen) {
+
+        /** The entry a merge writes on the incident that remains: no transition (ADR-0029). */
+        boolean isReportsMerged() {
+            return "REPORTS_MERGED".equals(action);
+        }
+    }
 
     void assertEveryHistoryFollowsTheTransitionTable() {
         var incidents =
                 jdbc.queryForList(
                         "SELECT id, reporter_id, status, category_id, priority, reported_at,"
-                                + " updated_at, closed_at FROM incident");
+                                + " updated_at, closed_at, merged_into_id FROM incident");
         assertThat(incidents).isNotEmpty();
 
         for (var incident : incidents) {
@@ -58,6 +68,10 @@ final class DatasetHistories {
                 assertThat(entry.previous())
                         .as("%s entry %d", id, i)
                         .isEqualTo(history.get(i - 1).next());
+                if (entry.isReportsMerged()) {
+                    assertReportsMerged(id, entry);
+                    continue;
+                }
                 var transition = IncidentTransition.between(entry.previous(), entry.next());
                 assertThat(transition).as("%s entry %d", id, i).isPresent();
                 assertMayPerform(id, entry, transition.get());
@@ -79,7 +93,56 @@ final class DatasetHistories {
                 assertThat(incident.get("closed_at")).as("%s closed_at", id).isNull();
             }
             assertAssignmentsFollowTheHistory(id, history);
+            assertMergedIntoFollowsTheHistory(id, last, incident.get("merged_into_id"));
+            assertThat(count("SELECT count(*) FROM report WHERE origin_incident_id = ?", id))
+                    .as("%s report that opened it", id)
+                    .isOne();
         }
+    }
+
+    /** An internal entry, by an operator, with an incident merged into this one at its instant. */
+    private void assertReportsMerged(Long incident, Entry entry) {
+        assertThat(entry.next()).as("%s entry of a merge", incident).isEqualTo(entry.previous());
+        assertThat(entry.visibleToCitizen()).as("%s entry of a merge", incident).isFalse();
+        assertThat(entry.actorRole()).isIn(Role.MUNICIPAL_OPERATOR, Role.ADMINISTRATOR);
+        assertThat(
+                        count(
+                                "SELECT count(*) FROM incident m JOIN status_change s"
+                                        + " ON s.incident_id = m.id AND s.new_status = 'MERGED'"
+                                        + " WHERE m.merged_into_id = ? AND s.instant = ?",
+                                incident,
+                                Timestamp.from(entry.instant())))
+                .as("%s incident merged into it at %s", incident, entry.instant())
+                .isOne();
+    }
+
+    /**
+     * Only a merged incident points to another one, which keeps its reports; the incident that
+     * remains owns the reports of every incident merged into it, and only those besides its own.
+     */
+    private void assertMergedIntoFollowsTheHistory(Long incident, Entry last, Object mergedInto) {
+        if (last.next() != IncidentStatus.MERGED) {
+            assertThat(mergedInto).as("%s merged_into_id", incident).isNull();
+            assertThat(
+                            count(
+                                    "SELECT count(*) FROM report WHERE incident_id = ? AND"
+                                            + " origin_incident_id NOT IN (SELECT id FROM incident"
+                                            + " WHERE id = ? OR merged_into_id = ?)",
+                                    incident,
+                                    incident,
+                                    incident))
+                    .as("%s reports of incidents not merged into it", incident)
+                    .isZero();
+            return;
+        }
+        assertThat(mergedInto).as("%s merged_into_id", incident).isNotNull();
+        assertThat(count("SELECT count(*) FROM report WHERE incident_id = ?", incident))
+                .as("%s reports left on a merged incident", incident)
+                .isZero();
+    }
+
+    private int count(String sql, Object... args) {
+        return jdbc.queryForObject(sql, Integer.class, args);
     }
 
     /** The table says who may make the transition (ADR-0020, "Who"). */
@@ -109,6 +172,7 @@ final class DatasetHistories {
         var assignedAt =
                 history.stream()
                         .filter(entry -> entry.next() == IncidentStatus.ASSIGNED)
+                        .filter(entry -> !entry.isReportsMerged())
                         .map(Entry::instant)
                         .toList();
         var assignments =
@@ -127,7 +191,8 @@ final class DatasetHistories {
 
     private List<Entry> history(Long incident) {
         return jdbc.query(
-                "SELECT s.instant, s.previous_status, s.new_status, s.actor_id, u.role, s.reason"
+                "SELECT s.instant, s.previous_status, s.new_status, s.actor_id, u.role, s.reason,"
+                        + " s.associated_data ->> 'action' AS action, s.visible_to_citizen"
                         + " FROM status_change s JOIN users u ON u.id = s.actor_id"
                         + " WHERE s.incident_id = ? ORDER BY s.instant, s.id",
                 DatasetHistories::entry,
@@ -142,7 +207,9 @@ final class DatasetHistories {
                 IncidentStatus.valueOf(row.getString("new_status")),
                 row.getObject("actor_id", Long.class),
                 Role.valueOf(row.getString("role")),
-                row.getString("reason"));
+                row.getString("reason"),
+                row.getString("action"),
+                row.getBoolean("visible_to_citizen"));
     }
 
     private static Instant instant(Object timestamp) {
