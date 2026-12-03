@@ -51,6 +51,13 @@ describe('contrast of the color tokens', () => {
     expect(contrastRatio(colors.neutral, colors[page])).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
   });
 
+  it.each(pairs(['chartIncidents', 'chartUsers', 'chartSecurity'] as const, PAGES))(
+    'draws the mark %s of the audit chart with at least 3:1 on %s',
+    (color, page) => {
+      expect(contrastRatio(colors[color], colors[page])).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST);
+    },
+  );
+
   it('tells a mark without a value apart from one in the accent color', () => {
     // The two differ in lightness, not only in hue, so they stay apart under color blindness.
     expect(contrastRatio(colors.neutral, colors.primary)).toBeGreaterThanOrEqual(2);

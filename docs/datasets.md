@@ -19,7 +19,7 @@ with it, and the open data of Málaga the backend keeps up to date.
 - **[Demo Dataset](#-demo-dataset)**: the sample data of the demo, and how it is loaded.
 - **[Performance Dataset](#-performance-dataset)**: the large dataset for the measurements: what it generates and how to check it.
 - **[District and Neighbourhood Polygons](#-district-and-neighbourhood-polygons)**: the two files of the Málaga open data portal the backend keeps, with their source, licence, frequency and size.
-- **[Measurements](#-measurements)**: the query plans of the indexes, the load test of QA-1, the quality-attribute experiments, the metrics of the weather enrichment, the migration to numeric keys and the district lookup.
+- **[Measurements](#-measurements)**: the query plans of the indexes, the audit statistics, the load test of QA-1, the quality-attribute experiments, the metrics of the weather enrichment, the migration to numeric keys and the district lookup.
 
 ## 🎬 Demo Dataset
 
@@ -373,6 +373,31 @@ the listing, without the join:
 - Measured once each with the cache warm (`EXPLAIN (ANALYZE, BUFFERS)`), on PostgreSQL 18 with PostGIS
   3.6 in Docker on Windows, on commit `24799a3` plus this change, on 2026-11-30. The migrations and
   `R__perf_data.sql` ran with `psql` on an empty database, not through Flyway.
+
+#### Audit Statistics
+
+`GET /audit-statistics` (#358) runs five queries of `AuditStatisticsQueries` in one transaction, each
+over the entries of `audit_entry` that match the filters: the total, the days, the actors, the
+rejected and reopened incidents, and the time in each status. The last one reads, before its window
+(`LEAD`), only the status changes of the incidents that have a matching change, so a narrow filter
+never sorts the whole history. No index was added.
+
+| Filter | Entries | All five | Time in each status | Plan of the time in each status |
+| --- | --- | --- | --- | --- |
+| None | 717,049 | 4,079 ms | 2,694 ms | Sequential scans of the branches; the sort before the percentiles spills to disk (15 MB, `work_mem` 4 MB) |
+| 30 days of `from` and `to` (the default period of the web) | 66,019 | 983 ms | 518 ms | Bitmap scans of the instant indexes, then the window over the changes of the incidents found |
+| One day of `from` and `to` | 2,377 | 107 ms | 35 ms | The same, on a few thousand rows |
+| `incidentId` of one incident | 6 | 2.3 ms | 0.6 ms | Index scans, as in *Audit View* |
+| `action=ASSIGN_INCIDENT` | 79,859 | 1,274 ms | 1,038 ms | Only the assignment branch is read, but the window reads every change of 79,859 incidents |
+
+- With no period the dashboard takes about 4 seconds on this volume, four times the unfiltered page
+  of the list. The web opens it with the last 30 days, about 1 second here, and the perf dataset
+  is denser than the real use (66,019 entries in 30 days). A faster unfiltered dashboard needs
+  another design, such as a table of stays kept up to date, and only with an observed need.
+- Data and conditions: the same as *Audit View* (717,049 entries), loaded with `psql` in a
+  container of its own. Each query measured twice with `EXPLAIN (ANALYZE, BUFFERS)`, keeping the
+  second run (cache warm), on PostgreSQL 18 with PostGIS 3.6 in Docker on Windows, on commit
+  `be54603` plus this change, on 2026-12-02.
 
 #### Text Search
 

@@ -489,6 +489,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit-statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Aggregate the audit trail
+         * @description The figures of the audit dashboard (RF18, #358): how many entries match, how they spread by
+         *     day and by actor, how long the incidents stay in each status, and how many incidents were
+         *     rejected or reopened. It takes the same filters as `listAuditEntries`, without `page`,
+         *     `size` and `sort`, and counts the same entries: `total` equals the `totalElements` of
+         *     `listAuditEntries` for the same filters. The database computes every figure; it is not
+         *     paginated. `byActor` and `timeInStatus` have a fixed maximum; `byDay` is bounded by the
+         *     period the client sends (one item per day and action at most), so a client asks for a
+         *     period. The web asks for the last 30 days by default; when the person filtering sets only
+         *     a last day, it asks for the whole history up to that day, as the audit list shows it.
+         *
+         *     It holds only counts and durations, never free text: no reason, team or comment text.
+         *
+         *     An unknown parameter (`page`, `size` and `sort` included), one without a value, or a
+         *     repeated one other than `action` returns `400`, like `listAuditEntries`. Filters that match
+         *     nothing return `200` with `total` `0` and empty lists.
+         *
+         *     These data are live and are not cached.
+         *
+         *     Roles: `ADMINISTRATOR`, `AUDITOR`.
+         */
+        get: operations["getAuditStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/categories": {
         parameters: {
             query?: never;
@@ -1848,6 +1886,77 @@ export interface components {
             content: components["schemas"]["AuditEntryResponse"][];
             page: components["schemas"]["PageMetadata"];
         };
+        /** @description The aggregates of the audit dashboard for the entries that match the filters (`getAuditStatistics`). Only counts and durations, never free text. */
+        AuditStatisticsResponse: {
+            /**
+             * Format: int64
+             * @description Every entry that matches, with no cap: the `totalElements` of `listAuditEntries` for the same filters.
+             * @example 1250
+             */
+            total: number;
+            /** @description The entries per calendar day in Málaga (`Europe/Madrid`) and action, only the pairs with entries, by `day` and then by `action` in the order of `AuditAction`. A change at 00:30 in Málaga counts on its own day, although in UTC it is still the day before. The counts add up to `total`. At most one item per day of the period and action. */
+            byDay: components["schemas"]["AuditDayCount"][];
+            /** @description The 10 actors with the most entries, by `count` from most to fewest, then by `name` and then by `id`. The entries of the other actors are `total` minus the sum of these counts. */
+            byActor: components["schemas"]["AuditActorCount"][];
+            /** @description How long the incidents stay in each status. A stay is the time from one status change of an incident to its next one, read over the whole history of the incident, whatever the filters. A stay counts when the change that ends it matches the filters (a `CHANGE_INCIDENT_STATUS` or `ASSIGN_INCIDENT` entry), so the figures match the entries of the list. The current status of an incident is an open stay and does not count. A request for information keeps the status `REPORTED` and a reassignment keeps the status `ASSIGNED`, so neither ends nor starts a stay: an incident assigned on day 1, reassigned on day 3 and accepted on day 10 has one `ASSIGNED` stay of 9 days. Only the statuses with stays, in the order of `IncidentStatus`. */
+            timeInStatus: components["schemas"]["AuditStatusTime"][];
+            /**
+             * Format: int64
+             * @description The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REJECTED`.
+             * @example 12
+             */
+            rejectedIncidents: number;
+            /**
+             * Format: int64
+             * @description The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REOPENED`.
+             * @example 3
+             */
+            reopenedIncidents: number;
+        };
+        /** @description The entries of one action on one calendar day in Málaga. */
+        AuditDayCount: {
+            /**
+             * Format: date
+             * @description Calendar day in `Europe/Madrid`.
+             * @example 2026-11-02
+             */
+            day: string;
+            action: components["schemas"]["AuditAction"];
+            /**
+             * Format: int64
+             * @example 37
+             */
+            count: number;
+        };
+        /** @description The entries made by one actor. */
+        AuditActorCount: {
+            actor: components["schemas"]["AuditActor"];
+            /**
+             * Format: int64
+             * @example 214
+             */
+            count: number;
+        };
+        /** @description The closed stays in one status. Each duration is the one of a real stay, in whole seconds (rounded down): the shortest stay with at least half (`medianSeconds`) or 90 % (`p90Seconds`) of the stays at or below it. */
+        AuditStatusTime: {
+            status: components["schemas"]["IncidentStatus"];
+            /**
+             * Format: int64
+             * @description The closed stays counted.
+             * @example 96
+             */
+            stays: number;
+            /**
+             * Format: int64
+             * @example 86400
+             */
+            medianSeconds: number;
+            /**
+             * Format: int64
+             * @example 432000
+             */
+            p90Seconds: number;
+        };
         /**
          * @description Lifecycle status (ADR-0020). `IN_PROGRESS` is the "IN PROGRESS" status of the case study. `MERGED` is final: an operator merged the incident into another one, which keeps its reports (ADR-0029).
          * @example REPORTED
@@ -2959,6 +3068,16 @@ export interface components {
         DistrictFilter: string[];
         /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
         TextSearch: string;
+        /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
+        AuditFromFilter: string;
+        /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
+        AuditToFilter: string;
+        /** @description Only entries made by this user. */
+        AuditActorIdFilter: string;
+        /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
+        AuditActionFilter: components["schemas"]["AuditAction"][];
+        /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
+        AuditIncidentIdFilter: string;
         /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
         Page: number;
         /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
@@ -3593,15 +3712,15 @@ export interface operations {
                 /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
                 sort?: components["parameters"]["Sort"];
                 /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
-                from?: string;
+                from?: components["parameters"]["AuditFromFilter"];
                 /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
-                to?: string;
+                to?: components["parameters"]["AuditToFilter"];
                 /** @description Only entries made by this user. */
-                actorId?: string;
+                actorId?: components["parameters"]["AuditActorIdFilter"];
                 /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
-                action?: components["schemas"]["AuditAction"][];
+                action?: components["parameters"]["AuditActionFilter"];
                 /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
-                incidentId?: string;
+                incidentId?: components["parameters"]["AuditIncidentIdFilter"];
             };
             header?: never;
             path?: never;
@@ -3616,6 +3735,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEntryPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAuditStatistics: {
+        parameters: {
+            query?: {
+                /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
+                from?: components["parameters"]["AuditFromFilter"];
+                /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
+                to?: components["parameters"]["AuditToFilter"];
+                /** @description Only entries made by this user. */
+                actorId?: components["parameters"]["AuditActorIdFilter"];
+                /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
+                action?: components["parameters"]["AuditActionFilter"];
+                /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
+                incidentId?: components["parameters"]["AuditIncidentIdFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aggregates of the entries that match. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditStatisticsResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

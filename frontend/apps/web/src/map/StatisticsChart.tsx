@@ -1,5 +1,5 @@
-import { colors, fontFamilies, fontSizes, spacing } from '@urbanpulse/ui';
-import Plotly, { type Config, type Data, type Layout } from 'plotly.js-basic-dist-min';
+import { colors, spacing } from '@urbanpulse/ui';
+import Plotly, { type Data, type Layout } from 'plotly.js-basic-dist-min';
 import { useMemo, useState, type CSSProperties } from 'react';
 import createPlotlyComponent from 'react-plotly.js/factory';
 
@@ -13,6 +13,7 @@ import {
   type DashboardChart,
 } from './dashboard-data';
 import { ChartTable } from './ChartTable';
+import { COUNT_ROOM_PX, PLOT_CONFIG, PLOT_THEME } from './plot-theme';
 import styles from './Map.module.css';
 
 export interface StatisticsChartProps {
@@ -22,11 +23,6 @@ export interface StatisticsChartProps {
 // The basic bundle (bar, pie, scatter) instead of the whole library, which is several times
 // larger (#173).
 const Plot = createPlotlyComponent(Plotly);
-
-// The chart only reads: no zoom, pan or toolbar, which a few bars do not need. Not `responsive`:
-// that makes Plotly take the height of its container, which has none of its own, so the chart
-// collapsed to 0 px and the charts were drawn over each other. `useResizeHandler` follows the width.
-const CONFIG: Partial<Config> = { displayModeBar: false, displaylogo: false };
 
 /**
  * One chart of the dashboard: a horizontal bar per group, in the order of the API, with its count
@@ -68,7 +64,7 @@ export function StatisticsChart({ chart }: StatisticsChartProps) {
         <Plot
           data={data}
           layout={layout}
-          config={CONFIG}
+          config={PLOT_CONFIG}
           style={style}
           useResizeHandler
           onError={() => setDrawFailed(true)}
@@ -111,15 +107,7 @@ function toLayout({ bars }: DashboardChart): Partial<Layout> {
     margin: { t: CHART_MARGIN_PX, r: COUNT_ROOM_PX, b: CHART_MARGIN_PX, l: spacing.sm },
     // The gap between bars as a share of their band: a band is the bar and its gap.
     bargap: BAR_GAP_PX / BAR_BAND_PX,
-    font: { family: fontFamilies.web, size: fontSizes.small, color: colors.text },
-    separators: '.,',
-    hoverlabel: {
-      bgcolor: colors.text,
-      bordercolor: colors.text,
-      font: { family: fontFamilies.web, size: fontSizes.small, color: colors.background },
-    },
-    paper_bgcolor: colors.background,
-    plot_bgcolor: colors.background,
+    ...PLOT_THEME,
     showlegend: false,
     // The counts are written on the bars, so the axis only sets the scale; with no incidents it
     // still needs a range, or Plotly draws the bars of 0 in the middle.
@@ -139,9 +127,6 @@ function toLayout({ bars }: DashboardChart): Partial<Layout> {
     },
   };
 }
-
-/** Room at the end of the longest bar for its count, in pixels. */
-const COUNT_ROOM_PX = 56;
 
 function hasIcons({ bars }: DashboardChart): boolean {
   return bars.some((bar) => bar.icon);

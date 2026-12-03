@@ -5,6 +5,16 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PATHS } from '../routing/access';
 import { fakeApi, json, renderApp } from '../test-utils';
+import { STATISTICS } from './audit-statistics.fixtures';
+
+// Plotly needs SVG measurements jsdom lacks; the tables carry the figures.
+vi.mock('./AuditPlot', () => ({
+  DaysChart: () => null,
+  ActorsChart: () => null,
+  StatusTimeChart: () => null,
+}));
+
+const LIST_TABLE = { name: 'Audit entries, newest first' };
 
 // Acceptance tests of #64 for the screen side of T9 and T10 (#41). The API side of the cases is in
 // AuditLogApiIT.
@@ -39,6 +49,7 @@ const NO_NETWORK: Answer = () => {
 function auditApi(...answers: Answer[]) {
   const queries: URLSearchParams[] = [];
   const fetch = fakeApi({
+    'GET /audit-statistics': () => json(200, STATISTICS),
     'GET /audit-entries': (request) => {
       queries.push(new URL(request.url).searchParams);
       return (answers.length > 1 ? answers.shift()! : answers[0]!)();
@@ -64,14 +75,14 @@ describe('audit log, acceptance of #64', () => {
       });
 
       expect(await screen.findByText('No entries match these filters')).toBeDefined();
-      expect(screen.queryByRole('table')).toBeNull();
+      expect(screen.queryByRole('table', LIST_TABLE)).toBeNull();
       expect(queries[0]!.getAll('action')).toEqual(['ENABLE_USER']);
 
       // The bar has its own Clear filters; this is the one of the empty state, after it.
       const [, ofTheEmptyState] = screen.getAllByRole('button', { name: 'Clear filters' });
       await userEvent.click(ofTheEmptyState!);
 
-      expect(await screen.findByRole('table')).toBeDefined();
+      expect(await screen.findByRole('table', LIST_TABLE)).toBeDefined();
       expect(router.state.location.search).toBe('');
       expect(document.activeElement).toBe(accountCreated());
       const last = queries.at(-1)!;
@@ -101,7 +112,7 @@ describe('audit log, acceptance of #64', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Go to the first page' }));
 
-    expect(await screen.findByRole('table')).toBeDefined();
+    expect(await screen.findByRole('table', LIST_TABLE)).toBeDefined();
     expect(queries.at(-1)!.get('page')).toBe('0');
   });
 
@@ -117,7 +128,7 @@ describe('audit log, acceptance of #64', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByRole('table')).toBeDefined();
+    expect(await screen.findByRole('table', LIST_TABLE)).toBeDefined();
     expect(accountCreated().checked).toBe(true);
     expect(queries.every((query) => query.getAll('action').join() === 'CREATE_USER')).toBe(true);
   });
@@ -134,6 +145,43 @@ describe('audit log, acceptance of #64', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByRole('table')).toBeDefined();
+    expect(await screen.findByRole('table', LIST_TABLE)).toBeDefined();
   });
+
+  // The dashboard above the list: the administrator reads the figures of the same filters.
+  it('shows the administrator the overview figures above the list', async () => {
+    // Arrange
+    const { fetch } = auditApi(page([ENTRY]));
+
+    // Act
+    renderApp(PATHS.auditLog, { role: 'ADMINISTRATOR', fetch });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Overview' });
+    const total = (await screen.findByText('Filtered entries')).parentElement!;
+
+    // Assert
+    expect(total.textContent).toContain('21');
+    expect(screen.getByText('Rejected incidents').parentElement!.textContent).toContain('4');
+    expect(screen.getByText('Reopened incidents').parentElement!.textContent).toContain('2');
+    expect(
+      heading.compareDocumentPosition(screen.getByRole('table', LIST_TABLE)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  // The statistics are for the staff who may read the audit log: the others never ask for them.
+  it.each(['MUNICIPAL_OPERATOR', 'TECHNICIAN', 'ANALYST'] as const)(
+    'shows "No access" to the %s and asks for no statistics',
+    async (role) => {
+      // Arrange
+      const { fetch } = auditApi(page([ENTRY]));
+
+      // Act
+      renderApp(PATHS.auditLog, { role, fetch });
+      await screen.findByRole('heading', { level: 1, name: 'No access' });
+
+      // Assert
+      expect(screen.queryByRole('heading', { level: 2, name: 'Overview' })).toBeNull();
+      expect(fetch.mock.calls.filter(([request]) => request.url.includes('/audit-'))).toEqual([]);
+    },
+  );
 });
