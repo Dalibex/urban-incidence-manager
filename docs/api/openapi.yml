@@ -740,6 +740,10 @@ paths:
         leaves it, so that phone keeps getting the previous citizen's notifications until someone
         signs in on it. A token not registered for 60 days is deleted.
 
+        A citizen holds at most 5 tokens. Registering a 6th deletes the one the citizen registered
+        first; a token that moved from another user counts as registered now. Push notifications
+        go to at most those 5 phones.
+
         Unlike other operations, this one checks in the database that the session of the access
         token is still active (not signed out, revoked or expired), so an access token issued
         before every session of the user ended cannot bring back a deleted token (ADR-0031). If
@@ -776,8 +780,9 @@ paths:
       summary: Delete the phone's Expo push token
       description: |
         Deletes the token by its value, whoever holds it. The app calls it when the citizen signs
-        out on the phone or turns push off, and when a citizen signs in with push off, since the
-        phone's token may still belong to the previous citizen. The token travels in the body,
+        out on the phone or turns push off, and when a citizen with push off signs in or starts
+        the app, since the phone's token may still belong to the previous citizen: a deletion that
+        failed is so repeated at the next start. The token travels in the body,
         never in the path, so it stays out of access logs.
 
         It is idempotent: an unknown token also returns `204`.

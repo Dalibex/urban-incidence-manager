@@ -37,7 +37,10 @@ added for the citizen's notifications:
   retries. The channel is `EMAIL` or `PUSH`. V33 deletes the rows that existed, which came only
   from the datasets.
 - `push_token`: the Expo push tokens of the citizens' phones, unique by value, renewed at every
-  registration and deleted after 60 days without one.
+  registration and deleted after 60 days without one. A citizen holds at most 5: registering a
+  6th deletes their token with the oldest `created_at`. `created_at` is the first registration by
+  the current holder: a token that moves to another citizen starts again, so it is not the first
+  one deleted.
 - `push_delivery`: one message to one device, with the Expo ticket and its status (`ACCEPTED`,
   `DELIVERED` or `FAILED`).
 
