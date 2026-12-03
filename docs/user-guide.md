@@ -690,8 +690,8 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
   - *Changes per actor* is a bar per person for the 10 with the most entries, with the count at
     its end. *Other actors* adds the entries of the rest.
   - *Time in each status* shows, for each status, how long incidents stayed in it: the bar is the
-    median and the mark the 90th percentile (nine in ten stays were shorter). The time of an
-    incident in its current status does not count yet.
+    median and the mark the 90th percentile (nine in ten stays took this long or less). The time
+    of an incident in its current status does not count yet.
   - Each chart has a table with the same figures for a screen reader. If a chart cannot load or
     draw, its table shows in its place.
   - If no entry matches, the figures show 0 and a note says there is nothing to chart.

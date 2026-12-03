@@ -10,7 +10,10 @@ export type AuditEntryListQuery = NonNullable<
   operations['listAuditEntries']['parameters']['query']
 >;
 
-/** A page of the audit trail, newest first unless `sort` says otherwise. Administrators only. */
+/**
+ * A page of the audit trail, newest first unless `sort` says otherwise. Administrators and
+ * auditors.
+ */
 export function listAuditEntries(
   client: ApiClient,
   query: AuditEntryListQuery = {},

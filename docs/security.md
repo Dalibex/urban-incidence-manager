@@ -336,9 +336,10 @@ Rules for code that records an entry:
   repository has no `delete`, and a trigger (migration V8) rejects `UPDATE`, `DELETE` and
   `TRUNCATE` on the table. For the same reason an `AuditAction` constant is never renamed or removed.
 
-Administrators and auditors read the whole trail through `GET /audit-entries` and the *Audit log*
-screen (#41, #355). The auditor reads nothing else: every other operation answers it `403`, except
-those open to every signed-in user (see *Permission Matrix*).
+Administrators and auditors read the whole trail through `GET /audit-entries`, its aggregates
+through `GET /audit-statistics` (#358), and the *Audit log* screen (#41, #355). The auditor reads
+nothing else: every other operation answers it `403`, except those open to every signed-in user (see
+*Permission Matrix*).
 The listing shows each actor's and record's current name, read with the page, so the entries
 themselves never need to store a name.
 
