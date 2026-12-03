@@ -181,7 +181,8 @@ Do not define a new error body. If an error needs extra information, add an opti
 | `INVALID_CREDENTIALS` | 401 | `createSession`, `createPasswordChange` | Wrong email or password (the same for both, so emails are not revealed) |
 | `ACCOUNT_DISABLED` | 403 | `createSession`, `createPasswordChange`, `createMfaVerification` | Right credentials, disabled account |
 | `TOO_MANY_ATTEMPTS` | 429 | `createSession`, `createRegistration`, `createPasswordChange`, `createMfaVerification`, `listPlaces`, `getAttachmentContent`, `getAttachmentThumbnail` | Rate limited; see `Retry-After` |
-| `INVALID_REFRESH_TOKEN` | 401 | `refreshSession` | Unknown, expired, revoked or reused refresh token, or a staff session opened without the second factor: sign in again |
+| `INVALID_REFRESH_TOKEN` | 401 | `refreshSession` | Unknown, expired, revoked or reused refresh token, or a staff session opened without the second factor; also no token at all, or a body and the cookie together (ADR-0033): sign in again |
+| `FOREIGN_ORIGIN` | 403 | `refreshSession`, `deleteCurrentSession` | The request carries the refresh token cookie of the web app from another origin, or without `Origin`: nothing changed (ADR-0033) |
 | `INVALID_TRANSITION` | 409 | Lifecycle actions (Sprint 2) and `createIncidentMerge` | The transition is not allowed (ADR-0020); for a merge, also when the incident that would remain is `RESOLVED`, `REJECTED`, `CLOSED` or `MERGED` (ADR-0029) |
 | `CONCURRENT_MODIFICATION` | 409 | Lifecycle actions and `updateIncident` (Sprint 2), `createIncidentMerge` | The incident changed since the client read its `version`: reload it and decide again (ADR-0020); a merge checks `version` and `targetVersion` |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | `createSession` | Right credentials, but the password must change first |

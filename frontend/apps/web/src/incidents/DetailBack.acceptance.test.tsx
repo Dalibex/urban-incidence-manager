@@ -112,8 +112,9 @@ describe('going back from a detail with no origin (#433)', () => {
     );
   });
 
-  // The web session lives in memory, so a reload goes through the sign-in (#310), which returns to
-  // the address of the detail without the screen it was opened from.
+  // A reload loses the screen the detail was opened from: with the cookie of ADR-0033 it restores
+  // the session at that address (#310), and without it (plain HTTP) it goes through the sign-in,
+  // which returns there. Both read the filters last used.
   it('leads a reloaded detail back to the inbox with the filters last used on it', async () => {
     renderApp(`${PATHS.inbox}?priority=HIGH`, {
       role: 'MUNICIPAL_OPERATOR',

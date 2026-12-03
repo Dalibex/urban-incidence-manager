@@ -8,8 +8,15 @@ export default defineConfig({
   build: { license: { fileName: 'licenses.md' } },
   server: {
     // The page calls `/api/v1` on its own origin, so the browser needs no CORS. In production a
-    // reverse proxy plays this role.
-    proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:8080' },
+    // reverse proxy plays this role. The `Host` of the page goes on to the backend, as nginx does:
+    // the refresh and the sign-out with the cookie of ADR-0033 compare it with `Origin` (#310).
+    // The short form of a proxy (a plain URL) would rewrite it to the backend's.
+    proxy: {
+      '/api': {
+        target: process.env.API_PROXY_TARGET ?? 'http://localhost:8080',
+        changeOrigin: false,
+      },
+    },
   },
   test: {
     environment: 'jsdom',

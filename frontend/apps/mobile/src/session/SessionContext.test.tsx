@@ -53,7 +53,7 @@ describe('SessionProvider', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('forgets the cached incidents when the user signs out', async () => {
-    jest.mocked(signOut).mockResolvedValue(undefined);
+    jest.mocked(signOut).mockResolvedValue(true);
     const { queryClient, session } = await renderSession();
 
     await act(() => session().signOut());

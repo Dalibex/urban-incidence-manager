@@ -109,9 +109,13 @@ on the UrbanPulse website. The mobile app is for citizens.*
 
 **How long you stay signed in:**
 
-- **Website:** while the tab is open. The session is kept in memory only, so reloading the page,
-  opening a link in a new tab or closing the browser signs you out. This is on purpose: no other
-  script on the page can read a session that is not stored ([security guide](security.md)).
+- **Website:** in that browser, across reloads and tabs, until you sign out or the session ends
+  (14 days after the last sign-in or refresh, by default). Reloading the page or opening an
+  incident in a new tab (Ctrl+click) keeps you signed in on the same screen, without the password
+  or a code. The part of the session that renews it lives in a cookie no script of the page can
+  read ([security guide](security.md)). This needs HTTPS, or the website on `localhost`: opened as
+  `http://<an address>`, as in the demo on a local network, the session is kept in memory only, and
+  reloading the page, opening a new tab or closing the browser signs you out.
 - **Mobile app:** on that phone until you sign out from *Profile*; the session is kept in the
   phone's secure storage. If the app starts without a connection, or the server fails or takes
   more than 10 seconds to answer, it keeps the session and offers *Try again* instead of asking you
@@ -119,11 +123,14 @@ on the UrbanPulse website. The mobile app is for citizens.*
   read it.
 
 > [!NOTE]
-> **On the website, reloading the page signs you out.** Move between screens with the menu and
-> the links of the app instead.
+> **On the website opened as `http://<an address>`, reloading the page signs you out.** Move
+> between screens with the menu and the links of the app instead, or use HTTPS or `localhost`.
 
 *Sign out* (at the bottom of the side panel of the website, in *Profile* on the phone) ends the
-session on that device only; your other devices stay signed in.
+session on that device only; your other devices stay signed in. If the website cannot reach the
+server when you sign out, it finishes the sign-out the next time you open it in that browser, and
+asks you to sign in. If another person signs in on another tab of the same browser, your tabs ask
+you to sign in again instead of showing their account.
 
 **The menu of the website** is the dark panel on the left: the sections of your role, each with its
 icon, the section you are in shown in white (on an incident, the section you opened it from), and

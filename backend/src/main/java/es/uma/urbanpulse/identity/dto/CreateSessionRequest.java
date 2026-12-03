@@ -7,14 +7,20 @@ import jakarta.validation.constraints.Size;
 
 /**
  * Body of {@code createSession}. The byte limit also applies here: bcrypt refuses a longer password
- * with an exception, which would otherwise be a {@code 500}.
+ * with an exception, which would otherwise be a {@code 500}. {@code refreshTokenTransport} is
+ * optional: without it the refresh token comes in the body (ADR-0033).
  */
 public record CreateSessionRequest(
         @NotBlank @Email @Size(max = 254) String email,
-        @NotEmpty @MaxUtf8Bytes(PasswordRules.MAX_BYTES) String password) {
+        @NotEmpty @MaxUtf8Bytes(PasswordRules.MAX_BYTES) String password,
+        RefreshTokenTransport refreshTokenTransport) {
 
     @Override
     public String toString() {
-        return "CreateSessionRequest[email=" + email + ", password=***]";
+        return "CreateSessionRequest[email="
+                + email
+                + ", password=***, refreshTokenTransport="
+                + refreshTokenTransport
+                + "]";
     }
 }
