@@ -185,20 +185,26 @@ export function getCurrentUser(
 
 /**
  * Revokes the session on the server and always discards the tokens, even when the server cannot
- * be reached: the user asked to sign out, and the device must not keep a usable session. A refresh
+ * be reached: the user asked to sign out, and the device must not keep a usable session. Resolves
+ * to whether the server ended it: `true` once it answers `204`, or `401` because the session had
+ * already ended; `false` when it could not be reached or failed, so a web app that keeps its refresh
+ * token in the cookie of ADR-0033, which no script can delete, knows it must finish the sign-out at
+ * its next start. A refresh
  * still in flight when the tokens are discarded does not bring them back (#237); one that answers
  * before, while `DELETE` waits for it, gives the fresh token that revokes the session. A refresh
  * that sign-out could not use to revoke the session (it answers later, or the `DELETE` itself
  * fails) leaves that session alive on the server until its refresh token expires.
  */
-export async function signOut(client: ApiClient, tokenStore: TokenStore): Promise<void> {
+export async function signOut(client: ApiClient, tokenStore: TokenStore): Promise<boolean> {
   startSignOut(tokenStore);
   try {
-    await client.DELETE('/sessions/current');
+    const { response } = await client.DELETE('/sessions/current');
+    return response.ok || response.status === 401;
   } catch (error) {
     if (!isNetworkFailure(error)) {
       throw error;
     }
+    return false;
   } finally {
     // Before clearing, with no await in between, so no late refresh calls `save` after `clear`.
     finishSignOut(tokenStore);

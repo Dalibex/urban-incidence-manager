@@ -356,7 +356,7 @@ describe('T6: sign-out', () => {
     const tokens = memoryTokenStore(NEW_TOKENS);
     const client = createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch });
 
-    await expect(signOut(client, tokens.store)).resolves.toBeUndefined();
+    await expect(signOut(client, tokens.store)).resolves.toBe(false);
 
     expect(tokens.current()).toBeNull();
   });
@@ -819,8 +819,8 @@ describe('#238: signing out leaves no session behind', () => {
     const tokens = memoryTokenStore(NEW_TOKENS);
     const client = createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch });
 
-    await expect(signOut(client, tokens.store)).resolves.toBeUndefined();
-    await expect(signOut(client, tokens.store)).resolves.toBeUndefined();
+    await expect(signOut(client, tokens.store)).resolves.toBe(true);
+    await expect(signOut(client, tokens.store)).resolves.toBe(true);
 
     // The second sign-out has no token to send, and a 401 without a token starts no refresh.
     expect(api.calls('DELETE', '/sessions/current').map((r) => r.authorization)).toEqual([
@@ -1279,6 +1279,30 @@ describe('#310: the refresh token of the web app in a cookie (ADR-0033)', () => 
     expect(api.calls('GET', '/users/me')).toHaveLength(1);
     expect(tokens.current()).toBeNull();
     expect(onSessionExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it('says whether the server ended the session on sign-out', async () => {
+    const answers = [
+      () => new Response(null, { status: 204 }),
+      () => problem(401),
+      () => problem(503),
+      () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ];
+    const results = [];
+    for (const answer of answers) {
+      const api = fakeApi({
+        'DELETE /sessions/current': answer,
+        'POST /sessions/refresh': () => problem(401, 'INVALID_REFRESH_TOKEN'),
+      });
+      const tokens = memoryTokenStore(FRESH_COOKIE_TOKENS);
+      const client = createApiClient(BASE_URL, { tokenStore: tokens.store, fetch: api.fetch });
+      results.push(await signOut(client, tokens.store));
+      expect(tokens.current()).toBeNull();
+    }
+
+    expect(results).toEqual([true, true, false, false]);
   });
 
   it('restores the session of the cookie when the app starts', async () => {

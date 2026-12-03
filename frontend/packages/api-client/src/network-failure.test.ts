@@ -113,7 +113,7 @@ describe('network failures (#236)', () => {
       new ExpoFetchError('The Internet connection appears to be offline.'),
     );
 
-    await expect(signOut(client, store)).resolves.toBeUndefined();
+    await expect(signOut(client, store)).resolves.toBe(false);
 
     expect(store.current()).toBeNull();
   });
