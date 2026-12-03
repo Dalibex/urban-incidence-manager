@@ -4,6 +4,7 @@ import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { components } from '@urbanpulse/api-client';
 import { useQueryClient } from '@tanstack/react-query';
+import { FINAL_STATUSES, OPEN_STATUSES, type IncidentStatus } from '@urbanpulse/domain';
 import {
   borderWidths,
   colors,
@@ -17,7 +18,6 @@ import {
 } from '@urbanpulse/ui';
 import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   Platform,
@@ -28,7 +28,7 @@ import {
   View,
 } from 'react-native';
 
-import { Button, MIN_TOUCH_SIZE } from '../components/Button';
+import { MIN_TOUCH_SIZE } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
 import { FormMessage } from '../components/FormMessage';
 import { LoadFailure } from '../components/LoadFailure';
@@ -36,12 +36,12 @@ import { LoadingSkeleton, SkeletonBlock } from '../components/Skeleton';
 import { StatusBadge } from '../components/StatusBadge';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import {
-  incidentKeys,
+  reportKeys,
   refetchFailedPhotos,
   useAttachmentThumbnail,
   useMyReports,
-  type ReportGroup,
-} from '../incidents/incident-queries';
+  useReportAttachments,
+} from '../incidents/report-queries';
 import type { MainTabsParamList } from '../navigation/MainTabs';
 import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
 import { isUnreachable } from '../query-client';
@@ -52,7 +52,15 @@ type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabsParamList>
 >;
 
-type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
+type Report = components['schemas']['ReportResponse'];
+
+/** The two groups of *My reports*: closed are the final states of ADR-0020, open the rest. */
+type ReportGroup = 'open' | 'closed';
+
+const STATUSES: Record<ReportGroup, readonly IncidentStatus[]> = {
+  open: OPEN_STATUSES,
+  closed: FINAL_STATUSES,
+};
 
 /** Rows drawn while the first page loads: enough to fill the screen, never a count to read. */
 const SKELETON_ROWS = 5;
@@ -62,38 +70,33 @@ const GROUPS: readonly { group: ReportGroup; label: string }[] = [
   { group: 'closed', label: 'Closed' },
 ];
 
-/** The citizen's own reports (RF06), open or closed, newest first. */
+/**
+ * The citizen's own reports (RF06), open or closed by the status of the incident each one belongs
+ * to now (ADR-0029), newest first.
+ */
 export function MyReportsScreen({ navigation }: Props) {
   const [group, setGroup] = useState<ReportGroup>('open');
-  const reports = useMyReports(group);
+  const reports = useMyReports();
   const queryClient = useQueryClient();
   useRefreshOnFocus(reports.refetch);
   // Only a pull shows the refresh spinner; a background refetch must not cover the list.
   const [pulling, setPulling] = useState(false);
 
-  const incidents = useMemo(() => uniqueById(reports.data?.pages), [reports.data]);
+  const rows = useMemo(
+    () => (reports.data ?? []).filter((report) => STATUSES[group].includes(report.incident.status)),
+    [reports.data, group],
+  );
 
   async function refresh() {
     setPulling(true);
     try {
-      // Every incident query, so a detail opened next does not show an older status than the list.
+      // Every report query, so a detail opened next does not show an older status than the list.
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: incidentKeys.all }),
+        queryClient.invalidateQueries({ queryKey: reportKeys.all }),
         refetchFailedPhotos(queryClient),
       ]);
     } finally {
       setPulling(false);
-    }
-  }
-
-  // A failed page waits for "Try again": reaching the end again must not retry in a loop. While a
-  // refetch runs, `fetchNextPage` would cancel it in silence, losing the refreshed rows. Read in
-  // render, not in `loadMore`: React Query re-renders only for the properties a render read.
-  const canLoadMore = reports.hasNextPage && !reports.isFetching && !reports.isFetchNextPageError;
-
-  function loadMore() {
-    if (canLoadMore) {
-      void reports.fetchNextPage();
     }
   }
 
@@ -121,7 +124,7 @@ export function MyReportsScreen({ navigation }: Props) {
         <LoadingSkeleton what="your reports">
           <ReportRowsSkeleton />
         </LoadingSkeleton>
-      ) : reports.isError && incidents.length === 0 ? (
+      ) : reports.isLoadingError ? (
         <View style={screenStyles.screen}>
           <LoadFailure
             what="Your reports"
@@ -133,16 +136,16 @@ export function MyReportsScreen({ navigation }: Props) {
       ) : (
         <FlatList
           testID="my-reports-list"
-          data={incidents}
-          keyExtractor={(incident) => incident.id}
+          data={rows}
+          keyExtractor={(report) => report.id}
           renderItem={({ item }) => (
             <ReportRow
-              incident={item}
-              onPress={() => navigation.navigate('ReportDetail', { incidentId: item.id })}
+              report={item}
+              onPress={() => navigation.navigate('ReportDetail', { reportId: item.id })}
             />
           )}
           ItemSeparatorComponent={Separator}
-          contentContainerStyle={incidents.length === 0 ? styles.emptyContainer : undefined}
+          contentContainerStyle={rows.length === 0 ? styles.emptyContainer : undefined}
           ListHeaderComponent={
             reports.isRefetchError ? (
               <View style={styles.banner}>
@@ -168,17 +171,12 @@ export function MyReportsScreen({ navigation }: Props) {
             )
           }
           ListFooterComponent={
-            incidents.length === 0 ? undefined : (
-              <ListFooter
-                loading={reports.isFetchingNextPage}
-                failed={reports.isFetchNextPageError}
-                complete={!reports.hasNextPage}
-                onRetry={() => void reports.fetchNextPage()}
-              />
+            rows.length === 0 ? undefined : (
+              <View style={styles.footer}>
+                <Text style={screenStyles.note}>That&apos;s all.</Text>
+              </View>
             )
           }
-          onEndReached={loadMore}
-          onEndReachedThreshold={0.5}
           refreshControl={
             <RefreshControl
               refreshing={pulling}
@@ -193,24 +191,24 @@ export function MyReportsScreen({ navigation }: Props) {
   );
 }
 
-function ReportRow({ incident, onPress }: { incident: IncidentSummary; onPress: () => void }) {
-  const reportedAt = formatInstant(incident.reportedAt);
+/** One report: what the citizen sent and the status of the incident it belongs to now. */
+function ReportRow({ report, onPress }: { report: Report; onPress: () => void }) {
+  const reportedAt = formatInstant(report.reportedAt);
+  const { status } = report.incident;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${incident.title}, ${STATUS_LABELS[incident.status]}, reported ${reportedAt}`}
+      accessibilityLabel={`${report.title}, ${STATUS_LABELS[status]}, reported ${reportedAt}`}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
-      {typeof incident.thumbnailAttachmentId === 'string' && (
-        <Thumbnail attachmentId={incident.thumbnailAttachmentId} />
-      )}
+      <FirstPhoto reportId={report.id} />
       <View style={styles.rowContent}>
         <Text style={styles.rowTitle} numberOfLines={2}>
-          {incident.title}
+          {report.title}
         </Text>
         <View style={styles.rowMeta}>
-          <StatusBadge status={incident.status} />
+          <StatusBadge status={status} />
           <Text style={screenStyles.note}>{reportedAt}</Text>
         </View>
       </View>
@@ -220,6 +218,17 @@ function ReportRow({ incident, onPress }: { incident: IncidentSummary; onPress: 
       )}
     </Pressable>
   );
+}
+
+/**
+ * The thumbnail of the first photo of the report, when it has one. The report carries no photo, so
+ * each row reads the photos of its report, which the detail then reuses; only the rows on screen
+ * are drawn, so only they ask.
+ */
+function FirstPhoto({ reportId }: { reportId: string }) {
+  const photos = useReportAttachments(reportId);
+  const first = photos.data?.[0];
+  return first === undefined ? null : <Thumbnail attachmentId={first.id} />;
 }
 
 /**
@@ -262,38 +271,6 @@ function ReportRowsSkeleton() {
   ));
 }
 
-interface ListFooterProps {
-  loading: boolean;
-  failed: boolean;
-  complete: boolean;
-  onRetry: () => void;
-}
-
-/** What happens at the end of the list: the next page loading, failing, or nothing more. */
-function ListFooter({ loading, failed, complete, onRetry }: ListFooterProps) {
-  if (loading) {
-    return (
-      <View style={styles.footer}>
-        <ActivityIndicator accessibilityLabel="Loading more reports" color={colors.primary} />
-        <Text style={screenStyles.note}>Loading more…</Text>
-      </View>
-    );
-  }
-  if (failed) {
-    return (
-      <View style={styles.footer}>
-        <FormMessage message="More reports could not be loaded." />
-        <Button label="Try again" onPress={onRetry} variant="secondary" />
-      </View>
-    );
-  }
-  return complete ? (
-    <View style={styles.footer}>
-      <Text style={screenStyles.note}>That&apos;s all.</Text>
-    </View>
-  ) : null;
-}
-
 /** Says when the rows on screen were read, so a failed refresh does not pass them off as current. */
 function refetchFailedMessage(error: unknown, dataUpdatedAt: number): string {
   const when = formatInstant(new Date(dataUpdatedAt).toISOString());
@@ -304,25 +281,6 @@ function refetchFailedMessage(error: unknown, dataUpdatedAt: number): string {
 
 function Separator() {
   return <View style={styles.separator} />;
-}
-
-/**
- * The rows of every loaded page, once each. Pages are offsets, so a report created while the citizen
- * scrolls pushes the last row of a page onto the next one. The opposite case is a known limit: a
- * report that leaves the group between two pages pulls a row back, which the next page then skips
- * until the citizen refreshes.
- */
-function uniqueById(pages: readonly { content: IncidentSummary[] }[] | undefined) {
-  const seen = new Set<string>();
-  return (pages ?? [])
-    .flatMap((page) => page.content)
-    .filter((incident) => {
-      if (seen.has(incident.id)) {
-        return false;
-      }
-      seen.add(incident.id);
-      return true;
-    });
 }
 
 const styles = StyleSheet.create({

@@ -2,7 +2,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import type { components } from '@urbanpulse/api-client';
 import {
-  addressText,
   buildTimeline,
   CITY_COUNCIL,
   colors,
@@ -37,20 +36,20 @@ import { LoadFailure } from '../components/LoadFailure';
 import { LoadingSkeleton, SkeletonBlock } from '../components/Skeleton';
 import { StatusBadge } from '../components/StatusBadge';
 import {
-  incidentKeys,
+  reportKeys,
   refetchFailedPhotos,
   useAttachmentContent,
-  useIncidentDetail,
-  useIncidentAttachments,
-  useIncidentHistory,
-} from '../incidents/incident-queries';
+  useReport,
+  useReportAttachments,
+  useReportHistory,
+} from '../incidents/report-queries';
 import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
 import { isNotFound, isUnreachable } from '../query-client';
 import { screenStyles } from './styles';
 
 type Props = NativeStackScreenProps<MyReportsStackParamList, 'ReportDetail'>;
 
-type Incident = components['schemas']['IncidentResponse'];
+type Report = components['schemas']['ReportResponse'];
 type StatusChange = components['schemas']['StatusChangeResponse'];
 
 const NOT_FOUND_TITLE = 'This report was not found';
@@ -60,19 +59,23 @@ const SECTIONS = { details: 'Details', location: 'Location' } as const;
 
 /**
  * The fields every report has in each section, drawn while it loads: never a count to read.
- * Details: category, reported on and updated on. Location: the five of {@link IncidentData}.
+ * Details: category, reported on and updated on. Location: the two of {@link ReportData}.
  */
-const SKELETON_FIELDS: Record<keyof typeof SECTIONS, number> = { details: 3, location: 5 };
+const SKELETON_FIELDS: Record<keyof typeof SECTIONS, number> = { details: 3, location: 2 };
 
-/** One of the citizen's reports: its data, where it is and what has happened to it (RF06). */
-export function IncidentDetailScreen({ navigation, route }: Props) {
-  const { incidentId } = route.params;
-  const { incident, addressWaitEnded } = useIncidentDetail(incidentId);
-  const history = useIncidentHistory(incidentId);
-  const photos = useIncidentAttachments(incidentId);
+/**
+ * One of the citizen's reports: what they sent, and the status of the incident it belongs to now
+ * and what has happened to it (RF06, ADR-0029). After an operator merges it into another report of
+ * the same problem, it shows the status of that incident, and its timeline says it was joined.
+ */
+export function ReportDetailScreen({ navigation, route }: Props) {
+  const { reportId } = route.params;
+  const report = useReport(reportId);
+  const history = useReportHistory(reportId);
+  const photos = useReportAttachments(reportId);
   const queryClient = useQueryClient();
   const [pulling, setPulling] = useState(false);
-  const notFound = isNotFound(incident.error);
+  const notFound = isNotFound(report.error);
 
   // `EmptyState` is no live region, so the screen says what the empty state shows.
   useEffect(() => {
@@ -86,7 +89,7 @@ export function IncidentDetailScreen({ navigation, route }: Props) {
     try {
       // The list too, so going back does not show an older status than this detail.
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: incidentKeys.all }),
+        queryClient.invalidateQueries({ queryKey: reportKeys.all }),
         refetchFailedPhotos(queryClient),
       ]);
     } finally {
@@ -94,22 +97,22 @@ export function IncidentDetailScreen({ navigation, route }: Props) {
     }
   }
 
-  if (incident.isPending) {
+  if (report.isPending) {
     return (
       <View style={[screenStyles.flex, styles.skeletonScreen]}>
         <LoadingSkeleton what="the report">
-          <IncidentDataSkeleton />
+          <ReportDataSkeleton />
         </LoadingSkeleton>
       </View>
     );
   }
   // A failed refresh keeps the report on screen with a notice; only a 404 hides what was loaded.
-  if (incident.isLoadingError || notFound) {
+  if (report.isLoadingError || notFound) {
     return (
       // `EmptyState` brings its own padding.
       <View style={notFound ? screenStyles.flex : screenStyles.screen}>
         {notFound ? (
-          // The API answers 404 for someone else's incident too, so the text cannot say which.
+          // The API answers 404 for someone else's report too, so the text cannot say which.
           <EmptyState
             title={NOT_FOUND_TITLE}
             description="It may have been removed, or it is not one of yours."
@@ -120,16 +123,16 @@ export function IncidentDetailScreen({ navigation, route }: Props) {
         ) : (
           <LoadFailure
             what="The report"
-            error={incident.error}
-            retrying={incident.isFetching}
-            onRetry={() => void incident.refetch()}
+            error={report.error}
+            retrying={report.isFetching}
+            onRetry={() => void report.refetch()}
           />
         )}
       </View>
     );
   }
 
-  const failedRefetches = [incident, history, photos].filter((query) => query.isRefetchError);
+  const failedRefetches = [report, history, photos].filter((query) => query.isRefetchError);
 
   return (
     <ScrollView
@@ -148,13 +151,13 @@ export function IncidentDetailScreen({ navigation, route }: Props) {
       {failedRefetches.length > 0 && (
         <FormMessage message={refetchFailedMessage(failedRefetches)} />
       )}
-      <IncidentData incident={incident.data} addressWaitEnded={addressWaitEnded} />
-      {/* The API lets the reporter add photos only while the report waits for review (#44). */}
-      {incident.data.status === 'REPORTED' && (
+      <ReportData report={report.data} />
+      {/* The API lets the reporter add photos only while its incident waits for review (#44). */}
+      {report.data.incident.status === 'REPORTED' && (
         <Button
           label="Add photos"
           variant="secondary"
-          onPress={() => navigation.navigate('AddPhotos', { incidentId })}
+          onPress={() => navigation.navigate('AddPhotos', { reportId })}
         />
       )}
       <Photos photos={photos} />
@@ -185,7 +188,7 @@ type Attachment = components['schemas']['AttachmentResponse'];
  * leaves the rest of the report on screen. Each photo loads on its own, so one that fails leaves
  * the others.
  */
-function Photos({ photos }: { photos: ReturnType<typeof useIncidentAttachments> }) {
+function Photos({ photos }: { photos: ReturnType<typeof useReportAttachments> }) {
   // Nothing while the list loads: a header that vanishes for a report without photos moves the
   // rest of the screen.
   if (photos.isPending) {
@@ -270,50 +273,31 @@ function Photo({
   );
 }
 
-/** A `PENDING` address the screen no longer reads on its own (#436). */
-const ADDRESS_NOT_ARRIVED = 'The address has not arrived yet. Pull down to check again.';
-
-function IncidentData({
-  incident,
-  addressWaitEnded,
-}: {
-  incident: Incident;
-  addressWaitEnded: boolean;
-}) {
-  const { location } = incident;
+/**
+ * What the citizen sent, with the status, category and dates of the incident it belongs to now.
+ * The report never carries that incident's title, description or address, which may be another
+ * citizen's (ADR-0029), so the position is the one the citizen sent.
+ */
+function ReportData({ report }: { report: Report }) {
+  const { incident, location } = report;
   return (
     <>
       <View style={styles.heading}>
         <Text style={screenStyles.title} accessibilityRole="header">
-          {incident.title}
+          {report.title}
         </Text>
         <StatusBadge status={incident.status} />
       </View>
-      <Text style={screenStyles.body}>{incident.description}</Text>
+      <Text style={screenStyles.body}>{report.description}</Text>
       <Section title={SECTIONS.details}>
         <Field label="Category" value={incident.category?.name ?? 'Not set yet'} />
-        <Field label="Reported on" value={formatInstant(incident.reportedAt)} />
+        <Field label="Reported on" value={formatInstant(report.reportedAt)} />
         <Field label="Updated on" value={formatInstant(incident.updatedAt)} />
         {incident.closedAt !== null && (
           <Field label="Closed on" value={formatInstant(incident.closedAt)} />
         )}
       </Section>
       <Section title={SECTIONS.location}>
-        <Field
-          label="Address"
-          value={
-            location.addressStatus === 'PENDING' && addressWaitEnded
-              ? ADDRESS_NOT_ARRIVED
-              : addressText(location.address, location.addressStatus).text
-          }
-          source={location.addressSource?.attribution}
-        />
-        <Field label="Neighbourhood" value={location.neighborhood ?? NOT_AVAILABLE} />
-        <Field
-          label="District"
-          value={location.district ?? NOT_AVAILABLE}
-          source={location.districtSource?.attribution}
-        />
         <Field
           label="Coordinates (latitude, longitude)"
           value={`${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`}
@@ -330,10 +314,10 @@ function IncidentData({
 }
 
 /**
- * The title, the status, the description and the two sections of {@link IncidentData}, each field
+ * The title, the status, the description and the two sections of {@link ReportData}, each field
  * as its label above its value, so the sections do not grow when the report arrives.
  */
-function IncidentDataSkeleton() {
+function ReportDataSkeleton() {
   return (
     <View style={styles.skeleton}>
       <View style={styles.heading}>
@@ -453,18 +437,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/**
- * @param source the attribution the licence of the value asks for, shown under it, such as the
- *   one of the address (#375)
- */
-function Field({ label, value, source }: { label: string; value: string; source?: string }) {
-  const announced = source ? `${label}: ${value}. ${source}` : `${label}: ${value}`;
+function Field({ label, value }: { label: string; value: string }) {
   return (
     // One element for screen readers, so the label and its value are read together.
-    <View style={styles.field} accessible accessibilityLabel={announced}>
+    <View style={styles.field} accessible accessibilityLabel={`${label}: ${value}`}>
       <Text style={screenStyles.note}>{label}</Text>
       <Text style={screenStyles.body}>{value}</Text>
-      {source && <Text style={screenStyles.note}>{source}</Text>}
     </View>
   );
 }

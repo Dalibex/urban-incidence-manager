@@ -1,11 +1,11 @@
 import {
   getAttachmentContent,
   getAttachmentThumbnail,
-  listIncidents,
+  listReportAttachments,
+  listReports,
   type components,
-  type IncidentListQuery,
+  type ReportListQuery,
 } from '@urbanpulse/api-client';
-import { FINAL_STATUSES, OPEN_STATUSES } from '@urbanpulse/domain';
 import { formatInstant, SKELETON_DELAY_MS } from '@urbanpulse/ui';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
@@ -14,9 +14,12 @@ import { failed, ok, renderWithQueries } from '../test-utils';
 import { MyReportsScreen } from './MyReportsScreen';
 
 jest.mock('@urbanpulse/api-client', () => ({
+  // The real reading of the pages, over the mocked calls.
+  readPages: jest.requireActual('@urbanpulse/api-client').readPages,
   getAttachmentContent: jest.fn(),
   getAttachmentThumbnail: jest.fn(),
-  listIncidents: jest.fn(),
+  listReportAttachments: jest.fn(),
+  listReports: jest.fn(),
 }));
 // A Blob cannot be read here; what the conversion does is tested in its own file.
 jest.mock('../attachments/blob-uri', () => ({
@@ -28,45 +31,63 @@ jest.mock('@react-navigation/native', () => ({ useFocusEffect: jest.fn() }));
 // The iOS chevron would load its font, which Jest cannot.
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null, Ionicons: () => null }));
 
-type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
+type Report = components['schemas']['ReportResponse'];
+type Attachment = components['schemas']['AttachmentResponse'];
 type Navigation = ComponentProps<typeof MyReportsScreen>['navigation'];
 
-const mockedListIncidents = jest.mocked(listIncidents);
+const mockedListReports = jest.mocked(listReports);
+const mockedListAttachments = jest.mocked(listReportAttachments);
 const mockedGetContent = jest.mocked(getAttachmentContent);
 const mockedGetThumbnail = jest.mocked(getAttachmentThumbnail);
 
-function summary(
-  id: string,
-  title: string,
-  status: IncidentSummary['status'],
-  thumbnailAttachmentId: string | null = null,
-): IncidentSummary {
+function report(id: string, title: string, status: Report['incident']['status']): Report {
   return {
-    thumbnailAttachmentId,
     id,
     title,
-    status,
+    description: 'What the citizen wrote.',
     category: null,
+    location: { latitude: 36.7213, longitude: -4.4214, accuracy: 12.5 },
     reportedAt: '2026-11-02T09:58:31Z',
-    updatedAt: '2026-11-02T09:58:31Z',
+    incident: {
+      status,
+      category: null,
+      reportedAt: '2026-11-02T09:58:31Z',
+      updatedAt: '2026-11-02T09:58:31Z',
+      closedAt: null,
+    },
+  };
+}
+
+function photo(id: string): Attachment {
+  return {
+    id,
+    fileName: `${id}.jpg`,
+    contentType: 'image/jpeg',
+    size: 1000,
+    uploadedAt: '2026-11-02T10:00:12Z',
   };
 }
 
 /** The API's answer: `pages` of reports, served by the requested page number. */
-function serve(pages: IncidentSummary[][]) {
-  mockedListIncidents.mockImplementation(async (_api, query: IncidentListQuery = {}) => {
+function serve(pages: Report[][]) {
+  mockedListReports.mockImplementation(async (_api, query: ReportListQuery = {}) => {
     const number = query.page ?? 0;
     const content = pages[number] ?? [];
     return ok({
       content,
       page: {
         number,
-        size: 20,
+        size: 100,
         totalElements: pages.flat().length,
         totalPages: pages.length,
       },
     });
   });
+}
+
+/** The photos of each report, by its id; a report not listed has none. */
+function photosOf(photos: Record<string, Attachment[]>) {
+  mockedListAttachments.mockImplementation(async (_api, reportId) => ok(photos[reportId] ?? []));
 }
 
 async function renderScreen() {
@@ -86,47 +107,35 @@ function pending<T>(): Promise<T> {
 }
 
 beforeEach(() => {
-  mockedListIncidents.mockReset();
+  mockedListReports.mockReset();
+  photosOf({});
   mockedGetContent.mockReset().mockResolvedValue(ok(new Blob(['x'])));
   mockedGetThumbnail.mockReset().mockResolvedValue(ok(new Blob(['x'])));
 });
 
 describe('MyReportsScreen', () => {
-  it('shows the open reports page by page and says when there are no more (#68 T3)', async () => {
+  it('reads every page of reports and shows the open ones (#68 T3)', async () => {
     serve([
-      [summary('a', 'Street light off', 'REPORTED'), summary('b', 'Pothole', 'IN_PROGRESS')],
-      [summary('c', 'Broken bench', 'RESOLVED')],
+      [report('a', 'Street light off', 'REPORTED'), report('b', 'Pothole', 'IN_PROGRESS')],
+      [report('c', 'Broken bench', 'RESOLVED'), report('z', 'Graffiti cleaned', 'CLOSED')],
     ]);
     await renderScreen();
 
-    expect(await screen.findByText('Street light off')).toBeOnTheScreen();
-    expect(screen.getByText('Pothole')).toBeOnTheScreen();
-    expect(mockedListIncidents).toHaveBeenLastCalledWith(expect.anything(), {
-      page: 0,
-      size: 20,
-      status: [...OPEN_STATUSES],
-    });
-    expect(screen.queryByText("That's all.")).not.toBeOnTheScreen();
-
-    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
-
     expect(await screen.findByText('Broken bench')).toBeOnTheScreen();
-    expect(mockedListIncidents).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.objectContaining({ page: 1 }),
-    );
+    expect(screen.getByText('Street light off')).toBeOnTheScreen();
+    expect(screen.getByText('Pothole')).toBeOnTheScreen();
+    expect(screen.queryByText('Graffiti cleaned')).not.toBeOnTheScreen();
+    expect(mockedListReports.mock.calls.map(([, query]) => query)).toEqual([
+      { page: 0, size: 100 },
+      { page: 1, size: 100 },
+    ]);
     expect(screen.getByText("That's all.")).toBeOnTheScreen();
   });
 
-  it('switches to the closed reports (#68 T3)', async () => {
-    mockedListIncidents.mockImplementation(async (_api, query: IncidentListQuery = {}) =>
-      ok({
-        content: query.status?.includes('CLOSED')
-          ? [summary('z', 'Graffiti cleaned', 'CLOSED')]
-          : [summary('a', 'Street light off', 'REPORTED')],
-        page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
-      }),
-    );
+  it('switches to the closed reports without asking the API again (#68 T3)', async () => {
+    serve([
+      [report('a', 'Street light off', 'REPORTED'), report('z', 'Graffiti cleaned', 'CLOSED')],
+    ]);
     await renderScreen();
     expect(await screen.findByText('Street light off')).toBeOnTheScreen();
 
@@ -134,20 +143,28 @@ describe('MyReportsScreen', () => {
 
     expect(await screen.findByText('Graffiti cleaned')).toBeOnTheScreen();
     expect(screen.queryByText('Street light off')).not.toBeOnTheScreen();
-    expect(mockedListIncidents).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.objectContaining({ status: [...FINAL_STATUSES] }),
-    );
+    expect(mockedListReports).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('tab', { name: 'Closed' })).toBeSelected();
   });
 
+  // #339: a report joined to another one follows the incident it belongs to now.
+  it('shows a joined report with the status of the incident it belongs to now', async () => {
+    serve([[report('a', 'Street light off', 'ASSIGNED')]]);
+    await renderScreen();
+
+    expect(
+      await screen.findByRole('button', { name: /^Street light off, Assigned/ }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Merged')).not.toBeOnTheScreen();
+  });
+
   it('opens the detail of the pressed report', async () => {
-    serve([[summary('a', 'Street light off', 'REPORTED')]]);
+    serve([[report('a', 'Street light off', 'REPORTED')]]);
     const { navigation } = await renderScreen();
 
     await fireEvent.press(await screen.findByRole('button', { name: /^Street light off/ }));
 
-    expect(navigation.navigate).toHaveBeenCalledWith('ReportDetail', { incidentId: 'a' });
+    expect(navigation.navigate).toHaveBeenCalledWith('ReportDetail', { reportId: 'a' });
   });
 
   it('says so when there are no reports and offers to report one (#68 T1)', async () => {
@@ -175,7 +192,7 @@ describe('MyReportsScreen', () => {
   it('draws the rows while the first page loads, below the groups', async () => {
     jest.useFakeTimers();
     try {
-      mockedListIncidents.mockReturnValue(pending());
+      mockedListReports.mockReturnValue(pending());
       await renderScreen();
 
       expect(screen.getByRole('progressbar', { name: 'Loading your reports' })).toBeOnTheScreen();
@@ -190,76 +207,30 @@ describe('MyReportsScreen', () => {
   });
 
   it('explains a failure and loads the reports on "Try again" (#68 T1)', async () => {
-    mockedListIncidents.mockResolvedValue(failed({ kind: 'network' }));
+    mockedListReports.mockResolvedValue(failed({ kind: 'network' }));
     await renderScreen();
 
     expect(await screen.findByText(/UrbanPulse cannot be reached/)).toBeOnTheScreen();
 
-    serve([[summary('a', 'Street light off', 'REPORTED')]]);
+    serve([[report('a', 'Street light off', 'REPORTED')]]);
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Street light off')).toBeOnTheScreen();
   });
 
-  it('shows each report once when a new one shifts the pages', async () => {
-    serve([
-      [summary('a', 'Street light off', 'REPORTED'), summary('b', 'Pothole', 'REPORTED')],
-      [summary('b', 'Pothole', 'REPORTED'), summary('c', 'Broken bench', 'REPORTED')],
-    ]);
-    await renderScreen();
-    await screen.findByText('Pothole');
-
-    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
-
-    expect(await screen.findByText('Broken bench')).toBeOnTheScreen();
-    expect(screen.getAllByText('Pothole')).toHaveLength(1);
-  });
-
-  it('waits for "Try again" after a page fails, instead of retrying at every scroll', async () => {
-    const pages = [
-      [summary('a', 'Street light off', 'REPORTED')],
-      [summary('c', 'Broken bench', 'REPORTED')],
-    ];
-    serve(pages);
-    await renderScreen();
-    await screen.findByText('Street light off');
-    mockedListIncidents.mockResolvedValue(failed({ kind: 'network' }));
-
-    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
-    expect(await screen.findByText('More reports could not be loaded.')).toBeOnTheScreen();
-    const callsAfterFailure = mockedListIncidents.mock.calls.length;
-    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
-    expect(mockedListIncidents).toHaveBeenCalledTimes(callsAfterFailure);
-
-    serve(pages);
-    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
-
-    expect(await screen.findByText('Broken bench')).toBeOnTheScreen();
-  });
-
-  it('does not ask for the next page while the list is refreshing', async () => {
-    serve([
-      [summary('a', 'Street light off', 'REPORTED')],
-      [summary('c', 'Broken bench', 'REPORTED')],
-    ]);
-    const { queryClient } = await renderScreen();
-    await screen.findByText('Street light off');
-    mockedListIncidents.mockReset().mockImplementation(pending);
-
-    // React Query tells the screen in timeouts of its own; the list reaches its end after that.
-    await act(async () => {
-      void queryClient.invalidateQueries();
-      await waitFor(() => expect(queryClient.isFetching()).toBe(1));
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
-
-    // Only the refetch of page 0: asking for page 1 now would cancel it in silence.
-    expect(mockedListIncidents).toHaveBeenCalledTimes(1);
-    expect(mockedListIncidents).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ page: 0 }),
+  it('shows no reports, rather than some, when a later page fails', async () => {
+    mockedListReports.mockImplementation(async (_api, query: ReportListQuery = {}) =>
+      (query.page ?? 0) === 0
+        ? ok({
+            content: [report('a', 'Street light off', 'REPORTED')],
+            page: { number: 0, size: 100, totalElements: 101, totalPages: 2 },
+          })
+        : failed({ kind: 'network' }),
     );
+    await renderScreen();
+
+    expect(await screen.findByText(/UrbanPulse cannot be reached/)).toBeOnTheScreen();
+    expect(screen.queryByText('Street light off')).not.toBeOnTheScreen();
   });
 
   describe('when a refresh fails with the reports on screen', () => {
@@ -280,12 +251,12 @@ describe('MyReportsScreen', () => {
       ],
     ])('keeps the rows and says when they were loaded if %s', async (_case, failure, start) => {
       jest.spyOn(Date, 'now').mockReturnValue(LOADED_AT);
-      serve([[summary('a', 'Street light off', 'REPORTED')]]);
+      serve([[report('a', 'Street light off', 'REPORTED')]]);
       const { queryClient } = await renderScreen();
       await screen.findByText('Street light off');
       // The refresh happens a day later: the notice must give the time of the rows, not now.
       jest.spyOn(Date, 'now').mockReturnValue(LOADED_AT + 24 * 60 * 60 * 1000);
-      mockedListIncidents.mockResolvedValue(failure);
+      mockedListReports.mockResolvedValue(failure);
 
       await queryClient.invalidateQueries();
 
@@ -295,16 +266,15 @@ describe('MyReportsScreen', () => {
     });
   });
 
-  // #279, T4: the app uses the id the API gives and never lists the attachments of a row.
-  // #425, T2: the row asks for the small version, never the whole photo.
-  it('shows the thumbnail of a report that has one, and loads only its small version (#279 T4, #425 T2)', async () => {
-    serve([
-      [summary('a', 'Street light off', 'REPORTED', 'p1'), summary('b', 'Pothole', 'REPORTED')],
-    ]);
+  // #279, T4 and #425, T2: the row shows the first photo of the report in its small version.
+  it('shows the first photo of a report that has one, and loads only its small version (#279 T4, #425 T2)', async () => {
+    serve([[report('a', 'Street light off', 'REPORTED'), report('b', 'Pothole', 'REPORTED')]]);
+    photosOf({ a: [photo('p1'), photo('p2')] });
     await renderScreen();
 
     expect(await screen.findByTestId('report-thumbnail')).toBeOnTheScreen();
     expect(screen.getAllByTestId('report-thumbnail')).toHaveLength(1);
+    expect(mockedListAttachments).toHaveBeenCalledWith(expect.anything(), 'a');
     expect(mockedGetThumbnail).toHaveBeenCalledTimes(1);
     expect(mockedGetThumbnail).toHaveBeenCalledWith(expect.anything(), 'p1');
     expect(mockedGetContent).not.toHaveBeenCalled();
@@ -312,10 +282,11 @@ describe('MyReportsScreen', () => {
 
   // #279, T3
   it('shows no thumbnail and requests no photo for reports without one (#279 T3)', async () => {
-    serve([[summary('a', 'Street light off', 'REPORTED')]]);
+    serve([[report('a', 'Street light off', 'REPORTED')]]);
     await renderScreen();
 
     expect(await screen.findByText('Street light off')).toBeOnTheScreen();
+    await waitFor(() => expect(mockedListAttachments).toHaveBeenCalled());
     expect(screen.queryByTestId('report-thumbnail')).not.toBeOnTheScreen();
     expect(mockedGetThumbnail).not.toHaveBeenCalled();
     expect(mockedGetContent).not.toHaveBeenCalled();
@@ -328,7 +299,8 @@ describe('MyReportsScreen', () => {
   ])(
     'keeps the row intact, without a message, when its thumbnail fails with %s (#279 T13, #425 T19)',
     async (_case, failure) => {
-      serve([[summary('a', 'Street light off', 'REPORTED', 'p1')]]);
+      serve([[report('a', 'Street light off', 'REPORTED')]]);
+      photosOf({ a: [photo('p1')] });
       mockedGetThumbnail.mockResolvedValue(failure);
       await renderScreen();
 
@@ -342,7 +314,8 @@ describe('MyReportsScreen', () => {
   );
 
   it('loads a thumbnail that failed when the citizen pulls to refresh', async () => {
-    serve([[summary('a', 'Street light off', 'REPORTED', 'p1')]]);
+    serve([[report('a', 'Street light off', 'REPORTED')]]);
+    photosOf({ a: [photo('p1')] });
     mockedGetThumbnail.mockResolvedValue(failed({ kind: 'problem', status: 500, code: undefined }));
     await renderScreen();
     await screen.findByRole('button', { name: /^Street light off, Reported/ });

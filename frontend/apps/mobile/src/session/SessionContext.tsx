@@ -5,7 +5,7 @@ import {
   signIn as signInOnApi,
   signOut as signOutOnApi,
   signUp as signUpOnApi,
-  uploadIncidentAttachment,
+  uploadReportAttachment,
   type ApiClient,
   type ApiFailure,
   type ApiResult,
@@ -66,11 +66,11 @@ interface SessionValue {
   /** Typed client of the current session; it sends the access token and refreshes on its own. */
   api: ApiClient;
   /**
-   * Uploads a photo to an incident with the session's token, reporting the fraction sent. Every
+   * Uploads a photo to one of the citizen's reports with the session's token, reporting the fraction sent. Every
    * attempt of one upload passes the `session` of the first, so none is sent after a sign-out.
    */
   uploadAttachment: (
-    incidentId: string,
+    reportId: string,
     photo: LocalFile,
     onProgress: (fraction: number) => void,
     session?: SessionMark,
@@ -218,8 +218,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       user,
       expired,
       api,
-      uploadAttachment: (incidentId, photo, onProgress, session) =>
-        uploadIncidentAttachment(api, incidentId, photo, {
+      uploadAttachment: (reportId, photo, onProgress, session) =>
+        uploadReportAttachment(api, reportId, photo, {
           baseUrl: API_BASE_URL,
           tokenStore: secureTokenStore,
           onProgress,

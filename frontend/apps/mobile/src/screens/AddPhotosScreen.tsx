@@ -33,7 +33,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { parseCubicBezier } from '../components/cubic-bezier';
 import { FormMessage } from '../components/FormMessage';
 import { useReducedMotion } from '../components/useReducedMotion';
-import { incidentKeys, useIncidentAttachments } from '../incidents/incident-queries';
+import { reportKeys, useReportAttachments } from '../incidents/report-queries';
 import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
 import {
   PHOTO_LIMIT_REACHED,
@@ -126,10 +126,10 @@ function closedReasonOf(failure: ApiFailure): ClosedReason | null {
  * those still waiting are dropped, so no upload runs unseen.
  */
 export function AddPhotosScreen({ navigation, route }: Props) {
-  const { incidentId } = route.params;
+  const { reportId } = route.params;
   const { uploadAttachment, markSession } = useSession();
   const queryClient = useQueryClient();
-  const attachments = useIncidentAttachments(incidentId);
+  const attachments = useReportAttachments(reportId);
   // Read here, long before a tile mounts, so a tile knows the answer when it enters.
   const reduceMotion = useReducedMotion();
   const [tiles, setTiles] = useState<readonly PhotoTile[]>([]);
@@ -226,7 +226,7 @@ export function AddPhotosScreen({ navigation, route }: Props) {
       result = await withRetries(() => {
         // Each attempt sends the whole file again, so its progress starts from zero.
         onProgress(0);
-        return uploadAttachment(incidentId, photo, onProgress, session);
+        return uploadAttachment(reportId, photo, onProgress, session);
       }, RETRY_DELAYS_MS);
     } catch (unexpected) {
       console.error('Photo upload failed', unexpected);
@@ -248,12 +248,12 @@ export function AddPhotosScreen({ navigation, route }: Props) {
       setStatus([key], { kind: duplicate ? 'duplicate' : 'uploaded' });
       announce(duplicate ? PHOTO_ALREADY_ADDED_ANNOUNCEMENT : PHOTO_UPLOADED_ANNOUNCEMENT);
       // The photos of the detail and the thumbnail of the list, which this photo may now be.
-      void queryClient.invalidateQueries({ queryKey: incidentKeys.all });
+      void queryClient.invalidateQueries({ queryKey: reportKeys.all });
       return;
     }
 
-    // Kept in the device log, for support, together with the incident it belongs to.
-    console.warn('Photo upload failed', { incidentId, failure: result.failure });
+    // Kept in the device log, for support, together with the report it belongs to.
+    console.warn('Photo upload failed', { reportId, failure: result.failure });
     const reason = closedReasonOf(result.failure);
     if (reason !== null) {
       closeReport(key, reason);

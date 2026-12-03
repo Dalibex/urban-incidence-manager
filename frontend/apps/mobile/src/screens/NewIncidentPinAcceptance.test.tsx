@@ -94,27 +94,23 @@ function json(status: number, body: unknown): Response {
 
 function created(location: object): Response {
   return json(201, {
-    id: '3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e',
+    id: '0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b',
     title: 'Loose paving stones',
     description: 'Three stones move when you step on them.',
-    status: 'REPORTED',
     category: null,
-    location: {
-      accuracy: null,
-      address: null,
-      neighborhood: null,
-      district: null,
-      districtStatus: 'PENDING',
-      districtSource: null,
-      ...location,
-    },
+    location: { accuracy: null, ...location },
     reportedAt: '2026-11-12T09:58:31Z',
-    updatedAt: '2026-11-12T09:58:31Z',
-    closedAt: null,
+    incident: {
+      status: 'REPORTED',
+      category: null,
+      reportedAt: '2026-11-12T09:58:31Z',
+      updatedAt: '2026-11-12T09:58:31Z',
+      closedAt: null,
+    },
   });
 }
 
-/** The bodies of the reports the app sent to `POST /incidents`, in order. */
+/** The bodies of the reports the app sent to `POST /reports`, in order. */
 const sentReports: unknown[] = [];
 
 /** How the API answers a report; the categories always load. */
@@ -129,7 +125,7 @@ beforeEach(() => {
     if (request.method === 'GET' && request.url.endsWith('/categories')) {
       return json(200, []);
     }
-    if (request.method === 'POST' && request.url.endsWith('/incidents')) {
+    if (request.method === 'POST' && request.url.endsWith('/reports')) {
       const body = (await request.clone().json()) as { location: object };
       sentReports.push(body);
       return answerReport(body);

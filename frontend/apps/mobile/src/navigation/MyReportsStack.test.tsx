@@ -16,7 +16,7 @@ jest.mock('@react-navigation/native-stack', () => ({
   }),
 }));
 jest.mock('../screens/AddPhotosScreen', () => ({ AddPhotosScreen: () => null }));
-jest.mock('../screens/IncidentDetailScreen', () => ({ IncidentDetailScreen: () => null }));
+jest.mock('../screens/ReportDetailScreen', () => ({ ReportDetailScreen: () => null }));
 jest.mock('../screens/MyReportsScreen', () => ({ MyReportsScreen: () => null }));
 
 function reduceMotion(enabled: boolean) {

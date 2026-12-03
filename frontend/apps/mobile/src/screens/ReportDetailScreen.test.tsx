@@ -1,9 +1,11 @@
 import {
   getAttachmentContent,
   getIncident,
-  listIncidentAttachments,
+  getReport,
   listIncidentClassificationChanges,
   listIncidentStatusChanges,
+  listReportAttachments,
+  listReportStatusChanges,
   type components,
 } from '@urbanpulse/api-client';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
@@ -11,20 +13,19 @@ import { formatInstant, SKELETON_DELAY_MS, statusColor } from '@urbanpulse/ui';
 import type { ComponentProps } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
-import {
-  incidentKeys,
-  PENDING_POLL_CHECKS,
-  PENDING_POLL_INTERVAL_MS,
-} from '../incidents/incident-queries';
+import { reportKeys } from '../incidents/report-queries';
 import { failed, ok, onePage, renderWithQueries } from '../test-utils';
-import { IncidentDetailScreen } from './IncidentDetailScreen';
+import { ReportDetailScreen } from './ReportDetailScreen';
 
 jest.mock('@urbanpulse/api-client', () => ({
   // The real reading of the pages, over the mocked calls.
   readPages: jest.requireActual('@urbanpulse/api-client').readPages,
   getAttachmentContent: jest.fn(),
+  getReport: jest.fn(),
+  listReportAttachments: jest.fn(),
+  listReportStatusChanges: jest.fn(),
+  // The calls of the incidents, which the screen of a report never makes (ADR-0029).
   getIncident: jest.fn(),
-  listIncidentAttachments: jest.fn(),
   listIncidentClassificationChanges: jest.fn(),
   listIncidentStatusChanges: jest.fn(),
 }));
@@ -34,48 +35,37 @@ jest.mock('../attachments/blob-uri', () => ({
 }));
 jest.mock('../session/SessionContext', () => ({ useSession: () => ({ api: {} }) }));
 
-type Incident = components['schemas']['IncidentResponse'];
+type Report = components['schemas']['ReportResponse'];
 type Attachment = components['schemas']['AttachmentResponse'];
 type StatusChange = components['schemas']['StatusChangeResponse'];
-type Props = ComponentProps<typeof IncidentDetailScreen>;
+type Props = ComponentProps<typeof ReportDetailScreen>;
 
-const mockedGetIncident = jest.mocked(getIncident);
-const mockedListStatusChanges = jest.mocked(listIncidentStatusChanges);
-const mockedListAttachments = jest.mocked(listIncidentAttachments);
+const mockedGetReport = jest.mocked(getReport);
+const mockedListStatusChanges = jest.mocked(listReportStatusChanges);
+const mockedListAttachments = jest.mocked(listReportAttachments);
 const mockedGetContent = jest.mocked(getAttachmentContent);
 
-// What the API returns to a citizen: no priority, version, actor or visibleToCitizen.
-const INCIDENT: Incident = {
+// What the API returns to a citizen of their report (ADR-0029): what they wrote, and the status,
+// category and dates of the incident it belongs to now; nothing of another citizen.
+const REPORT: Report = {
   id: 'a',
   title: 'Street light off',
   description: 'The street light in front of number 12 has been off for three days.',
-  status: 'VALIDATED',
   category: { id: 'c', name: 'Street lighting' },
-  location: {
-    latitude: 36.7213,
-    longitude: -4.4214,
-    accuracy: 12.5,
-    address: 'Calle Larios 12',
-    addressStatus: 'AVAILABLE' as const,
-    addressSource: {
-      name: 'OpenStreetMap',
-      attribution: '© OpenStreetMap contributors',
-      url: 'https://www.openstreetmap.org/copyright',
-    },
-    neighborhood: 'Centro Histórico',
-    district: 'Centro',
-    districtStatus: 'AVAILABLE',
-    districtSource: {
-      name: 'Open Data Málaga',
-      attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
-      url: 'https://datosabiertos.malaga.eu/',
-    },
-  },
+  location: { latitude: 36.7213, longitude: -4.4214, accuracy: 12.5 },
   reportedAt: '2026-11-02T09:58:31Z',
-  updatedAt: '2026-11-02T11:00:00Z',
-  closedAt: null,
-  mergedIntoId: null,
+  incident: {
+    status: 'VALIDATED',
+    category: { id: 'c', name: 'Street lighting' },
+    reportedAt: '2026-11-02T09:58:31Z',
+    updatedAt: '2026-11-02T11:00:00Z',
+    closedAt: null,
+  },
 };
+
+function withStatus(status: Report['incident']['status']): Report {
+  return { ...REPORT, incident: { ...REPORT.incident, status } };
+}
 
 function photo(id: string): Attachment {
   return {
@@ -98,34 +88,33 @@ function change(
 
 async function renderScreen(navigation = { navigate: jest.fn() }) {
   return renderWithQueries(
-    <IncidentDetailScreen
+    <ReportDetailScreen
       navigation={navigation as unknown as Props['navigation']}
-      route={{ key: 'ReportDetail', name: 'ReportDetail', params: { incidentId: 'a' } }}
+      route={{ key: 'ReportDetail', name: 'ReportDetail', params: { reportId: 'a' } }}
     />,
   );
 }
 
 beforeEach(() => {
-  mockedGetIncident.mockReset().mockResolvedValue(ok(INCIDENT));
+  mockedGetReport.mockReset().mockResolvedValue(ok(REPORT));
   mockedListStatusChanges.mockReset().mockResolvedValue(ok(onePage([])));
   mockedListAttachments.mockReset().mockResolvedValue(ok([]));
   mockedGetContent.mockReset().mockResolvedValue(ok(new Blob(['x'])));
 });
 
-describe('IncidentDetailScreen', () => {
+describe('ReportDetailScreen', () => {
   it('shows the data of the report and where it is', async () => {
     await renderScreen();
 
     expect(await screen.findByText('Street light off')).toBeOnTheScreen();
     expect(screen.getByText('Validated')).toBeOnTheScreen();
     expect(screen.getByText('Street lighting')).toBeOnTheScreen();
-    expect(screen.getByText('Calle Larios 12')).toBeOnTheScreen();
     expect(screen.getByText('36.72130, -4.42140')).toBeOnTheScreen();
     expect(screen.getByText('± 13 m')).toBeOnTheScreen();
   });
 
   it('shows the history the API returns, oldest first, with its messages (#68 T4)', async () => {
-    mockedGetIncident.mockResolvedValue(ok({ ...INCIDENT, status: 'REJECTED' }));
+    mockedGetReport.mockResolvedValue(ok(withStatus('REJECTED')));
     mockedListStatusChanges.mockResolvedValue(
       ok(
         onePage([
@@ -221,168 +210,130 @@ describe('IncidentDetailScreen', () => {
     expect(screen.queryByText('Classification changed')).toBeNull();
   });
 
-  it('shows "Not available" for the place data that is not known (#68 T5)', async () => {
-    mockedGetIncident.mockResolvedValue(
-      ok({
-        ...INCIDENT,
-        location: {
-          ...INCIDENT.location,
-          address: null,
-          addressStatus: 'UNAVAILABLE',
-          addressSource: null,
-          neighborhood: null,
-          district: null,
-          districtStatus: 'PENDING',
-          districtSource: null,
-        },
-      }),
+  it('shows "Not available" for an accuracy the device did not report (#68 T5)', async () => {
+    mockedGetReport.mockResolvedValue(
+      ok({ ...REPORT, location: { ...REPORT.location, accuracy: null } }),
     );
     await renderScreen();
 
     await screen.findByText('Street light off');
-    expect(screen.getAllByText('Not available')).toHaveLength(3);
+    expect(screen.getAllByText('Not available')).toHaveLength(1);
     expect(screen.getByText('36.72130, -4.42140')).toBeOnTheScreen();
-    expect(
-      screen.queryByText('Ayuntamiento de Málaga, datosabiertos.malaga.eu'),
-    ).not.toBeOnTheScreen();
   });
 
-  // #59: the district and neighbourhood, with the attribution the Málaga open data asks for.
-  it('shows the district with its source', async () => {
-    await renderScreen();
-
-    await screen.findByText('Street light off');
-    expect(
-      screen.getByLabelText('District: Centro. Ayuntamiento de Málaga, datosabiertos.malaga.eu'),
-    ).toBeOnTheScreen();
-  });
-
-  // #378, T4: the address resolved from the position, with the attribution OpenStreetMap asks for.
-  it('shows the address with its source', async () => {
-    await renderScreen();
-
-    await screen.findByText('Street light off');
-    expect(screen.getByText('Calle Larios 12')).toBeOnTheScreen();
-    expect(screen.getByText('© OpenStreetMap contributors')).toBeOnTheScreen();
-    expect(
-      screen.getByLabelText('Address: Calle Larios 12. © OpenStreetMap contributors'),
-    ).toBeOnTheScreen();
-  });
-
-  // #378, T4: without an address the citizen is told why, and no source is shown.
-  it.each([
-    ['PENDING', 'Looking up the address…'],
-    ['OUTSIDE_AREA', 'No address: the position is outside Málaga'],
-  ] as const)('says why there is no address when it is %s', async (addressStatus, text) => {
-    mockedGetIncident.mockResolvedValue(
-      ok({
-        ...INCIDENT,
-        location: { ...INCIDENT.location, address: null, addressStatus, addressSource: null },
-      }),
+  it('says the category is not set while the incident has none', async () => {
+    mockedGetReport.mockResolvedValue(
+      ok({ ...REPORT, category: null, incident: { ...REPORT.incident, category: null } }),
     );
     await renderScreen();
 
-    await screen.findByText('Street light off');
-    expect(screen.getByText(text)).toBeOnTheScreen();
-    expect(screen.queryByText('© OpenStreetMap contributors')).not.toBeOnTheScreen();
-    expect(screen.queryByText('Calle Larios 12')).not.toBeOnTheScreen();
+    expect(await screen.findByText('Not set yet')).toBeOnTheScreen();
   });
 
-  // #436: the worker resolves the address some seconds after the report.
-  describe('while the address is being looked up', () => {
-    const PENDING_ADDRESS: Incident = {
-      ...INCIDENT,
-      location: {
-        ...INCIDENT.location,
-        address: null,
-        addressStatus: 'PENDING',
-        addressSource: null,
+  // #339: after a merge the report keeps its own id and text, and shows the incident it belongs to.
+  describe('when the report was joined to another report of the same problem', () => {
+    const MERGED: Report = {
+      ...REPORT,
+      // The category the citizen chose, kept as they sent it.
+      category: { id: 'c', name: 'Street lighting' },
+      incident: {
+        status: 'IN_PROGRESS',
+        // The category of the incident it belongs to now, set by the staff.
+        category: { id: 'f', name: 'Urban furniture' },
+        reportedAt: '2026-10-30T08:00:00Z',
+        updatedAt: '2026-11-04T12:00:00Z',
+        closedAt: null,
       },
     };
 
     beforeEach(() => {
-      jest.useFakeTimers();
+      mockedGetReport.mockResolvedValue(ok(MERGED));
+      mockedListStatusChanges.mockResolvedValue(
+        ok(
+          onePage([
+            change('1', null, 'REPORTED'),
+            change('2', 'REPORTED', 'VALIDATED'),
+            change('3', 'VALIDATED', 'MERGED'),
+            change('4', 'ASSIGNED', 'IN_PROGRESS'),
+          ]),
+        ),
+      );
     });
 
-    afterEach(() => {
-      jest.useRealTimers();
-    });
-
-    async function advance(ms: number) {
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(ms);
-      });
-    }
-
-    it('shows the address once the worker resolved it, and stops reading', async () => {
-      mockedGetIncident.mockResolvedValue(ok(PENDING_ADDRESS));
+    it('shows the status, category and dates of the incident it belongs to now', async () => {
       await renderScreen();
-      expect(await screen.findByText('Looking up the address…')).toBeOnTheScreen();
 
-      mockedGetIncident.mockResolvedValue(ok(INCIDENT));
-      await advance(PENDING_POLL_INTERVAL_MS);
-
-      expect(screen.getByText('Calle Larios 12')).toBeOnTheScreen();
-      expect(screen.queryByText('Looking up the address…')).not.toBeOnTheScreen();
-      const reads = mockedGetIncident.mock.calls.length;
-      await advance(PENDING_POLL_INTERVAL_MS * 4);
-      expect(mockedGetIncident).toHaveBeenCalledTimes(reads);
+      expect(await screen.findByText('Street light off')).toBeOnTheScreen();
+      expect(screen.getByText('In progress')).toBeOnTheScreen();
+      expect(screen.getByText('Urban furniture')).toBeOnTheScreen();
+      expect(screen.getByText(formatInstant('2026-11-04T12:00:00Z'))).toBeOnTheScreen();
+      // The report keeps the date the citizen sent it, not that of the other incident.
+      expect(screen.getByText(formatInstant('2026-11-02T09:58:31Z'))).toBeOnTheScreen();
+      expect(screen.queryByText('Merged')).not.toBeOnTheScreen();
     });
 
-    const NOT_ARRIVED = 'The address has not arrived yet. Pull down to check again.';
-
-    it('stops on its own after two minutes, and says the address has not arrived', async () => {
-      mockedGetIncident.mockResolvedValue(ok(PENDING_ADDRESS));
+    it('shows the merge in the timeline, between the entries of both incidents', async () => {
       await renderScreen();
-      await screen.findByText('Looking up the address…');
 
-      await advance(PENDING_POLL_INTERVAL_MS * PENDING_POLL_CHECKS);
-      expect(mockedGetIncident).toHaveBeenCalledTimes(PENDING_POLL_CHECKS + 1);
-      expect(screen.getByText(NOT_ARRIVED)).toBeOnTheScreen();
-      expect(screen.queryByText('Looking up the address…')).not.toBeOnTheScreen();
-
-      await advance(PENDING_POLL_INTERVAL_MS * 4);
-      expect(mockedGetIncident).toHaveBeenCalledTimes(PENDING_POLL_CHECKS + 1);
-    });
-
-    it('shows the address when a pull to refresh finds it after the wait', async () => {
-      mockedGetIncident.mockResolvedValue(ok(PENDING_ADDRESS));
-      await renderScreen();
-      await screen.findByText('Looking up the address…');
-      await advance(PENDING_POLL_INTERVAL_MS * PENDING_POLL_CHECKS);
-      expect(screen.getByText(NOT_ARRIVED)).toBeOnTheScreen();
-
-      mockedGetIncident.mockResolvedValue(ok(INCIDENT));
-      await act(async () => {
-        await screen.getByTestId('report-detail').props.refreshControl.props.onRefresh();
-      });
-
-      expect(screen.getByText('Calle Larios 12')).toBeOnTheScreen();
-      expect(screen.queryByText(NOT_ARRIVED)).not.toBeOnTheScreen();
-    });
-
-    it('keeps the report when a read fails, and stops reading', async () => {
-      mockedGetIncident.mockResolvedValue(ok(PENDING_ADDRESS));
-      await renderScreen();
-      await screen.findByText('Looking up the address…');
-
-      mockedGetIncident.mockResolvedValue(failed({ kind: 'network' }));
-      await advance(PENDING_POLL_INTERVAL_MS);
-
+      const timeline = await screen.findByTestId('history-timeline');
       expect(
-        screen.getByText(/UrbanPulse cannot be reached. This is the report as loaded on/),
-      ).toBeOnTheScreen();
-      // It no longer reads the report, so it does not say the address is on its way.
-      expect(screen.getByText(NOT_ARRIVED)).toBeOnTheScreen();
-      expect(screen.queryByText('Looking up the address…')).not.toBeOnTheScreen();
-      const reads = mockedGetIncident.mock.calls.length;
-      await advance(PENDING_POLL_INTERVAL_MS * 4);
-      expect(mockedGetIncident).toHaveBeenCalledTimes(reads);
+        within(timeline)
+          .getAllByText(
+            /^(Reported|Validated|Joined to another report of the same problem|Work started)$/,
+          )
+          .map((entry) => entry.props.children),
+      ).toEqual([
+        'Reported',
+        'Validated',
+        'Joined to another report of the same problem',
+        'Work started',
+      ]);
+      expect(within(timeline).queryByText('Reason')).not.toBeOnTheScreen();
+    });
+
+    it('reads only the report, never the incidents or another report', async () => {
+      await renderScreen();
+      await screen.findByTestId('history-timeline');
+
+      expect(mockedGetReport).toHaveBeenCalledWith(expect.anything(), 'a');
+      expect(mockedListStatusChanges).toHaveBeenCalledWith(expect.anything(), 'a', {
+        page: 0,
+        size: 100,
+      });
+      expect(mockedListAttachments).toHaveBeenCalledWith(expect.anything(), 'a');
+      expect(jest.mocked(getIncident)).not.toHaveBeenCalled();
+      expect(jest.mocked(listIncidentStatusChanges)).not.toHaveBeenCalled();
+    });
+
+    it('shows nothing of the other citizen, even if the API sent it', async () => {
+      mockedGetReport.mockResolvedValue(
+        ok({
+          ...MERGED,
+          incident: {
+            ...MERGED.incident,
+            // Properties the contract does not have; a screen that showed them would leak them.
+            title: 'Lamp post broken',
+            description: 'Written by another citizen.',
+          } as Report['incident'],
+        }),
+      );
+      await renderScreen();
+
+      await screen.findByText('Street light off');
+      expect(screen.queryByText('Lamp post broken')).not.toBeOnTheScreen();
+      expect(screen.queryByText('Written by another citizen.')).not.toBeOnTheScreen();
+    });
+
+    it('offers no photos when the incident it belongs to is past REPORTED', async () => {
+      await renderScreen();
+
+      await screen.findByText('Street light off');
+      expect(screen.queryByRole('button', { name: 'Add photos' })).not.toBeOnTheScreen();
     });
   });
 
   it('shows only a not found message for an incident the API does not return (#68 T6)', async () => {
-    mockedGetIncident.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
+    mockedGetReport.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
     await renderScreen();
 
     expect(await screen.findByText('This report was not found')).toBeOnTheScreen();
@@ -391,7 +342,7 @@ describe('IncidentDetailScreen', () => {
   });
 
   it('goes back to the list from the not found message', async () => {
-    mockedGetIncident.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
+    mockedGetReport.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
     const navigation = { navigate: jest.fn(), popTo: jest.fn() };
     await renderScreen(navigation as never);
 
@@ -402,17 +353,17 @@ describe('IncidentDetailScreen', () => {
 
   it('announces that the report was not found, on opening and after a refresh', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
-    mockedGetIncident.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
+    mockedGetReport.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
     const queryClient = await renderScreen();
     await screen.findByText('This report was not found');
     expect(announce).toHaveBeenCalledWith('This report was not found');
 
     // A report that was there and is gone: the empty state replaces it.
     announce.mockClear();
-    mockedGetIncident.mockResolvedValue(ok(INCIDENT));
+    mockedGetReport.mockResolvedValue(ok(REPORT));
     await queryClient.invalidateQueries();
     await screen.findByText('Street light off');
-    mockedGetIncident.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
+    mockedGetReport.mockResolvedValue(failed({ kind: 'problem', status: 404, code: undefined }));
     await queryClient.invalidateQueries();
     await screen.findByText('This report was not found');
 
@@ -424,7 +375,7 @@ describe('IncidentDetailScreen', () => {
   it('draws the shape of the report while it loads', async () => {
     jest.useFakeTimers();
     try {
-      mockedGetIncident.mockReturnValue(new Promise(() => undefined));
+      mockedGetReport.mockReturnValue(new Promise(() => undefined));
       await renderScreen();
 
       expect(screen.getByRole('progressbar', { name: 'Loading the report' })).toBeOnTheScreen();
@@ -450,7 +401,7 @@ describe('IncidentDetailScreen', () => {
   });
 
   it('offers to try again when the report cannot be loaded (#68 T1)', async () => {
-    mockedGetIncident.mockResolvedValue(failed({ kind: 'problem', status: 500, code: undefined }));
+    mockedGetReport.mockResolvedValue(failed({ kind: 'problem', status: 500, code: undefined }));
     await renderScreen();
 
     expect(await screen.findByText(/The report could not be loaded/)).toBeOnTheScreen();
@@ -460,7 +411,7 @@ describe('IncidentDetailScreen', () => {
   it('keeps the loaded report on screen when a refresh fails', async () => {
     const queryClient = await renderScreen();
     await screen.findByText('Street light off');
-    mockedGetIncident.mockResolvedValue(failed({ kind: 'network' }));
+    mockedGetReport.mockResolvedValue(failed({ kind: 'network' }));
 
     await queryClient.invalidateQueries();
 
@@ -490,7 +441,7 @@ describe('IncidentDetailScreen', () => {
       const queryClient = await renderScreen();
       await screen.findByText('Street light off');
       jest.spyOn(Date, 'now').mockReturnValue(A_DAY_LATER);
-      mockedGetIncident.mockResolvedValue(failure);
+      mockedGetReport.mockResolvedValue(failure);
 
       await queryClient.invalidateQueries();
 
@@ -527,11 +478,9 @@ describe('IncidentDetailScreen', () => {
       await screen.findByText('History');
       // The report is read again an hour later; the history keeps its first time.
       jest.spyOn(Date, 'now').mockReturnValue(A_HOUR_LATER);
-      await queryClient.invalidateQueries({ queryKey: incidentKeys.detail('a'), exact: true });
+      await queryClient.invalidateQueries({ queryKey: reportKeys.detail('a'), exact: true });
       jest.spyOn(Date, 'now').mockReturnValue(A_DAY_LATER);
-      mockedGetIncident.mockResolvedValue(
-        failed({ kind: 'problem', status: 500, code: undefined }),
-      );
+      mockedGetReport.mockResolvedValue(failed({ kind: 'problem', status: 500, code: undefined }));
       mockedListStatusChanges.mockResolvedValue(failed({ kind: 'network' }));
 
       await queryClient.invalidateQueries();
@@ -554,13 +503,13 @@ describe('IncidentDetailScreen', () => {
   });
 
   it('offers to add photos while the report waits for review (#193)', async () => {
-    mockedGetIncident.mockResolvedValue(ok({ ...INCIDENT, status: 'REPORTED' }));
+    mockedGetReport.mockResolvedValue(ok(withStatus('REPORTED')));
     const navigation = { navigate: jest.fn() };
     await renderScreen(navigation);
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Add photos' }));
 
-    expect(navigation.navigate).toHaveBeenCalledWith('AddPhotos', { incidentId: 'a' });
+    expect(navigation.navigate).toHaveBeenCalledWith('AddPhotos', { reportId: 'a' });
   });
 
   // #279, T1: the photos the API returns, nothing else.
@@ -596,7 +545,6 @@ describe('IncidentDetailScreen', () => {
 
     expect(await screen.findByText(/The photos could not be loaded/)).toBeOnTheScreen();
     expect(screen.getByText('Street light off')).toBeOnTheScreen();
-    expect(screen.getByText('Calle Larios 12')).toBeOnTheScreen();
 
     mockedListAttachments.mockResolvedValue(ok([photo('p1')]));
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));

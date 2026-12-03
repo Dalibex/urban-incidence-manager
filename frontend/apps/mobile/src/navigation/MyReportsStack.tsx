@@ -2,13 +2,13 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { useReducedMotion } from '../components/useReducedMotion';
 import { AddPhotosScreen } from '../screens/AddPhotosScreen';
-import { IncidentDetailScreen } from '../screens/IncidentDetailScreen';
+import { ReportDetailScreen } from '../screens/ReportDetailScreen';
 import { MyReportsScreen } from '../screens/MyReportsScreen';
 
 export type MyReportsStackParamList = {
   ReportList: undefined;
-  ReportDetail: { incidentId: string };
-  AddPhotos: { incidentId: string };
+  ReportDetail: { reportId: string };
+  AddPhotos: { reportId: string };
 };
 
 const Stack = createNativeStackNavigator<MyReportsStackParamList>();
@@ -28,7 +28,7 @@ export function MyReportsStack() {
       />
       <Stack.Screen
         name="ReportDetail"
-        component={IncidentDetailScreen}
+        component={ReportDetailScreen}
         options={{ title: 'Report' }}
       />
       <Stack.Screen
