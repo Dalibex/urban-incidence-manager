@@ -25,7 +25,7 @@ How each role uses UrbanPulse: where to sign in, what each screen shows and what
 | [Technician](#-technician-web) | Web | Built | The work queue, and accepting and resolving incidents |
 | [Administrator](#-administrator-web) | Web | Built | The users and the audit log |
 | [Analyst](#-analyst-web) | Web | Built | The operational reports and their CSV |
-| [Auditor](#-auditor-web) | Web | Partial | The audit log, its filters and the *No access* page |
+| [Auditor](#-auditor-web) | Web | Built | The Overview, the audit log, its filters and the *No access* page |
 | [Keeping This Guide Up to Date](#-keeping-this-guide-up-to-date) | — | — | When and how this guide changes |
 
 ## 🚪 Before You Start
@@ -109,9 +109,13 @@ on the UrbanPulse website. The mobile app is for citizens.*
 
 **How long you stay signed in:**
 
-- **Website:** while the tab is open. The session is kept in memory only, so reloading the page,
-  opening a link in a new tab or closing the browser signs you out. This is on purpose: no other
-  script on the page can read a session that is not stored ([security guide](security.md)).
+- **Website:** in that browser, across reloads and tabs, until you sign out or the session ends
+  (14 days after the last sign-in or refresh, by default). Reloading the page or opening an
+  incident in a new tab (Ctrl+click) keeps you signed in on the same screen, without the password
+  or a code. The part of the session that renews it lives in a cookie no script of the page can
+  read ([security guide](security.md)). This needs HTTPS, or the website on `localhost`: opened as
+  `http://<an address>`, as in the demo on a local network, the session is kept in memory only, and
+  reloading the page, opening a new tab or closing the browser signs you out.
 - **Mobile app:** on that phone until you sign out from *Profile*; the session is kept in the
   phone's secure storage. If the app starts without a connection, or the server fails or takes
   more than 10 seconds to answer, it keeps the session and offers *Try again* instead of asking you
@@ -119,11 +123,14 @@ on the UrbanPulse website. The mobile app is for citizens.*
   read it.
 
 > [!NOTE]
-> **On the website, reloading the page signs you out.** Move between screens with the menu and
-> the links of the app instead.
+> **On the website opened as `http://<an address>`, reloading the page signs you out.** Move
+> between screens with the menu and the links of the app instead, or use HTTPS or `localhost`.
 
 *Sign out* (at the bottom of the side panel of the website, in *Profile* on the phone) ends the
-session on that device only; your other devices stay signed in.
+session on that device only; your other devices stay signed in. If the website cannot reach the
+server when you sign out, it finishes the sign-out the next time you open it in that browser, and
+asks you to sign in. If another person signs in on another tab of the same browser, your tabs ask
+you to sign in again instead of showing their account.
 
 **The menu of the website** is the dark panel on the left: the sections of your role, each with its
 icon, the section you are in shown in white (on an incident, the section you opened it from), and
@@ -245,7 +252,7 @@ Málaga*, and an address that cannot be found says *Not available*.
 *My reports* lists your incidents, newest first, in two groups:
 
 - **Open:** still being handled.
-- **Closed:** finished, either closed or rejected.
+- **Closed:** finished: closed, rejected, or joined to another report of the same problem.
 
 A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
 a small version of it, so it loads quickly on a slow connection. Scroll down to load more, and
@@ -384,7 +391,7 @@ every incident, and the menu and the sign-in then open it that way.
   internal. If they cannot be loaded, the status changes stay on screen with *Try again* for the
   rest.
 - **Actions:** the actions allowed for the status of the incident. When there are none, as on a
-  rejected or closed incident, it says *Only comments are available for this incident.*
+  rejected, closed or merged incident, it says *Only comments are available for this incident.*
 - **Classification:** choose the category and the priority, write why the incident has that
   priority and press *Save classification*. A priority always needs its reason; you can change
   only the category, only the priority or both. The button stays disabled until you change
@@ -468,8 +475,8 @@ Dates are shown in Málaga time.
 
 The incidents on the base map of Málaga, with the same filters as the inbox, and beside it a
 summary of how many they are. The menu opens it with the filters you last used on it in this
-browser, and the first time on every status that can still change: everything except *Rejected*
-and *Closed*. The screen fills the window, so the whole map is seen without
+browser, and the first time on every status that can still change: everything except *Rejected*,
+*Closed* and *Merged*. The screen fills the window, so the whole map is seen without
 scrolling on a window at least 800 pixels wide and about 560 tall, also with the browser zoomed
 (a 1,280-pixel laptop screen at 150 % is 853). With the filters open, the map shrinks to make room;
 below about 280 pixels of map the page scrolls instead.
@@ -698,6 +705,21 @@ The menu shows *Users*, where you land, *Inbox*, *Map*, *Audit log* and *Reports
     *Show only this incident*, on a row about an incident, does the same for that incident.
   - The filters and the page stay in the address, so reloading or going back keeps them.
   - The log is read-only: nobody can change or delete an entry.
+- **Overview:** above the list, three figures and three charts of the entries that match the
+  filters, so they change when you change them and open on the last 30 days like the list.
+  - *Filtered entries* counts every entry that matches, not only the page you see. *Rejected
+    incidents* and *Reopened incidents* count the incidents with a status change to that status.
+  - *Changes per day* is a column per day, in Málaga time, stacked by *Incidents*, *Users* and
+    *Security*; each group has its own colour and fill pattern. A day with no entries has no column.
+  - *Changes per actor* is a bar per person for the 10 with the most entries, with the count at
+    its end. *Other actors* adds the entries of the rest.
+  - *Time in each status* shows, for each status, how long incidents stayed in it: the bar is the
+    median and the mark the 90th percentile (nine in ten stays took this long or less). The time
+    of an incident in its current status does not count yet.
+  - Each chart has a table with the same figures for a screen reader. If a chart cannot load or
+    draw, its table shows in its place.
+  - If no entry matches, the figures show 0 and a note says there is nothing to chart.
+  - If the Overview cannot be read, it shows a notice with *Try again*; the list keeps working.
 - **Reports:** the same screen as the analyst's, see [Analyst](#-analyst-web).
 
 ## 📊 Analyst (Web)
@@ -713,7 +735,8 @@ with the status they have now, and never shows who reported them or where exactl
    exactly 366 days that starts in summer time and ends in winter time is one hour too long:
    choose one day less.
 2. Each row is a group, with its *Total* and how many are *Open* (any status that is not final,
-   *Resolved* included), *Closed* and *Rejected*. *Median hours to close* and *95th percentile
+   *Resolved* included), *Closed*, *Rejected* and *Merged* (joined to another incident of the same
+   problem, whose row counts its reports from then on). *Median hours to close* and *95th percentile
    hours* count only the closed incidents; a dash means that none of the group is closed.
 3. *Not available* gathers the incidents without that information: no category, no priority yet,
    no active assignment to a department, or no district: outside Málaga, or reported before the
@@ -753,6 +776,8 @@ auditor only reads: nothing on the screen changes a record.
   - An incident appears as its title, not as a link: the auditor cannot open its detail.
   - Filter by actions, including *Incident status changed*, *Incident assigned*, *Information
     requested* and *Comment added*, and by actor, as the administrator does.
+  - The *Overview* above the list, with its figures and charts, is the same as the
+    administrator's (see [Administrator](#-administrator-web)).
 
 ## 📝 Keeping This Guide Up to Date
 

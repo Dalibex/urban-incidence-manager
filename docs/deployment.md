@@ -87,7 +87,12 @@ of each demo user instead ([demo script](demo.md)).
 > **HTTPS is not set up yet.** ADR-0017 requires it before the system is reachable from the
 > internet: without it, passwords and tokens travel in plain text, and release builds of the mobile
 > app refuse plain HTTP. Use this deployment on a machine or a network you trust, such as the demo
-> LAN, until the cloud deployment decides the certificate.
+> LAN, until the cloud deployment decides the certificate. Without HTTPS the web app opened as
+> `http://<your address>` also keeps the session in memory only, so a reload or a new tab asks for
+> sign-in again; on `http://localhost:8000`, or once it has HTTPS, it keeps the refresh token in an
+> `HttpOnly` cookie and the session lasts across reloads and tabs
+> ([ADR-0033](adr/0033-web-refresh-token-in-an-httponly-cookie.md)). The API never sets that cookie
+> without `Secure`.
 
 ### Networks
 

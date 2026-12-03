@@ -3,6 +3,7 @@ package es.uma.urbanpulse.incidents.service;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.incidents.entity.Assignment;
 import es.uma.urbanpulse.incidents.entity.Incident;
+import es.uma.urbanpulse.incidents.entity.Report;
 import java.util.UUID;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -12,7 +13,9 @@ import org.springframework.data.jpa.domain.Specification;
  * reading any other incident finds nothing ({@code 404}).
  *
  * <ul>
- *   <li>{@code CITIZEN}: the incidents they reported.
+ *   <li>{@code CITIZEN}: the incidents their reports opened (ADR-0029). A merged one is still
+ *       theirs, {@code MERGED}; the incident their report belongs to now is read through the report
+ *       ({@code /reports}), never here, so another citizen's text never reaches them.
  *   <li>{@code TECHNICIAN}: the incidents whose active assignment is theirs.
  *   <li>{@code MUNICIPAL_OPERATOR}, {@code ADMINISTRATOR}: every incident.
  *   <li>{@code ANALYST}, {@code AUDITOR}: none; the controllers already answer {@code 403}.
@@ -36,7 +39,15 @@ final class IncidentReadAccess {
     }
 
     private static Specification<Incident> reportedBy(UUID userId) {
-        return (incident, query, cb) -> cb.equal(incident.get("reporter").get("publicId"), userId);
+        return (incident, query, cb) -> {
+            var subquery = query.subquery(Long.class);
+            var report = subquery.from(Report.class);
+            subquery.select(report.get("id"))
+                    .where(
+                            cb.equal(report.get("originIncident"), incident),
+                            cb.equal(report.get("reporter").get("publicId"), userId));
+            return cb.exists(subquery);
+        };
     }
 
     private static Specification<Incident> activelyAssignedTo(UUID technicianId) {

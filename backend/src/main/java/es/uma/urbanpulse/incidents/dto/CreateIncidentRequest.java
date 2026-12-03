@@ -16,5 +16,6 @@ public record CreateIncidentRequest(
     public record ReportedLocation(
             @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
             @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude,
-            @DecimalMin("0") Double accuracy) {}
+            // Double.MAX_VALUE: JSON reads 1e400 as Infinity, which is no distance (#490).
+            @DecimalMin("0") @DecimalMax("1.7976931348623157E308") Double accuracy) {}
 }

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -247,18 +248,21 @@ class BulkReadPaginationApiIT {
 
     /** A reported incident of the citizen, in the test's category. */
     private UUID incident() {
-        return jdbc.queryForObject(
-                "INSERT INTO incident (reporter_id, category_id, title, description, status,"
-                        + " reported_at, updated_at) VALUES"
-                        + " ((SELECT id FROM users WHERE public_id = ?),"
-                        + " (SELECT id FROM category WHERE public_id = ?),"
-                        + " 'Broken streetlight', 'The lamp is off.', 'REPORTED', ?, ?)"
-                        + " RETURNING public_id",
-                UUID.class,
-                citizen,
-                category,
-                Timestamp.from(JAN_1),
-                Timestamp.from(JAN_1));
+        UUID incident =
+                jdbc.queryForObject(
+                        "INSERT INTO incident (reporter_id, category_id, title, description, status,"
+                                + " reported_at, updated_at) VALUES"
+                                + " ((SELECT id FROM users WHERE public_id = ?),"
+                                + " (SELECT id FROM category WHERE public_id = ?),"
+                                + " 'Broken streetlight', 'The lamp is off.', 'REPORTED', ?, ?)"
+                                + " RETURNING public_id",
+                        UUID.class,
+                        citizen,
+                        category,
+                        Timestamp.from(JAN_1),
+                        Timestamp.from(JAN_1));
+        TestReports.openTheIncidentsWithoutOne(jdbc);
+        return incident;
     }
 
     /**
@@ -286,6 +290,7 @@ class BulkReadPaginationApiIT {
                 sameInstant ? 0 : 1,
                 Timestamp.from(JAN_1),
                 count);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
     }
 
     /** A change of the incident visible to the citizen, made by the operator at {@code instant}. */

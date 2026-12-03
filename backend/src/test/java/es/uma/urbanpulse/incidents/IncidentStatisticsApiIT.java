@@ -131,7 +131,8 @@ class IncidentStatisticsApiIT {
                         "IN_PROGRESS=0",
                         "RESOLVED=0",
                         "REOPENED=0",
-                        "CLOSED=1");
+                        "CLOSED=1",
+                        "MERGED=0");
     }
 
     // T2: with a status filter, only the filtered statuses, a real zero included.

@@ -1,6 +1,6 @@
 import type { ApiResult, Place } from '@urbanpulse/api-client';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Keyboard, Platform } from 'react-native';
 
 import { ADDRESS_SEARCH_FAILED } from '../session/messages';
 import { failed, ok } from '../test-utils';
@@ -184,6 +184,56 @@ describe('AddressSearch', () => {
     await typeAndSubmit('Calle Inventada');
     expect(announce).toHaveBeenLastCalledWith(NO_PLACES);
     announce.mockRestore();
+  });
+
+  it('closes the keyboard when the citizen chooses a place', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    search.mockResolvedValue(ok([LARIOS]));
+    await renderSearch();
+    await typeAndSubmit('Calle Larios');
+
+    await act(() => fireEvent.press(screen.getByRole('button', { name: LARIOS.displayName })));
+
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    dismiss.mockRestore();
+  });
+
+  it('announces once on iOS, where the live region does not work', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear();
+    search.mockResolvedValue(ok([LARIOS]));
+    await renderSearch();
+
+    await typeAndSubmit('Calle Larios');
+
+    expect(announce).toHaveBeenCalledTimes(1);
+    announce.mockRestore();
+  });
+
+  it('leaves the message to its live region on Android, so TalkBack reads it once', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear();
+    await renderSearch();
+
+    await typeAndSubmit('   ');
+
+    expect(screen.getByText(QUERY_TOO_SHORT)).toBeOnTheScreen();
+    expect(announce).not.toHaveBeenCalled();
+    announce.mockRestore();
+    os.restore();
+  });
+
+  it('announces the places found on Android too, since their list is no live region', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear();
+    search.mockResolvedValue(ok([LARIOS]));
+    await renderSearch();
+
+    await typeAndSubmit('Calle Larios');
+
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith(placesFound(1));
+    announce.mockRestore();
+    os.restore();
   });
 
   it('stops searching when the call breaks, so it can be tried again', async () => {

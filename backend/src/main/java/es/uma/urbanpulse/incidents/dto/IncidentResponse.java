@@ -13,7 +13,8 @@ import java.util.UUID;
  * {@code IncidentResponse}: the full incident. {@code priority}, {@code priorityReason}, {@code
  * assignment} and {@code version} are staff-only, so a citizen gets a type without them rather than
  * a {@code null} (docs/api.md, "Absent and null"). Only staff change the status, so only they need
- * the {@code version} (ADR-0020).
+ * the {@code version} (ADR-0020). {@code mergedIntoId} is the incident a {@code MERGED} one joined
+ * (ADR-0029), {@code null} otherwise.
  */
 public sealed interface IncidentResponse {
 
@@ -35,6 +36,7 @@ public sealed interface IncidentResponse {
             Instant reportedAt,
             Instant updatedAt,
             Instant closedAt,
+            UUID mergedIntoId,
             int version)
             implements IncidentResponse {
 
@@ -52,6 +54,7 @@ public sealed interface IncidentResponse {
                     incident.getReportedAt().toInstant(),
                     incident.getUpdatedAt().toInstant(),
                     instantOrNull(incident.getClosedAt()),
+                    idOfMergedInto(incident),
                     incident.getVersion());
         }
     }
@@ -65,7 +68,8 @@ public sealed interface IncidentResponse {
             IncidentLocationResponse location,
             Instant reportedAt,
             Instant updatedAt,
-            Instant closedAt)
+            Instant closedAt,
+            UUID mergedIntoId)
             implements IncidentResponse {
 
         static Citizen of(Incident incident, Location location) {
@@ -78,8 +82,15 @@ public sealed interface IncidentResponse {
                     IncidentLocationResponse.of(location),
                     incident.getReportedAt().toInstant(),
                     incident.getUpdatedAt().toInstant(),
-                    instantOrNull(incident.getClosedAt()));
+                    instantOrNull(incident.getClosedAt()),
+                    // Never the incident it joined, which another citizen may have reported, as in
+                    // the reports (ADR-0029).
+                    null);
         }
+    }
+
+    private static UUID idOfMergedInto(Incident incident) {
+        return incident.mergedInto().map(Incident::getPublicId).orElse(null);
     }
 
     private static Instant instantOrNull(OffsetDateTime dateTime) {

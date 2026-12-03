@@ -31,6 +31,24 @@
     </Match>
 
     <!--
+      IncidentMergeService keeps the EntityManager that Spring injects, to lock both incidents of a
+      merge in key order (ADR-0029, #336). It is the shared proxy of the persistence context, which
+      every bean receives; sharing it is dependency injection, not exposed state.
+    -->
+    <Match>
+        <Class name="es.uma.urbanpulse.incidents.service.IncidentMergeService" />
+        <Bug pattern="EI_EXPOSE_REP2" />
+        <Field type="jakarta.persistence.EntityManager" />
+    </Match>
+
+    <!-- The same for EvidenceService, which reads the locked incident again (ADR-0029, #336). -->
+    <Match>
+        <Class name="es.uma.urbanpulse.incidents.service.EvidenceService" />
+        <Bug pattern="EI_EXPOSE_REP2" />
+        <Field type="jakarta.persistence.EntityManager" />
+    </Match>
+
+    <!--
       The same for MfaChallengeRepository (spendOpen, deleteExpiredBefore, #57): the services keep
       the singleton that Spring injects.
     -->

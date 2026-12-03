@@ -19,13 +19,16 @@ with it, and the open data of Málaga the backend keeps up to date.
 - **[Demo Dataset](#-demo-dataset)**: the sample data of the demo, and how it is loaded.
 - **[Performance Dataset](#-performance-dataset)**: the large dataset for the measurements: what it generates and how to check it.
 - **[District and Neighbourhood Polygons](#-district-and-neighbourhood-polygons)**: the two files of the Málaga open data portal the backend keeps, with their source, licence, frequency and size.
-- **[Measurements](#-measurements)**: the query plans of the indexes, the load test of QA-1, the quality-attribute experiments, the metrics of the weather enrichment, the migration to numeric keys and the district lookup.
+- **[Measurements](#-measurements)**: the query plans of the indexes, the audit statistics, the load test of QA-1, the quality-attribute experiments, the metrics of the weather enrichment, the migration to numeric keys and the district lookup.
 
 ## 🎬 Demo Dataset
 
-The `demo` Spring profile loads the sample data of the demo (#54): one user per role and fifteen
+The `demo` Spring profile loads the sample data of the demo (#54): one user per role and sixteen
 incidents in Málaga covering every status, each with a history allowed by
-[ADR-0020](adr/0020-incident-lifecycle-transitions.md). The [demo script](demo.md) lists its users
+[ADR-0020](adr/0020-incident-lifecycle-transitions.md). Each incident has the report that opened
+it, with the citizen's photos ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md));
+the sixteenth, a second report of the pothole on Avenida de Andalucía, was merged into it by the
+operator, so that incident has two reports and the merged one is `MERGED` (#336). The [demo script](demo.md) lists its users
 and incidents and how to walk through them. It is separate from the development dataset: the
 development data keeps the cases developers need (several citizens and technicians, an urban context
 of each status, assets, notifications); the demo data is small and easy to follow in front of an
@@ -83,9 +86,10 @@ With the default volume of 100,000 incidents:
 | Table | Rows | Distribution |
 | --- | --- | --- |
 | `users` | 5,055 | 5,000 citizens (one per twenty incidents) and a fixed staff of 10 operators, 40 technicians, 2 administrators and 3 analysts. A few citizens report many incidents: the top tenth reports about half of them. |
-| `incident` | 100,000 | Reported between November 2025 and mid-October 2026. Older incidents are mostly closed (about 59% closed, 10% rejected overall), recent ones still in progress. Categories in realistic proportions; a quarter of the unvalidated incidents have none. |
+| `incident` | 100,000 | Reported between November 2025 and mid-October 2026. Older incidents are mostly closed (about 59% closed, 10% rejected overall), recent ones still in progress. About 0.5% of the older incidents and 3% of the recent ones are `MERGED` into an earlier incident of the same category when there is one ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)); a merge that finds no incident it could join stays `REPORTED`. Categories in realistic proportions; a quarter of the unvalidated incidents have none. |
+| `report` | 100,000 | The report that opened each incident, with what its citizen sent. The reports of a merged incident belong to the one it joined, which then has several. |
 | `location` | 100,000 | Clustered around twelve places of Málaga, the city centre the busiest. About 8% without address (`UNAVAILABLE`), and 5% without accuracy ("not available"). The rest have their address `AVAILABLE`, stored 30 seconds after the report, so the address worker has nothing pending. Every district and neighbourhood is `PENDING` until the backend resolves them from the official boundaries (#59), about 24 s after it loads them (*District Lookup* in *Measurements*). |
-| `status_change` | about 487,000 | The history of each incident, only transitions of [ADR-0020](adr/0020-incident-lifecycle-transitions.md); 12% include an information request. |
+| `status_change` | about 487,000 | The history of each incident, only transitions of [ADR-0020](adr/0020-incident-lifecycle-transitions.md); 12% include an information request. Each merge writes two: `MERGED` on the merged incident, and an internal `REPORTS_MERGED` entry on the one it joined. |
 | `assignment`, `comment`, `attachment`, `notification` | about 80,000, 30,000, 40,000 and 94,000 | One assignment per assigned incident, a comment on 30% of the incidents, attachment metadata on 40%, and a notification of the last change. |
 
 Every user signs in with the password `urbanpulse-perf`, with emails such as
@@ -369,6 +373,31 @@ the listing, without the join:
 - Measured once each with the cache warm (`EXPLAIN (ANALYZE, BUFFERS)`), on PostgreSQL 18 with PostGIS
   3.6 in Docker on Windows, on commit `24799a3` plus this change, on 2026-11-30. The migrations and
   `R__perf_data.sql` ran with `psql` on an empty database, not through Flyway.
+
+#### Audit Statistics
+
+`GET /audit-statistics` (#358) runs five queries of `AuditStatisticsQueries` in one transaction, each
+over the entries of `audit_entry` that match the filters: the total, the days, the actors, the
+rejected and reopened incidents, and the time in each status. The last one reads, before its window
+(`LEAD`), only the status changes of the incidents that have a matching change, so a narrow filter
+never sorts the whole history. No index was added.
+
+| Filter | Entries | All five | Time in each status | Plan of the time in each status |
+| --- | --- | --- | --- | --- |
+| None | 717,049 | 4,079 ms | 2,694 ms | Sequential scans of the branches; the sort before the percentiles spills to disk (15 MB, `work_mem` 4 MB) |
+| 30 days of `from` and `to` (the default period of the web) | 66,019 | 983 ms | 518 ms | Bitmap scans of the instant indexes, then the window over the changes of the incidents found |
+| One day of `from` and `to` | 2,377 | 107 ms | 35 ms | The same, on a few thousand rows |
+| `incidentId` of one incident | 6 | 2.3 ms | 0.6 ms | Index scans, as in *Audit View* |
+| `action=ASSIGN_INCIDENT` | 79,859 | 1,274 ms | 1,038 ms | Only the assignment branch is read, but the window reads every change of 79,859 incidents |
+
+- With no period the dashboard takes about 4 seconds on this volume, four times the unfiltered page
+  of the list. The web opens it with the last 30 days, about 1 second here, and the perf dataset
+  is denser than the real use (66,019 entries in 30 days). A faster unfiltered dashboard needs
+  another design, such as a table of stays kept up to date, and only with an observed need.
+- Data and conditions: the same as *Audit View* (717,049 entries), loaded with `psql` in a
+  container of its own. Each query measured twice with `EXPLAIN (ANALYZE, BUFFERS)`, keeping the
+  second run (cache warm), on PostgreSQL 18 with PostGIS 3.6 in Docker on Windows, on commit
+  `be54603` plus this change, on 2026-12-02.
 
 #### Text Search
 

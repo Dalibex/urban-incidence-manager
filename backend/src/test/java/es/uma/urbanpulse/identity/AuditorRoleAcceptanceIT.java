@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -364,6 +365,7 @@ class AuditorRoleAcceptanceIT {
                         + " ((SELECT id FROM incident WHERE public_id = ?),"
                         + " ST_SetSRID(ST_MakePoint(-4.42, 36.7196), 4326)::geography)",
                 id);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         jdbc.update(
                 "INSERT INTO status_change (incident_id, actor_id, instant, previous_status,"
                         + " new_status, visible_to_citizen) VALUES"

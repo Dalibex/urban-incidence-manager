@@ -58,6 +58,7 @@ final class ApiAuthorizationRules {
         auth.requestMatchers(POST, API + "/users/*/mfa-resets").hasRole(ADMINISTRATOR);
         auth.requestMatchers(GET, API + "/technicians").hasAnyRole(OPERATORS);
         auth.requestMatchers(GET, API + "/audit-entries").hasAnyRole(ADMINISTRATOR, AUDITOR);
+        auth.requestMatchers(GET, API + "/audit-statistics").hasAnyRole(ADMINISTRATOR, AUDITOR);
 
         // Catalogues.
         auth.requestMatchers(GET, API + "/categories").authenticated();
@@ -80,6 +81,16 @@ final class ApiAuthorizationRules {
         auth.requestMatchers(POST, API + "/incidents/*/resolution").hasRole(TECHNICIAN);
         auth.requestMatchers(POST, API + "/incidents/*/closure").hasAnyRole(OPERATORS);
         auth.requestMatchers(POST, API + "/incidents/*/reopening").hasAnyRole(OPERATORS);
+        auth.requestMatchers(POST, API + "/incidents/*/merge").hasAnyRole(OPERATORS);
+        auth.requestMatchers(GET, API + "/incidents/*/reports").hasAnyRole(STAFF);
+
+        // The citizen's reports (ADR-0029): only their own, which the services check.
+        auth.requestMatchers(GET, API + "/reports").hasRole(CITIZEN);
+        auth.requestMatchers(POST, API + "/reports").hasRole(CITIZEN);
+        auth.requestMatchers(GET, API + "/reports/*").hasRole(CITIZEN);
+        auth.requestMatchers(GET, API + "/reports/*/status-changes").hasRole(CITIZEN);
+        auth.requestMatchers(GET, API + "/reports/*/attachments").hasRole(CITIZEN);
+        auth.requestMatchers(POST, API + "/reports/*/attachments").hasRole(CITIZEN);
 
         // Evidence (ADR-0013).
         auth.requestMatchers(GET, API + "/incidents/*/attachments").hasAnyRole(INCIDENT_ROLES);

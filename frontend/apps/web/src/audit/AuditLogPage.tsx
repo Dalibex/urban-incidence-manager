@@ -41,6 +41,7 @@ import {
 } from './audit-labels';
 import { AUDIT_PAGE_SIZE, useAuditEntryPage } from './audit-queries';
 import { AuditFilterBar } from './AuditFilterBar';
+import { AuditOverview } from './AuditOverview';
 import auditStyles from './AuditLog.module.css';
 
 type AuditEntry = components['schemas']['AuditEntryResponse'];
@@ -141,6 +142,8 @@ export function AuditLogPage() {
         clearable={hasFilters(addressFilters)}
         firstFilterRef={firstFilter}
       />
+
+      <AuditOverview filters={filters} />
 
       <ResultCount count={listCountOf(entries)} noun={NOUN} />
 

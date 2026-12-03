@@ -9,13 +9,16 @@ import es.uma.urbanpulse.incidents.entity.ImageDimensions;
 import es.uma.urbanpulse.incidents.entity.Incident;
 import es.uma.urbanpulse.incidents.entity.IncidentStatus;
 import es.uma.urbanpulse.incidents.entity.InvalidIncidentDataException;
+import es.uma.urbanpulse.incidents.entity.Report;
 import es.uma.urbanpulse.incidents.repository.AttachmentRepository;
 import es.uma.urbanpulse.incidents.repository.IncidentRepository;
+import es.uma.urbanpulse.incidents.repository.ReportRepository;
 import es.uma.urbanpulse.shared.storage.EvidenceProperties;
 import es.uma.urbanpulse.shared.storage.StorageRefusedContentException;
 import es.uma.urbanpulse.shared.storage.StorageService;
 import es.uma.urbanpulse.shared.text.Texts;
 import es.uma.urbanpulse.shared.web.FileTooLargeException;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -46,6 +49,7 @@ public class EvidenceService {
 
     private final IncidentRepository incidents;
     private final AttachmentRepository attachments;
+    private final ReportRepository reports;
     private final UserRepository users;
     private final StorageService storage;
     private final EvidenceProperties limits;
@@ -53,17 +57,21 @@ public class EvidenceService {
     private final TransactionTemplate transactions;
     private final TransactionTemplate readOnlyTransactions;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     public EvidenceService(
             IncidentRepository incidents,
             AttachmentRepository attachments,
+            ReportRepository reports,
             UserRepository users,
             StorageService storage,
             EvidenceProperties limits,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            EntityManager entityManager) {
         this.incidents = incidents;
         this.attachments = attachments;
+        this.reports = reports;
         this.users = users;
         this.storage = storage;
         this.limits = limits;
@@ -73,6 +81,7 @@ public class EvidenceService {
         this.readOnlyTransactions = new TransactionTemplate(transactionManager);
         this.readOnlyTransactions.setReadOnly(true);
         this.clock = clock;
+        this.entityManager = entityManager;
     }
 
     /** The result of an upload: a new photo, or the one a retry with the same content found. */
@@ -89,10 +98,40 @@ public class EvidenceService {
         var incident = visibleIncident(incidentId, userId, role);
         var photos =
                 role == Role.CITIZEN
-                        ? attachments.findByIncidentIdAndUploaderPublicIdOrderByUploadedAtAscIdAsc(
-                                incident.getId(), userId)
+                        // By the report that opened it, whose photos a merge moves (ADR-0029).
+                        ? attachments
+                                .findByReportOriginIncidentIdAndUploaderPublicIdOrderByUploadedAtAscIdAsc(
+                                        incident.getId(), userId)
                         : attachments.findByIncidentIdOrderByUploadedAtAscIdAsc(incident.getId());
         return photos.stream().map(AttachmentResponse::of).toList();
+    }
+
+    /**
+     * The photos of a citizen's own report (ADR-0029), oldest first. They follow the report when an
+     * operator merges its incident into another one.
+     *
+     * @throws ReportNotFoundException if it does not exist or another citizen sent it
+     */
+    @Transactional(readOnly = true)
+    public List<AttachmentResponse> listOfReport(UUID reportId, UUID citizenId) {
+        var report = ownReport(reportId, citizenId);
+        return attachments.findByReportIdOrderByUploadedAtAscIdAsc(report.getId()).stream()
+                .map(AttachmentResponse::of)
+                .toList();
+    }
+
+    /**
+     * Adds a photo to a citizen's own report (ADR-0029), with the rules of {@link #upload}: the
+     * citizen adds it only while the incident the report belongs to now is {@code REPORTED}, and it
+     * counts against the limit of that incident.
+     *
+     * @throws ReportNotFoundException if it does not exist or another citizen sent it
+     * @throws AttachmentNotAllowedException if the incident of the report is not {@code REPORTED}
+     * @throws FileTooLargeException as {@link #upload}
+     * @throws InvalidIncidentDataException as {@link #upload}
+     */
+    public Upload uploadToReport(UUID reportId, UUID citizenId, String fileName, byte[] bytes) {
+        return upload(new ToReport(reportId, citizenId), citizenId, Role.CITIZEN, fileName, bytes);
     }
 
     /**
@@ -119,7 +158,113 @@ public class EvidenceService {
      *     EVIDENCE_MAX_FILES_PER_INCIDENT} photos, or the storage refuses the content itself
      */
     public Upload upload(UUID incidentId, UUID userId, Role role, String fileName, byte[] bytes) {
-        var checked = inTransaction(() -> check(incidentId, userId, role, fileName, bytes));
+        return upload(new ToIncident(incidentId, userId, role), userId, role, fileName, bytes);
+    }
+
+    /**
+     * Where a photo is added: an incident ({@code /incidents/{incidentId}/attachments}) or a
+     * citizen's report ({@code /reports/{reportId}/attachments}, ADR-0029). Each one finds the
+     * incident the photo goes to, as the caller may reach it, and the report it belongs to.
+     */
+    private interface Destination {
+        /**
+         * @throws IncidentNotFoundException if the caller may not see the incident
+         * @throws ReportNotFoundException if the report is not the caller's
+         */
+        Incident incident();
+
+        /** The same, with the incident row locked until the transaction ends (#275). */
+        Incident lockedIncident();
+
+        /** The citizen's report the photo belongs to; {@code null} for a photo of the staff. */
+        Report report(Incident incident);
+    }
+
+    private final class ToIncident implements Destination {
+        private final UUID incidentId;
+        private final UUID userId;
+        private final Role role;
+
+        ToIncident(UUID incidentId, UUID userId, Role role) {
+            this.incidentId = incidentId;
+            this.userId = userId;
+            this.role = role;
+        }
+
+        @Override
+        public Incident incident() {
+            return visibleIncident(incidentId, userId, role);
+        }
+
+        @Override
+        public Incident lockedIncident() {
+            return incidents
+                    .findLockedByPublicId(incidentId)
+                    .filter(locked -> isVisible(incidentId, userId, role))
+                    .orElseThrow(() -> new IncidentNotFoundException(incidentId));
+        }
+
+        // A citizen sees only the incidents their reports opened (IncidentReadAccess).
+        @Override
+        public Report report(Incident incident) {
+            return role == Role.CITIZEN
+                    ? reports.findByOriginIncidentId(incident.getId()).orElse(null)
+                    : null;
+        }
+    }
+
+    private final class ToReport implements Destination {
+        private final UUID reportId;
+        private final UUID citizenId;
+
+        ToReport(UUID reportId, UUID citizenId) {
+            this.reportId = reportId;
+            this.citizenId = citizenId;
+        }
+
+        @Override
+        public Incident incident() {
+            return ownReport(reportId, citizenId).getIncident();
+        }
+
+        @Override
+        public Incident lockedIncident() {
+            var report = ownReport(reportId, citizenId);
+            var incidentId = report.getIncident().getId();
+            while (true) {
+                var locked =
+                        incidents
+                                .findLockedById(incidentId)
+                                .orElseThrow(() -> new ReportNotFoundException(reportId));
+                // Read again under the lock: a merge committed before it moved the report to
+                // another incident, which is the one to lock and check (ADR-0029).
+                var now =
+                        reports.findIncidentIdById(report.getId())
+                                .orElseThrow(() -> new ReportNotFoundException(reportId));
+                if (now.equals(incidentId)) {
+                    // The report already loaded this incident, so the lock may hand back that
+                    // same instance with the status it read before the lock: read it again.
+                    entityManager.refresh(locked);
+                    return locked;
+                }
+                incidentId = now;
+            }
+        }
+
+        @Override
+        public Report report(Incident incident) {
+            return ownReport(reportId, citizenId);
+        }
+    }
+
+    private Report ownReport(UUID reportId, UUID citizenId) {
+        return reports.findOwn(reportId, citizenId)
+                .orElseThrow(() -> new ReportNotFoundException(reportId));
+    }
+
+    private Upload upload(
+            Destination destination, UUID userId, Role role, String fileName, byte[] bytes) {
+        var checked = inTransaction(() -> check(destination, userId, role, fileName, bytes));
         if (checked.existing() != null) {
             return new Upload(checked.existing(), false);
         }
@@ -130,7 +275,8 @@ public class EvidenceService {
         var keys = new StoredKeys(storePhoto(content), store(thumbnail, content));
         Upload upload;
         try {
-            upload = inTransaction(() -> insert(incidentId, userId, role, fileName, content, keys));
+            upload =
+                    inTransaction(() -> insert(destination, userId, role, fileName, content, keys));
         } catch (RuntimeException e) {
             discard(keys.photo(), e);
             discard(keys.thumbnail(), e);
@@ -193,8 +339,9 @@ public class EvidenceService {
     /** What the checks found: the content to store, or the photo a retry already stored. */
     private record Checked(EvidenceContent content, AttachmentResponse existing) {}
 
-    private Checked check(UUID incidentId, UUID userId, Role role, String fileName, byte[] bytes) {
-        var incident = visibleIncident(incidentId, userId, role);
+    private Checked check(
+            Destination destination, UUID userId, Role role, String fileName, byte[] bytes) {
+        var incident = destination.incident();
         requireOpenTo(role, incident);
         if (bytes.length > limits.maxFileSize().toBytes()) {
             throw new FileTooLargeException();
@@ -224,17 +371,13 @@ public class EvidenceService {
 
     /** Writes the row of a stored file, after locking the incident and repeating the checks. */
     private Upload insert(
-            UUID incidentId,
+            Destination destination,
             UUID userId,
             Role role,
             String fileName,
             EvidenceContent content,
             StoredKeys keys) {
-        var incident =
-                incidents
-                        .findLockedByPublicId(incidentId)
-                        .filter(locked -> isVisible(incidentId, userId, role))
-                        .orElseThrow(() -> new IncidentNotFoundException(incidentId));
+        var incident = destination.lockedIncident();
         requireOpenTo(role, incident);
         var existing = existing(incident.getId(), content.sha256());
         if (existing != null) {
@@ -244,6 +387,7 @@ public class EvidenceService {
 
         var attachment = new Attachment();
         attachment.setIncident(incident);
+        attachment.setReport(destination.report(incident));
         attachment.setUploader(
                 users.findByPublicId(userId)
                         .orElseThrow(
@@ -362,10 +506,16 @@ public class EvidenceService {
      *     incident, or the caller is a citizen who did not upload it
      */
     private Attachment readable(UUID attachmentId, UUID userId, Role role) {
+        // A citizen reads the photos they uploaded, also once a merge moved them with their report
+        // to an incident they do not see (ADR-0029); staff, those of the incidents they see.
         return attachments
                 .findByPublicId(attachmentId)
-                .filter(found -> role != Role.CITIZEN || isUploadedBy(found, userId))
-                .filter(found -> isVisible(found.getIncident().getPublicId(), userId, role))
+                .filter(
+                        found ->
+                                role == Role.CITIZEN
+                                        ? isUploadedBy(found, userId)
+                                        : isVisible(
+                                                found.getIncident().getPublicId(), userId, role))
                 .orElseThrow(() -> new AttachmentNotFoundException(attachmentId));
     }
 

@@ -19,6 +19,12 @@ export const colors = {
   line: '#D5DCE3',
   /** A mark for data without a value, such as the bar of the incidents without category. Never text. */
   neutral: '#7C8A9A',
+  /** Marks of the audit chart of incident changes: categorical slots 1 to 3, 3:1 on the page. Never text. */
+  chartIncidents: '#257DE0',
+  /** The mark of the changes of users in the audit chart. */
+  chartUsers: '#D9601F',
+  /** The mark of the security changes in the audit chart. */
+  chartSecurity: '#00917A',
   success: '#155E30',
   warning: '#78350F',
   /** Errors and invalid fields. Also the fill of a destructive button. */

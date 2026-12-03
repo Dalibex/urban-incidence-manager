@@ -247,6 +247,9 @@ function ReportTable({
               Rejected
             </th>
             <th scope="col" className={reportStyles.number}>
+              Merged
+            </th>
+            <th scope="col" className={reportStyles.number}>
               Median hours to close
             </th>
             <th scope="col" className={reportStyles.number}>
@@ -266,6 +269,7 @@ function ReportTable({
                 <td className={reportStyles.number}>{row.open}</td>
                 <td className={reportStyles.number}>{row.closed}</td>
                 <td className={reportStyles.number}>{row.rejected}</td>
+                <td className={reportStyles.number}>{row.merged}</td>
                 <td className={reportStyles.number}>{hours(row.resolutionHoursP50)}</td>
                 <td className={reportStyles.number}>{hours(row.resolutionHoursP95)}</td>
               </tr>

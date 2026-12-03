@@ -10,6 +10,7 @@ export const STATUS_LABELS: Record<IncidentStatus, string> = {
   RESOLVED: 'Resolved',
   REOPENED: 'Reopened',
   CLOSED: 'Closed',
+  MERGED: 'Merged',
 };
 
 const EVENT_LABELS: Record<string, string> = {
@@ -21,6 +22,8 @@ const EVENT_LABELS: Record<string, string> = {
   RESOLUTION: 'Resolved',
   CLOSURE: 'Closed',
   REOPENING: 'Reopened',
+  // What the citizen of the merged incident reads (ADR-0029); never the reason.
+  MERGE: 'Joined to another report of the same problem',
 };
 
 /**

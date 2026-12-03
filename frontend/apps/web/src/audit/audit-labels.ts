@@ -20,6 +20,7 @@ export const ACTION_LABELS: Record<AuditAction, string> = {
   ASSIGN_INCIDENT: 'Incident assigned',
   REQUEST_INCIDENT_INFORMATION: 'Information requested',
   COMMENT_INCIDENT: 'Comment added',
+  MERGE_INCIDENT: 'Incidents merged',
   ENROLL_MFA: 'Second factor set up',
   RESET_MFA: 'Second factor reset',
   LOCK_MFA: 'Second factor locked',

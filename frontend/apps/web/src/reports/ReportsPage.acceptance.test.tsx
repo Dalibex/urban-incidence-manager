@@ -17,7 +17,8 @@ import { fakeApi, json, renderApp } from '../test-utils';
 const FROM = /^From/;
 const TO = /^To \(included\)/;
 
-const CSV = '\uFEFFgroup,total,open,closed,rejected,resolutionHoursP50,resolutionHoursP95\r\n';
+const CSV =
+  '\uFEFFgroup,total,open,closed,rejected,merged,resolutionHoursP50,resolutionHoursP95\r\n';
 
 const ROWS = {
   rows: [
@@ -27,6 +28,7 @@ const ROWS = {
       open: 2,
       closed: 0,
       rejected: 0,
+      merged: 0,
       resolutionHoursP50: null,
       resolutionHoursP95: null,
       source: null,
@@ -37,6 +39,7 @@ const ROWS = {
       open: 0,
       closed: 3,
       rejected: 0,
+      merged: 0,
       resolutionHoursP50: 20,
       resolutionHoursP95: 38.25,
       source: null,
@@ -129,9 +132,9 @@ describe('reports screen', () => {
     const table = await screen.findByRole('table');
     const rows = within(table).getAllByRole('row');
     expect(rows.map((row) => row.textContent)).toEqual([
-      'StatusTotalOpenClosedRejectedMedian hours to close95th percentile hours',
-      'In progress2200——',
-      'Closed30302038.25',
+      'StatusTotalOpenClosedRejectedMergedMedian hours to close95th percentile hours',
+      'In progress22000——',
+      'Closed303002038.25',
     ]);
     expect(api.reportCalls()[0]!.url).toContain('groupBy=status');
     expect(
@@ -170,6 +173,7 @@ describe('reports screen', () => {
               open: 1,
               closed: 0,
               rejected: 0,
+              merged: 0,
               resolutionHoursP50: null,
               resolutionHoursP95: null,
               source: null,
@@ -195,6 +199,7 @@ describe('reports screen', () => {
       open: 1,
       closed: 0,
       rejected: 0,
+      merged: 0,
       resolutionHoursP50: null,
       resolutionHoursP95: null,
       source: credit,

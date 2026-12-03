@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.incidents.dto.CreateIncidentRequest;
@@ -89,6 +90,8 @@ class IncidentIdempotencyTransactionIT {
                 citizen);
         jdbc.update("DELETE FROM urban_context WHERE incident_id IN (" + reported + ")", citizen);
         jdbc.update("DELETE FROM location WHERE incident_id IN (" + reported + ")", citizen);
+        TestReports.deleteOfIncidents(
+                jdbc, "reporter_id = (SELECT id FROM users WHERE public_id = ?)", citizen);
         jdbc.update(
                 "DELETE FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?)",
                 citizen);

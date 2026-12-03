@@ -548,6 +548,40 @@ class OpenMeteoClientTest {
             assertSecondLocationIsRejected(time, codes, winds, precipitations);
         }
 
+        // #490: a year no answer about now can have is refused, as a time it cannot read.
+        @ParameterizedTest
+        @ValueSource(strings = {"+10000-01-01T00:00", "0000-01-01T00:00", "-0001-01-01T00:00"})
+        void aTimeOutsideTheYearsOneTo9999IsRejected(String time) {
+            // Arrange
+            body =
+                    "["
+                            + oneStepLocation()
+                            + ","
+                            + location("[\"" + time + "\"]", "[61]", "[1.0]", "[0.1]")
+                            + "]";
+
+            // Act & Assert
+            assertThatThrownBy(() -> client.gridWeather(twoPoints, FROM, TO))
+                    .isInstanceOf(WeatherAnswerRejectedException.class)
+                    .hasMessage("Open-Meteo answered a time it cannot read");
+        }
+
+        // #490: the first and the last year inside that bound are still read.
+        @ParameterizedTest
+        @ValueSource(strings = {"0001-01-01T00:00", "9999-12-31T23:45"})
+        void aTimeInTheFirstOrTheLastYearIsRead(String time) {
+            // Arrange
+            body = location("[\"" + time + "\"]", "[61]", "[1.0]", "[0.1]");
+
+            // Act
+            var steps = client.gridWeather(List.of(twoPoints.get(0)), FROM, TO).get(0).steps();
+
+            // Assert
+            assertThat(steps)
+                    .extracting(r -> r.observedAt())
+                    .containsExactly(Instant.parse(time + ":00Z"));
+        }
+
         private void assertSecondLocationIsRejected(
                 String time, String codes, String winds, String precipitations) {
             // Arrange

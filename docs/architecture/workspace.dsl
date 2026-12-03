@@ -86,7 +86,7 @@ workspace "UrbanPulse" "C4 Model" {
                     tags "Identity"
                     url https://github.com/Dalibex/urban-incidence-manager/blob/main/docs/adr/0004-authentication-strategy.md
                 }
-                incidents = component "incidents" "The incident as the central entity: reporting, location, categories, priority, lifecycle with allowed transitions, audited status history, assignments, comments and evidence metadata." "Spring Web / Spring Data JPA" {
+                incidents = component "incidents" "The incident as the central entity: the citizens' reports that open or join it, location, categories, priority, lifecycle with allowed transitions, the merge of duplicates, audited status history, assignments, comments and evidence metadata." "Spring Web / Spring Data JPA" {
                     tags "Incidents"
                 }
                 urbancontext = component "urbancontext" "External data: adapters for Open Data Málaga, OpenStreetMap and Open-Meteo (ADR-0018, ADR-0028), and TomTom if ADR-0024 is accepted; the weekly load of the district and neighbourhood polygons, geocoding, a scheduled job that takes the weather of a grid over Málaga every 30 minutes, and a worker that fills the pending contexts from it after the report, with timeouts and graceful degradation." "Spring Service / Spring Data JPA" {

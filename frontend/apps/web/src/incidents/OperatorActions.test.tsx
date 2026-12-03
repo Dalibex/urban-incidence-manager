@@ -46,6 +46,7 @@ const RESOLVED: Incident = {
   reportedAt: '2026-11-02T09:58:31Z',
   updatedAt: '2026-11-04T08:00:00Z',
   closedAt: null,
+  mergedIntoId: null,
   version: 6,
 };
 

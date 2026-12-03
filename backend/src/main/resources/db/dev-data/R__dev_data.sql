@@ -19,8 +19,9 @@
 -- (#165); the others sign in directly.
 -- Coordinates are WGS 84, longitude first (ST_MakePoint(longitude, latitude)).
 
-TRUNCATE incident, location, status_change, assignment, comment, attachment, urban_context,
-    external_observation, incident_asset, notification, push_delivery, push_token RESTART IDENTITY CASCADE;
+TRUNCATE report, incident, location, status_change, assignment, comment, attachment,
+    urban_context, external_observation, incident_asset, notification, push_delivery, push_token
+    RESTART IDENTITY CASCADE;
 
 -- Every row is named by its fixed public id. key_of turns the public id of a user, an incident,
 -- a category or a department into the numeric key that foreign keys point to (#369), and fails on
@@ -98,7 +99,7 @@ INSERT INTO incident (public_id, reporter_id, priority_setter_id, category_id, t
      pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000003'), pg_temp.key_of('category', '265293f4-456f-4a2d-b637-1c3a263815e4'),
      'Deep pothole in a pedestrian crossing', 'A deep pothole in the middle of the zebra crossing.',
      'VALIDATED', 'MEDIUM', 'Pedestrian crossing used by a school', 'MANUAL',
-     '2026-10-17T08:05:00Z', '2026-10-17T11:20:00Z', NULL),
+     '2026-10-17T08:05:00Z', '2026-10-18T09:00:00Z', NULL),
     -- 4: rejected as a duplicate.
     ('d1000000-0000-4000-8000-000000000004', pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000002'), NULL,
      pg_temp.key_of('category', 'cffa0e9c-1e8e-4502-aa41-1d0d4e2306ee'),
@@ -139,7 +140,14 @@ INSERT INTO incident (public_id, reporter_id, priority_setter_id, category_id, t
      pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000003'), pg_temp.key_of('category', '265293f4-456f-4a2d-b637-1c3a263815e4'),
      'Pothole on Paseo del Parque', 'A small pothole in the bike lane.',
      'CLOSED', 'LOW', 'Small pothole, little traffic', 'MANUAL',
-     '2026-09-25T08:30:00Z', '2026-09-27T09:00:00Z', '2026-09-27T09:00:00Z');
+     '2026-09-25T08:30:00Z', '2026-09-27T09:00:00Z', '2026-09-27T09:00:00Z'),
+    -- 11: the same pothole as 3, reported by another citizen; the operator merged it into 3
+    -- (ADR-0029), so its report belongs to 3 now. It is stored REPORTED and becomes MERGED
+    -- below, after the reports, with merged_into_id: the schema wants both together.
+    ('d1000000-0000-4000-8000-000000000011', pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000002'), NULL,
+     pg_temp.key_of('category', '265293f4-456f-4a2d-b637-1c3a263815e4'),
+     'Hole in the zebra crossing', 'There is a hole in the zebra crossing in front of number 24; a bike nearly fell.',
+     'REPORTED', NULL, NULL, NULL, '2026-10-17T19:10:00Z', '2026-10-18T09:00:00Z', NULL);
 
 -- The address of each incident as the address worker (#375) leaves it: resolved 30 s after
 -- the report, or unavailable. The district and neighbourhood stay PENDING: the backend resolves
@@ -174,7 +182,10 @@ INSERT INTO location (incident_id, coordinates, accuracy, address, neighborhood,
      (SELECT reported_at + interval '30 seconds' FROM incident WHERE public_id = 'd1000000-0000-4000-8000-000000000009')),
     (pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000010'),
      ST_SetSRID(ST_MakePoint(-4.4166, 36.7189), 4326)::geography, 4.0, 'Paseo del Parque, 10', NULL, NULL, 'AVAILABLE', 'OpenStreetMap',
-     (SELECT reported_at + interval '30 seconds' FROM incident WHERE public_id = 'd1000000-0000-4000-8000-000000000010'));
+     (SELECT reported_at + interval '30 seconds' FROM incident WHERE public_id = 'd1000000-0000-4000-8000-000000000010')),
+    (pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000011'),
+     ST_SetSRID(ST_MakePoint(-4.4776, 36.7167), 4326)::geography, 9.0, 'Avenida Plutarco, 24', NULL, NULL, 'AVAILABLE', 'OpenStreetMap',
+     (SELECT reported_at + interval '30 seconds' FROM incident WHERE public_id = 'd1000000-0000-4000-8000-000000000011'));
 
 -- Only transitions of the ADR-0020 table (IncidentTransition), made by who may make them. The
 -- associated data has the format Incident.changeStatus writes.
@@ -267,7 +278,11 @@ INSERT INTO status_change (public_id, incident_id, actor_id, instant, previous_s
     ('d2000000-0000-4000-8000-000000010005', pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000010'), pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000004'),
      '2026-09-26T11:00:00Z', 'IN_PROGRESS', 'RESOLVED', 'Pothole filled with cold asphalt.', NULL, true),
     ('d2000000-0000-4000-8000-000000010006', pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000010'), pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000006'),
-     '2026-09-27T09:00:00Z', 'RESOLVED', 'CLOSED', NULL, NULL, true);
+     '2026-09-27T09:00:00Z', 'RESOLVED', 'CLOSED', NULL, NULL, true),
+
+    ('d2000000-0000-4000-8000-000000011001', pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000011'), pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000002'),
+     '2026-10-17T19:10:00Z', NULL, 'REPORTED', NULL, NULL, true);
+-- The merge of 11 into 3 adds one entry to each history, after the reports below.
 
 -- One row per ASSIGNMENT entry above; a reassignment deactivates the previous one.
 INSERT INTO assignment (public_id, incident_id, department_id, technician_id, team, assigned_at, is_active) VALUES
@@ -374,5 +389,57 @@ INSERT INTO notification (incident_id, recipient_id, status_change_id, message, 
      pg_temp.key_of('status_change', 'd2000000-0000-4000-8000-000000010006'),
      'Your incident "Pothole on Paseo del Parque" is now closed.',
      'PUSH', 'FAILED', 1, '2026-09-27T09:00:00Z', '2026-09-27T09:00:00Z', '2026-09-27T09:00:20Z');
+
+-- Reports (ADR-0029): the one that opened each incident, with what its citizen sent, and the
+-- citizen's photos belong to it.
+INSERT INTO report (reporter_id, incident_id, origin_incident_id, category_id, title, description,
+                    coordinates, accuracy, reported_at)
+SELECT i.reporter_id, i.id, i.id, i.category_id, i.title, i.description, l.coordinates, l.accuracy,
+       i.reported_at
+FROM incident i
+         JOIN location l ON l.incident_id = i.id
+ORDER BY i.id;
+
+UPDATE attachment a
+SET report_id = r.id
+FROM report r
+         JOIN incident i ON i.id = r.origin_incident_id
+WHERE a.incident_id = i.id
+  AND a.uploader_id = i.reporter_id
+  AND a.comment_id IS NULL;
+
+-- The operator merged 11 into 3, as IncidentMergeService does: 11 ends MERGED and points to 3, one
+-- entry in each history at the same instant (the one of 3 only staff see), and the report of 11,
+-- with its citizen's photos, moves to 3. The audit trail stays empty, as for the other actions.
+UPDATE incident
+SET status         = 'MERGED',
+    merged_into_id = pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000003')
+WHERE public_id = 'd1000000-0000-4000-8000-000000000011';
+
+INSERT INTO status_change (public_id, incident_id, actor_id, instant, previous_status, new_status, reason,
+                           associated_data, visible_to_citizen)
+SELECT 'd2000000-0000-4000-8000-000000011002'::uuid, pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000011'),
+       pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000003'), '2026-10-18T09:00:00Z'::timestamptz, 'REPORTED', 'MERGED',
+       'The same pothole as the report at Avenida Plutarco, 22.',
+       jsonb_build_object('action', 'MERGED', 'targetIncidentId', 'd1000000-0000-4000-8000-000000000003',
+                          'reportIds', jsonb_agg(r.public_id ORDER BY r.id)), true
+FROM report r
+WHERE r.incident_id = pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000011')
+UNION ALL
+SELECT 'd2000000-0000-4000-8000-000000003003'::uuid, pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000003'),
+       pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000003'), '2026-10-18T09:00:00Z'::timestamptz, 'VALIDATED', 'VALIDATED',
+       'The same pothole as the report at Avenida Plutarco, 22.',
+       jsonb_build_object('action', 'REPORTS_MERGED', 'mergedIncidentId', 'd1000000-0000-4000-8000-000000000011',
+                          'reportIds', jsonb_agg(r.public_id ORDER BY r.id)), false
+FROM report r
+WHERE r.incident_id = pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000011');
+
+UPDATE attachment
+SET incident_id = pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000003')
+WHERE report_id IN (SELECT id FROM report WHERE incident_id = pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000011'));
+
+UPDATE report
+SET incident_id = pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000003')
+WHERE incident_id = pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000011');
 
 DROP FUNCTION pg_temp.key_of(regclass, uuid);

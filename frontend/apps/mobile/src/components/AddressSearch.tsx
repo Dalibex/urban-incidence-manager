@@ -1,7 +1,15 @@
 import type { ApiResult, Place } from '@urbanpulse/api-client';
 import { borderWidths, colors, fontSizes, opacities, spacing } from '@urbanpulse/ui';
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { ADDRESS_SEARCH_FAILED, placeSearchMessage } from '../session/messages';
 import { Button, MIN_TOUCH_SIZE } from './Button';
@@ -52,12 +60,16 @@ export function AddressSearch({ search, onSelect }: AddressSearchProps) {
   // the search ran.
   const queryRef = useRef('');
 
-  // A live region only works on Android, so the outcome is also announced, for VoiceOver.
+  // A live region only works on Android, so on iOS every outcome is announced for VoiceOver; on
+  // Android only the places found are, as their list is no live region and a message would be read
+  // twice by TalkBack.
   function show(next: Exclude<SearchState, { kind: 'idle' | 'searching' }>) {
     setState(next);
-    AccessibilityInfo.announceForAccessibility(
-      next.kind === 'found' ? placesFound(next.places.length) : next.text,
-    );
+    if (Platform.OS === 'ios' || next.kind === 'found') {
+      AccessibilityInfo.announceForAccessibility(
+        next.kind === 'found' ? placesFound(next.places.length) : next.text,
+      );
+    }
   }
 
   function edit(text: string) {
@@ -100,6 +112,7 @@ export function AddressSearch({ search, onSelect }: AddressSearchProps) {
   }
 
   function choose(place: Place) {
+    Keyboard.dismiss();
     setState({ kind: 'idle' });
     onSelect(place);
   }

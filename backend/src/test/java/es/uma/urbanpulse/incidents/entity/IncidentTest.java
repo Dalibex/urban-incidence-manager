@@ -624,10 +624,12 @@ class IncidentTest {
     }
 
     @Test
-    void onlyARejectedOrClosedIncidentCannotBeClassified() {
+    void onlyARejectedClosedOrMergedIncidentCannotBeClassified() {
         for (var status : IncidentStatus.values()) {
             var incident = fixture.in(status);
-            if (status == IncidentStatus.REJECTED || status == IncidentStatus.CLOSED) {
+            if (status == IncidentStatus.REJECTED
+                    || status == IncidentStatus.CLOSED
+                    || status == IncidentStatus.MERGED) {
                 assertThatThrownBy(incident::checkClassifiable)
                         .isInstanceOfSatisfying(
                                 ClassificationNotAllowedException.class,

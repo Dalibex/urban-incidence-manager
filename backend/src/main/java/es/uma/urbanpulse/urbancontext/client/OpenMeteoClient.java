@@ -49,6 +49,9 @@ class OpenMeteoClient implements WeatherProvider {
     private static final String VALUES = "weather_code,wind_speed_10m,precipitation";
     private static final String QUARTER_HOURLY = "minutely_15";
     private static final long QUARTER_HOUR_SECONDS = 15 * 60;
+    // A bound of plausibility for an answer about now: Open-Meteo means no time outside it.
+    private static final int FIRST_YEAR = 1;
+    private static final int LAST_YEAR = 9999;
     private static final DateTimeFormatter STEP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
     private static final int TOO_MANY_REQUESTS = 429;
     // The limit keeps a hostile or misrouted answer from filling the memory of the backend. The
@@ -264,12 +267,18 @@ class OpenMeteoClient implements WeatherProvider {
         if (!time.isString()) {
             return null;
         }
+        LocalDateTime parsed;
         try {
-            return LocalDateTime.parse(time.asString()).toInstant(ZoneOffset.UTC);
+            parsed = LocalDateTime.parse(time.asString());
         } catch (DateTimeParseException e) {
             throw new WeatherAnswerRejectedException(
                     "Open-Meteo answered a time it cannot read", e);
         }
+        // A year no forecast of now can have is refused here, under the contract of the provider.
+        if (parsed.getYear() < FIRST_YEAR || parsed.getYear() > LAST_YEAR) {
+            throw new WeatherAnswerRejectedException("Open-Meteo answered a time it cannot read");
+        }
+        return parsed.toInstant(ZoneOffset.UTC);
     }
 
     // A code that is not a whole number inside the range of an int cannot be a WMO code, and

@@ -1,13 +1,13 @@
 # ADR-0029: Keep each citizen report apart, linked to one normalized incident that operators merge into
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decision Makers:** Project Team
-- **Date:** 2026-11-30
+- **Date:** 2026-12-03 (proposed on 2026-11-30)
 - **Design document:** None. The product owner closed DD-002 (#334) on 2026-11-25: design
   documents cover only the move to services, and the team decides this change of the core here.
   The options and the reasoning of its draft are restated in this ADR.
-- **Amends:** [ADR-0020](0020-incident-lifecycle-transitions.md), once accepted: one final status,
-  `MERGED`, and one transition, `MERGE` (see *Change to ADR-0020*).
+- **Amends:** [ADR-0020](0020-incident-lifecycle-transitions.md): one final status, `MERGED`, and
+  one transition, `MERGE` (see *Change to ADR-0020*).
 
 ## Context
 
@@ -159,8 +159,8 @@ and B still points to A, so the chain B → A → C stays readable.
 
 ### Change to ADR-0020
 
-Once this ADR is accepted, the table of ADR-0020 gets one row, and `MERGED` joins `REJECTED` and
-`CLOSED` as a final status:
+The table of ADR-0020 gets one row, built in #336, and `MERGED` joins
+`REJECTED` and `CLOSED` as a final status:
 
 | From | To | Domain action (sub-resource) | Who | Required data | Citizen sees |
 |---|---|---|---|---|---|
@@ -180,7 +180,7 @@ answers as it does for those two statuses), so a merged incident never moves the
 category. #336 adds `MERGED` to `Incident.checkClassifiable`. Only A, which keeps the reports, is
 classified from then on.
 
-The counts and lists of ADR-0020 that change with it, for #485 to update:
+The counts and lists of ADR-0020 that change with it (updated there in #485):
 
 - *64 origin/destination pairs between the eight states, 10 allowed, 54 forbidden* becomes 81
   pairs between nine states, 11 allowed and 70 forbidden.

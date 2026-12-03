@@ -87,6 +87,9 @@ The ratios are checked by [`tokens.test.ts`](packages/ui/src/tokens.test.ts), no
 | `danger` | `#991B1B` | Errors, invalid fields, destructive buttons | 8.3:1 | 7.6:1 |
 | `border` | `#5B6B7D` | Edges of inputs and buttons (3:1 needed, WCAG 1.4.11) | 5.5:1 | 5.0:1 |
 | `neutral` | `#7C8A9A` | A mark for data without a value, such as a chart bar; never text (3:1 needed) | 3.5:1 | 3.2:1 |
+| `chartIncidents` | `#257DE0` | The incident changes in the audit chart, with no fill pattern; a mark, never text (3:1 needed) | 4.1:1 | 3.8:1 |
+| `chartUsers` | `#D9601F` | The user changes in the audit chart, with a `/` fill pattern; a mark, never text (3:1 needed) | 3.7:1 | 3.4:1 |
+| `chartSecurity` | `#00917A` | The security changes in the audit chart, with an `x` fill pattern; a mark, never text (3:1 needed) | 3.9:1 | 3.6:1 |
 | `line` | `#D5DCE3` | Dividers between rows and panels | decorative | decorative |
 | `background` | `#FFFFFF` | Pages, panels, inputs; the label of a filled button | — | — |
 | `surface` | `#F3F5F7` | Row hover, quiet states, disabled controls | — | — |

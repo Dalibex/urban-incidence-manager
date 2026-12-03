@@ -18,7 +18,9 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Sign-in, refresh and sign-out (ADR-0004): a session is a refresh token row, and the access token
@@ -37,6 +39,7 @@ public class SessionService {
     private final AccountSecurityProperties properties;
     private final MfaChallengeRepository challenges;
     private final MfaProperties mfa;
+    private final TransactionTemplate transactions;
     private final Clock clock;
 
     public SessionService(
@@ -48,6 +51,7 @@ public class SessionService {
             AccountSecurityProperties properties,
             MfaChallengeRepository challenges,
             MfaProperties mfa,
+            PlatformTransactionManager transactionManager,
             Clock clock) {
         this.users = users;
         this.refreshTokens = refreshTokens;
@@ -57,6 +61,7 @@ public class SessionService {
         this.properties = properties;
         this.challenges = challenges;
         this.mfa = mfa;
+        this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
 
@@ -77,6 +82,25 @@ public class SessionService {
         var user = credentials.verify(email, request.password(), clientAddress);
         if (Boolean.TRUE.equals(user.getPasswordChangeRequired())) {
             throw new PasswordChangeRequiredException();
+        }
+        return transactions.execute(
+                status -> openWithThePassword(user.getId(), user.getPasswordHash()));
+    }
+
+    /**
+     * Locked and read again, as {@link PasswordChangeService} does (#490): a password change that
+     * committed while bcrypt checked the old password has already ended the sessions and spent the
+     * challenges, so this sign-in gets the same 401 as a wrong password. An account disabled
+     * meanwhile gets the same 403 as a sign-in that starts after it was disabled. A change that
+     * comes later waits for this insert, and then ends what it opened.
+     */
+    private SignInResponse openWithThePassword(Long userId, String verifiedHash) {
+        var user = users.findLockedById(userId).orElseThrow(InvalidCredentialsException::new);
+        if (!user.getPasswordHash().equals(verifiedHash)) {
+            throw new InvalidCredentialsException();
+        }
+        if (!Boolean.TRUE.equals(user.getEnabled())) {
+            throw new AccountDisabledException();
         }
         if (mfa.requiredFor(user.getRole())) {
             return createChallenge(user);

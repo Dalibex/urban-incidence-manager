@@ -15,6 +15,9 @@ import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -28,6 +31,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class WeatherEnrichmentWorker {
+
+    private static final Logger log = LoggerFactory.getLogger(WeatherEnrichmentWorker.class);
 
     // ADR-0028: the grid does not stand for an incident farther than 6 km from every point.
     private static final double GRID_REACH_METERS = 6000;
@@ -101,7 +106,34 @@ public class WeatherEnrichmentWorker {
         var latestStep = readings.findLatestStep(now).orElse(null);
         for (var pending : batch) {
             try (var ignored = IncidentLogContext.about(pending.incidentId())) {
-                enrich(pending, latestStep);
+                enrichOrLog(pending, latestStep);
+            }
+        }
+    }
+
+    // One context that fails does not keep the rest of the batch waiting (#490). A brief fault of
+    // the database (a timeout, a lock, a lost connection) leaves it PENDING for the next run. Any
+    // other fault is a bug that would fail again: the context ends UNAVAILABLE, because the batch
+    // takes the oldest first and it would come back to the head on every run. If even ending it
+    // fails, it stays PENDING until the maximum delay ends it. Caught inside the log context, so
+    // the lines name the incident.
+    private void enrichOrLog(PendingContext pending, Instant latestStep) {
+        try {
+            enrich(pending, latestStep);
+        } catch (TransientDataAccessException e) {
+            log.error(
+                    "Weather enrichment of context {} hit a transient database fault",
+                    pending.id(),
+                    e);
+        } catch (RuntimeException e) {
+            log.error("Weather enrichment failed for context {}", pending.id(), e);
+            try {
+                end(pending);
+            } catch (RuntimeException endFailure) {
+                log.error(
+                        "Weather context {} left pending after a failure",
+                        pending.id(),
+                        endFailure);
             }
         }
     }

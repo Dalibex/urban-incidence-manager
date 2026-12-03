@@ -3,10 +3,9 @@
 - **Status:** Accepted
 - **Decision Makers:** Project Team
 - **Date:** 2026-11-02
-- **Amended by:** [ADR-0029](0029-citizen-reports-and-normalized-incidents.md) (proposed): once
-  accepted, a final status `MERGED` and a transition `MERGE` from `REPORTED` or `VALIDATED`, when an
-  operator merges a duplicate incident into another one. Until then this table is the whole
-  lifecycle.
+- **Amended by:** [ADR-0029](0029-citizen-reports-and-normalized-incidents.md): a final status
+  `MERGED` and a transition `MERGE` from `REPORTED` or `VALIDATED`, when an operator merges a
+  duplicate incident into another one (#336).
 
 ## Context
 
@@ -58,9 +57,11 @@ not expired yet can no longer accept or resolve it (`409`, #274).
 | `IN_PROGRESS` | `RESOLVED` | `POST /incidents/{incidentId}/resolution` | Assigned technician | Resolution notes | Status |
 | `RESOLVED` | `CLOSED` | `POST /incidents/{incidentId}/closure` | Operator | — (sets `closed_at`) | Status |
 | `RESOLVED` | `REOPENED` | `POST /incidents/{incidentId}/reopening` | Operator | Reason | Status |
+| `REPORTED`, `VALIDATED` | `MERGED` | `POST /incidents/{incidentId}/merge` (on the merged incident; ADR-0029, #336) | Operator | Target incident, the versions of both incidents, reason | *Joined to another report of the same problem*; never the reason |
 
-Of the 64 origin/destination pairs between the eight states, these 10 are allowed and the other
-54 are forbidden. `REJECTED` and `CLOSED` are final in this version.
+Of the 81 origin/destination pairs between the nine states (the eight of the case study and
+`MERGED`), these 11 are allowed and the other 70 are forbidden. `REJECTED`, `CLOSED` and `MERGED`
+are final.
 
 ```mermaid
 stateDiagram-v2
@@ -76,8 +77,11 @@ stateDiagram-v2
     IN_PROGRESS --> RESOLVED: resolution
     RESOLVED --> CLOSED: closure
     RESOLVED --> REOPENED: reopening
+    REPORTED --> MERGED: merge
+    VALIDATED --> MERGED: merge
     REJECTED --> [*]
     CLOSED --> [*]
+    MERGED --> [*]
 ```
 
 ### Rules
@@ -117,11 +121,11 @@ stateDiagram-v2
   on the request body, so the order holds. A body that cannot be read is `400` after the role
   check and before the others (#286).
 - **Classification is not a transition.** Setting or correcting the category and the priority is
-  `PATCH /incidents/{incidentId}` (#47), allowed in every status except `REJECTED` and `CLOSED`.
-  It leaves an entry in the audit trail, not a `status_change`. Validation does not take them in
-  its body: it only checks that both are already set, so a client that validates an unclassified
-  incident classifies it first.
-- **Required reason.** Four transitions require a reason; the others accept an optional one that
+  `PATCH /incidents/{incidentId}` (#47), allowed in every status except `REJECTED`, `CLOSED` and
+  `MERGED` (ADR-0029). It leaves an entry in the audit trail, not a `status_change`. Validation
+  does not take them in its body: it only checks that both are already set, so a client that
+  validates an unclassified incident classifies it first.
+- **Required reason.** Five transitions require a reason; the others accept an optional one that
   only staff see:
 
   | Transition | Reason | Who sees it |
@@ -130,6 +134,7 @@ stateDiagram-v2
   | Rejection | Reason, for example "duplicate of …" | Citizen and staff |
   | Resolution | Resolution notes | Staff |
   | Reopening | Reason | Staff |
+  | Merge (ADR-0029) | Reason | Staff; the citizen sees *Joined to another report of the same problem* |
 
 - **Spelling.** The case study's `IN PROGRESS` is `IN_PROGRESS` everywhere in the code, the
   database and the API.
@@ -157,7 +162,8 @@ Each of them needs a new or superseding ADR.
 - If the allowed transitions are one explicit table owned by the `incidents` module, with the role
   and the data each one needs, then every feature reuses it and no forbidden transition reaches
   the database.
-- **Metric:** a parameterised test over the 64 origin/destination pairs per role (#37).
+- **Metric:** a parameterised test over the origin/destination pairs per role (#37): 81 since
+  #336 added `MERGED`.
 - **Threshold:** 100 % of the pairs covered and 0 forbidden transitions accepted.
 - **Review:** at the end of Sprint 2, after the lifecycle features (#47–#52). Revert to option A if
   operators cannot tell which incidents are waiting for the citizen.

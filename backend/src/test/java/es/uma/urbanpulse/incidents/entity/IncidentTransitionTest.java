@@ -3,6 +3,7 @@ package es.uma.urbanpulse.incidents.entity;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.ASSIGNED;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.CLOSED;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.IN_PROGRESS;
+import static es.uma.urbanpulse.incidents.entity.IncidentStatus.MERGED;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.REJECTED;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.REOPENED;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.REPORTED;
@@ -25,7 +26,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * The transition table against ADR-0020: every origin/destination pair of the eight statuses, and
+ * The transition table against ADR-0020: every origin/destination pair of the nine statuses, and
  * every transition tried from every status by every kind of user. The expected table is written out
  * here again, from the ADR, so a change in {@link IncidentTransition} that the ADR does not have
  * makes these tests fail (hypothesis of ADR-0020: 100 % of the pairs, 0 forbidden accepted).
@@ -35,7 +36,7 @@ class IncidentTransitionTest {
     private record Row(
             IncidentTransition transition, IncidentStatus from, IncidentStatus to, Performer who) {}
 
-    // ADR-0020, "Transition table": the 10 allowed pairs. The other 54 are forbidden.
+    // ADR-0020, "Transition table": the 11 allowed pairs. The other 70 are forbidden.
     private static final List<Row> ADR_0020 =
             List.of(
                     new Row(IncidentTransition.INFORMATION_REQUEST, REPORTED, REPORTED, OPERATOR),
@@ -55,7 +56,10 @@ class IncidentTransitionTest {
                             RESOLVED,
                             ASSIGNED_TECHNICIAN),
                     new Row(IncidentTransition.CLOSURE, RESOLVED, CLOSED, OPERATOR),
-                    new Row(IncidentTransition.REOPENING, RESOLVED, REOPENED, OPERATOR));
+                    new Row(IncidentTransition.REOPENING, RESOLVED, REOPENED, OPERATOR),
+                    // ADR-0029: one action from two statuses.
+                    new Row(IncidentTransition.MERGE, REPORTED, MERGED, OPERATOR),
+                    new Row(IncidentTransition.MERGE, VALIDATED, MERGED, OPERATOR));
 
     /** The kinds of user that can try a transition, and whether each one counts as a performer. */
     private enum Actor {
@@ -136,7 +140,7 @@ class IncidentTransitionTest {
                                                 && row.who() == actor.counts);
 
         if (allowed) {
-            var change = incident.changeStatus(transition, user, details, IncidentFixture.LATER);
+            var change = make(fixture, incident, transition, user, details);
 
             assertThat(incident.getStatus()).isEqualTo(transition.target());
             assertThat(incident.getStatusChanges())
@@ -144,10 +148,7 @@ class IncidentTransitionTest {
                     .last()
                     .isSameAs(change);
         } else {
-            assertThatThrownBy(
-                            () ->
-                                    incident.changeStatus(
-                                            transition, user, details, IncidentFixture.LATER))
+            assertThatThrownBy(() -> make(fixture, incident, transition, user, details))
                     .isInstanceOfSatisfying(
                             InvalidTransitionException.class,
                             ex -> {
@@ -157,6 +158,20 @@ class IncidentTransitionTest {
             assertThat(incident.getStatusChanges()).hasSize(historyBefore);
             assertThat(incident.getUpdatedAt()).isEqualTo(updatedBefore);
         }
+    }
+
+    /** The merge has its own method, with the incident that remains (ADR-0029). */
+    private static StatusChange make(
+            IncidentFixture fixture,
+            Incident incident,
+            IncidentTransition transition,
+            User user,
+            TransitionDetails details) {
+        if (transition == IncidentTransition.MERGE) {
+            return incident.mergeInto(
+                    fixture.reported(), user, details.reason(), List.of(), IncidentFixture.LATER);
+        }
+        return incident.changeStatus(transition, user, details, IncidentFixture.LATER);
     }
 
     @ParameterizedTest

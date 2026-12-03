@@ -28,9 +28,10 @@ public class OperationalReportQuery {
             """
             SELECT {group} AS report_group,
                    count(*) AS total,
-                   count(*) FILTER (WHERE i.status NOT IN ('CLOSED', 'REJECTED')) AS open_count,
+                   count(*) FILTER (WHERE i.status NOT IN ('CLOSED', 'REJECTED', 'MERGED')) AS open_count,
                    count(*) FILTER (WHERE i.status = 'CLOSED') AS closed_count,
                    count(*) FILTER (WHERE i.status = 'REJECTED') AS rejected_count,
+                   count(*) FILTER (WHERE i.status = 'MERGED') AS merged_count,
                    round(CAST(percentile_cont(0.5) WITHIN GROUP (ORDER BY {hours})
                        FILTER (WHERE i.status = 'CLOSED') AS numeric), 2) AS p50,
                    round(CAST(percentile_cont(0.95) WITHIN GROUP (ORDER BY {hours})
@@ -70,6 +71,7 @@ public class OperationalReportQuery {
                                     rs.getLong("open_count"),
                                     rs.getLong("closed_count"),
                                     rs.getLong("rejected_count"),
+                                    rs.getLong("merged_count"),
                                     hours(rs.getBigDecimal("p50")),
                                     hours(rs.getBigDecimal("p95")),
                                     group == null ? null : source);

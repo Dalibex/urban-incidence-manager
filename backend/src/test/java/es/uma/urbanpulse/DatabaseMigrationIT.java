@@ -61,7 +61,8 @@ class DatabaseMigrationIT {
                     "status_change",
                     "assignment",
                     "comment",
-                    "attachment");
+                    "attachment",
+                    "report");
 
     private static final List<String> REFERENCE_CATEGORIES =
             List.of(

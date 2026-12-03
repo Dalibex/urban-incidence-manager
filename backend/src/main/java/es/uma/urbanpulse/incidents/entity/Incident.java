@@ -6,7 +6,6 @@ import es.uma.urbanpulse.shared.error.FieldError;
 import es.uma.urbanpulse.shared.text.Texts;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
-import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -25,10 +24,13 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.AccessLevel;
@@ -53,6 +55,15 @@ public class Incident {
 
     // associated_data of an information request (ADR-0020), so the inbox can tell it apart.
     private static final String INFORMATION_REQUESTED = "{\"action\": \"INFORMATION_REQUESTED\"}";
+
+    // The statuses an incident may be merged into (ADR-0029, "The merge", step 3).
+    private static final Set<IncidentStatus> MERGE_TARGETS =
+            EnumSet.of(
+                    IncidentStatus.REPORTED,
+                    IncidentStatus.VALIDATED,
+                    IncidentStatus.ASSIGNED,
+                    IncidentStatus.IN_PROGRESS,
+                    IncidentStatus.REOPENED);
 
     // maxLength of the reason in the contract (IncidentActionRequest, IncidentReasonRequest).
     static final int MAX_REASON_LENGTH = 2000;
@@ -130,10 +141,10 @@ public class Incident {
     @OneToOne(mappedBy = "incident", cascade = CascadeType.PERSIST, fetch = FetchType.LAZY)
     private Location location;
 
-    // Empty when the report came without an Idempotency-Key (#289).
-    @Getter(AccessLevel.NONE)
-    @Embedded
-    private IdempotencyKey idempotencyKey;
+    /** The incident it was merged into; set only while the status is {@code MERGED} (ADR-0029). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "merged_into_id")
+    private Incident mergedInto;
 
     /**
      * A citizen reports an incident: it starts in {@code REPORTED} with its first history entry,
@@ -174,29 +185,6 @@ public class Incident {
     }
 
     /**
-     * The same, for a report sent with an {@code Idempotency-Key} (#289): the key is kept with the
-     * incident, so a retry of the report finds it instead of creating another one.
-     */
-    public static Incident report(
-            User reporter,
-            String title,
-            String description,
-            Category category,
-            Location location,
-            Instant now,
-            IdempotencyKey idempotencyKey) {
-        Objects.requireNonNull(idempotencyKey, "idempotencyKey");
-        var incident = report(reporter, title, description, category, location, now);
-        incident.idempotencyKey = idempotencyKey;
-        return incident;
-    }
-
-    /** The key the report was sent with; empty when it came without one. */
-    public Optional<IdempotencyKey> idempotencyKey() {
-        return Optional.ofNullable(idempotencyKey);
-    }
-
-    /**
      * Applies a transition of the table: checks the current status, the actor and the required
      * data, then changes the status and adds exactly one history entry. Nothing changes if a check
      * fails.
@@ -228,6 +216,10 @@ public class Incident {
         Objects.requireNonNull(transition, "transition");
         Objects.requireNonNull(actor, "actor");
         Objects.requireNonNull(details, "details");
+        if (transition == IncidentTransition.MERGE) {
+            throw new IllegalArgumentException(
+                    "A merge needs the incident that remains: mergeInto");
+        }
         checkAllowed(transition, actor);
         return apply(transition, actor, Objects.requireNonNull(details.get(), "details"), now);
     }
@@ -281,13 +273,109 @@ public class Incident {
     }
 
     /**
-     * Whether the category and the priority may still change: not on a {@code REJECTED} or {@code
-     * CLOSED} incident (ADR-0020, "Classification is not a transition").
+     * Checks the status rules of a merge of this incident into {@code target} (ADR-0029, "The
+     * merge", step 3), without changing anything: this one is {@code REPORTED} or {@code
+     * VALIDATED}, so no assignment or work is lost, and {@code target} is one an incident may be
+     * merged into. The merge service runs it before the data, in the order of ADR-0020.
+     *
+     * @param target {@code null} when the request names none: then only this incident is checked
+     * @throws InvalidTransitionException if a status rule forbids it, or the actor may not merge
+     */
+    public void checkMergeable(Incident target, User actor) {
+        checkAllowed(IncidentTransition.MERGE, actor);
+        if (target != null && !MERGE_TARGETS.contains(target.status)) {
+            throw InvalidTransitionException.notAMergeTarget(target.status);
+        }
+    }
+
+    /**
+     * An operator merges this incident into {@code target} (ADR-0029): this one ends {@code
+     * MERGED}, pointing to {@code target}, with one history entry {@code MERGE}; {@code target}
+     * keeps its status and gets one internal entry, which the citizen does not see, so its history
+     * says which incident joined it and why. The caller moves the reports and their photos in the
+     * same transaction. Nothing changes if a check fails.
+     *
+     * @param reportIds the public ids of the reports that move, for the history of both
+     * @return the entry of this incident
+     * @throws InvalidTransitionException if a status rule forbids it, or the actor may not merge
+     * @throws InvalidIncidentDataException if the reason is missing or not valid, or {@code target}
+     *     is this incident
+     */
+    public StatusChange mergeInto(
+            Incident target, User actor, String reason, Collection<UUID> reportIds, Instant now) {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(reportIds, "reportIds");
+        checkMergeable(target, actor);
+        var invalid = mergeErrors(target, reason);
+        if (!invalid.isEmpty()) {
+            throw new InvalidIncidentDataException(invalid);
+        }
+
+        var instant = utc(now);
+        var reports = jsonUuids(reportIds);
+        var change =
+                new StatusChange(this, actor, instant, status, IncidentStatus.MERGED)
+                        .withReason(reason)
+                        .withAssociatedData(
+                                "{\"action\": \"MERGED\", \"targetIncidentId\": \""
+                                        + target.publicId
+                                        + "\", \"reportIds\": "
+                                        + reports
+                                        + "}");
+        status = IncidentStatus.MERGED;
+        mergedInto = target;
+        updatedAt = instant;
+        statusChanges.add(change);
+
+        target.statusChanges.add(
+                StatusChange.internal(target, actor, instant, target.status, target.status)
+                        .withReason(reason)
+                        .withAssociatedData(
+                                "{\"action\": \"REPORTS_MERGED\", \"mergedIncidentId\": \""
+                                        + publicId
+                                        + "\", \"reportIds\": "
+                                        + reports
+                                        + "}"));
+        target.updatedAt = instant;
+        return change;
+    }
+
+    /**
+     * What is wrong with the data of a merge of this incident; empty when it is valid. A service
+     * that checks the rest of the request uses it to report every invalid field at once.
+     *
+     * @param target {@code null} when the request names none: then only the reason is checked
+     */
+    public List<FieldError> mergeErrors(Incident target, String reason) {
+        var invalid =
+                new ArrayList<>(
+                        dataErrors(IncidentTransition.MERGE, TransitionDetails.withReason(reason)));
+        if (target == this
+                || (target != null && publicId != null && publicId.equals(target.publicId))) {
+            invalid.add(
+                    new FieldError(
+                            "targetIncidentId",
+                            "Choose another incident: an incident cannot join itself."));
+        }
+        return invalid;
+    }
+
+    /** The incident it was merged into; empty unless the status is {@code MERGED}. */
+    public Optional<Incident> mergedInto() {
+        return Optional.ofNullable(mergedInto);
+    }
+
+    /**
+     * Whether the category and the priority may still change: not on a {@code REJECTED}, {@code
+     * CLOSED} or {@code MERGED} incident (ADR-0020, "Classification is not a transition";
+     * ADR-0029).
      *
      * @throws ClassificationNotAllowedException if they may not
      */
     public void checkClassifiable() {
-        if (status == IncidentStatus.REJECTED || status == IncidentStatus.CLOSED) {
+        if (status == IncidentStatus.REJECTED
+                || status == IncidentStatus.CLOSED
+                || status == IncidentStatus.MERGED) {
             throw new ClassificationNotAllowedException(status);
         }
     }
@@ -355,6 +443,14 @@ public class Incident {
     }
 
     private void requireData(IncidentTransition transition, TransitionDetails details) {
+        var invalid = dataErrors(transition, details);
+        if (!invalid.isEmpty()) {
+            throw new InvalidIncidentDataException(invalid);
+        }
+    }
+
+    /** What is wrong with the data of a transition; empty when it is valid. */
+    private List<FieldError> dataErrors(IncidentTransition transition, TransitionDetails details) {
         var invalid = new ArrayList<FieldError>();
         var reason = details.reason();
         if (Texts.isBlank(reason)) {
@@ -386,9 +482,7 @@ public class Incident {
                                 "priority", "Set a priority before validating the incident."));
             }
         }
-        if (!invalid.isEmpty()) {
-            throw new InvalidIncidentDataException(invalid);
-        }
+        return invalid;
     }
 
     /**
@@ -492,6 +586,18 @@ public class Incident {
             }
             default -> null;
         };
+    }
+
+    /** UUIDs as a JSON array of strings. */
+    private static String jsonUuids(Collection<UUID> ids) {
+        var json = new StringBuilder("[");
+        for (var id : ids) {
+            if (json.length() > 1) {
+                json.append(", ");
+            }
+            json.append('"').append(id).append('"');
+        }
+        return json.append(']').toString();
     }
 
     /** The text as a JSON string: quotes, backslashes and control characters escaped. */

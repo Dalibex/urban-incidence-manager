@@ -3,6 +3,7 @@ package es.uma.urbanpulse.incidents.entity;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.ASSIGNED;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.CLOSED;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.IN_PROGRESS;
+import static es.uma.urbanpulse.incidents.entity.IncidentStatus.MERGED;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.REJECTED;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.REOPENED;
 import static es.uma.urbanpulse.incidents.entity.IncidentStatus.REPORTED;
@@ -16,9 +17,9 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The transition table of ADR-0020: every status change an incident allows, who may make it and
- * what its reason is for. Each constant is one domain action of the API (a sub-resource such as
- * {@code /validation}); a change that no constant describes is not allowed.
+ * The transition table of ADR-0020, with the merge of ADR-0029: every status change an incident
+ * allows, who may make it and what its reason is for. Each constant is one domain action of the API
+ * (a sub-resource such as {@code /validation}); a change that no constant describes is not allowed.
  *
  * <p>Only {@link Incident#changeStatus} applies it. {@code INCIDENT_TRANSITIONS} in {@code
  * frontend/packages/domain} repeats this table, and the web shows the action panels of the
@@ -39,7 +40,10 @@ public enum IncidentTransition {
     // The reason holds the resolution notes.
     RESOLUTION(EnumSet.of(IN_PROGRESS), RESOLVED, Performer.ASSIGNED_TECHNICIAN, Reason.INTERNAL),
     CLOSURE(EnumSet.of(RESOLVED), CLOSED, Performer.OPERATOR, Reason.OPTIONAL),
-    REOPENING(EnumSet.of(RESOLVED), REOPENED, Performer.OPERATOR, Reason.INTERNAL);
+    REOPENING(EnumSet.of(RESOLVED), REOPENED, Performer.OPERATOR, Reason.INTERNAL),
+    // An operator merges a duplicate into another incident (ADR-0029); only Incident.mergeInto
+    // applies it, because it also needs the incident that remains.
+    MERGE(EnumSet.of(REPORTED, VALIDATED), MERGED, Performer.OPERATOR, Reason.INTERNAL);
 
     /** Who may make a transition. */
     public enum Performer {

@@ -56,7 +56,7 @@ beforeEach(() => {
   jest.resetAllMocks();
   jest.mocked(secureTokenStore.load).mockResolvedValue(null);
   jest.mocked(secureTokenStore.clear).mockResolvedValue(undefined);
-  jest.mocked(signOut).mockResolvedValue(undefined);
+  jest.mocked(signOut).mockResolvedValue(true);
   jest.mocked(registerPushToken).mockResolvedValue({ ok: true, data: undefined });
   jest.mocked(deletePushToken).mockResolvedValue({ ok: true, data: undefined });
   jest.mocked(readPushPermission).mockResolvedValue('granted');
@@ -243,6 +243,7 @@ describe('push token at sign-out', () => {
       calls.push('DELETE /sessions/current');
       // The client clears the tokens: after it, the store no longer has the access token.
       jest.mocked(secureTokenStore.load).mockResolvedValue(null);
+      return true;
     });
     jest.mocked(deletePushToken).mockImplementation(async () => {
       calls.push('POST /push-token-deletions');
@@ -280,6 +281,7 @@ describe('push token at sign-out', () => {
       jest.mocked(secureTokenStore.load).mockResolvedValue(refreshed);
       await afterDelete?.(refreshed);
       jest.mocked(secureTokenStore.load).mockResolvedValue(null);
+      return true;
     });
 
     // Act

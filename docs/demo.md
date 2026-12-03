@@ -17,7 +17,7 @@ it. The demo runs the same code as any other environment; only the `demo` profil
 
 ## 👥 Demo Data
 
-Six users, one per role, and fifteen incidents in Málaga reported by the citizen over the last two
+Six users, one per role, and sixteen incidents in Málaga reported by the citizen over the last two
 weeks, so that every status of the lifecycle has an example, each with a history allowed by
 [ADR-0020](adr/0020-incident-lifecycle-transitions.md).
 
@@ -50,6 +50,7 @@ never in a deployment.
 | `RESOLVED` | Broken swing in Parque del Oeste; street lights off on Calle Héroe de Sostoa |
 | `REOPENED` | Leaking fountain in Plaza de la Constitución |
 | `CLOSED` | Old furniture left next to the containers in Teatinos |
+| `MERGED` | Pothole at the bus stop: the operator merged it into the pothole on Avenida de Andalucía, which now has both reports ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)) |
 
 ## 🚀 Start the Demo
 
@@ -136,12 +137,12 @@ database without the demo dataset, gives the normal sign-in error.
 | # | Who and where | What to do | What it shows | Needs |
 | --- | --- | --- | --- | --- |
 | 1 | Operator, web | Sign in as `demo.operator@example.com` and type the code of the authenticator app. | Staff confirm the sign-in with a second factor; each role lands on its own screen: the operator on the inbox. | #39, #57 |
-| 2 | Operator, web | Look at the inbox, then choose *Clear filters*. | It opens on the three `REPORTED` incidents, waiting for a review; without filters, the fifteen, newest first, with category, status and priority. | #46, #183 |
+| 2 | Operator, web | Look at the inbox, then choose *Clear filters*. | It opens on the three `REPORTED` incidents, waiting for a review; without filters, the sixteen, newest first, with category, status and priority. | #46, #183 |
 | 3 | Operator, web | Open *Street light flickering on Calle Larios*. | An incident without category; its address is "not available", never empty or invented. Its district and neighbourhood come from the official boundaries of Málaga (*CENTRO*), or are "not available" while the backend has not loaded them. | #46, #59 |
 | 4 | Operator, web | Open *Leaking fountain in Plaza de la Constitución*. | The full history from the report to the reopening, with who made each change and the internal reasons (resolution notes, reopening). | #46 |
 | 5 | Citizen, phone | Sign in as `demo.citizen@example.com`. On the *New* tab, allow the location when the phone asks, write a title and a description, for example a bin knocked over on Calle Granada, and tap *Send report*. | Reporting from the phone with the device's position and accuracy; the form confirms in place with "Report sent." | #43 |
-| 6 | Operator, web | Open *Inbox* again from the menu, not with the browser's reload, which signs you out, and open the new incident. | The report is first in the list, with its position; the address is "not available" until the context is resolved, and the report was accepted anyway. Its district and neighbourhood came with the report. | #43, #46, #59 |
-| 7 | Citizen, phone | Open *My reports*, then tap *Closed*. | It opens on *Open*, with the thirteen open incidents of the citizen and their status; *Closed* shows the other three, rejected or closed. | #45 |
+| 6 | Operator, web | Open *Inbox* again from the menu, not with the browser's reload, which signs you out on `http://<your address>` (on `localhost` or HTTPS it keeps you signed in), and open the new incident. | The report is first in the list, with its position; the address is "not available" until the context is resolved, and the report was accepted anyway. Its district and neighbourhood came with the report. | #43, #46, #59 |
+| 7 | Citizen, phone | Open *My reports*, then tap *Closed*. | It opens on *Open*, with the twelve open incidents of the citizen and their status; *Closed* shows the other four: two rejected, one closed and the pothole at the bus stop, merged into another report of the same problem. | #45 |
 | 8 | Citizen, phone | On *Closed*, open *Loud music from a bar terrace*; then go back, tap *Open* and open *Leaking fountain in Plaza de la Constitución*. | The rejection reason, which the citizen sees; the history of the fountain without the internal resolution and reopening notes. | #45 |
 | 9 | Citizen, web | Sign out on the web and sign in as `demo.citizen@example.com`, then open `/inbox`. | The web sends citizens to the mobile app: the inbox is staff only, and the API checks it again. | #39 |
 | 10 | Technician, administrator, analyst, web | Sign in with each of them, with the code of each account. | Each lands on its own screen (work queue, users, reports). | #39, #57 |

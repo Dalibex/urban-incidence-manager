@@ -83,6 +83,7 @@ const CREATED: components['schemas']['IncidentResponse'] = {
   reportedAt: '2026-11-02T09:58:31Z',
   updatedAt: '2026-11-02T09:58:31Z',
   closedAt: null,
+  mergedIntoId: null,
 };
 
 const IDEMPOTENCY_KEY = '9b2d6f4e-1c3a-4e8b-a7d5-0f6e2c4b8a13';

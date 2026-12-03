@@ -169,6 +169,7 @@ class RoleMatrixIT {
     private static Stream<Row> matrix() {
         var incident = API + "/incidents/" + NOT_A_UUID;
         var anyIncident = API + "/incidents/" + UUID.randomUUID();
+        var report = API + "/reports/" + NOT_A_UUID;
         return Stream.of(
                 // Sessions and users.
                 row(
@@ -298,6 +299,36 @@ class RoleMatrixIT {
                         "POST /incidents/{id}/reopening, body not JSON",
                         () -> notJson(post(anyIncident + "/reopening")),
                         roles(Role.MUNICIPAL_OPERATOR, Role.ADMINISTRATOR)),
+                row(
+                        "POST /incidents/{id}/merge, body not JSON",
+                        () -> notJson(post(anyIncident + "/merge")),
+                        roles(Role.MUNICIPAL_OPERATOR, Role.ADMINISTRATOR)),
+                row(
+                        "GET /incidents/{id}/reports, id not a UUID",
+                        () -> get(incident + "/reports"),
+                        roles(Role.MUNICIPAL_OPERATOR, Role.TECHNICIAN, Role.ADMINISTRATOR)),
+                // The citizen's reports (ADR-0029).
+                row(
+                        "POST /reports, body not JSON",
+                        () -> notJson(post(API + "/reports")),
+                        roles(Role.CITIZEN)),
+                row(
+                        "GET /reports, size=101",
+                        () -> get(API + "/reports").param("size", "101"),
+                        roles(Role.CITIZEN)),
+                row("GET /reports/{id}, id not a UUID", () -> get(report), roles(Role.CITIZEN)),
+                row(
+                        "GET /reports/{id}/status-changes, id not a UUID",
+                        () -> get(report + "/status-changes"),
+                        roles(Role.CITIZEN)),
+                row(
+                        "GET /reports/{id}/attachments, id not a UUID",
+                        () -> get(report + "/attachments"),
+                        roles(Role.CITIZEN)),
+                row(
+                        "POST /reports/{id}/attachments, id not a UUID",
+                        () -> multipart(report + "/attachments").file(photo()),
+                        roles(Role.CITIZEN)),
                 // Evidence.
                 row(
                         "GET /incidents/{id}/attachments, id not a UUID",
@@ -356,6 +387,10 @@ class RoleMatrixIT {
                 row(
                         "GET /audit-entries, size=101",
                         () -> get(API + "/audit-entries").param("size", "101"),
+                        roles(Role.ADMINISTRATOR, Role.AUDITOR)),
+                row(
+                        "GET /audit-statistics, unknown parameter",
+                        () -> get(API + "/audit-statistics").param("size", "10"),
                         roles(Role.ADMINISTRATOR, Role.AUDITOR)),
                 row(
                         "GET /incident-reports, groupBy unknown",

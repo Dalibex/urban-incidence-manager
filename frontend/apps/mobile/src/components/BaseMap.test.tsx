@@ -235,6 +235,7 @@ describe('BaseMap', () => {
       latitude: 36.7301,
       longitude: -4.4102,
       source: 'citizen',
+      placedAtRequest: 0,
     });
   });
 
@@ -248,6 +249,7 @@ describe('BaseMap', () => {
       latitude: 36.7301,
       longitude: -4.4102,
       source: 'citizen',
+      placedAtRequest: 0,
     });
   });
 
@@ -319,6 +321,7 @@ describe('BaseMap', () => {
       latitude: 36.7301,
       longitude: -4.4102,
       source: 'citizen',
+      placedAtRequest: 0,
     });
   });
 
@@ -443,6 +446,7 @@ describe('BaseMap', () => {
         latitude: 36.7179,
         longitude: -4.4237,
         source: 'citizen',
+        placedAtRequest: 0,
       });
       expect(announce).toHaveBeenLastCalledWith(
         'Pin placed on Alameda Principal, Centro, Málaga, 29001, España.',
@@ -480,6 +484,7 @@ describe('BaseMap', () => {
         latitude: 36.7179,
         longitude: -4.4237,
         source: 'citizen',
+        placedAtRequest: 0,
       });
     });
 
@@ -512,6 +517,7 @@ describe('BaseMap', () => {
         latitude: 36.7179,
         longitude: -4.4237,
         source: 'citizen',
+        placedAtRequest: 1,
       });
     });
 
@@ -527,6 +533,7 @@ describe('BaseMap', () => {
         latitude: 36.7301,
         longitude: -4.4102,
         source: 'citizen',
+        placedAtRequest: 0,
       });
     });
 

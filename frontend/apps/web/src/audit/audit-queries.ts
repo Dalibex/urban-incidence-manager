@@ -1,4 +1,4 @@
-import { listAuditEntries } from '@urbanpulse/api-client';
+import { getAuditStatistics, listAuditEntries } from '@urbanpulse/api-client';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import { dataOf } from '../query-client';
@@ -21,6 +21,20 @@ export function useAuditEntryPage(page: number, filters: AuditFilters) {
     queryFn: () =>
       dataOf(listAuditEntries(api, { page, size: AUDIT_PAGE_SIZE, ...toListQuery(filters) })),
     // The current rows stay on screen while the next page loads, so the table does not jump.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The aggregates of the entries that match `filters`, for the charts of the Overview: the same
+ * filters as the list, but no page or order.
+ */
+export function useAuditStatistics(filters: AuditFilters) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: ['audit-statistics', filters] as const,
+    queryFn: () => dataOf(getAuditStatistics(api, toListQuery(filters))),
+    // The figures stay on screen while the new filters load, so the section does not jump.
     placeholderData: keepPreviousData,
   });
 }

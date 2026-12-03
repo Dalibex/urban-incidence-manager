@@ -13,7 +13,8 @@ export type StatusIcon =
   | 'tool'
   | 'check-circle'
   | 'rotate-ccw'
-  | 'archive';
+  | 'archive'
+  | 'git-merge';
 
 /**
  * One icon per status (#384), so a status is never told by its colour alone (WCAG 1.4.1), and the
@@ -28,6 +29,7 @@ const STATUS_ICON: Record<IncidentStatus, StatusIcon> = {
   RESOLVED: 'check-circle',
   REOPENED: 'rotate-ccw',
   CLOSED: 'archive',
+  MERGED: 'git-merge',
 };
 
 /** Icon that marks an incident status beside its name and on the map, on web and mobile alike. */

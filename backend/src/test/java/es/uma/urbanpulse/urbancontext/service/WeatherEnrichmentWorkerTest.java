@@ -38,6 +38,7 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.mockito.Mockito;
 import org.slf4j.MDC;
 import org.springframework.beans.BeanUtils;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.domain.Limit;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -389,6 +390,101 @@ class WeatherEnrichmentWorkerTest {
         assertThat(incidentsSeen)
                 .containsExactly(first.incidentId().toString(), second.incidentId().toString());
         assertThat(MDC.get(IncidentLogContext.MDC_KEY)).isNull();
+    }
+
+    // #490: one context that fails does not keep the rest of the batch waiting.
+    @Test
+    @DisplayName("goes on with the next context when one fails")
+    void enrichPending_oneContextFails_completesTheNext() {
+        // Arrange
+        var broken = pendingReportedAt(REPORTED_AT);
+        var next = pendingReportedAt(REPORTED_AT);
+        givenPending(broken, next);
+        givenReadingAtTheStep(61, 10.0, 0.4);
+        when(writer.complete(Mockito.eq(broken.id()), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("broken row"));
+        when(writer.complete(Mockito.eq(next.id()), any(), any(), any(), any(), any()))
+                .thenReturn(true);
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        verify(writer).complete(Mockito.eq(next.id()), any(), any(), any(), any(), any());
+    }
+
+    // #490: a context that failed is ended at once, so the next run, which takes the oldest
+    // pending first, does not take it again.
+    @Test
+    @DisplayName("ends a context that fails UNAVAILABLE, and does not take it again")
+    void enrichPending_contextFails_endsItUnavailableAndDoesNotTakeItAgain() {
+        // Arrange
+        var broken = pendingReportedAt(REPORTED_AT);
+        var stillPending = new ArrayList<>(List.of(broken));
+        when(contexts.findOldestPending(any(Limit.class)))
+                .thenAnswer(call -> List.copyOf(stillPending));
+        when(writer.end(broken.id(), UrbanContextStatus.UNAVAILABLE))
+                .thenAnswer(call -> stillPending.remove(broken));
+        when(readings.findByPointIdAndStep(POINT_ID, STEP))
+                .thenThrow(new IllegalStateException("broken row"));
+
+        // Act
+        worker.enrichPending();
+        worker.enrichPending();
+
+        // Assert
+        verify(writer).end(broken.id(), UrbanContextStatus.UNAVAILABLE);
+        verify(readings, Mockito.times(1)).findByPointIdAndStep(POINT_ID, STEP);
+        assertThat(endedContexts(UrbanContextStatus.UNAVAILABLE)).isEqualTo(1);
+    }
+
+    // #490: a brief fault of the database (a timeout, a lock, a lost connection) does not end the
+    // context: it stays pending, and the next run takes it again.
+    @Test
+    @DisplayName("leaves a context that hits a transient database fault pending for the next run")
+    void enrichPending_transientDatabaseFault_leavesItPendingForTheNextRun() {
+        // Arrange
+        var context = pendingReportedAt(REPORTED_AT);
+        givenPending(context);
+        givenReadingAtTheStep(61, 10.0, 0.4);
+        when(writer.complete(Mockito.eq(context.id()), any(), any(), any(), any(), any()))
+                .thenThrow(new QueryTimeoutException("statement timeout"))
+                .thenReturn(true);
+
+        // Act
+        worker.enrichPending();
+        worker.enrichPending();
+
+        // Assert
+        verify(writer, never()).end(any(), any());
+        verify(writer, Mockito.times(2))
+                .complete(Mockito.eq(context.id()), any(), any(), any(), any(), any());
+        assertThat(endedContexts(UrbanContextStatus.COMPLETE)).isEqualTo(1);
+    }
+
+    // #490: if the context cannot be ended either (the database is down), it stays pending until
+    // the maximum delay, and the rest of the batch goes on.
+    @Test
+    @DisplayName("goes on with the next context when one that failed cannot be ended")
+    void enrichPending_contextFailsAndCannotBeEnded_completesTheNext() {
+        // Arrange
+        var broken = pendingReportedAt(REPORTED_AT);
+        var next = pendingReportedAt(REPORTED_AT);
+        givenPending(broken, next);
+        givenReadingAtTheStep(61, 10.0, 0.4);
+        when(writer.complete(Mockito.eq(broken.id()), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("broken row"));
+        when(writer.complete(Mockito.eq(next.id()), any(), any(), any(), any(), any()))
+                .thenReturn(true);
+        when(writer.end(broken.id(), UrbanContextStatus.UNAVAILABLE))
+                .thenThrow(new IllegalStateException("database down"));
+
+        // Act
+        worker.enrichPending();
+
+        // Assert
+        verify(writer).complete(Mockito.eq(next.id()), any(), any(), any(), any(), any());
+        assertThat(endedContexts(UrbanContextStatus.UNAVAILABLE)).isZero();
     }
 
     @Nested

@@ -1,10 +1,17 @@
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import { createIncident, listCategories, type CreateIncidentResult } from '@urbanpulse/api-client';
+import {
+  createIncident,
+  listCategories,
+  listPlaces,
+  type CreateIncidentResult,
+  type Place,
+} from '@urbanpulse/api-client';
 import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo, Alert } from 'react-native';
 
+import { ADDRESS_LABEL, SEARCH } from '../components/AddressSearch';
 import { MAP_LOAD_FAILED } from '../components/BaseMap';
-import { PLACED_BY_HAND } from '../components/LocationIndicator';
+import { PLACED_BY_HAND, USE_MY_POSITION } from '../components/LocationIndicator';
 import { useIncidentLocation, type UseIncidentLocationResult } from '../hooks/useIncidentLocation';
 import { categoryKeys, incidentKeys } from '../incidents/incident-queries';
 import type { MainTabsParamList } from '../navigation/MainTabs';
@@ -28,6 +35,7 @@ import {
 jest.mock('@urbanpulse/api-client', () => ({
   createIncident: jest.fn(),
   listCategories: jest.fn(),
+  listPlaces: jest.fn(),
 }));
 jest.mock('../session/SessionContext', () => ({ useSession: () => ({ api: {} }) }));
 jest.mock('../hooks/useIncidentLocation', () => ({ useIncidentLocation: jest.fn() }));
@@ -36,7 +44,14 @@ type Props = BottomTabScreenProps<MainTabsParamList, 'NewReport'>;
 
 const mockedCreateIncident = jest.mocked(createIncident);
 const mockedListCategories = jest.mocked(listCategories);
+const mockedListPlaces = jest.mocked(listPlaces);
 const mockedLocation = jest.mocked(useIncidentLocation);
+
+const ALAMEDA: Place = {
+  displayName: 'Alameda Principal, Centro, Málaga, 29001, España',
+  latitude: 36.7179,
+  longitude: -4.4237,
+};
 
 const LIGHTING = {
   id: 'fd4a9835-80be-4b73-bc9f-a042bed62b61',
@@ -85,6 +100,7 @@ const CREATED: CreateIncidentResult = {
     reportedAt: '2026-11-02T09:58:31Z',
     updatedAt: '2026-11-02T09:58:31Z',
     closedAt: null,
+    mergedIntoId: null,
   },
 };
 
@@ -148,6 +164,13 @@ async function moveMapTo(longitude: number, latitude: number) {
   );
 }
 
+/** The citizen searches an address and chooses the place found. */
+async function chooseAlameda() {
+  await act(() => fireEvent.changeText(screen.getByLabelText(ADDRESS_LABEL), 'Alameda'));
+  await act(() => fireEvent.press(screen.getByRole('button', { name: SEARCH })));
+  await act(() => fireEvent.press(screen.getByRole('button', { name: ALAMEDA.displayName })));
+}
+
 async function fillIn(title: string, description: string) {
   await fireEvent.changeText(screen.getByLabelText('Title, required'), title);
   await fireEvent.changeText(screen.getByLabelText('Description, required'), description);
@@ -156,6 +179,7 @@ async function fillIn(title: string, description: string) {
 beforeEach(() => {
   mockedCreateIncident.mockReset();
   mockedListCategories.mockReset().mockResolvedValue(ok([LIGHTING, WASTE]));
+  mockedListPlaces.mockReset().mockResolvedValue(ok([ALAMEDA]));
   mockedLocation.mockReset().mockReturnValue(LOCATED);
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 });
@@ -258,6 +282,96 @@ describe('NewIncidentScreen', () => {
           'Finding your position to put the pin on the incident. UrbanPulse uses your location only for this report.',
         ),
       ).toBeOnTheScreen();
+      const send = screen.getByRole('button', { name: SEND_REPORT });
+      expect(send).toBeDisabled();
+      expect(send).toHaveProp('accessibilityHint', 'Finding your position…');
+    });
+
+    it('does not wait for the first GPS fix once the citizen placed the pin', async () => {
+      mockedLocation.mockReturnValue({ ...LOCATED, gpsFix: null, isLoading: true });
+      await renderScreen();
+      await act(() => map().props.onDidFinishLoadingMap());
+      await moveMapTo(-4.4246, 36.7187);
+
+      const send = screen.getByRole('button', { name: SEND_REPORT });
+      expect(send).toBeEnabled();
+      expect(send.props.accessibilityHint).toBeUndefined();
+      // The indicator agrees: the pin is the citizen's, and "Use my position" is not spinning.
+      expect(screen.getByText(PLACED_BY_HAND)).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: USE_MY_POSITION })).toBeEnabled();
+    });
+
+    it('does not wait for the first GPS fix once the citizen chose a place in the address search', async () => {
+      mockedLocation.mockReturnValue({ ...LOCATED, gpsFix: null, isLoading: true });
+      await renderScreen();
+      await act(() => map().props.onDidFinishLoadingMap());
+      await chooseAlameda();
+
+      const send = screen.getByRole('button', { name: SEND_REPORT });
+      expect(send).toBeEnabled();
+      expect(send.props.accessibilityHint).toBeUndefined();
+    });
+
+    it('still waits for the first GPS fix while the pin comes from that fix', async () => {
+      mockedLocation.mockReturnValue({ ...LOCATED, isLoading: true });
+      await renderScreen();
+      await act(() => map().props.onDidFinishLoadingMap());
+
+      const send = screen.getByRole('button', { name: SEND_REPORT });
+      expect(send).toBeDisabled();
+      expect(send).toHaveProp('accessibilityHint', 'Finding your position…');
+    });
+
+    it('sends the chosen place, not the first GPS fix that arrives later', async () => {
+      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedLocation.mockReturnValue({ ...LOCATED, gpsFix: null, isLoading: true });
+      await renderScreen();
+      await act(() => map().props.onDidFinishLoadingMap());
+      await chooseAlameda();
+      mockedLocation.mockReturnValue(LOCATED);
+      await fillIn('Street light off', 'Off for three days.');
+
+      await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
+
+      expect(await screen.findByText(REPORT_SENT)).toBeOnTheScreen();
+      expect(mockedCreateIncident).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          location: expect.objectContaining({ latitude: 36.7179, longitude: -4.4237 }),
+        }),
+        expect.stringMatching(UUID),
+      );
+    });
+
+    it('does not wait for a read asked for before the citizen placed the pin', async () => {
+      // As after "Report another incident": the screen asked for the position again on its own.
+      mockedLocation.mockReturnValue({
+        ...LOCATED,
+        gpsFix: null,
+        isLoading: true,
+        locationRequest: 1,
+      });
+      await renderScreen();
+      await act(() => map().props.onDidFinishLoadingMap());
+      await moveMapTo(-4.4246, 36.7187);
+
+      expect(screen.getByRole('button', { name: SEND_REPORT })).toBeEnabled();
+    });
+
+    it('waits while "Use my position", tapped after placing the pin, is being read', async () => {
+      mockedLocation.mockReturnValue({ ...LOCATED, gpsFix: null, isLoading: true });
+      await renderScreen();
+      await act(() => map().props.onDidFinishLoadingMap());
+      await moveMapTo(-4.4246, 36.7187);
+      mockedLocation.mockReturnValue({
+        ...LOCATED,
+        gpsFix: null,
+        isLoading: true,
+        locationRequest: 1,
+      });
+      // Any state change renders the screen again with the new tap.
+      await fillIn('Street light off', 'Off for three days.');
+
       const send = screen.getByRole('button', { name: SEND_REPORT });
       expect(send).toBeDisabled();
       expect(send).toHaveProp('accessibilityHint', 'Finding your position…');
