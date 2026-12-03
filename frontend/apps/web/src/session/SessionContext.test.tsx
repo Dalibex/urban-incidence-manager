@@ -144,6 +144,7 @@ function openTab(
 describe('#310: the web session across reloads and tabs', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    window.localStorage.clear();
   });
 
   it('restores the session of the cookie and keeps the address the tab opened', async () => {
@@ -225,6 +226,52 @@ describe('#310: the web session across reloads and tabs', () => {
 
     expect(await screen.findByText('Signed out')).toBeTruthy();
     expect(server.calls('DELETE', '/sessions/current')).toHaveLength(1);
+  });
+
+  it('a sign-out the server did not confirm is finished at the next start, which shows the sign-in screen', async () => {
+    const server = fakeServer({ cookie: 'cookie-0' });
+    const { view } = openTab(server, { path: PATHS.signIn });
+    await screen.findByText('Signed in as Lucía Martín');
+    server.state.signOutStatus = 503;
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await screen.findByText('Signed out');
+    view.unmount();
+    server.state.signOutStatus = 204;
+    openTab(server);
+
+    expect(await screen.findByText('Signed out')).toBeTruthy();
+    expect(server.calls('DELETE', '/sessions/current')).toHaveLength(2);
+    expect(server.state.cookie).toBeNull();
+    expect(window.localStorage.getItem('urbanpulse.sign-out-pending')).toBeNull();
+  });
+
+  it('keeps the sign-out to finish while the API cannot be reached', async () => {
+    const server = fakeServer({ cookie: 'cookie-0' });
+    const { view } = openTab(server, { path: PATHS.signIn });
+    await screen.findByText('Signed in as Lucía Martín');
+    server.state.network = false;
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await screen.findByText('Signed out');
+    view.unmount();
+    openTab(server);
+
+    expect(await screen.findByText('Signed out')).toBeTruthy();
+    expect(window.localStorage.getItem('urbanpulse.sign-out-pending')).toBe('true');
+    expect(server.calls('GET', '/users/me')).toHaveLength(1);
+  });
+
+  it('a new sign-in forgets a sign-out still to finish', async () => {
+    window.localStorage.setItem('urbanpulse.sign-out-pending', 'true');
+    const server = fakeServer();
+    openTab(server, { path: PATHS.signIn });
+    await screen.findByText('Signed out');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByText('Signed in as Lucía Martín')).toBeTruthy();
+    expect(window.localStorage.getItem('urbanpulse.sign-out-pending')).toBeNull();
   });
 
   it('two tabs that start together send their refreshes one at a time', async () => {
