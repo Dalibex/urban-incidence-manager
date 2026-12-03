@@ -281,6 +281,14 @@ public class Incident {
      * @param target {@code null} when the request names none: then only this incident is checked
      * @throws InvalidTransitionException if a status rule forbids it, or the actor may not merge
      */
+    /**
+     * The statuses an incident may be merged into (ADR-0029): the open ones, never {@code RESOLVED}
+     * or a final one.
+     */
+    public static Set<IncidentStatus> mergeTargets() {
+        return Collections.unmodifiableSet(MERGE_TARGETS);
+    }
+
     public void checkMergeable(Incident target, User actor) {
         checkAllowed(IncidentTransition.MERGE, actor);
         if (target != null && !MERGE_TARGETS.contains(target.status)) {

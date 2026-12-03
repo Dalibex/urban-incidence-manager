@@ -78,6 +78,7 @@ final class ApiAuthorizationRules {
         auth.requestMatchers(POST, API + "/incidents/*/closure").hasAnyRole(OPERATORS);
         auth.requestMatchers(POST, API + "/incidents/*/reopening").hasAnyRole(OPERATORS);
         auth.requestMatchers(POST, API + "/incidents/*/merge").hasAnyRole(OPERATORS);
+        auth.requestMatchers(GET, API + "/incidents/*/merge-suggestions").hasAnyRole(OPERATORS);
         auth.requestMatchers(GET, API + "/incidents/*/reports").hasAnyRole(STAFF);
 
         // The citizen's reports (ADR-0029): only their own, which the services check.

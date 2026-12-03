@@ -286,6 +286,10 @@ class RoleMatrixIT {
                         () -> notJson(post(anyIncident + "/merge")),
                         roles(Role.MUNICIPAL_OPERATOR, Role.ADMINISTRATOR)),
                 row(
+                        "GET /incidents/{id}/merge-suggestions, id not a UUID",
+                        () -> get(incident + "/merge-suggestions"),
+                        roles(Role.MUNICIPAL_OPERATOR, Role.ADMINISTRATOR)),
+                row(
                         "GET /incidents/{id}/reports, id not a UUID",
                         () -> get(incident + "/reports"),
                         roles(Role.MUNICIPAL_OPERATOR, Role.TECHNICIAN, Role.ADMINISTRATOR)),

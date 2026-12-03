@@ -103,6 +103,14 @@ urbanpulse:
       # Consecutive wrong codes per account, kept in the database (#435): at this many the code step
       # is refused until an administrator resets the second factor. At most 100 (NIST SP 800-63B).
       max-consecutive-wrong-codes: 100
+  # The merge suggestions of ADR-0029 (#337): the incidents at most distance-meters away and reported
+  # at most window before or after, closest first, at most limit (at most 20, the maxItems of the
+  # contract). ADR-0029 owns these defaults.
+  incidents:
+    merge-suggestions:
+      distance-meters: 50
+      window: P30D
+      limit: 5
   # The weather of a grid of 20 points of Malaga from Open-Meteo every WEATHER_GRID_INTERVAL
   # (ADR-0028); each incident takes its nearest point (ADR-0018, docs/deployment.md).
   weather:
