@@ -565,8 +565,7 @@ export interface paths {
          *     (`4xx`, `5xx`) stored nothing, so its retry with the same key, once the cause of the failure
          *     is gone, creates the incident. Without the header every request creates an incident. The
          *     key is kept with the report, and shared with `createReport`: a retry finds the report and
-         *     answers with the incident it opened, also after an operator merged it (`MERGED`, with
-         *     `mergedIntoId`).
+         *     answers with the incident it opened, also after an operator merged it (`MERGED`).
          *
          *     Roles: `CITIZEN`.
          */
@@ -609,7 +608,8 @@ export interface paths {
          *     A priority needs its justification in `priorityReason`, or the request returns `422`.
          *
          *     `409` with `CONCURRENT_MODIFICATION` if `version` is stale, or with
-         *     `CLASSIFICATION_NOT_ALLOWED` if the incident is `REJECTED` or `CLOSED`. Nothing changes.
+         *     `CLASSIFICATION_NOT_ALLOWED` if the incident is `REJECTED`, `CLOSED` or `MERGED`. Nothing
+         *     changes.
          *
          *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
          */
@@ -2064,7 +2064,7 @@ export interface components {
             version?: number;
             /**
              * Format: uuid
-             * @description The incident this one was merged into, which keeps its reports (ADR-0029). `null` unless the status is `MERGED`.
+             * @description The incident this one was merged into, which keeps its reports (ADR-0029). `null` unless the status is `MERGED`, and always `null` for a citizen, who never sees the other incident, as in the reports.
              * @example null
              */
             mergedIntoId: string | null;

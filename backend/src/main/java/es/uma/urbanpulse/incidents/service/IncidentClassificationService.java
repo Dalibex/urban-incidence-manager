@@ -92,8 +92,8 @@ public class IncidentClassificationService {
      * @throws IncidentNotFoundException if it does not exist or the caller may not see it
      * @throws ObjectOptimisticLockingFailureException if the incident changed since the caller read
      *     it, now or while this change was being saved
-     * @throws ClassificationNotAllowedException if the incident is {@code REJECTED} or {@code
-     *     CLOSED}
+     * @throws ClassificationNotAllowedException if the incident is {@code REJECTED}, {@code CLOSED}
+     *     or {@code MERGED}
      * @throws InvalidIncidentDataException if the {@code version} is missing, nothing is sent, the
      *     category is unknown or inactive, or the justification is missing, too long or sent
      *     without a priority; every invalid field at once

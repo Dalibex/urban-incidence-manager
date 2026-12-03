@@ -1251,7 +1251,8 @@ paths:
         A priority needs its justification in `priorityReason`, or the request returns `422`.
 
         `409` with `CONCURRENT_MODIFICATION` if `version` is stale, or with
-        `CLASSIFICATION_NOT_ALLOWED` if the incident is `REJECTED` or `CLOSED`. Nothing changes.
+        `CLASSIFICATION_NOT_ALLOWED` if the incident is `REJECTED`, `CLOSED` or `MERGED`. Nothing
+        changes.
 
         Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
       parameters:
