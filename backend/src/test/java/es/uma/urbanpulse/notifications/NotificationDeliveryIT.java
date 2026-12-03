@@ -13,6 +13,7 @@ import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.TestHistories;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
+import es.uma.urbanpulse.notifications.repository.PushTokenRepository;
 import es.uma.urbanpulse.notifications.service.NotificationDeliveryWorker;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import es.uma.urbanpulse.urbancontext.MutableClock;
@@ -87,10 +88,18 @@ class NotificationDeliveryIT {
     // second, FAILED after the third.
     private static final Duration FIRST_RETRY = Duration.ofMinutes(1);
     private static final Duration SECOND_RETRY = Duration.ofMinutes(5);
-    // Small, so a test fills a batch of one channel with a few rows.
-    private static final int BATCH_SIZE = 3;
-    // Expo takes up to 100 messages per request.
-    private static final int DEVICES_FILLING_MORE_THAN_HALF_A_REQUEST = 60;
+    // Expo takes up to 100 messages per request; mirrors ExpoPushClient.MAX_MESSAGES_PER_REQUEST,
+    // which is not visible from this package.
+    private static final int EXPO_MAX_MESSAGES_PER_REQUEST = 100;
+    // Citizens with all their devices registered, enough to fill a request, plus one with fewer
+    // devices first: the total is not a multiple of the devices per citizen (see the F7 test).
+    private static final int CITIZENS_WITH_ALL_DEVICES =
+            EXPO_MAX_MESSAGES_PER_REQUEST / PushTokenRepository.MAX_TOKENS_PER_CITIZEN;
+    private static final int DEVICES_OF_THE_FIRST_CITIZEN =
+            PushTokenRepository.MAX_TOKENS_PER_CITIZEN - 2;
+    private static final int CITIZENS_FILLING_MORE_THAN_A_REQUEST = CITIZENS_WITH_ALL_DEVICES + 1;
+    // Just enough for the pending pushes of those citizens to be read in one run.
+    private static final int BATCH_SIZE = CITIZENS_FILLING_MORE_THAN_A_REQUEST;
 
     private static final FakeExpo EXPO = FakeExpo.start();
     private static final FakeBrevo BREVO = FakeBrevo.start();
@@ -476,21 +485,71 @@ class NotificationDeliveryIT {
         @Test
         @DisplayName("the messages of one notification never split across two requests")
         void theMessagesOfOneNotificationNeverSplit() {
-            // Arrange
-            Set<String> first = devices(citizen, DEVICES_FILLING_MORE_THAN_HALF_A_REQUEST);
+            // Arrange: 103 messages. The total must not be a multiple of the devices per citizen:
+            // otherwise a client that cuts every 100 messages would split nobody and pass too.
+            List<Set<String>> devicesOfEachCitizen = new ArrayList<>();
+            for (int i = 0; i < CITIZENS_FILLING_MORE_THAN_A_REQUEST; i++) {
+                UUID someCitizen = user(Role.CITIZEN);
+                int count =
+                        i == 0
+                                ? DEVICES_OF_THE_FIRST_CITIZEN
+                                : PushTokenRepository.MAX_TOKENS_PER_CITIZEN;
+                devicesOfEachCitizen.add(devices(someCitizen, count));
+                pendingNotification(incidentOf(someCitizen), someCitizen, "PUSH");
+            }
+
+            // Act
+            worker.deliverPending();
+
+            // Assert
+            List<Set<String>> requests =
+                    EXPO.sends().stream()
+                            .<Set<String>>map(send -> Set.copyOf(FakeExpo.recipientsOf(send)))
+                            .toList();
+            assertThat(requests).hasSizeGreaterThan(1);
+            assertThat(devicesOfEachCitizen)
+                    .allSatisfy(
+                            citizenDevices ->
+                                    assertThat(requests)
+                                            .anySatisfy(
+                                                    request ->
+                                                            assertThat(request)
+                                                                    .containsAll(citizenDevices)));
+        }
+
+        // Rows older than the cap of 5 tokens per citizen may still exist: the worker reads the
+        // 5 newest by first registration, per citizen and not per query.
+        @Test
+        @DisplayName(
+                "a citizen with 7 tokens gets the push on its 5 newest; another still gets all")
+        void aCitizenWithMoreThanFiveTokensGetsTheFiveNewest() {
+            // Arrange: the newest token is stored first, so the order of the rows is not the order
+            // of the registrations.
+            List<String> byAgeNewestFirst = new ArrayList<>();
+            for (int minutesAfterFirst = 6; minutesAfterFirst >= 0; minutesAfterFirst--) {
+                byAgeNewestFirst.add(
+                        deviceRegisteredAt(
+                                citizen, REPORTED_AT.plus(minutesAfterFirst, ChronoUnit.MINUTES)));
+            }
             pendingNotification(incident, citizen, "PUSH");
             UUID otherCitizen = user(Role.CITIZEN);
-            Set<String> second = devices(otherCitizen, DEVICES_FILLING_MORE_THAN_HALF_A_REQUEST);
+            Set<String> others = devices(otherCitizen, 3);
             pendingNotification(incidentOf(otherCitizen), otherCitizen, "PUSH");
 
             // Act
             worker.deliverPending();
 
             // Assert
-            assertThat(EXPO.sends())
-                    .hasSize(2)
-                    .extracting(send -> Set.copyOf(FakeExpo.recipientsOf(send)))
-                    .containsExactlyInAnyOrder(first, second);
+            List<String> recipients =
+                    EXPO.sends().stream()
+                            .flatMap(send -> FakeExpo.recipientsOf(send).stream())
+                            .toList();
+            List<String> fiveNewest = byAgeNewestFirst.subList(0, 5);
+            assertThat(recipients)
+                    .hasSize(8)
+                    .containsAll(fiveNewest)
+                    .containsAll(others)
+                    .doesNotContainAnyElementsOf(byAgeNewestFirst.subList(5, 7));
         }
     }
 
@@ -913,6 +972,19 @@ class NotificationDeliveryIT {
                 token,
                 Timestamp.from(REPORTED_AT),
                 Timestamp.from(REPORTED_AT));
+        return token;
+    }
+
+    /** Registers a device of {@code user} that was first registered at {@code createdAt}. */
+    private String deviceRegisteredAt(UUID user, Instant createdAt) {
+        String token = "ExponentPushToken[" + UUID.randomUUID() + "]";
+        jdbc.update(
+                "INSERT INTO push_token (user_id, token, created_at, last_registered_at)"
+                        + " VALUES ((SELECT id FROM users WHERE public_id = ?), ?, ?, ?)",
+                user,
+                token,
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt));
         return token;
     }
 

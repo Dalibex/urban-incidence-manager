@@ -28,6 +28,7 @@ jest.mock('../session/SessionContext', () => ({
     api: {},
     user: { id: 'u-1', name: 'Lucía Martín', email: 'lucia@example.com', role: 'CITIZEN' },
     signOut: jest.fn(),
+    pushSettingsChanged: jest.fn(),
   }),
 }));
 

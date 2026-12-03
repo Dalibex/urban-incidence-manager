@@ -208,6 +208,122 @@ class PushTokenApiIT {
     }
 
     @Nested
+    @DisplayName("A citizen holds at most 5 tokens")
+    class TheCap {
+
+        private static final int CAP = 5;
+
+        @Test
+        @DisplayName("the 5th token is registered and nothing is deleted")
+        void theFifthTokenDeletesNothing() throws Exception {
+            // Arrange
+            List<String> held = tokensHeldFromOldest(citizen.id(), CAP - 1);
+            String fifth = deviceToken();
+
+            // Act
+            ResultActions answer = register(session, fifth);
+
+            // Assert
+            answer.andExpect(status().isNoContent());
+            assertThat(tokenValuesOf(citizen.id()))
+                    .containsExactlyInAnyOrderElementsOf(plus(held, fifth));
+        }
+
+        @Test
+        @DisplayName("the 6th token deletes the oldest one by first registration, not the new one")
+        void theSixthTokenDeletesTheOldest() throws Exception {
+            // Arrange
+            List<String> held = tokensHeldFromOldest(citizen.id(), CAP);
+            String sixth = deviceToken();
+
+            // Act
+            ResultActions answer = register(session, sixth);
+
+            // Assert
+            answer.andExpect(status().isNoContent());
+            assertThat(tokenValuesOf(citizen.id()))
+                    .containsExactlyInAnyOrderElementsOf(plus(held.subList(1, CAP), sixth));
+        }
+
+        @Test
+        @DisplayName("tokens first registered at the same time: the one with the lower id goes")
+        void aTieIsBrokenById() throws Exception {
+            // Arrange
+            Instant sameTime = clock.instant().minus(Duration.ofDays(1));
+            String firstStored = storedTokenAt(citizen.id(), sameTime);
+            String secondStored = storedTokenAt(citizen.id(), sameTime);
+            List<String> newer = new ArrayList<>();
+            for (int i = 1; i <= CAP - 2; i++) {
+                newer.add(storedTokenAt(citizen.id(), sameTime.plus(Duration.ofHours(i))));
+            }
+            String sixth = deviceToken();
+
+            // Act
+            ResultActions answer = register(session, sixth);
+
+            // Assert
+            answer.andExpect(status().isNoContent());
+            assertThat(tokenValuesOf(citizen.id()))
+                    .doesNotContain(firstStored)
+                    .contains(secondStored, sixth)
+                    .containsAll(newer)
+                    .hasSize(CAP);
+        }
+
+        @Test
+        @DisplayName("registering again a token the citizen holds with 5 deletes nothing")
+        void registeringAHeldTokenDeletesNothing() throws Exception {
+            // Arrange
+            List<String> held = tokensHeldFromOldest(citizen.id(), CAP);
+            clock.advance(Duration.ofMinutes(5));
+
+            // Act
+            ResultActions answer = register(session, held.getFirst());
+
+            // Assert
+            answer.andExpect(status().isNoContent());
+            assertThat(tokenValuesOf(citizen.id())).containsExactlyInAnyOrderElementsOf(held);
+        }
+
+        @Test
+        @DisplayName("a token that moves in counts as registered now: the citizen's oldest goes")
+        void aMovedTokenCountsAsRegisteredNow() throws Exception {
+            // Arrange: the token was registered by another citizen long before the 4 of this one.
+            Account previous = account(Role.CITIZEN);
+            String moved = storedTokenAt(previous.id(), clock.instant().minus(Duration.ofDays(30)));
+            List<String> held = tokensHeldFromOldest(citizen.id(), CAP - 1);
+            register(session, moved).andExpect(status().isNoContent());
+            clock.advance(Duration.ofMinutes(1));
+            String newest = deviceToken();
+
+            // Act
+            ResultActions answer = register(session, newest);
+
+            // Assert
+            answer.andExpect(status().isNoContent());
+            assertThat(tokenValuesOf(citizen.id()))
+                    .containsExactlyInAnyOrderElementsOf(
+                            plus(held.subList(1, CAP - 1), moved, newest));
+        }
+
+        @Test
+        @DisplayName("the cap touches only the citizen who registers: another keeps its 5 tokens")
+        void anotherCitizenKeepsItsTokens() throws Exception {
+            // Arrange
+            Account other = account(Role.CITIZEN);
+            List<String> othersTokens = tokensHeldFromOldest(other.id(), CAP);
+            tokensHeldFromOldest(citizen.id(), CAP);
+
+            // Act
+            ResultActions answer = register(session, deviceToken());
+
+            // Assert
+            answer.andExpect(status().isNoContent());
+            assertThat(tokenValuesOf(other.id())).containsExactlyInAnyOrderElementsOf(othersTokens);
+        }
+    }
+
+    @Nested
     @DisplayName("Registering checks that the session is still active")
     class SessionCheck {
 
@@ -515,6 +631,44 @@ class PushTokenApiIT {
                 now,
                 now);
         return token;
+    }
+
+    /** A token stored with SQL as first registered at {@code createdAt}. */
+    private String storedTokenAt(UUID user, Instant createdAt) {
+        String token = deviceToken();
+        Timestamp at = Timestamp.from(createdAt);
+        jdbc.update(
+                "INSERT INTO push_token (user_id, token, created_at, last_registered_at)"
+                        + " VALUES ((SELECT id FROM users WHERE public_id = ?), ?, ?, ?)",
+                user,
+                token,
+                at,
+                at);
+        return token;
+    }
+
+    /** {@code count} tokens of {@code user}, first registered one hour apart; the oldest first. */
+    private List<String> tokensHeldFromOldest(UUID user, int count) {
+        Instant oldest = clock.instant().minus(Duration.ofDays(1));
+        List<String> held = new ArrayList<>();
+        for (int hour = 0; hour < count; hour++) {
+            held.add(storedTokenAt(user, oldest.plus(Duration.ofHours(hour))));
+        }
+        return held;
+    }
+
+    private List<String> tokenValuesOf(UUID user) {
+        return jdbc.queryForList(
+                "SELECT token FROM push_token"
+                        + " WHERE user_id = (SELECT id FROM users WHERE public_id = ?)",
+                String.class,
+                user);
+    }
+
+    private static List<String> plus(List<String> tokens, String... more) {
+        List<String> all = new ArrayList<>(tokens);
+        all.addAll(List.of(more));
+        return all;
     }
 
     private List<UUID> holdersOf(String token) {

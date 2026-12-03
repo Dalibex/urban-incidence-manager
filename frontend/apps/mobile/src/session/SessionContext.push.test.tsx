@@ -5,11 +5,14 @@ import {
   registerPushToken,
   signIn,
   signOut,
+  updateNotificationSettings,
 } from '@urbanpulse/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
 
-import { readPushPermission, readPushToken } from '../notifications/push';
+import { askPushPermission, readPushPermission, readPushToken } from '../notifications/push';
+import { NotificationSettingsSection } from '../screens/NotificationSettingsSection';
 import { secureTokenStore } from './secure-token-store';
 import { SessionProvider, useSession } from './SessionContext';
 
@@ -22,6 +25,7 @@ jest.mock('@urbanpulse/api-client', () => ({
   signIn: jest.fn(),
   signOut: jest.fn(),
   signUp: jest.fn(),
+  updateNotificationSettings: jest.fn(),
 }));
 jest.mock('./secure-token-store', () => ({
   secureTokenStore: { load: jest.fn(), clear: jest.fn() },
@@ -53,7 +57,18 @@ const NETWORK_FAILURE = { ok: false as const, failure: { kind: 'network' as cons
 
 /** A device with nothing saved; each test adds the session or the settings it needs. */
 beforeEach(() => {
-  jest.resetAllMocks();
+  // Only this file's mocks: resetting every mock would also empty React Native's own (the native
+  // switch of the settings section).
+  const mocksOfThisFile = [
+    ...Object.values(jest.requireMock<Record<string, jest.Mock>>('@urbanpulse/api-client')),
+    ...Object.values(jest.requireMock<Record<string, jest.Mock>>('../notifications/push')),
+    ...Object.values(
+      jest.requireMock<Record<string, jest.Mock>>('./secure-token-store').secureTokenStore,
+    ),
+  ];
+  for (const mock of mocksOfThisFile) {
+    mock.mockReset();
+  }
   jest.mocked(secureTokenStore.load).mockResolvedValue(null);
   jest.mocked(secureTokenStore.clear).mockResolvedValue(undefined);
   jest.mocked(signOut).mockResolvedValue(true);
@@ -72,7 +87,7 @@ function savedSession() {
   jest.mocked(secureTokenStore.load).mockResolvedValue(SAVED);
 }
 
-async function renderSession() {
+async function renderSession(alongside?: ReactNode) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   let session: Session | undefined;
   function Probe() {
@@ -83,6 +98,7 @@ async function renderSession() {
     <QueryClientProvider client={queryClient}>
       <SessionProvider>
         <Probe />
+        {alongside}
       </SessionProvider>
     </QueryClientProvider>,
   );
@@ -227,6 +243,136 @@ describe('push token at start', () => {
 
     // Assert
     expect(registerPushToken).not.toHaveBeenCalled();
+  });
+
+  it('deletes the device token when the saved session has push off, to retry a failed deletion', async () => {
+    // Arrange
+    savedSession();
+    pushSetting(false);
+
+    // Act
+    await renderSession();
+    await settle();
+
+    // Assert
+    expect(registerPushToken).not.toHaveBeenCalled();
+    expect(deletePushToken).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(deletePushToken).mock.calls[0][1]).toBe(DEVICE_TOKEN);
+  });
+
+  it('deletes nothing when push is off and nobody is signed in', async () => {
+    // Arrange
+    pushSetting(false);
+
+    // Act
+    await renderSession();
+    await settle();
+
+    // Assert
+    expect(deletePushToken).not.toHaveBeenCalled();
+  });
+
+  it('deletes nothing when push is off and the device has no readable token', async () => {
+    // Arrange
+    savedSession();
+    pushSetting(false);
+    jest.mocked(readPushToken).mockResolvedValue(null);
+
+    // Act
+    await renderSession();
+    await settle();
+
+    // Assert
+    expect(deletePushToken).not.toHaveBeenCalled();
+  });
+
+  it('starts signed in even when the token deletion throws', async () => {
+    // Arrange
+    savedSession();
+    pushSetting(false);
+    jest.mocked(deletePushToken).mockRejectedValue(new Error('Unexpected'));
+
+    // Act
+    const session = await renderSession();
+    await settle();
+
+    // Assert
+    expect(session().restore).toEqual({ status: 'done' });
+    expect(session().user).toEqual(USER);
+  });
+
+  it('starts signed in even when the token deletion fails', async () => {
+    // Arrange
+    savedSession();
+    pushSetting(false);
+    jest.mocked(deletePushToken).mockResolvedValue(NETWORK_FAILURE);
+
+    // Act
+    const session = await renderSession();
+    await settle();
+
+    // Assert
+    expect(session().restore).toEqual({ status: 'done' });
+    expect(session().user).toEqual(USER);
+  });
+});
+
+describe('push token sync that is still reading the device token', () => {
+  /** The first read of the device token waits until `release` is called; later reads answer at once. */
+  function holdFirstTokenRead() {
+    let release: (token: string | null) => void = () => undefined;
+    jest.mocked(readPushToken).mockImplementationOnce(
+      () =>
+        new Promise<string | null>((resolve) => {
+          release = resolve;
+        }),
+    );
+    return async () => {
+      await act(async () => release(DEVICE_TOKEN));
+      await settle();
+    };
+  }
+
+  it('deletes nothing when the citizen turns push on in the settings meanwhile', async () => {
+    // Arrange
+    savedSession();
+    pushSetting(false);
+    jest.mocked(askPushPermission).mockResolvedValue('granted');
+    jest
+      .mocked(updateNotificationSettings)
+      .mockResolvedValue({ ok: true, data: { push: true, email: true } });
+    const releaseTokenRead = holdFirstTokenRead();
+    await renderSession(<NotificationSettingsSection />);
+    await waitFor(() => expect(readPushToken).toHaveBeenCalledTimes(1));
+    fireEvent(await screen.findByLabelText('Push notifications'), 'valueChange', true);
+    await waitFor(() => expect(updateNotificationSettings).toHaveBeenCalledTimes(1));
+
+    // Act
+    await releaseTokenRead();
+
+    // Assert
+    expect(registerPushToken).toHaveBeenCalledTimes(1);
+    expect(deletePushToken).not.toHaveBeenCalled();
+  });
+
+  it('deletes nothing when the citizen signs out and another signs in meanwhile', async () => {
+    // Arrange
+    savedSession();
+    pushSetting(false);
+    const releaseTokenRead = holdFirstTokenRead();
+    const session = await renderSession();
+    await waitFor(() => expect(readPushToken).toHaveBeenCalledTimes(1));
+    await act(() => session().signOut());
+    pushSetting(true);
+    await signInAsCitizen(session);
+    // The sign-out deletion and the second sign-in are right; only the late sync is under test.
+    jest.mocked(deletePushToken).mockClear();
+
+    // Act
+    await releaseTokenRead();
+
+    // Assert
+    expect(deletePushToken).not.toHaveBeenCalled();
   });
 });
 
