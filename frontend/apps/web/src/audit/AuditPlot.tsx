@@ -30,6 +30,9 @@ const DURATIONS_ROOM_PX = 192;
 
 const MS_PER_DAY = 86_400_000;
 
+/** The category of the bar of the other actors: it cannot clash with the id of an actor. */
+const OTHER_ACTORS_KEY = 'other-actors';
+
 /** The most day labels the axis of the days writes before it skips days. */
 const MAX_DAY_LABELS = 7;
 
@@ -140,8 +143,15 @@ interface ActorsChartProps extends PlotProps {
 export function ActorsChart({ actors, other, onDrawFailed }: ActorsChartProps) {
   const bars = useMemo(
     () => [
-      ...actors.map(({ actor, count }) => ({ name: actor.name, count, color: colors.primary })),
-      ...(other > 0 ? [{ name: 'Other actors', count: other, color: colors.neutral }] : []),
+      ...actors.map(({ actor, count }) => ({
+        key: actor.id,
+        name: actor.name,
+        count,
+        color: colors.primary,
+      })),
+      ...(other > 0
+        ? [{ key: OTHER_ACTORS_KEY, name: 'Other actors', count: other, color: colors.neutral }]
+        : []),
     ],
     [actors, other],
   );
@@ -150,13 +160,15 @@ export function ActorsChart({ actors, other, onDrawFailed }: ActorsChartProps) {
       {
         type: 'bar',
         orientation: 'h',
-        y: bars.map((bar) => bar.name),
+        // The id is the category: two actors with one name are two bars. The axis shows the names.
+        y: bars.map((bar) => bar.key),
         x: bars.map((bar) => bar.count),
+        customdata: bars.map((bar) => bar.name),
         text: bars.map((bar) => bar.count.toLocaleString('en-US')),
         textposition: 'outside',
         cliponaxis: false,
         textfont: { color: colors.text },
-        hovertemplate: '%{y}: %{x:,}<extra></extra>',
+        hovertemplate: '%{customdata}: %{x:,}<extra></extra>',
         marker: { color: bars.map((bar) => bar.color) },
       },
     ],
@@ -173,7 +185,14 @@ export function ActorsChart({ actors, other, onDrawFailed }: ActorsChartProps) {
         range: [0, Math.max(1, ...bars.map((bar) => bar.count))],
         fixedrange: true,
       },
-      yaxis: { type: 'category', autorange: 'reversed', automargin: true, fixedrange: true },
+      yaxis: {
+        type: 'category',
+        tickvals: bars.map((bar) => bar.key),
+        ticktext: bars.map((bar) => bar.name),
+        autorange: 'reversed',
+        automargin: true,
+        fixedrange: true,
+      },
     }),
     [bars],
   );
