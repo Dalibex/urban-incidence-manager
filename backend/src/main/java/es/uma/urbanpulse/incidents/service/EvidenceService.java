@@ -18,6 +18,7 @@ import es.uma.urbanpulse.shared.storage.StorageRefusedContentException;
 import es.uma.urbanpulse.shared.storage.StorageService;
 import es.uma.urbanpulse.shared.text.Texts;
 import es.uma.urbanpulse.shared.web.FileTooLargeException;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -56,6 +57,7 @@ public class EvidenceService {
     private final TransactionTemplate transactions;
     private final TransactionTemplate readOnlyTransactions;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     public EvidenceService(
             IncidentRepository incidents,
@@ -65,7 +67,8 @@ public class EvidenceService {
             StorageService storage,
             EvidenceProperties limits,
             PlatformTransactionManager transactionManager,
-            Clock clock) {
+            Clock clock,
+            EntityManager entityManager) {
         this.incidents = incidents;
         this.attachments = attachments;
         this.reports = reports;
@@ -78,6 +81,7 @@ public class EvidenceService {
         this.readOnlyTransactions = new TransactionTemplate(transactionManager);
         this.readOnlyTransactions.setReadOnly(true);
         this.clock = clock;
+        this.entityManager = entityManager;
     }
 
     /** The result of an upload: a new photo, or the one a retry with the same content found. */
@@ -238,6 +242,9 @@ public class EvidenceService {
                         reports.findIncidentIdById(report.getId())
                                 .orElseThrow(() -> new ReportNotFoundException(reportId));
                 if (now.equals(incidentId)) {
+                    // The report already loaded this incident, so the lock may hand back that
+                    // same instance with the status it read before the lock: read it again.
+                    entityManager.refresh(locked);
                     return locked;
                 }
                 incidentId = now;
