@@ -1,6 +1,7 @@
 package es.uma.urbanpulse.incidents.repository;
 
 import es.uma.urbanpulse.incidents.entity.Attachment;
+import es.uma.urbanpulse.incidents.entity.Incident;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -53,6 +54,23 @@ public interface AttachmentRepository extends JpaRepository<Attachment, Long> {
     Optional<Attachment> findByIncidentIdAndContentHash(Long incidentId, String contentHash);
 
     long countByIncidentId(Long incidentId);
+
+    /** The photos of a report, oldest first, with the id breaking ties (ADR-0029). */
+    List<Attachment> findByReportIdOrderByUploadedAtAscIdAsc(Long reportId);
+
+    /**
+     * Moves the citizens' photos of the reports of an incident to another one, with the reports, in
+     * a merge (ADR-0029, "The merge", step 4). Staff photos stay with their incident.
+     *
+     * @return how many moved
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(
+            """
+            update Attachment a set a.incident = :to
+            where a.report.id in (select r.id from Report r where r.incident = :from)
+            """)
+    int movePhotosOfReports(@Param("from") Incident from, @Param("to") Incident to);
 
     /**
      * The photos of these types without a thumbnail whose id comes after {@code after}, by id, for

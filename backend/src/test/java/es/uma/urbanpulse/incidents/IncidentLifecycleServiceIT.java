@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.identity.entity.User;
@@ -15,6 +16,7 @@ import es.uma.urbanpulse.incidents.entity.InvalidTransitionException;
 import es.uma.urbanpulse.incidents.entity.Location;
 import es.uma.urbanpulse.incidents.entity.Priority;
 import es.uma.urbanpulse.incidents.entity.PrioritySource;
+import es.uma.urbanpulse.incidents.entity.Report;
 import es.uma.urbanpulse.incidents.entity.TransitionDetails;
 import es.uma.urbanpulse.incidents.repository.IncidentRepository;
 import es.uma.urbanpulse.incidents.service.IncidentLifecycleService;
@@ -109,6 +111,8 @@ class IncidentLifecycleServiceIT {
                             Priority.LOW, "Side street", PrioritySource.MANUAL, staff, REPORTED_AT);
                     // The report cascades to its location.
                     entityManager.persist(reported);
+                    // What the citizen sent, through which they see it (ADR-0029).
+                    entityManager.persist(Report.opening(reported, null));
                     incident = reported.getPublicId();
                     incidentKey = reported.getId();
                 });
@@ -118,6 +122,7 @@ class IncidentLifecycleServiceIT {
     void deleteTheRowsOfTheTest() {
         TestHistories.delete(jdbc, "incident_id = ?", incidentKey);
         jdbc.update("DELETE FROM location WHERE incident_id = ?", incidentKey);
+        TestReports.deleteOfIncidents(jdbc, "id = ?", incidentKey);
         jdbc.update("DELETE FROM incident WHERE id = ?", incidentKey);
         jdbc.update("DELETE FROM category WHERE public_id = ?", category);
         createdUsers.forEach(user -> jdbc.update("DELETE FROM users WHERE public_id = ?", user));

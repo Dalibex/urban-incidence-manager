@@ -40,6 +40,11 @@ public class Attachment {
     @JoinColumn(name = "comment_id")
     private Comment comment;
 
+    /** The citizen's report the photo belongs to; {@code null} for a photo of the staff. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "report_id")
+    private Report report;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "uploader_id", nullable = false)
     private User uploader;

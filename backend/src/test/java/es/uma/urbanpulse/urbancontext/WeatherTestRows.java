@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
 import java.time.ZoneOffset;
@@ -52,6 +53,7 @@ final class WeatherTestRows {
                 "DELETE FROM urban_context WHERE incident_id = " + INCIDENT_BY_PUBLIC_ID, incident);
         TestHistories.delete(jdbc, "incident_id = " + INCIDENT_BY_PUBLIC_ID, incident);
         jdbc.update("DELETE FROM location WHERE incident_id = " + INCIDENT_BY_PUBLIC_ID, incident);
+        TestReports.deleteOfIncidents(jdbc, "public_id = ?", incident);
         jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
     }
 

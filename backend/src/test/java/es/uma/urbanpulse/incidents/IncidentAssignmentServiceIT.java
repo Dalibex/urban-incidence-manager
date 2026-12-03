@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.incidents.dto.CreateAssignmentRequest;
@@ -82,6 +83,7 @@ class IncidentAssignmentServiceIT {
                 "INSERT INTO location (incident_id, coordinates) VALUES"
                         + " (?, ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incidentKey);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
     }
 
     @AfterEach
@@ -89,6 +91,7 @@ class IncidentAssignmentServiceIT {
         TestHistories.delete(jdbc, "incident_id = ?", incidentKey);
         jdbc.update("DELETE FROM assignment WHERE incident_id = ?", incidentKey);
         jdbc.update("DELETE FROM location WHERE incident_id = ?", incidentKey);
+        TestReports.deleteOfIncidents(jdbc, "id = ?", incidentKey);
         jdbc.update("DELETE FROM incident WHERE id = ?", incidentKey);
         jdbc.update("DELETE FROM department WHERE public_id = ?", department);
         users.forEach(user -> jdbc.update("DELETE FROM users WHERE public_id = ?", user));

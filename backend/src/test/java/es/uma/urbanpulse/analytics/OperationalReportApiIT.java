@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -745,6 +746,7 @@ class OperationalReportApiIT {
                 incident,
                 district,
                 district == null ? "PENDING" : "AVAILABLE");
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         return incident;
     }
 

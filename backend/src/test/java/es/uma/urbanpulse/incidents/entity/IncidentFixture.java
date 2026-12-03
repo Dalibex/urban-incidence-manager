@@ -11,9 +11,11 @@ import static es.uma.urbanpulse.incidents.entity.IncidentTransition.VALIDATION;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.identity.entity.User;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.locationtech.jts.geom.Coordinate;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Users and incidents for the lifecycle tests, built in memory through the public API of {@link
@@ -45,6 +47,9 @@ final class IncidentFixture {
                         null,
                         locationAt(36.7213, -4.4214),
                         REPORTED_AT);
+        // The keys the database would give it, so two incidents of a test are told apart.
+        ReflectionTestUtils.setField(incident, "id", NEXT_ID.incrementAndGet());
+        ReflectionTestUtils.setField(incident, "publicId", UUID.randomUUID());
         incident.classify(category(), REPORTED_AT);
         incident.prioritize(
                 Priority.MEDIUM, "Dark street", PrioritySource.MANUAL, operator, REPORTED_AT);
@@ -64,6 +69,10 @@ final class IncidentFixture {
             case CLOSED -> apply(incident, VALIDATION, ASSIGNMENT, ACCEPTANCE, RESOLUTION, CLOSURE);
             case REOPENED ->
                     apply(incident, VALIDATION, ASSIGNMENT, ACCEPTANCE, RESOLUTION, REOPENING);
+            // ADR-0029: into another reported incident, with no reports to move.
+            case MERGED ->
+                    incident.mergeInto(
+                            reported(), operator, "The same problem", List.of(), REPORTED_AT);
         }
         return incident;
     }

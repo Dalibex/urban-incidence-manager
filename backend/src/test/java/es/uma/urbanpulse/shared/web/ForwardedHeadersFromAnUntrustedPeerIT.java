@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -70,6 +71,8 @@ class ForwardedHeadersFromAnUntrustedPeerIT {
             jdbc.update(
                     "DELETE FROM location WHERE incident_id IN (SELECT id FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?))",
                     citizenId);
+            TestReports.deleteOfIncidents(
+                    jdbc, "reporter_id = (SELECT id FROM users WHERE public_id = ?)", citizenId);
             jdbc.update(
                     "DELETE FROM incident WHERE reporter_id = (SELECT id FROM users WHERE public_id = ?)",
                     citizenId);

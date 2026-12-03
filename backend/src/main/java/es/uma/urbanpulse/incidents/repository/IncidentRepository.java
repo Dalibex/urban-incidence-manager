@@ -60,15 +60,12 @@ public interface IncidentRepository
     Optional<Incident> findLockedByPublicId(UUID publicId);
 
     /**
-     * The incident a citizen reported with an {@code Idempotency-Key} (#289), with its category and
-     * location, which the answer of a retry needs after the transaction ends.
+     * Locks the incident row until the transaction ends, by its key: a merge locks both incidents
+     * in the order of their keys, so two merges in opposite directions cannot deadlock (ADR-0029).
      */
-    @EntityGraph(attributePaths = {"category", "location"})
-    @Query(
-            "select i from Incident i"
-                    + " where i.reporter.id = :reporterId and i.idempotencyKey.value = :key")
-    Optional<Incident> findByIdempotencyKey(
-            @Param("reporterId") Long reporterId, @Param("key") UUID key);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from Incident i where i.id = :id")
+    Optional<Incident> findLockedById(@Param("id") Long id);
 
     /**
      * The id and title of some incidents, in one query and without loading them: an entity would

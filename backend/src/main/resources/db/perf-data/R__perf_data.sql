@@ -24,8 +24,8 @@
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
-TRUNCATE incident, location, status_change, assignment, comment, attachment, urban_context,
-    external_observation, incident_asset, notification RESTART IDENTITY CASCADE;
+TRUNCATE report, incident, location, status_change, assignment, comment, attachment,
+    urban_context, external_observation, incident_asset, notification RESTART IDENTITY CASCADE;
 
 SELECT setseed(0.84);
 
@@ -143,6 +143,7 @@ SELECT d.*,
        CASE WHEN d.r_info < 0.12 THEN 1 ELSE 0 END AS info_steps,
        CASE
            WHEN d.r_time < 0.8 THEN CASE
+               WHEN d.r_status < 0.005 THEN 'MERGED'
                WHEN d.r_status < 0.02 THEN 'REPORTED'
                WHEN d.r_status < 0.04 THEN 'VALIDATED'
                WHEN d.r_status < 0.08 THEN 'ASSIGNED'
@@ -152,6 +153,7 @@ SELECT d.*,
                WHEN d.r_status < 0.30 THEN 'REJECTED'
                ELSE 'CLOSED' END
            ELSE CASE
+               WHEN d.r_status < 0.03 THEN 'MERGED'
                WHEN d.r_status < 0.25 THEN 'REPORTED'
                WHEN d.r_status < 0.37 THEN 'VALIDATED'
                WHEN d.r_status < 0.52 THEN 'ASSIGNED'
@@ -207,7 +209,41 @@ VALUES
     ('CLOSED', 2, 'ASSIGNMENT', 'VALIDATED', 'ASSIGNED'),
     ('CLOSED', 3, 'ACCEPTANCE', 'ASSIGNED', 'IN_PROGRESS'),
     ('CLOSED', 4, 'RESOLUTION', 'IN_PROGRESS', 'RESOLVED'),
-    ('CLOSED', 5, 'CLOSURE', 'RESOLVED', 'CLOSED');
+    ('CLOSED', 5, 'CLOSURE', 'RESOLVED', 'CLOSED'),
+    ('MERGED', 1, 'MERGE', 'REPORTED', 'MERGED');
+
+-- The incident each MERGED one was merged into (ADR-0029): an earlier one, of the same category
+-- when there is one, that can still take reports when the merge happens, after its own last
+-- change. The merge is the first step after the report and the information request. Each one
+-- runs once per incident in order, so the choice is as deterministic as the rest. An incident
+-- with no such earlier incident stays REPORTED.
+DROP TABLE IF EXISTS perf_merge;
+CREATE TEMPORARY TABLE perf_merge AS
+WITH last_change AS (
+    SELECT i.id, i.n, i.category_id, i.final_status,
+           i.reported_at + (i.info_steps + coalesce(max(p.k), 0)) * i.gap AS at
+    FROM perf_incident i
+    LEFT JOIN perf_path p ON p.final_status = i.final_status
+    GROUP BY i.id, i.n, i.category_id, i.final_status, i.reported_at, i.info_steps, i.gap
+)
+SELECT b.id, b.n, b.operator_id, t.id AS target_id, t.n AS target_n,
+       b.reported_at + (b.info_steps + 1) * b.gap AS merged_at
+FROM perf_incident b
+JOIN LATERAL (
+    SELECT c.id, c.n
+    FROM last_change c
+    WHERE c.n < b.n
+      AND c.final_status IN ('REPORTED', 'VALIDATED', 'ASSIGNED', 'IN_PROGRESS', 'REOPENED')
+      AND c.at <= b.reported_at + (b.info_steps + 1) * b.gap
+    ORDER BY c.category_id = b.category_id DESC, c.n DESC
+    LIMIT 1
+) t ON true
+WHERE b.final_status = 'MERGED';
+
+UPDATE perf_incident
+SET final_status = 'REPORTED'
+WHERE final_status = 'MERGED'
+  AND id NOT IN (SELECT id FROM perf_merge);
 
 -- Number of entries after the report, and whether the incident was validated (which needs a
 -- category and a priority) and assigned.
@@ -231,7 +267,8 @@ SELECT i.id,
        format('%s on %s', i.category_title, i.street),
        format('%s near number %s of %s, reported for the performance measurements.',
               i.category_title, 1 + floor(i.r_number * 150)::int, i.street),
-       i.final_status,
+       -- A merged incident becomes MERGED with merged_into_id, after the reports.
+       CASE WHEN i.final_status = 'MERGED' THEN 'REPORTED' ELSE i.final_status END,
        CASE WHEN NOT s.validated THEN NULL
             WHEN i.r_priority < 0.4 THEN 'LOW'
             WHEN i.r_priority < 0.8 THEN 'MEDIUM'
@@ -247,6 +284,12 @@ JOIN perf_key x ON x.id = i.id
 ORDER BY i.n;
 
 UPDATE perf_key x SET incident_key = n.id FROM incident n WHERE n.public_id = x.id;
+
+-- The incident that remains changed when an incident was merged into it.
+UPDATE incident n
+SET updated_at = greatest(n.updated_at, m.merged_at)
+FROM (SELECT target_id, max(merged_at) AS merged_at FROM perf_merge GROUP BY target_id) m
+WHERE n.public_id = m.target_id;
 
 -- A few positions without accuracy, and a few places not resolved ("not available"). A resolved
 -- address is stored as the address worker (#375) leaves it, 30 s after the report. The district and
@@ -267,7 +310,8 @@ JOIN perf_key x ON x.id = i.id
 ORDER BY i.n;
 
 -- The report, then the information request when there is one, then the steps of the path, one gap
--- apart. Only transitions of the ADR-0020 table, made by who may make them.
+-- apart. Only transitions of the ADR-0020 table, made by who may make them. The merge is written
+-- after the reports, below.
 INSERT INTO status_change (public_id, incident_id, actor_id, instant, previous_status, new_status, reason,
                            associated_data, visible_to_citizen)
 SELECT format('f2000000-0000-4000-8000-%s', lpad(to_hex(i.n * 8), 12, '0'))::uuid,
@@ -300,7 +344,8 @@ SELECT format('f2000000-0000-4000-8000-%s', lpad(to_hex(i.n * 8 + i.info_steps +
        true
 FROM perf_incident i
 JOIN perf_key x ON x.id = i.id
-JOIN perf_path p ON p.final_status = i.final_status;
+JOIN perf_path p ON p.final_status = i.final_status
+WHERE p.transition <> 'MERGE';
 
 -- One row per ASSIGNMENT entry above.
 INSERT INTO assignment (public_id, incident_id, department_id, technician_id, team, assigned_at,
@@ -354,5 +399,74 @@ JOIN perf_shape s ON s.id = i.id
 JOIN perf_key x ON x.id = i.id
 WHERE s.last_step > 0;
 
+-- Reports (ADR-0029): the one that opened each incident, with what its citizen sent, and the
+-- citizen's photos belong to it.
+INSERT INTO report (reporter_id, incident_id, origin_incident_id, category_id, title, description,
+                    coordinates, accuracy, reported_at)
+SELECT i.reporter_id, i.id, i.id, i.category_id, i.title, i.description, l.coordinates, l.accuracy,
+       i.reported_at
+FROM incident i
+         JOIN location l ON l.incident_id = i.id
+ORDER BY i.id;
+
+UPDATE attachment a
+SET report_id = r.id
+FROM report r
+         JOIN incident i ON i.id = r.origin_incident_id
+WHERE a.incident_id = i.id
+  AND a.uploader_id = i.reporter_id
+  AND a.comment_id IS NULL;
+
+-- The merges, as IncidentMergeService makes them: the merged incident points to the one that
+-- remains, one entry in each history at the same instant (the one of the incident that remains,
+-- numbered n * 8 + 7 after the merged one, only staff see), and the report moves with its photos.
+UPDATE incident n
+SET status         = 'MERGED',
+    merged_into_id = t.incident_key
+FROM perf_merge m
+JOIN perf_key b ON b.id = m.id
+JOIN perf_key t ON t.id = m.target_id
+WHERE n.id = b.incident_key;
+
+INSERT INTO status_change (public_id, incident_id, actor_id, instant, previous_status, new_status, reason,
+                           associated_data, visible_to_citizen)
+SELECT format('f2000000-0000-4000-8000-%s', lpad(to_hex(m.n * 8 + i.info_steps + 1), 12, '0'))::uuid,
+       b.incident_key, b.operator_key, m.merged_at, 'REPORTED', 'MERGED',
+       'The same problem as an earlier report nearby.',
+       jsonb_build_object('action', 'MERGED', 'targetIncidentId', m.target_id,
+                          'reportIds', jsonb_build_array(r.public_id)),
+       true
+FROM perf_merge m
+JOIN perf_incident i ON i.id = m.id
+JOIN perf_key b ON b.id = m.id
+JOIN report r ON r.origin_incident_id = b.incident_key
+UNION ALL
+SELECT format('f2000000-0000-4000-8000-%s', lpad(to_hex(m.n * 8 + 7), 12, '0'))::uuid,
+       t.incident_key, b.operator_key, m.merged_at, t_incident.status, t_incident.status,
+       'The same problem as an earlier report nearby.',
+       jsonb_build_object('action', 'REPORTS_MERGED', 'mergedIncidentId', m.id,
+                          'reportIds', jsonb_build_array(r.public_id)),
+       false
+FROM perf_merge m
+JOIN perf_key b ON b.id = m.id
+JOIN perf_key t ON t.id = m.target_id
+JOIN incident t_incident ON t_incident.id = t.incident_key
+JOIN report r ON r.origin_incident_id = b.incident_key;
+
+UPDATE attachment a
+SET incident_id = t.incident_key
+FROM perf_merge m
+JOIN perf_key b ON b.id = m.id
+JOIN perf_key t ON t.id = m.target_id
+JOIN report r ON r.origin_incident_id = b.incident_key
+WHERE a.report_id = r.id;
+
+UPDATE report r
+SET incident_id = t.incident_key
+FROM perf_merge m
+JOIN perf_key b ON b.id = m.id
+JOIN perf_key t ON t.id = m.target_id
+WHERE r.origin_incident_id = b.incident_key;
+
 DROP TABLE perf_user, perf_password, perf_draw, perf_cluster, perf_category, perf_incident, perf_key,
-    perf_path, perf_shape;
+    perf_path, perf_shape, perf_merge;

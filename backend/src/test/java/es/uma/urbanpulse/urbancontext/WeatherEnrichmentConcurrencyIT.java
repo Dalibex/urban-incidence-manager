@@ -2,6 +2,7 @@ package es.uma.urbanpulse.urbancontext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.urbancontext.service.WeatherEnrichmentWorker;
 import io.micrometer.core.instrument.Counter;
@@ -198,6 +199,7 @@ class WeatherEnrichmentConcurrencyIT {
                         + " ((SELECT id FROM incident WHERE public_id = ?),"
                         + " ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 id);
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         jdbc.update(
                 "INSERT INTO urban_context (incident_id, status) VALUES"
                         + " ((SELECT id FROM incident WHERE public_id = ?), 'PENDING')",

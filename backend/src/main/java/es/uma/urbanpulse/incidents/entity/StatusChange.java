@@ -89,6 +89,21 @@ public class StatusChange {
         this.visibleToCitizen = Boolean.TRUE;
     }
 
+    /**
+     * An entry the citizen does not see: the one a merge adds to the incident that remains, which
+     * keeps its status (ADR-0029, "The merge", step 6). Only {@link Incident} creates it.
+     */
+    static StatusChange internal(
+            Incident incident,
+            User actor,
+            OffsetDateTime instant,
+            IncidentStatus previousStatus,
+            IncidentStatus newStatus) {
+        var change = new StatusChange(incident, actor, instant, previousStatus, newStatus);
+        change.visibleToCitizen = Boolean.FALSE;
+        return change;
+    }
+
     StatusChange withReason(String reason) {
         this.reason = reason;
         return this;
@@ -109,6 +124,11 @@ public class StatusChange {
      * rejection (ADR-0020, "Citizen sees").
      */
     public boolean citizenSeesReason() {
+        // An internal entry may have the status pair of a transition whose reason the citizen
+        // sees, such as REPORTED -> REPORTED: it is never shown to them, nor its reason.
+        if (!isVisibleToCitizen()) {
+            return false;
+        }
         return IncidentTransition.between(previousStatus, newStatus)
                 .map(IncidentTransition::citizenSeesReason)
                 .orElse(false);

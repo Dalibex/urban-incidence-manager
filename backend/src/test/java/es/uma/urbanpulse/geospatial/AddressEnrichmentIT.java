@@ -10,6 +10,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.geospatial.service.AddressEnrichmentWorker;
 import es.uma.urbanpulse.identity.entity.Role;
@@ -108,6 +109,7 @@ class AddressEnrichmentIT {
             jdbc.update(
                     "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                     incident);
+            TestReports.deleteOfIncidents(jdbc, "public_id = ?", incident);
             jdbc.update("DELETE FROM incident WHERE public_id = ?", incident);
         }
         for (UUID user : createdUsers) {
