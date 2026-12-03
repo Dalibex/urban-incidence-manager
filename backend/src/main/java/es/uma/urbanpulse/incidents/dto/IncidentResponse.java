@@ -83,7 +83,9 @@ public sealed interface IncidentResponse {
                     incident.getReportedAt().toInstant(),
                     incident.getUpdatedAt().toInstant(),
                     instantOrNull(incident.getClosedAt()),
-                    idOfMergedInto(incident));
+                    // Never the incident it joined, which another citizen may have reported, as in
+                    // the reports (ADR-0029).
+                    null);
         }
     }
 

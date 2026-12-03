@@ -275,7 +275,7 @@ class IncidentMergeApiIT {
         perform(get(API + "/incidents/" + duplicate.incident()), citizen)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("MERGED"))
-                .andExpect(jsonPath("$.mergedIntoId").value(remains.incident().toString()));
+                .andExpect(jsonPath("$.mergedIntoId").isEmpty());
         String history =
                 perform(
                                 get(API + "/incidents/" + duplicate.incident() + "/status-changes"),
@@ -584,7 +584,7 @@ class IncidentMergeApiIT {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(oldIncident.toString()))
                 .andExpect(jsonPath("$.status").value("MERGED"))
-                .andExpect(jsonPath("$.mergedIntoId").value(remains.incident().toString()));
+                .andExpect(jsonPath("$.mergedIntoId").isEmpty());
         perform(
                         post(API + "/reports")
                                 .header("Idempotency-Key", newKey)

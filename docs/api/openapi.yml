@@ -1129,8 +1129,7 @@ paths:
         (`4xx`, `5xx`) stored nothing, so its retry with the same key, once the cause of the failure
         is gone, creates the incident. Without the header every request creates an incident. The
         key is kept with the report, and shared with `createReport`: a retry finds the report and
-        answers with the incident it opened, also after an operator merged it (`MERGED`, with
-        `mergedIntoId`).
+        answers with the incident it opened, also after an operator merged it (`MERGED`).
 
         Roles: `CITIZEN`.
       deprecated: true
@@ -3923,7 +3922,8 @@ components:
           format: uuid
           description: >-
             The incident this one was merged into, which keeps its reports (ADR-0029). `null` unless
-            the status is `MERGED`.
+            the status is `MERGED`, and always `null` for a citizen, who never sees the other
+            incident, as in the reports.
           examples: [null]
 
     StatusChangeActor:
