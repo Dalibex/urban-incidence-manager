@@ -13,19 +13,61 @@ public interface PushTokenRepository extends JpaRepository<PushToken, Long> {
 
     boolean existsByUserId(Long userId);
 
-    /** The tokens of these users, in the order they were first registered. */
+    /** The most tokens a citizen keeps; the newest ones win. */
+    int MAX_TOKENS_PER_CITIZEN = 5;
+
+    /**
+     * The newest {@link #MAX_TOKENS_PER_CITIZEN} tokens of each of these users, ordered by token id
+     * (the order of insertion, so stable between calls).
+     */
+    default List<RecipientToken> findTokensOf(Collection<Long> userIds) {
+        return findNewestTokensOf(userIds, MAX_TOKENS_PER_CITIZEN).stream()
+                .map(row -> new RecipientToken(((Number) row[0]).longValue(), (String) row[1]))
+                .toList();
+    }
+
     @Query(
-            """
-            SELECT new es.uma.urbanpulse.notifications.repository.RecipientToken(t.user.id, t.token)
-            FROM PushToken t
-            WHERE t.user.id IN :userIds
-            ORDER BY t.id
-            """)
-    List<RecipientToken> findTokensOf(@Param("userIds") Collection<Long> userIds);
+            value =
+                    """
+                    SELECT ranked.user_id, ranked.token
+                    FROM (
+                        SELECT t.id, t.user_id, t.token,
+                               ROW_NUMBER() OVER (
+                                   PARTITION BY t.user_id ORDER BY t.created_at DESC, t.id DESC) AS position
+                        FROM push_token t
+                        WHERE t.user_id IN (:userIds)
+                    ) ranked
+                    WHERE ranked.position <= :limit
+                    ORDER BY ranked.id
+                    """,
+            nativeQuery = true)
+    List<Object[]> findNewestTokensOf(
+            @Param("userIds") Collection<Long> userIds, @Param("limit") int limit);
+
+    /**
+     * Deletes the user's tokens other than {@code keep} that are not among the {@code limit} newest
+     * (by {@code created_at}, then id) of those; {@code keep} itself is never deleted.
+     */
+    @Modifying
+    @Query(
+            value =
+                    """
+                    DELETE FROM push_token
+                    WHERE user_id = :userId AND token <> :keep
+                      AND id NOT IN (
+                          SELECT id FROM push_token
+                          WHERE user_id = :userId AND token <> :keep
+                          ORDER BY created_at DESC, id DESC
+                          LIMIT :limit)
+                    """,
+            nativeQuery = true)
+    void deleteOlderThanNewest(
+            @Param("userId") Long userId, @Param("keep") String keep, @Param("limit") int limit);
 
     /**
      * Stores the token for the user, or, if it is already stored, moves it to the user and renews
-     * {@code last_registered_at}; {@code created_at} keeps the first registration.
+     * {@code last_registered_at}. {@code created_at} is the first registration by the current
+     * holder: it stays when the same user registers again and restarts when the token changes user.
      */
     @Modifying
     @Query(
@@ -34,7 +76,10 @@ public interface PushTokenRepository extends JpaRepository<PushToken, Long> {
                     INSERT INTO push_token (user_id, token, created_at, last_registered_at)
                     VALUES (:userId, :token, :now, :now)
                     ON CONFLICT (token) DO UPDATE
-                    SET user_id = EXCLUDED.user_id, last_registered_at = EXCLUDED.last_registered_at
+                    SET created_at = CASE WHEN push_token.user_id <> EXCLUDED.user_id
+                                          THEN EXCLUDED.created_at ELSE push_token.created_at END,
+                        user_id = EXCLUDED.user_id,
+                        last_registered_at = EXCLUDED.last_registered_at
                     """,
             nativeQuery = true)
     void register(

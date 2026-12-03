@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
  * The Expo push token of the citizen's phone (#373, ADR-0031): {@code createPushToken} and {@code
  * createPushTokenDeletion}. Only citizens may call them; the security filters refuse the other
  * roles ({@code ApiAuthorizationRules}). Ending every session of a user deletes its tokens ({@code
- * SessionService.endEverySession}).
+ * SessionService.endEverySession}). A citizen keeps at most {@code
+ * PushTokenRepository.MAX_TOKENS_PER_CITIZEN} tokens: registering one deletes the oldest extras.
  */
 @Service
 @Transactional
@@ -69,6 +70,8 @@ public class PushTokenService {
             throw new InsufficientAuthenticationException("The session has ended");
         }
         pushTokens.register(user.getId(), token, now);
+        pushTokens.deleteOlderThanNewest(
+                user.getId(), token, PushTokenRepository.MAX_TOKENS_PER_CITIZEN - 1);
     }
 
     /** Deletes the token by its value, whoever holds it; an unknown token changes nothing. */

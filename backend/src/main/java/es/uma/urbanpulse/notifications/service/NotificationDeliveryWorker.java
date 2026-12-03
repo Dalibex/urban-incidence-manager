@@ -162,7 +162,9 @@ public class NotificationDeliveryWorker {
         }
     }
 
-    /** The devices of each recipient at send time, in the order they were first registered. */
+    /**
+     * The devices of each recipient at send time: the newest five, in the order they were stored.
+     */
     private Map<Long, List<String>> devicesOf(List<PendingNotification> pending) {
         var recipients = pending.stream().map(PendingNotification::recipientId).distinct().toList();
         return pushTokens.findTokensOf(recipients).stream()
