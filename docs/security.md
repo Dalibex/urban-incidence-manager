@@ -65,6 +65,30 @@ any user and role.
 - **A session is a refresh token.** The token is 256 random bits; the database only keeps its SHA-256
   hash, so a copy of the database does not give working tokens. The access token carries the id of
   its refresh token (`sid`), which is what sign-out revokes.
+- **Where the client keeps it** ([ADR-0033](adr/0033-web-refresh-token-in-an-httponly-cookie.md),
+  #310). The mobile app gets the refresh token in the body and keeps it in `expo-secure-store`. The
+  web app, in a secure context (HTTPS, or `localhost`), asks for `refreshTokenTransport: COOKIE` and
+  gets it in the `urbanpulse_refresh_token` cookie: `HttpOnly; Secure; SameSite=Strict;
+  Path=/api/v1/sessions`, with `Max-Age` equal to `REFRESH_TOKEN_TTL`. No script of the page can
+  read it, and the browser only sends it to the session endpoints; only the refresh and the
+  sign-out read it (see [CSRF](#-csrf)). The refresh rotates the cookie, and the sign-out, or a
+  cookie the refresh refuses, clears it. On plain HTTP outside `localhost` the browser would not
+  store a `Secure` cookie, so the web app asks for the body there and keeps the token in memory.
+  - **A sign-out the API does not confirm** (it cannot be reached, or it fails) leaves the cookie,
+    which no script can delete, so the web app marks it in `localStorage`
+    (`urbanpulse.sign-out-pending`, see [Browser Storage](#-browser-storage)). Its next start then
+    does not restore the session: it takes the session of the cookie, revokes it, which also clears
+    the cookie, and shows the sign-in screen. The mark stays while the API cannot be reached, and a
+    sign-in removes it. A browser that refuses its storage cannot keep the mark, and there a reload
+    after a failed sign-out still opens the session.
+  - **A start that cannot read the user** after restoring the session (the API cannot be reached, or
+    answers `5xx`) keeps the session of the cookie for the next start and shows the sign-in screen,
+    as a refresh without network does (#161). Any other failure revokes it.
+  - **Another user in another tab.** The tabs of a browser share the cookie, so after one tab signs
+    out and in as someone else, the refresh of another tab answers that user's session. The client
+    compares the subject of the new access token with the one it replaces and, when they differ,
+    ends the session of that tab instead of taking the other one: it never repeats a request as
+    another user. The subject is only compared; the role always comes from the API.
 - **Rotation:** each refresh revokes the token used and issues a new pair. The refresh locks the row
   of the user and then the one of the token (`SELECT ... FOR UPDATE`), so the refreshes of one user
   run one after another: two requests with the same token cannot both succeed, and revoking every
@@ -86,7 +110,10 @@ any user and role.
     new password (#275).
   - **The price** is a false alarm when the answer of a refresh is lost (the network drops after the
     server rotated the token, or the app is closed before it saves the new pair): the client still
-    holds the spent token, and the user is signed out of every device at its next refresh.
+    holds the spent token, and the user is signed out of every device at its next refresh. With the
+    cookie of the web app the browser keeps the spent cookie in the same case, and every tab of that
+    browser is signed out at once (ADR-0033). The tabs never cause it themselves: their refreshes
+    run one at a time with the Web Locks API, each with the cookie the previous one stored.
     `api-client` makes that case possible on purpose: when a refresh fails without an answer, or
     with any error other than `401`, it keeps the tokens, because the session may still be valid,
     and sends the same refresh token at the next `401`. Otherwise it never sends a token twice: it
@@ -415,31 +442,47 @@ sends its expired access token along with the refresh request still gets the ref
 
 CSRF protection is disabled in `SecurityConfig` on purpose. A cross-site request forgery works
 because the browser attaches a site's cookies to any request sent to it, even from another site's
-page. This API never authenticates with something the browser sends by itself:
+page. Only two endpoints read something the browser sends by itself, and they check where the
+request comes from:
 
 - The access token travels in the `Authorization` header, which only our own client code adds. A page
   on another origin cannot read the token nor add the header to a request to the API.
-- There is no session and no cookie: the filter chains are stateless and the API never sends
-  `Set-Cookie`. `JwtAuthenticationIT` checks this, so a change that introduces cookies breaks a test.
+- The only cookie is the refresh token of the web app
+  ([ADR-0033](adr/0033-web-refresh-token-in-an-httponly-cookie.md)). Only `refreshSession` and
+  `deleteCurrentSession` read it, and a request with the cookie whose `Origin` is not the API's own
+  origin (the scheme, host and port the request reached, from nginx's `X-Forwarded-*` in the
+  deployment), or that has no `Origin`, gets `403 FOREIGN_ORIGIN` and rotates or revokes nothing.
+  `SameSite=Strict` already keeps the browser from sending it with a request started by another
+  site. `createSession` also receives it, because of its path, and ignores it. `SessionCookieIT`
+  checks the cookie and the `Origin` check.
+- There is no HTTP session: the filter chains are stateless. `JwtAuthenticationIT` sends the
+  cookie, with a foreign `Origin`, to every mapped operation of the API, and checks that no endpoint
+  outside `/api/v1/sessions` and `createMfaVerification` sets a cookie, that only the refresh and the
+  sign-out read it, and that no request rotates or revokes it, so a change that adds another one
+  breaks a test.
 
 Static analysis flags the disabled protection anyway (CodeQL `java/spring-disabled-csrf-protection`):
-it cannot see that no cookie carries a credential. The alert is dismissed as a false positive with a
-link to this section.
+it cannot see that the only cookie is read by two endpoints that check the `Origin`. The alert is
+dismissed with a link to this section.
 
 > [!IMPORTANT]
-> **When this stops being true:** if any credential ever travels in a cookie (for example, the
-> refresh token in an `HttpOnly` cookie for the web client), the endpoints that accept it are open to
-> CSRF. That change needs an update of [ADR-0004](adr/0004-authentication-strategy.md) and CSRF
-> protection (or `SameSite=Strict` plus a check of the `Origin` header) for those endpoints, in the
-> same pull request.
+> **Any other credential in a cookie**, or another endpoint that reads the refresh token cookie,
+> is open to CSRF. That change needs a new ADR and the same protection (`SameSite=Strict` plus the
+> check of the `Origin` header) for those endpoints, in the same pull request.
 
 ## 💾 Browser Storage
 
-The web app keeps the tokens in memory only (`SessionContext`), never in `localStorage` or
-`sessionStorage`, where any script of the page could read them. The challenge of a sign-in with a
+The web app keeps the access token in memory only (`SessionContext`), never in `localStorage` or
+`sessionStorage`, where any script of the page could read it. In a secure context the refresh token
+is not in the page at all: it is in the `HttpOnly` cookie of
+[ADR-0033](adr/0033-web-refresh-token-in-an-httponly-cookie.md), which no script reads, so a reload
+or a new tab restores the session from it. On plain HTTP outside `localhost` both tokens stay in
+memory, and a reload asks for sign-in again. A script running in the page (XSS) can still use the
+session while the page is open, but it cannot take the refresh token to another machine. The challenge of a sign-in with a
 second factor and the secret of an enrolment are kept in memory too, and only while that sign-in
 lasts. The only things it writes there are
-which parts of the map screen each user folded or opened, under a key with the user's id
+whether a sign-out with the cookie is still to finish (`urbanpulse.sign-out-pending`, only `true`,
+#310; see *Sessions and Passwords*), which parts of the map screen each user folded or opened, under a key with the user's id
 (`urbanpulse.map-preferences.<user id>`, #177), and the filters each user last used on the inbox,
 the work queue and the map (`urbanpulse.list-filters.<list>.<user id>`, #263), and whether the
 side panel is folded (`urbanpulse.side-panel-collapsed`, #381), which is one choice for the
@@ -664,7 +707,7 @@ is released: before that, a row would make it public.
 
 | Alert | Rule | Where | Severity | Outcome | Why | Pull request |
 | --- | --- | --- | --- | --- | --- | --- |
-| [#1](https://github.com/Dalibex/urban-incidence-manager/security/code-scanning/1) | CodeQL `java/spring-disabled-csrf-protection` | `shared/security/SecurityConfig.java` | High | Dismissed, false positive | No credential travels in a cookie, so there is nothing to forge ([CSRF](#-csrf)) | — |
+| [#1](https://github.com/Dalibex/urban-incidence-manager/security/code-scanning/1) | CodeQL `java/spring-disabled-csrf-protection` | `shared/security/SecurityConfig.java` | High | Dismissed, false positive | The only cookie, the refresh token of the web app, is read by two endpoints that refuse a foreign `Origin`, with `SameSite=Strict` ([CSRF](#-csrf), ADR-0033) | #310 |
 | [#2](https://github.com/Dalibex/urban-incidence-manager/security/code-scanning/2) | CodeQL `js/polynomial-redos` | `frontend/packages/api-client/src/session.ts` | High | Fixed before the merge | `/\/+$/` backtracks quadratically on a long run of slashes in the API base URL; a loop removes the trailing slashes instead | #97 |
 | [#3](https://github.com/Dalibex/urban-incidence-manager/security/code-scanning/3) | CodeQL `js/incomplete-multi-character-sanitization` | `docs/architecture/drawio/generate.mjs` | High | Fixed before the merge | A regular expression stripped tags to measure the legend of each page. Not exploitable: the generator writes that text itself and only uses its length. The legend is now built from plain text, so nothing strips tags | #154 |
 | [#4](https://github.com/Dalibex/urban-incidence-manager/security/code-scanning/4), [#5](https://github.com/Dalibex/urban-incidence-manager/security/code-scanning/5) | CodeQL `js/insecure-randomness` | `backend/load-tests/practice/lib.js` | High | Dismissed, used in tests | `Math.random()` places the incidents that the k6 load tests create at a random point of Málaga. CodeQL reads latitude and longitude as sensitive, but the value is test data sent to a development backend: it is no password, token or identifier, and nothing is gained by predicting it | #298 |
