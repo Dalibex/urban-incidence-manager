@@ -477,7 +477,8 @@ export interface paths {
          *     `listAuditEntries` for the same filters. The database computes every figure; it is not
          *     paginated. `byActor` and `timeInStatus` have a fixed maximum; `byDay` is bounded by the
          *     period the client sends (one item per day and action at most), so a client asks for a
-         *     period, as the web does with the last 30 days by default.
+         *     period. The web asks for the last 30 days by default; when the person filtering sets only
+         *     a last day, it asks for the whole history up to that day, as the audit list shows it.
          *
          *     It holds only counts and durations, never free text: no reason, team or comment text.
          *
