@@ -45,7 +45,16 @@ interface Recorded {
  * shares it. `cookie` is `null` when the browser holds none.
  */
 function fakeServer({ cookie = null as string | null, network = true } = {}) {
-  const state = { cookie, network, rotations: 0, refreshesInFlight: 0, mostInFlight: 0 };
+  const state = {
+    cookie,
+    network,
+    rotations: 0,
+    refreshesInFlight: 0,
+    mostInFlight: 0,
+    // The status of `GET /users/me` and of the sign-out, to make them fail.
+    meStatus: 200,
+    signOutStatus: 204,
+  };
   const requests: Recorded[] = [];
   const fetch = vi.fn(async (request: Request) => {
     const path = new URL(request.url).pathname.replace('/api/v1', '');
@@ -71,8 +80,13 @@ function fakeServer({ cookie = null as string | null, network = true } = {}) {
         return json(200, tokensWith(`access-${state.rotations}`));
       }
       case 'GET /users/me':
-        return json(200, ANALYST);
+        return state.meStatus === 200
+          ? json(200, ANALYST)
+          : json(state.meStatus, { status: state.meStatus });
       case 'DELETE /sessions/current':
+        if (state.signOutStatus !== 204) {
+          return json(state.signOutStatus, { status: state.signOutStatus });
+        }
         state.cookie = null;
         return new Response(null, { status: 204 });
       default:
@@ -171,6 +185,17 @@ describe('#310: the web session across reloads and tabs', () => {
 
     expect(await screen.findByText('Signed out')).toBeTruthy();
     expect(server.state.cookie).toBe('cookie-0');
+  });
+
+  it('keeps the session of the cookie when the user cannot be read at start', async () => {
+    const server = fakeServer({ cookie: 'cookie-0' });
+    server.state.meStatus = 503;
+
+    openTab(server);
+
+    expect(await screen.findByText('Signed out')).toBeTruthy();
+    expect(server.calls('DELETE', '/sessions/current')).toHaveLength(0);
+    expect(server.state.cookie).toBe('cookie-1');
   });
 
   it('asks for the cookie on sign-in and keeps no refresh token in the page', async () => {

@@ -167,7 +167,8 @@ export function SessionProvider({
         // A 401 means there is no session to restore; without the network the cookie is kept for
         // the next start (#161). Either way the sign-in screen shows.
         if ((await restoreSession(api, tokenStore, lockRefreshAcrossTabs)) === 'restored') {
-          await openSession(api, tokenStore, setUser, setExpired);
+          // A server that fails or cannot be reached keeps the cookie too, for the next start.
+          await openSession(api, tokenStore, setUser, setExpired, { keepWhenUnavailable: true });
         }
       } finally {
         setRestoring(false);
@@ -231,18 +232,29 @@ export function SessionProvider({
   );
 }
 
-/** Reads the user of the tokens just stored and shows them signed in. */
+/**
+ * Reads the user of the tokens just stored and shows them signed in. If the user cannot be read,
+ * the new session is revoked on the server too, not only on this device; except, with
+ * `keepWhenUnavailable`, when the API could not be reached or failed: a start then keeps the session
+ * of the cookie for the next one (ADR-0033, #161) and only forgets the tokens of this tab.
+ */
 async function openSession(
   api: ApiClient,
   tokenStore: TokenStore,
   setUser: (user: SessionUser) => void,
   setExpired: (expired: boolean) => void,
+  { keepWhenUnavailable = false } = {},
 ): Promise<ApiResult<void>> {
   // The role comes from the API, never from decoding the token.
   const me = await getCurrentUser(api);
   if (!me.ok) {
-    // Revokes the new session on the server too, not only on this device.
-    await signOutOnApi(api, tokenStore);
+    const unavailable =
+      me.failure.kind === 'network' || (me.failure.kind === 'problem' && me.failure.status >= 500);
+    if (keepWhenUnavailable && unavailable) {
+      await tokenStore.clear();
+    } else {
+      await signOutOnApi(api, tokenStore);
+    }
     return me;
   }
   setExpired(false);
