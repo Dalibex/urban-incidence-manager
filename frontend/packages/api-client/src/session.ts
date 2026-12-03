@@ -1,7 +1,19 @@
 import type { components } from './schema';
 
-/** Tokens of a session, as `createSession` and `refreshSession` return them. */
+/**
+ * Tokens of a session, as `createSession` and `refreshSession` return them. Without `refreshToken`
+ * when the app asked for the cookie of ADR-0033: the browser keeps it, and no script can read it.
+ */
 export type SessionTokens = components['schemas']['SessionResponse'];
+
+/**
+ * Runs one refresh at a time across every tab of the browser that shares the refresh token cookie
+ * (ADR-0033). The web app passes one built on the Web Locks API; the mobile app none.
+ */
+export type RefreshLock = <T>(refresh: () => Promise<T>) => Promise<T>;
+
+/** The refresh runs alone in this tab already (`createSessionFetch` shares one), so no lock. */
+const withoutLock: RefreshLock = (refresh) => refresh();
 
 /**
  * Where an app keeps the tokens (ADR-0007: platform code behind a small interface). The web keeps
@@ -24,6 +36,11 @@ export interface SessionOptions {
    * is signing out, nor for a refresh that answers after it.
    */
   onSessionExpired?: () => void;
+  /**
+   * Serialises the refreshes with those of the other tabs (ADR-0033): a tab only sends its refresh
+   * once the previous one has stored the new cookie, so two tabs never present the same token.
+   */
+  lockRefresh?: RefreshLock;
 }
 
 // Sign-outs per store, so a refresh can tell whether the user signed out while it was in flight. A
@@ -97,6 +114,21 @@ export function hasSessionEnded(mark: SessionMark): boolean {
 const REFRESH_PATH = '/sessions/refresh';
 
 /**
+ * The request of `refreshSession`: the refresh token in the body, or no body at all when the
+ * browser keeps it in the cookie of ADR-0033 and sends it by itself.
+ */
+function refreshRequest(url: URL | string, refreshToken: string | undefined): Request {
+  if (refreshToken === undefined) {
+    return new Request(url, { method: 'POST' });
+  }
+  return new Request(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  });
+}
+
+/**
  * How long a request waits for the API to start answering (#276). Without a limit, a server that
  * accepts the connection and never answers, such as a paused container, leaves the screen on
  * "Sending…" for good: React Native sets no read timeout on Android. Only the wait for the answer
@@ -157,6 +189,7 @@ const PATHS_WITHOUT_REFRESH = new Set([
  */
 export function createSessionFetch(baseUrl: string, options: SessionOptions) {
   const { tokenStore, onSessionExpired } = options;
+  const lockRefresh = options.lockRefresh ?? withoutLock;
   const send = (request: Request) =>
     sendWithinTime((limited) => (options.fetch ?? globalThis.fetch)(limited), request);
   // The placeholder origin only lets a relative base URL ("/api/v1") be parsed.
@@ -204,39 +237,45 @@ export function createSessionFetch(baseUrl: string, options: SessionOptions) {
     rejectedUrl: string,
     signOutsAtStart: number,
   ): Promise<SessionTokens | null> {
-    let response: Response;
-    try {
-      response = await send(
-        // Resolved against the rejected request, which is absolute even when the base URL is not.
-        new Request(new URL(`${basePath}${REFRESH_PATH}`, rejectedUrl), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: current.refreshToken }),
-        }),
-      );
-    } catch {
-      return retryAtNextRejection(current.accessToken);
-    }
-    if (response.status === 401) {
-      return endSession(signOutsAtStart);
-    }
-    if (!response.ok) {
-      return retryAtNextRejection(current.accessToken);
-    }
-    try {
-      const tokens = (await response.json()) as SessionTokens;
-      // Checked with no await before `save`, so a sign-out cannot slip in between. Saving now would
-      // bring back the session the user ended, and the request is not repeated with it either.
-      if (signOutCount(tokenStore) !== signOutsAtStart) {
-        return null;
+    // With the cookie, the lock is held until the new tokens are read: by then the browser has
+    // stored the rotated cookie, which the next tab's refresh sends.
+    return lockRefresh(async () => {
+      let response: Response;
+      try {
+        response = await send(
+          // Resolved against the rejected request, which is absolute even when the base URL is not.
+          refreshRequest(new URL(`${basePath}${REFRESH_PATH}`, rejectedUrl), current.refreshToken),
+        );
+      } catch {
+        return retryAtNextRejection(current.accessToken);
       }
-      await tokenStore.save(tokens);
-      return tokens;
-    } catch {
-      // The server already rotated the refresh token, so the stored one is spent: without the new
-      // tokens the session cannot continue.
-      return endSession(signOutsAtStart);
-    }
+      if (response.status === 401) {
+        return endSession(signOutsAtStart);
+      }
+      if (!response.ok) {
+        return retryAtNextRejection(current.accessToken);
+      }
+      try {
+        const tokens = (await response.json()) as SessionTokens;
+        // Checked with no await before `save`, so a sign-out cannot slip in between. Saving now
+        // would bring back the session the user ended, and the request is not repeated with it.
+        if (signOutCount(tokenStore) !== signOutsAtStart) {
+          return null;
+        }
+        // The cookie belongs to the browser, not to this tab: if another tab signed out and in as
+        // someone else, the refresh answers that user's session. This tab never takes it over: its
+        // own session has ended, and the other tab keeps its session and its cookie.
+        if (current.refreshToken === undefined && !sameUser(current, tokens)) {
+          return endSession(signOutsAtStart);
+        }
+        await tokenStore.save(tokens);
+        return tokens;
+      } catch {
+        // The server already rotated the refresh token, so the stored one is spent: without the
+        // new tokens the session cannot continue.
+        return endSession(signOutsAtStart);
+      }
+    });
   }
 
   /** Tokens to repeat a request rejected with `used`, refreshing only if nobody did it yet. */
@@ -283,6 +322,31 @@ export function createSessionFetch(baseUrl: string, options: SessionOptions) {
     // Checked again, with no await before sending: the user may sign out during the refresh.
     return fresh && !hasSessionEnded(session) ? send(withAccessToken(retry, fresh)) : response;
   };
+}
+
+/**
+ * Whether two sessions are of the same user, by the subject of their access tokens. Only compared,
+ * never used to decide what the user may do: the role always comes from the API. A token that
+ * cannot be read counts as another user's, so it never opens a session.
+ */
+function sameUser(before: SessionTokens, after: SessionTokens): boolean {
+  const subject = subjectOf(before.accessToken);
+  return subject !== undefined && subject === subjectOf(after.accessToken);
+}
+
+function subjectOf(accessToken: string): string | undefined {
+  try {
+    const payload = accessToken.split('.')[1];
+    if (payload === undefined) {
+      return undefined;
+    }
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const claims: unknown = JSON.parse(globalThis.atob(base64));
+    const sub = (claims as { sub?: unknown }).sub;
+    return typeof sub === 'string' ? sub : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

@@ -72,7 +72,10 @@ rotation, revocation and the reuse detection.
   validation, so a body without `refreshToken` is still `422`, and the mobile app sees no change.
 
 - **Sign-out:** `deleteCurrentSession` revokes the session of the access token, as today, and
-  clears the cookie (`Max-Age=0`).
+  clears the cookie (`Max-Age=0`). No script can delete the cookie, so when the server does not
+  confirm the sign-out (no network, `5xx`, or a `401` whose refresh could not reach the API) the web
+  app leaves the `urbanpulse.sign-out-pending` mark in `localStorage`, and its next start revokes
+  the session of the cookie and shows the sign-in screen instead of restoring it.
 - **CSRF:** a request to `refreshSession` or `deleteCurrentSession` that carries the cookie is
   rejected with `403 FOREIGN_ORIGIN`, and rotates or revokes nothing, unless its `Origin` header is
   the API's own origin (the scheme, host and port the request reached, which nginx gives the
@@ -86,7 +89,10 @@ rotation, revocation and the reuse detection.
 - **Several tabs:** each tab has its own access token, but all of them share the cookie. Their
   refreshes are serialised with the Web Locks API (`navigator.locks`), so a tab only sends its
   refresh after the previous one has stored the new cookie, and two tabs never present the same
-  token. Inside a tab, concurrent requests still share one refresh, as today.
+  token. Inside a tab, concurrent requests still share one refresh, as today. After a refresh with
+  the cookie the tab compares the `sub` of the new access token with the one it replaces: when
+  another tab signed in as someone else, this tab ends its own session instead of taking over the
+  other user's.
 - **Plain HTTP outside `localhost`:** the web app only asks for the cookie in a secure context
   (`window.isSecureContext`: HTTPS, or `localhost`). Elsewhere it asks for `BODY` and keeps the
   token in memory, so the deployment behaves as before this ADR until it gets HTTPS: a reload asks
