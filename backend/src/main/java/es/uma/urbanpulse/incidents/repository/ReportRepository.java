@@ -38,14 +38,16 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
             @Param("reporterId") Long reporterId, @Param("key") UUID key);
 
     /** A citizen's report with the incident it belongs to now; empty if it is another's. */
-    @EntityGraph(attributePaths = {"category", "incident", "incident.category"})
+    @EntityGraph(
+            attributePaths = {"category", "incident", "incident.category", "incident.location"})
     @Query(
             "select r from Report r"
                     + " where r.publicId = :reportId and r.reporter.publicId = :citizenId")
     Optional<Report> findOwn(@Param("reportId") UUID reportId, @Param("citizenId") UUID citizenId);
 
     /** One page of a citizen's reports, newest first ({@code ix_report_reporter_reported_at}). */
-    @EntityGraph(attributePaths = {"category", "incident", "incident.category"})
+    @EntityGraph(
+            attributePaths = {"category", "incident", "incident.category", "incident.location"})
     @Query(
             value =
                     "select r from Report r where r.reporter.publicId = :citizenId"

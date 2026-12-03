@@ -102,7 +102,17 @@ const REPORT: components['schemas']['ReportResponse'] = {
   category: null,
   location: { latitude: 36.721, longitude: -4.4208, accuracy: 8 },
   reportedAt: '2026-11-02T09:58:31Z',
+  thumbnailAttachmentId: null,
   incident: {
+    place: {
+      address: null,
+      addressStatus: 'UNAVAILABLE',
+      addressSource: null,
+      neighborhood: null,
+      district: null,
+      districtStatus: 'OUTSIDE_AREA',
+      districtSource: null,
+    },
     status: 'VALIDATED',
     category: null,
     reportedAt: '2026-11-02T09:58:31Z',

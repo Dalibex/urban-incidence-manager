@@ -8,13 +8,16 @@ import es.uma.urbanpulse.incidents.entity.Incident;
 import es.uma.urbanpulse.incidents.entity.IncidentStatus;
 import es.uma.urbanpulse.incidents.entity.Report;
 import es.uma.urbanpulse.incidents.entity.StatusChange;
+import es.uma.urbanpulse.incidents.repository.AttachmentRepository;
 import es.uma.urbanpulse.incidents.repository.IncidentRepository;
 import es.uma.urbanpulse.incidents.repository.ReportRepository;
 import es.uma.urbanpulse.incidents.repository.StatusChangeRepository;
 import es.uma.urbanpulse.shared.web.PageResponse;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -37,26 +40,46 @@ public class ReportQueryService {
     private final ReportRepository reports;
     private final IncidentRepository incidents;
     private final StatusChangeRepository statusChanges;
+    private final AttachmentRepository attachments;
 
     public ReportQueryService(
             ReportRepository reports,
             IncidentRepository incidents,
-            StatusChangeRepository statusChanges) {
+            StatusChangeRepository statusChanges,
+            AttachmentRepository attachments) {
         this.reports = reports;
         this.incidents = incidents;
         this.statusChanges = statusChanges;
+        this.attachments = attachments;
     }
 
-    /** One page of the citizen's reports, newest first. */
+    /** One page of the citizen's reports, newest first, each with its first photo. */
     public PageResponse<ReportResponse> listOwn(UUID citizenId, Pageable page) {
-        return PageResponse.of(reports.findOwnNewestFirst(citizenId, page), ReportResponse::of);
+        var found = reports.findOwnNewestFirst(citizenId, page);
+        var thumbnails = firstPhotos(found.map(Report::getId).toList());
+        return PageResponse.of(
+                found, report -> ReportResponse.of(report, thumbnails.get(report.getId())));
+    }
+
+    /** One query for the whole page, not one per report: report id to its first photo. */
+    private Map<Long, UUID> firstPhotos(List<Long> reportIds) {
+        if (reportIds.isEmpty()) {
+            return Map.of();
+        }
+        var firstPerReport = new HashMap<Long, UUID>();
+        // They come oldest first: keep the first of each report.
+        for (var photo : attachments.findPhotosOfReports(reportIds)) {
+            firstPerReport.putIfAbsent(photo.reportId(), photo.attachmentId());
+        }
+        return firstPerReport;
     }
 
     /**
      * @throws ReportNotFoundException if it does not exist or another citizen sent it
      */
     public ReportResponse getOwn(UUID reportId, UUID citizenId) {
-        return ReportResponse.of(own(reportId, citizenId));
+        var report = own(reportId, citizenId);
+        return ReportResponse.of(report, firstPhotos(List.of(report.getId())).get(report.getId()));
     }
 
     /**

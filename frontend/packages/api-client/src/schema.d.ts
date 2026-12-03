@@ -2328,6 +2328,7 @@ export interface components {
             status: components["schemas"]["IncidentStatus"];
             /** @description `null` while the incident has no category. */
             category: components["schemas"]["CategorySummary"] | null;
+            place: components["schemas"]["ReportPlace"];
             /**
              * Format: date-time
              * @example 2026-11-02T09:58:31Z
@@ -2344,6 +2345,30 @@ export interface components {
              * @example null
              */
             closedAt: string | null;
+        };
+        /** @description What is known about the place of the incident a report belongs to now, with the same properties and rules as `IncidentLocation` but without its position: the report has its own. `null` means "not available": unknown or not looked up yet. `addressStatus` says why there is no `address`, and `districtStatus` why there is no `district`; while either is `PENDING`, a client may read the report again to get it. */
+        ReportPlace: {
+            /**
+             * @description Normalized address of Málaga, resolved from the position after the report: the street, the house number and the postcode when the source has them. Set only while `addressStatus` is `AVAILABLE`; `null` otherwise.
+             * @example Calle Larios, 5, 29005 Málaga
+             */
+            address: string | null;
+            addressStatus: components["schemas"]["AddressStatus"];
+            /** @description Where the address comes from, with the attribution its licence asks for: a client that shows the address shows the attribution next to it. `null` while there is no address. */
+            addressSource: components["schemas"]["ContextSource"] | null;
+            /**
+             * @description Official name of the neighbourhood of Málaga whose boundary covers the position. Set only while `districtStatus` is `AVAILABLE`, and `null` then too when no neighbourhood covers it.
+             * @example CENTRO HISTORICO
+             */
+            neighborhood: string | null;
+            /**
+             * @description Official name of the district of Málaga whose boundary covers the position, as `listDistricts` returns it. Set only while `districtStatus` is `AVAILABLE`; `null` otherwise.
+             * @example CENTRO
+             */
+            district: string | null;
+            districtStatus: components["schemas"]["DistrictStatus"];
+            /** @description Where the district and the neighbourhood come from, with the attribution its licence asks for: a client that shows either shows the attribution next to it. `null` while there is no district. */
+            districtSource: components["schemas"]["ContextSource"] | null;
         };
         /** @description A citizen's own report (ADR-0029): what they sent, and the incident it belongs to now. */
         ReportResponse: {
@@ -2364,6 +2389,12 @@ export interface components {
              * @example 2026-11-02T09:58:31Z
              */
             reportedAt: string;
+            /**
+             * Format: uuid
+             * @description The first photo of the report, oldest first, for the thumbnail of a listing: its small version comes from `getAttachmentThumbnail`. `null` when the report has no photo.
+             * @example 0193a3c4-6e7f-7a80-9b1c-2d3e4f5a6b7c
+             */
+            thumbnailAttachmentId: string | null;
             incident: components["schemas"]["ReportIncident"];
         };
         /** @description One page of the citizen's reports. */

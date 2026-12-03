@@ -4336,7 +4336,7 @@ components:
       description: >-
         The incident a report belongs to now, as its citizen sees it: never its title or
         description, which may be another citizen's text.
-      required: [status, category, reportedAt, updatedAt, closedAt]
+      required: [status, category, place, reportedAt, updatedAt, closedAt]
       properties:
         status:
           $ref: "#/components/schemas/IncidentStatus"
@@ -4345,6 +4345,8 @@ components:
           oneOf:
             - $ref: "#/components/schemas/CategorySummary"
             - type: "null"
+        place:
+          $ref: "#/components/schemas/ReportPlace"
         reportedAt:
           type: string
           format: date-time
@@ -4359,11 +4361,72 @@ components:
           description: When the incident was closed. `null` while it is not closed.
           examples: [null]
 
+    ReportPlace:
+      type: object
+      description: >-
+        What is known about the place of the incident a report belongs to now, with the same
+        properties and rules as `IncidentLocation` but without its position: the report has its
+        own. `null` means "not available": unknown or not looked up yet. `addressStatus` says why
+        there is no `address`, and `districtStatus` why there is no `district`; while either is
+        `PENDING`, a client may read the report again to get it.
+      required:
+        [
+          address,
+          addressStatus,
+          addressSource,
+          neighborhood,
+          district,
+          districtStatus,
+          districtSource,
+        ]
+      properties:
+        address:
+          type: [string, "null"]
+          description: >-
+            Normalized address of Málaga, resolved from the position after the report: the street,
+            the house number and the postcode when the source has them. Set only while
+            `addressStatus` is `AVAILABLE`; `null` otherwise.
+          examples: ["Calle Larios, 5, 29005 Málaga"]
+        addressStatus:
+          $ref: "#/components/schemas/AddressStatus"
+        addressSource:
+          description: >-
+            Where the address comes from, with the attribution its licence asks for: a client that
+            shows the address shows the attribution next to it. `null` while there is no address.
+          oneOf:
+            - $ref: "#/components/schemas/ContextSource"
+            - type: "null"
+        neighborhood:
+          type: [string, "null"]
+          description: >-
+            Official name of the neighbourhood of Málaga whose boundary covers the position. Set
+            only while `districtStatus` is `AVAILABLE`, and `null` then too when no neighbourhood
+            covers it.
+          examples: ["CENTRO HISTORICO"]
+        district:
+          type: [string, "null"]
+          description: >-
+            Official name of the district of Málaga whose boundary covers the position, as
+            `listDistricts` returns it. Set only while `districtStatus` is `AVAILABLE`; `null`
+            otherwise.
+          examples: [CENTRO]
+        districtStatus:
+          $ref: "#/components/schemas/DistrictStatus"
+        districtSource:
+          description: >-
+            Where the district and the neighbourhood come from, with the attribution its licence
+            asks for: a client that shows either shows the attribution next to it. `null` while
+            there is no district.
+          oneOf:
+            - $ref: "#/components/schemas/ContextSource"
+            - type: "null"
+
     ReportResponse:
       type: object
       description: >-
         A citizen's own report (ADR-0029): what they sent, and the incident it belongs to now.
-      required: [id, title, description, category, location, reportedAt, incident]
+      required:
+        [id, title, description, category, location, reportedAt, thumbnailAttachmentId, incident]
       properties:
         id:
           type: string
@@ -4386,6 +4449,13 @@ components:
           type: string
           format: date-time
           examples: ["2026-11-02T09:58:31Z"]
+        thumbnailAttachmentId:
+          type: [string, "null"]
+          format: uuid
+          description: >-
+            The first photo of the report, oldest first, for the thumbnail of a listing: its small
+            version comes from `getAttachmentThumbnail`. `null` when the report has no photo.
+          examples: [0193a3c4-6e7f-7a80-9b1c-2d3e4f5a6b7c]
         incident:
           $ref: "#/components/schemas/ReportIncident"
 

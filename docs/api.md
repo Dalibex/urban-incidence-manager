@@ -81,6 +81,7 @@ like the Sprint 2 ones:
 | `incidents` | The text search `q` of `listIncidents`, `listIncidentLocations` and `getIncidentStatistics` | #266 |
 | `incidents` | `icon` in `CategoryResponse`, and `categoryId` in `IncidentPosition` | #267 |
 | `incidents` | `createReport`, `listReports`, `getReport`, `listReportStatusChanges`, `listReportAttachments`, `createReportAttachment`, `createIncidentMerge`, `listIncidentReports`, the status `MERGED`, `mergedIntoId` in `IncidentResponse` and the audit action `MERGE_INCIDENT` ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)); `createIncident` is deprecated | #336 |
+| `incidents` | `thumbnailAttachmentId` in `ReportResponse`, the first photo of the report for the thumbnail of a list, and `place` in `ReportIncident`: the address, neighbourhood and district of the incident the report belongs to now, with `addressStatus` and `districtStatus` as in `IncidentLocation`, so a client waits for an address that is `PENDING` (#436) | #339 |
 
 ## 📏 Conventions
 

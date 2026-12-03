@@ -64,6 +64,24 @@ public interface AttachmentRepository extends JpaRepository<Attachment, Long> {
     List<Attachment> findByReportIdOrderByUploadedAtAscIdAsc(Long reportId);
 
     /**
+     * The photos of these reports, as {@code (report id, attachment public id)} pairs: per report,
+     * the oldest first with the id breaking ties, as in {@link
+     * #findByReportIdOrderByUploadedAtAscIdAsc}. One query for a whole page of reports, for their
+     * thumbnails (#339).
+     */
+    @Query(
+            """
+            select new es.uma.urbanpulse.incidents.repository.AttachmentRepository$ReportPhoto(
+                a.report.id, a.publicId)
+            from Attachment a
+            where a.report.id in :reportIds
+            order by a.uploadedAt asc, a.id asc
+            """)
+    List<ReportPhoto> findPhotosOfReports(@Param("reportIds") Collection<Long> reportIds);
+
+    record ReportPhoto(Long reportId, UUID attachmentId) {}
+
+    /**
      * Moves the citizens' photos of the reports of an incident to another one, with the reports, in
      * a merge (ADR-0029, "The merge", step 4). Staff photos stay with their incident.
      *

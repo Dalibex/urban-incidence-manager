@@ -89,7 +89,17 @@ const CREATED: ReportResult = {
     category: null,
     location: { latitude: 36.7213, longitude: -4.4214, accuracy: 12.5 },
     reportedAt: '2026-11-02T09:58:31Z',
+    thumbnailAttachmentId: null,
     incident: {
+      place: {
+        address: null,
+        addressStatus: 'UNAVAILABLE',
+        addressSource: null,
+        neighborhood: null,
+        district: null,
+        districtStatus: 'OUTSIDE_AREA',
+        districtSource: null,
+      },
       status: 'REPORTED',
       category: null,
       reportedAt: '2026-11-02T09:58:31Z',

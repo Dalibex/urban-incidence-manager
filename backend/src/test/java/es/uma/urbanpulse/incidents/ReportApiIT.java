@@ -179,6 +179,71 @@ class ReportApiIT {
                 .andExpect(status().isBadRequest());
     }
 
+    // #339: a report carries the id of its first photo, so a list needs no request per row for its
+    // thumbnail; a report without photos has none.
+    @Test
+    void eachReportCarriesItsFirstPhotoForTheThumbnail() throws Exception {
+        UUID withPhotos = id(report(citizen, "With photos"));
+        UUID withoutPhotos = id(report(citizen, "Without photos"));
+        String first = photoOf(withPhotos, photo());
+        photoOf(
+                withPhotos,
+                new MockMultipartFile(
+                        "file",
+                        "other.jpg",
+                        MediaType.IMAGE_JPEG_VALUE,
+                        withHeader(JPEG, new byte[] {1, 2, 3})));
+
+        perform(get(API + "/reports"), citizen)
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(
+                                "$.content[*].id",
+                                contains(withoutPhotos.toString(), withPhotos.toString())))
+                .andExpect(jsonPath("$.content[0].thumbnailAttachmentId").isEmpty())
+                .andExpect(jsonPath("$.content[1].thumbnailAttachmentId").value(first));
+        perform(get(API + "/reports/" + withPhotos), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.thumbnailAttachmentId").value(first));
+    }
+
+    // #339: the report shows the place of the incident it belongs to now, with why a value is
+    // missing, so the app can wait for an address that is being looked up (#436).
+    @Test
+    void aReportShowsThePlaceOfTheIncidentItBelongsToNow() throws Exception {
+        UUID report = id(report(citizen, "Street light off"));
+        perform(get(API + "/reports/" + report), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.incident.place.address").isEmpty())
+                .andExpect(jsonPath("$.incident.place.addressStatus").value("PENDING"))
+                .andExpect(jsonPath("$.incident.place.addressSource").isEmpty());
+
+        UUID other = id(report(otherCitizen, "Lamp post broken"));
+        jdbc.update(
+                "UPDATE location SET address = 'Calle Larios, 5, 29005 Málaga',"
+                        + " address_status = 'AVAILABLE', address_source = 'OpenStreetMap',"
+                        + " address_resolved_at = now()"
+                        + " WHERE incident_id = (SELECT incident_id FROM report WHERE public_id = ?)",
+                other);
+        // As a merge leaves it: the report follows the incident of the other report.
+        jdbc.update(
+                "UPDATE report SET incident_id ="
+                        + " (SELECT incident_id FROM report WHERE public_id = ?) WHERE public_id = ?",
+                other,
+                report);
+
+        perform(get(API + "/reports/" + report), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Street light off"))
+                .andExpect(jsonPath("$.location.latitude").value(36.7213))
+                .andExpect(
+                        jsonPath("$.incident.place.address").value("Calle Larios, 5, 29005 Málaga"))
+                .andExpect(jsonPath("$.incident.place.addressStatus").value("AVAILABLE"))
+                .andExpect(jsonPath("$.incident.place.addressSource.name").value("OpenStreetMap"))
+                .andExpect(jsonPath("$.incident.title").doesNotExist())
+                .andExpect(jsonPath("$.incident.description").doesNotExist());
+    }
+
     // #336 criterion 3: another citizen's report is a 404, the same as one that does not exist,
     // on every operation.
     @Test
@@ -337,6 +402,17 @@ class ReportApiIT {
                                 .content(body(title)),
                         reporter)
                 .andExpect(status().isCreated());
+    }
+
+    /** Uploads a photo to a citizen's report and returns its id. */
+    private String photoOf(UUID report, MockMultipartFile file) throws Exception {
+        String created =
+                perform(multipart(API + "/reports/" + report + "/attachments").file(file), citizen)
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return JsonPath.read(created, "$.id");
     }
 
     private static UUID id(ResultActions result) throws Exception {

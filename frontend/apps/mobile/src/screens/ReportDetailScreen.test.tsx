@@ -54,7 +54,25 @@ const REPORT: Report = {
   category: { id: 'c', name: 'Street lighting' },
   location: { latitude: 36.7213, longitude: -4.4214, accuracy: 12.5 },
   reportedAt: '2026-11-02T09:58:31Z',
+  thumbnailAttachmentId: null,
   incident: {
+    place: {
+      address: 'Calle Larios 12',
+      addressStatus: 'AVAILABLE',
+      addressSource: {
+        name: 'OpenStreetMap',
+        attribution: '© OpenStreetMap contributors',
+        url: 'https://www.openstreetmap.org/copyright',
+      },
+      neighborhood: 'Centro Histórico',
+      district: 'Centro',
+      districtStatus: 'AVAILABLE',
+      districtSource: {
+        name: 'Open Data Málaga',
+        attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
+        url: 'https://datosabiertos.malaga.eu/',
+      },
+    },
     status: 'VALIDATED',
     category: { id: 'c', name: 'Street lighting' },
     reportedAt: '2026-11-02T09:58:31Z',
@@ -236,7 +254,25 @@ describe('ReportDetailScreen', () => {
       ...REPORT,
       // The category the citizen chose, kept as they sent it.
       category: { id: 'c', name: 'Street lighting' },
+      thumbnailAttachmentId: null,
       incident: {
+        place: {
+          address: 'Calle Larios 12',
+          addressStatus: 'AVAILABLE',
+          addressSource: {
+            name: 'OpenStreetMap',
+            attribution: '© OpenStreetMap contributors',
+            url: 'https://www.openstreetmap.org/copyright',
+          },
+          neighborhood: 'Centro Histórico',
+          district: 'Centro',
+          districtStatus: 'AVAILABLE',
+          districtSource: {
+            name: 'Open Data Málaga',
+            attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
+            url: 'https://datosabiertos.malaga.eu/',
+          },
+        },
         status: 'IN_PROGRESS',
         // The category of the incident it belongs to now, set by the staff.
         category: { id: 'f', name: 'Urban furniture' },
