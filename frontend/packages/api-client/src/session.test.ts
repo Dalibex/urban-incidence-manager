@@ -1177,18 +1177,37 @@ describe('#260: a request rejected after a sign-out never runs with another sess
 });
 
 describe('#310: the refresh token of the web app in a cookie (ADR-0033)', () => {
+  /** An unsigned access token of `sub`: the client only reads the subject to compare it. */
+  function accessTokenOf(sub: string, tag: string): string {
+    const encode = (value: unknown) =>
+      btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return `${encode({ alg: 'HS256' })}.${encode({ sub, tag })}.c2lnbmF0dXJl`;
+  }
+  const USER_X = '7c2e9a4b-1f3d-4e8a-9b6c-2d5f8e1a3b7c';
+  const USER_Y = '0f6b2c1d-8e4a-4f3b-a2c9-5d7e1b3a9c4f';
   const COOKIE_TOKENS: SessionTokens = {
     tokenType: 'Bearer',
-    accessToken: 'expired-access',
+    accessToken: accessTokenOf(USER_X, 'expired'),
     accessTokenExpiresAt: '2026-11-02T10:15:00Z',
     refreshTokenExpiresAt: '2026-11-16T10:00:00Z',
   };
   const FRESH_COOKIE_TOKENS: SessionTokens = {
     tokenType: 'Bearer',
-    accessToken: NEW_TOKENS.accessToken,
+    accessToken: accessTokenOf(USER_X, 'fresh'),
     accessTokenExpiresAt: '2026-11-02T10:30:00Z',
     refreshTokenExpiresAt: '2026-11-16T10:15:00Z',
   };
+  const OTHER_USER_TOKENS: SessionTokens = {
+    tokenType: 'Bearer',
+    accessToken: accessTokenOf(USER_Y, 'fresh'),
+    accessTokenExpiresAt: '2026-11-02T10:30:00Z',
+    refreshTokenExpiresAt: '2026-11-16T10:15:00Z',
+  };
+  /** Accepts only the fresh access token of X. */
+  const onlyFreshCookieToken: Handler = (request) =>
+    request.authorization === `Bearer ${FRESH_COOKIE_TOKENS.accessToken}`
+      ? json(200, CURRENT_USER)
+      : problem(401);
 
   /** One lock for every "tab", like `navigator.locks` in one browser. */
   function sharedLock(): RefreshLock {
@@ -1202,7 +1221,7 @@ describe('#310: the refresh token of the web app in a cookie (ADR-0033)', () => 
 
   it('refreshes with no body and never stores a refresh token', async () => {
     const api = fakeApi({
-      'GET /users/me': onlyFreshToken,
+      'GET /users/me': onlyFreshCookieToken,
       'POST /sessions/refresh': () => json(200, FRESH_COOKIE_TOKENS),
     });
     const tokens = memoryTokenStore(COOKIE_TOKENS);
@@ -1220,7 +1239,7 @@ describe('#310: the refresh token of the web app in a cookie (ADR-0033)', () => 
     let inFlight = 0;
     let mostInFlight = 0;
     const api = fakeApi({
-      'GET /users/me': onlyFreshToken,
+      'GET /users/me': onlyFreshCookieToken,
       'POST /sessions/refresh': async () => {
         inFlight += 1;
         mostInFlight = Math.max(mostInFlight, inFlight);
@@ -1239,6 +1258,27 @@ describe('#310: the refresh token of the web app in a cookie (ADR-0033)', () => 
     expect(answers.map(({ response }) => response.status)).toEqual([200, 200]);
     expect(api.calls('POST', '/sessions/refresh')).toHaveLength(2);
     expect(mostInFlight).toBe(1);
+  });
+
+  it("ends this tab's session instead of taking over the user another tab signed in as", async () => {
+    const api = fakeApi({
+      'GET /users/me': () => problem(401),
+      'POST /sessions/refresh': () => json(200, OTHER_USER_TOKENS),
+    });
+    const tokens = memoryTokenStore(COOKIE_TOKENS);
+    const onSessionExpired = vi.fn();
+    const client = createApiClient(BASE_URL, {
+      tokenStore: tokens.store,
+      fetch: api.fetch,
+      onSessionExpired,
+    });
+
+    const { response } = await client.GET('/users/me');
+
+    expect(response.status).toBe(401);
+    expect(api.calls('GET', '/users/me')).toHaveLength(1);
+    expect(tokens.current()).toBeNull();
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
   });
 
   it('restores the session of the cookie when the app starts', async () => {

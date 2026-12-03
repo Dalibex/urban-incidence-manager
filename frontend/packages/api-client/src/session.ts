@@ -262,6 +262,12 @@ export function createSessionFetch(baseUrl: string, options: SessionOptions) {
         if (signOutCount(tokenStore) !== signOutsAtStart) {
           return null;
         }
+        // The cookie belongs to the browser, not to this tab: if another tab signed out and in as
+        // someone else, the refresh answers that user's session. This tab never takes it over: its
+        // own session has ended, and the other tab keeps its session and its cookie.
+        if (current.refreshToken === undefined && !sameUser(current, tokens)) {
+          return endSession(signOutsAtStart);
+        }
         await tokenStore.save(tokens);
         return tokens;
       } catch {
@@ -316,6 +322,31 @@ export function createSessionFetch(baseUrl: string, options: SessionOptions) {
     // Checked again, with no await before sending: the user may sign out during the refresh.
     return fresh && !hasSessionEnded(session) ? send(withAccessToken(retry, fresh)) : response;
   };
+}
+
+/**
+ * Whether two sessions are of the same user, by the subject of their access tokens. Only compared,
+ * never used to decide what the user may do: the role always comes from the API. A token that
+ * cannot be read counts as another user's, so it never opens a session.
+ */
+function sameUser(before: SessionTokens, after: SessionTokens): boolean {
+  const subject = subjectOf(before.accessToken);
+  return subject !== undefined && subject === subjectOf(after.accessToken);
+}
+
+function subjectOf(accessToken: string): string | undefined {
+  try {
+    const payload = accessToken.split('.')[1];
+    if (payload === undefined) {
+      return undefined;
+    }
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const claims: unknown = JSON.parse(globalThis.atob(base64));
+    const sub = (claims as { sub?: unknown }).sub;
+    return typeof sub === 'string' ? sub : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
