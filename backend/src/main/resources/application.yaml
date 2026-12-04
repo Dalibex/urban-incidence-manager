@@ -12,13 +12,14 @@ spring:
     locale-resolver: fixed
   # One thread per scheduled job: the address worker waits a second between its calls to Nominatim
   # (#375), and with one thread that wait would delay the weather worker too. The same for the
-  # downloads of the polygons of the open data portal (ADR-0028), which may take a while. Five jobs:
-  # the address worker, the weather worker, the weather grid job (#451), the polygons job and the
-  # refresh-token clean-up.
+  # downloads of the polygons of the open data portal (ADR-0028), which may take a while. Eight jobs:
+  # the address worker, the weather worker, the weather grid job (#451), the polygons job, the
+  # refresh-token clean-up, and the notification delivery, receipt and push token clean-up jobs of
+  # #373.
   task:
     scheduling:
       pool:
-        size: 5
+        size: 8
   # The certificate of the Málaga open data portal comes from the root of the FNMT (AC RAIZ FNMT-RCM,
   # SHA-256 EB:C5:57:0C:29:01:8C:4D:67:B1:AA:12:7B:AF:12:F7:03:B4:61:1E:BC:17:B7:DA:B5:57:38:94:17:9B:93:FA,
   # valid until 2030-01-01), which the JDK does not trust. Only the client of the portal uses this
@@ -140,6 +141,30 @@ urbanpulse:
     nominatim-timeout: PT3S
     # A pending address older than this becomes UNAVAILABLE.
     max-delay: PT24H
+  # The citizen's notifications of their status changes (#373, ADR-0031, docs/deployment.md): push
+  # through Expo and email through Brevo. A channel that is off creates no rows. Off, the scheduled
+  # delivery and receipt jobs do not run, and status changes still create their rows.
+  notifications:
+    enabled: ${NOTIFICATIONS_ENABLED:true}
+    push-enabled: ${NOTIFICATIONS_PUSH_ENABLED:false}
+    expo-base-url: https://exp.host
+    # Required with push on.
+    expo-access-token: ${EXPO_ACCESS_TOKEN:}
+    email-enabled: ${NOTIFICATIONS_EMAIL_ENABLED:false}
+    brevo-base-url: https://api.brevo.com
+    # Both required with email on.
+    brevo-api-key: ${BREVO_API_KEY:}
+    mail-from: ${MAIL_FROM:}
+    # Empty: the calls go straight to Expo and Brevo.
+    proxy: ${NOTIFICATIONS_PROXY:}
+    timeout: PT5S
+    interval: PT30S
+    receipt-interval: PT5M
+    # Local development and tests only: a channel that is off still creates its rows, which are
+    # only logged and end DELIVERED. Never true in a deployment.
+    log-off-channels: ${NOTIFICATIONS_LOG_OFF_CHANNELS:false}
+    # Per channel and run.
+    batch-size: 50
   # The address search of the report form (#179). Its calls to Nominatim share request-spacing with
   # the address worker. The limit per user and the cache are kept in memory: valid with one backend
   # replica only.

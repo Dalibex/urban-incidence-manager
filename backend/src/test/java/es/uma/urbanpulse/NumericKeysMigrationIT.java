@@ -36,6 +36,9 @@ class NumericKeysMigrationIT {
     /** The last migration with UUID keys. */
     private static final String BEFORE_THE_NUMERIC_KEYS = "24";
 
+    /** The migration under test; later ones (V33 deletes the notifications) are not its concern. */
+    private static final String NUMERIC_KEYS = "25";
+
     private static final UUID CITIZEN = UUID.fromString("a0000000-0000-4000-8000-000000000001");
     private static final UUID OPERATOR = UUID.fromString("a0000000-0000-4000-8000-000000000002");
     private static final UUID SESSION = UUID.fromString("a0000000-0000-4000-8000-000000000003");
@@ -111,7 +114,7 @@ class NumericKeysMigrationIT {
         UUID category = category();
         UUID department = department();
 
-        flyway(null).migrate();
+        flyway(NUMERIC_KEYS).migrate();
 
         assertThat(rowsPerTable()).isEqualTo(before);
         assertThat(publicIds("users")).contains(CITIZEN, OPERATOR);
@@ -133,7 +136,7 @@ class NumericKeysMigrationIT {
         UUID category = category();
         UUID department = department();
 
-        flyway(null).migrate();
+        flyway(NUMERIC_KEYS).migrate();
 
         assertThat(
                         jdbc.queryForMap(
@@ -218,7 +221,7 @@ class NumericKeysMigrationIT {
     // T8 of #370: the history stays append-only once V25 has run.
     @Test
     void theHistoryCannotBeRewrittenAfterTheMigration() {
-        flyway(null).migrate();
+        flyway(NUMERIC_KEYS).migrate();
 
         assertThatThrownBy(() -> jdbc.update("UPDATE audit_log SET action = 'REWRITTEN'"))
                 .isInstanceOf(DataAccessException.class)
@@ -232,7 +235,7 @@ class NumericKeysMigrationIT {
     // theirs, whatever their version.
     @Test
     void aRowStoredAfterTheMigrationGetsAVersion7PublicId() {
-        flyway(null).migrate();
+        flyway(NUMERIC_KEYS).migrate();
 
         UUID stored =
                 jdbc.queryForObject(

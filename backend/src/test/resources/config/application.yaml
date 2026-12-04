@@ -25,6 +25,18 @@ urbanpulse:
     enabled: false
     nominatim-base-url: http://127.0.0.1:9
     request-spacing: PT0S
+  # The same for the notifications of #373: the scheduled delivery and receipt jobs never run, a
+  # test calls NotificationDeliveryWorker.deliverPending() or PushReceiptWorker.readReceipts(), and
+  # nothing reaches the real Expo or Brevo. With both channels off, a status change still creates
+  # its rows and they are only logged, as in local development; NotificationsOffInTheDeploymentIT
+  # turns that off.
+  notifications:
+    enabled: false
+    push-enabled: false
+    email-enabled: false
+    log-off-channels: true
+    expo-base-url: http://127.0.0.1:9
+    brevo-base-url: http://127.0.0.1:9
   # The same for the polygons of the open data portal: a test calls BoundaryRefreshJob.refreshDue()
   # with a fake portal.
   open-data:

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useSession } from '../session/SessionContext';
 import { useSignOut } from '../session/useSignOut';
+import { NotificationSettingsSection } from './NotificationSettingsSection';
 import { screenStyles } from './styles';
 
 export function ProfileScreen() {
@@ -18,11 +19,13 @@ export function ProfileScreen() {
   }
 
   return (
-    <View style={screenStyles.screen}>
+    // Scrolls so the section stays reachable with large text and when it shows a message.
+    <ScrollView style={screenStyles.flex} contentContainerStyle={screenStyles.screen}>
       <Text accessibilityRole="header" style={screenStyles.title}>
         {user?.name}
       </Text>
       <Text style={screenStyles.note}>{user?.email}</Text>
+      <NotificationSettingsSection />
       <View style={screenStyles.actions}>
         <Button
           label="Sign out"
@@ -42,6 +45,6 @@ export function ProfileScreen() {
         onConfirm={confirmSignOut}
         onCancel={() => setConfirming(false)}
       />
-    </View>
+    </ScrollView>
   );
 }

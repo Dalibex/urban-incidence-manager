@@ -6,6 +6,7 @@ import type { ComponentProps } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useOpenIncidentOnNotificationTap } from '../notifications/useOpenIncidentOnNotificationTap';
 import { NewIncidentScreen } from '../screens/NewIncidentScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { MyReportsStack, type MyReportsStackParamList } from './MyReportsStack';
@@ -40,6 +41,7 @@ export function tabBarHeight(fontScale: number, bottomInset: number): number {
 }
 
 export function MainTabs() {
+  useOpenIncidentOnNotificationTap();
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   return (

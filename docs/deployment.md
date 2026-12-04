@@ -108,18 +108,19 @@ Neither the backend nor the database can reach the internet. The backend calls O
 ([ADR-0018](adr/0018-weather-and-traffic-providers.md), [ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)),
 Nominatim
 ([ADR-0002](adr/0002-open-street-map.md)), the Málaga open data portal
-([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)) and, with `STORAGE_PROVIDER=cloudinary`,
+([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md)), Expo push and Brevo email
+([ADR-0031](adr/0031-push-and-email-notifications.md)) and, with `STORAGE_PROVIDER=cloudinary`,
 Cloudinary ([ADR-0027](adr/0027-evidence-in-an-external-image-service.md)) through `egress-proxy`,
 a Squid forward proxy built from `egress-proxy/`: it lets the backend's address, and the addresses
 of the processes that read or write the photos (`generate-thumbnails`, `copy-evidence`,
 `clean-evidence`), open an HTTPS tunnel to the hosts of `egress-proxy/squid.conf` (today
 `api.open-meteo.com`, `nominatim.openstreetmap.org`, `datosabiertos.malaga.eu`,
-`api.cloudinary.com` and `res.cloudinary.com`) and refuses everything else with `403`.
+`api.cloudinary.com`, `res.cloudinary.com`, `exp.host` and `api.brevo.com`) and refuses everything else with `403`.
 TLS goes end to end, so the proxy only sees the host name. Its log, in `docker compose logs
 egress-proxy`, has one line per tunnel: `TCP_DENIED/403` for a refused one, at once, and
 `TCP_TUNNEL/200` for an allowed one when it closes, which can be minutes later because the backend
-keeps the connection open to reuse it. A refused tunnel is what to look for if the weather or the
-address of new incidents stops arriving, or if the backend logs that the polygons were not checked. Adding an external source is one more `dstdomain -n` line in
+keeps the connection open to reuse it. A refused tunnel is what to look for if the weather, the
+address of new incidents or a notification stops arriving, or if the backend logs that the polygons were not checked. Adding an external source is one more `dstdomain -n` line in
 `squid.conf`, in its own pull request. The `lint` job of the CI fails if a service changes networks
 or if the addresses below disagree, and the `build` job if the proxy lets anything else out.
 
@@ -180,8 +181,8 @@ out of them: Compose reads `$` as the start of a variable.
 
 The deployment `.env.example` is the example without secrets: every secret is empty, there is no
 sample data and nothing but nginx publishes a port. Its secrets are `POSTGRES_PASSWORD`,
-`JWT_SECRET`, `MFA_ENCRYPTION_KEY`, `DEMO_PASSWORD` (only with the `demo` profile) and `BOOTSTRAP_ADMIN_PASSWORD` (only
-while you create the first administrator).
+`JWT_SECRET`, `MFA_ENCRYPTION_KEY`, `DEMO_PASSWORD` (only with the `demo` profile), `BOOTSTRAP_ADMIN_PASSWORD` (only
+while you create the first administrator), and `EXPO_ACCESS_TOKEN` and `BREVO_API_KEY` (only with their channel on).
 
 | Variable | Development (`backend/.env.example`) | Deployment (`.env.example`) | Secret | Used by | What it is |
 | --- | --- | --- | --- | --- | --- |
@@ -224,6 +225,14 @@ while you create the first administrator).
 | `WEATHER_MAX_DELAY` | `PT6H` | `PT6H` | | `backend` | How long a context waits for its weather, how far back a run of the grid makes up missed steps, and how long the grid keeps its readings. From this age of the report on, a context with no reading is `UNAVAILABLE`. An outage of up to about 5 hours 20 minutes costs no weather. It must be longer than `WEATHER_GRID_INTERVAL` plus 7.5 minutes plus `WEATHER_ENRICHMENT_INTERVAL`, and at most `P1D`: otherwise the backend does not start |
 | `ADDRESS_ENRICHMENT_ENABLED` | `true` | `true` | | `backend` | Turns the address worker (#375) and the address search of the mobile app (#179) on or off, so that off nothing is sent to OpenStreetMap. Off, reports are still created and their address stays `PENDING`, and `GET /places` answers `503` `GEOCODING_UNAVAILABLE`: the citizen places the pin by hand. When it is turned on again, the pending addresses older than a day become `UNAVAILABLE` |
 | `NOMINATIM_PROXY` | empty: the backend calls Nominatim directly | `http://egress-proxy:3128`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | The forward proxy for the calls to Nominatim (*Networks*). In the deployment, without it the addresses stay pending |
+| `NOTIFICATIONS_ENABLED` | `true` | `true` | | `backend` | Turns on or off the two scheduled jobs of the citizen's notifications (#373, [ADR-0031](adr/0031-push-and-email-notifications.md)): the delivery of the pending rows and the check of the push receipts. Off, a status change still creates its rows, which wait undelivered until it is turned on again |
+| `NOTIFICATIONS_PUSH_ENABLED` | `false` | `false` | | `backend` | Sends the push notifications through Expo. Off, a status change creates no push rows, and the push rows still waiting from before end `FAILED` without being sent. On, `EXPO_ACCESS_TOKEN` is required, or the backend does not start |
+| `EXPO_ACCESS_TOKEN` | empty | empty | ✓ | `backend` | The access token of the Expo account, sent as a bearer token to `exp.host`. Never committed: set it only in `.env` |
+| `NOTIFICATIONS_EMAIL_ENABLED` | `false` | `false` | | `backend` | Sends the emails through Brevo. Off, a status change creates no email rows, and the email rows still waiting from before end `FAILED` without being sent. On, `BREVO_API_KEY` and `MAIL_FROM` are required, or the backend does not start |
+| `NOTIFICATIONS_LOG_OFF_CHANNELS` | `true` | not set: `false` | | `backend` | Only for a developer machine: a channel that is off still creates its rows, and the delivery job only logs them and ends them `DELIVERED`, so development needs no key. Never set it in a deployment, where it would mark as delivered what nobody sent. `docker-compose.yaml` does not pass it to the backend |
+| `BREVO_API_KEY` | empty | empty | ✓ | `backend` | The Brevo API key, sent to `api.brevo.com`. Never committed: set it only in `.env`. Brevo blocks the API calls from an IP address it does not know, and drops an authorized address after 30 days without a call from a new one: check *Authorized IPs* in Brevo before deploying |
+| `MAIL_FROM` | empty | empty | | `backend` | The sender address of the emails. It must be a sender verified in Brevo |
+| `NOTIFICATIONS_PROXY` | empty: the backend calls Expo and Brevo directly | `http://egress-proxy:3128`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | The forward proxy for the calls to Expo and Brevo (*Networks*). In the deployment, without it nothing is delivered: each row is attempted three times, a minute and then five minutes apart, and ends `FAILED` |
 | `OPEN_DATA_BASE_URL` | `https://datosabiertos.malaga.eu` | `https://datosabiertos.malaga.eu` | | `backend` | Where the Málaga open data portal answers, for the district and neighbourhood polygons ([ADR-0028](adr/0028-weather-grid-and-malaga-open-data.md), [datasets](datasets.md#-district-and-neighbourhood-polygons)). No key is needed; the tests point it to a fake server. The same rules as `OPEN_METEO_BASE_URL`, or the backend does not start. The backend trusts only the root of the FNMT for this host, the one its certificate comes from |
 | `OPEN_DATA_PROXY` | empty: the backend downloads directly | `http://egress-proxy:3128`, fixed in `docker-compose.yaml`, not in `.env` | | `backend` | The forward proxy for the downloads of the polygons (*Networks*), with the same rules as `OPEN_METEO_PROXY`. In the deployment, without it the polygons are never loaded |
 | `OPEN_DATA_REFRESH_INTERVAL` | `P7D` | `P7D` | | `backend` | How old the last successful check of a file of polygons may be before it is checked again. The backend looks every hour, at startup too, so a file with no copy, or whose check failed, is tried again within the hour |
