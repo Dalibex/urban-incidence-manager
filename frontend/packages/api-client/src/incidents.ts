@@ -3,7 +3,6 @@ import { callApi, isNetworkFailure, isProblem, type ApiFailure, type ApiResult }
 import type { components, operations } from './schema';
 
 type Category = components['schemas']['CategoryResponse'];
-type CreateIncidentRequest = components['schemas']['CreateIncidentRequest'];
 type IncidentResponse = components['schemas']['IncidentResponse'];
 type UpdateIncidentRequest = components['schemas']['UpdateIncidentRequest'];
 type Schemas = components['schemas'];
@@ -17,32 +16,6 @@ export type FieldError = components['schemas']['FieldError'];
  */
 export type FormResult<T> =
   { ok: true; data: T } | { ok: false; failure: ApiFailure; fieldErrors: FieldError[] };
-
-/** Result of reporting an incident. */
-export type CreateIncidentResult = FormResult<IncidentResponse>;
-
-/**
- * Reports an incident (RF03). The API takes the reporter from the access token of the session.
- *
- * `idempotencyKey` is a UUID created once per report and sent again, unchanged, when the same report
- * is retried: if the first answer was lost after the API saved the incident, the retry returns that
- * incident instead of creating a second one (#289). A report with other data needs a new key, or it
- * answers `422` with `IDEMPOTENCY_KEY_REUSED`.
- */
-export function createIncident(
-  client: ApiClient,
-  body: CreateIncidentRequest,
-  idempotencyKey: string,
-): Promise<CreateIncidentResult> {
-  return callForm(
-    () =>
-      client.POST('/incidents', {
-        params: { header: { 'Idempotency-Key': idempotencyKey } },
-        body,
-      }),
-    'the created incident',
-  );
-}
 
 /**
  * Sets or corrects the category and the priority of an incident (#47). Send the `version` the

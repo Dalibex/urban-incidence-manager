@@ -58,8 +58,10 @@ const SESSION_ENDED: ApiResult<Attachment> = {
 };
 
 /**
- * Uploads one photo to an incident (`createIncidentAttachment`). It uses `XMLHttpRequest` instead
- * of the client's `fetch` because only XHR reports upload progress in React Native.
+ * Uploads one photo to one of the citizen's reports (`createReportAttachment`, ADR-0029). The photo
+ * counts against the incident the report belongs to now, which must be `REPORTED`. It uses
+ * `XMLHttpRequest` instead of the client's `fetch` because only XHR reports upload progress in
+ * React Native.
  *
  * A retry with the same content is safe: the API stores it once and answers `200` with the existing
  * attachment. The client owns the refresh (session.ts): an access token that has already expired is
@@ -68,20 +70,6 @@ const SESSION_ENDED: ApiResult<Attachment> = {
  * repeated once. The photo is only ever sent with the session of `options.session`: once that
  * session has ended, by a sign-out or a rejected refresh, it is not sent with whatever the store
  * holds by then (#259).
- */
-export function uploadIncidentAttachment(
-  client: ApiClient,
-  incidentId: string,
-  file: LocalFile,
-  options: UploadOptions,
-): Promise<ApiResult<Attachment>> {
-  return upload(client, `/incidents/${encodeURIComponent(incidentId)}/attachments`, file, options);
-}
-
-/**
- * Uploads one photo to one of the citizen's reports (`createReportAttachment`, ADR-0029), with the
- * same progress, retry and session rules as {@link uploadIncidentAttachment}. The photo counts
- * against the incident the report belongs to now, which must be `REPORTED`.
  */
 export function uploadReportAttachment(
   client: ApiClient,

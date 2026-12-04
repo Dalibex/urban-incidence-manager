@@ -8,7 +8,6 @@ import {
   markSession,
   signIn,
   signOut,
-  uploadIncidentAttachment,
   uploadReportAttachment,
   type LocalFile,
   type SessionMark,
@@ -19,7 +18,8 @@ import type { components } from './schema';
 
 const BASE_URL = 'https://api.test/api/v1/';
 const INCIDENT_ID = '3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e';
-const UPLOAD_URL = `https://api.test/api/v1/incidents/${INCIDENT_ID}/attachments`;
+const REPORT_ID = '0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b';
+const UPLOAD_URL = `https://api.test/api/v1/reports/${REPORT_ID}/attachments`;
 
 // The access tokens of `tokens()` expire at 10:15.
 const BEFORE_EXPIRY = () => new Date('2026-11-02T10:00:00Z');
@@ -154,7 +154,7 @@ function setUp(tokenStore: TokenStore, fetch = vi.fn<(request: Request) => Promi
   return { client, fetch };
 }
 
-describe('uploadIncidentAttachment', () => {
+describe('uploadReportAttachment', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -172,7 +172,7 @@ describe('uploadIncidentAttachment', () => {
     });
     const onProgress = vi.fn();
 
-    const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: BEFORE_EXPIRY,
@@ -192,24 +192,6 @@ describe('uploadIncidentAttachment', () => {
     expect(request?.body).toBeInstanceOf(FormData);
   });
 
-  it('posts a photo of a report to the report, not to its incident (ADR-0029)', async () => {
-    const tokenStore = memoryStore(tokens('access-1', 'refresh-1'));
-    const { client } = setUp(tokenStore);
-    const xhr = requests({ status: 201, body: ATTACHMENT });
-    const reportId = '0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b';
-
-    const result = await uploadReportAttachment(client, reportId, PHOTO, {
-      baseUrl: BASE_URL,
-      tokenStore,
-      now: BEFORE_EXPIRY,
-      createRequest: xhr.createRequest,
-    });
-
-    expect(result).toEqual({ ok: true, data: ATTACHMENT });
-    expect(xhr.sent[0]?.url).toBe(`https://api.test/api/v1/reports/${reportId}/attachments`);
-    expect(xhr.sent[0]?.headers.Authorization).toBe('Bearer access-1');
-  });
-
   it('never reports more than the whole file, even when more bytes than the total are sent (#222)', async () => {
     const tokenStore = memoryStore(tokens('access-1', 'refresh-1'));
     const { client } = setUp(tokenStore);
@@ -217,7 +199,7 @@ describe('uploadIncidentAttachment', () => {
     const xhr = requests({ status: 201, body: ATTACHMENT, progress: [[56_100, 33_000]] });
     const onProgress = vi.fn();
 
-    await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: BEFORE_EXPIRY,
@@ -233,7 +215,7 @@ describe('uploadIncidentAttachment', () => {
     const { client } = setUp(tokenStore);
     const xhr = requests({ status: 200, body: ATTACHMENT });
 
-    const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: BEFORE_EXPIRY,
@@ -248,7 +230,7 @@ describe('uploadIncidentAttachment', () => {
     const { client } = setUp(tokenStore);
     const xhr = requests({ status: 413, body: { status: 413, code: 'FILE_TOO_LARGE' } });
 
-    const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: BEFORE_EXPIRY,
@@ -266,7 +248,7 @@ describe('uploadIncidentAttachment', () => {
     const { client } = setUp(tokenStore);
     const xhr = requests({ status: 502 });
 
-    const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: BEFORE_EXPIRY,
@@ -286,7 +268,7 @@ describe('uploadIncidentAttachment', () => {
       const { client } = setUp(tokenStore);
       const xhr = requests(answer);
 
-      const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+      const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
         baseUrl: BASE_URL,
         tokenStore,
         now: BEFORE_EXPIRY,
@@ -315,7 +297,7 @@ describe('uploadIncidentAttachment', () => {
     );
     const onProgress = vi.fn();
 
-    const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: BEFORE_EXPIRY,
@@ -346,7 +328,7 @@ describe('uploadIncidentAttachment', () => {
     });
     const xhr = requests({ status: 201, body: ATTACHMENT });
 
-    const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: AFTER_EXPIRY,
@@ -364,7 +346,7 @@ describe('uploadIncidentAttachment', () => {
     fetch.mockResolvedValue(json(401, { status: 401, code: 'UNAUTHORIZED' }));
     const xhr = requests();
 
-    const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: AFTER_EXPIRY,
@@ -384,7 +366,7 @@ describe('uploadIncidentAttachment', () => {
     fetch.mockRejectedValue(new TypeError('Network request failed'));
     const xhr = requests();
 
-    const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: AFTER_EXPIRY,
@@ -401,7 +383,7 @@ describe('uploadIncidentAttachment', () => {
     fetch.mockResolvedValue(json(401, { status: 401, code: 'UNAUTHORIZED' }));
     const xhr = requests({ status: 401, body: { status: 401, code: 'UNAUTHORIZED' } });
 
-    const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: BEFORE_EXPIRY,
@@ -421,7 +403,7 @@ describe('uploadIncidentAttachment', () => {
     fetch.mockRejectedValue(new TypeError('Network request failed'));
     const xhr = requests({ status: 401 });
 
-    const result = await uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const result = await uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: BEFORE_EXPIRY,
@@ -438,7 +420,7 @@ describe('uploadIncidentAttachment', () => {
     const { client } = setUp(tokenStore);
     const xhr = requests('pending');
 
-    const upload = uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const upload = uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: BEFORE_EXPIRY,
@@ -458,7 +440,7 @@ describe('uploadIncidentAttachment', () => {
     const { client } = setUp(tokenStore);
     const xhr = requests('pending');
 
-    const upload = uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    const upload = uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now: BEFORE_EXPIRY,
@@ -499,7 +481,7 @@ describe('listIncidentAttachments', () => {
     const result = await listIncidentAttachments(client, INCIDENT_ID);
 
     expect(result).toEqual({ ok: true, data: [ATTACHMENT] });
-    expect(sent[0]?.url).toBe(UPLOAD_URL);
+    expect(sent[0]?.url).toBe(`https://api.test/api/v1/incidents/${INCIDENT_ID}/attachments`);
     expect(sent[0]?.headers.get('Authorization')).toBe('Bearer access-1');
   });
 
@@ -647,7 +629,7 @@ describe('#260: an upload never sends the photo with another session', () => {
     xhr: ReturnType<typeof requests>,
     session?: SessionMark,
   ) {
-    return uploadIncidentAttachment(client, INCIDENT_ID, PHOTO, {
+    return uploadReportAttachment(client, REPORT_ID, PHOTO, {
       baseUrl: BASE_URL,
       tokenStore,
       now,

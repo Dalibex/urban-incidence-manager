@@ -18,7 +18,7 @@ const withoutLock: RefreshLock = (refresh) => refresh();
 /**
  * Where an app keeps the tokens (ADR-0007: platform code behind a small interface). The web keeps
  * them in memory; the mobile app in `expo-secure-store`. Never `localStorage`. An app passes the
- * same object to `createApiClient`, `signOut` and `uploadIncidentAttachment`: that is how a refresh,
+ * same object to `createApiClient`, `signOut` and `uploadReportAttachment`: that is how a refresh,
  * a rejected request and a photo upload learn of a sign-out.
  */
 export interface TokenStore {
