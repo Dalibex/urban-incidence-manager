@@ -28,7 +28,7 @@ class BrevoEmailClient implements NotificationSender {
     static final String SEND = "/v3/smtp/email";
     private static final String API_KEY_HEADER = "api-key";
     private static final String SENDER_NAME = "UrbanPulse";
-    private static final String SUBJECT = "Your incident has changed";
+    private static final String SUBJECT = "Your report has changed";
 
     private final RestClient http;
     private final JsonMapper json;

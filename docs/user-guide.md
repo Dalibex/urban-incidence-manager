@@ -308,7 +308,9 @@ the switch stays as it was and the screen says so.
 - **Email:** a message to your account's email. It is on until you turn it off.
 
 A notification names your report and its new status, and gives the reason only when the city
-council asks you for more details or rejects the report.
+council asks you for more details or rejects the report. If the city council joins your report to
+another report of the same problem, a notification tells you so, and from then on you get the status
+changes of the joined problem, always with the title of your own report.
 
 ## 📥 Municipal Operator (Web)
 

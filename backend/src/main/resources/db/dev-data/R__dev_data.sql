@@ -375,19 +375,19 @@ INSERT INTO notification (incident_id, recipient_id, status_change_id, message, 
                           attempts, next_attempt_at, created_at, sent_at) VALUES
     (pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000004'), pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000002'),
      pg_temp.key_of('status_change', 'd2000000-0000-4000-8000-000000004002'),
-     'Your incident "Overflowing bins" is now rejected. Message: Duplicate of a report that is already being handled.',
+     'Your report "Overflowing bins" is now rejected. Message: Duplicate of a report that is already being handled.',
      'PUSH', 'DELIVERED', 1, '2026-10-16T15:00:00Z', '2026-10-16T15:00:00Z', '2026-10-16T15:00:20Z'),
     (pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000007'), pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000001'),
      pg_temp.key_of('status_change', 'd2000000-0000-4000-8000-000000007003'),
-     'Your incident "Fallen tree branch blocking a path" is now assigned.',
+     'Your report "Fallen tree branch blocking a path" is now assigned.',
      'EMAIL', 'DELIVERED', 1, '2026-10-10T17:05:00Z', '2026-10-10T17:05:00Z', '2026-10-10T17:05:20Z'),
     (pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000008'), pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000002'),
      pg_temp.key_of('status_change', 'd2000000-0000-4000-8000-000000008005'),
-     'Your incident "Broken swing in a play area" is now resolved.',
+     'Your report "Broken swing in a play area" is now resolved.',
      'EMAIL', 'FAILED', 3, '2026-10-09T13:36:00Z', '2026-10-09T13:30:00Z', '2026-10-09T13:36:00Z'),
     (pg_temp.key_of('incident', 'd1000000-0000-4000-8000-000000000010'), pg_temp.key_of('users', 'd0000000-0000-4000-8000-000000000001'),
      pg_temp.key_of('status_change', 'd2000000-0000-4000-8000-000000010006'),
-     'Your incident "Pothole on Paseo del Parque" is now closed.',
+     'Your report "Pothole on Paseo del Parque" is now closed.',
      'PUSH', 'FAILED', 1, '2026-09-27T09:00:00Z', '2026-09-27T09:00:00Z', '2026-09-27T09:00:20Z');
 
 -- Reports (ADR-0029): the one that opened each incident, with what its citizen sent, and the

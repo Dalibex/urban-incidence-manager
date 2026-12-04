@@ -397,10 +397,10 @@ SELECT x.incident_key, x.reporter_key, sc.id,
            -- The status did not change: the staff asked for more information, as CitizenNotifications
            -- words it.
            WHEN 'REPORTED' THEN
-               format('Your incident "%s on %s" needs more information: Please add a photo so the crew'
+               format('Your report "%s on %s" needs more information: Please add a photo so the crew'
                           || ' can find the exact place.', i.category_title, i.street)
            ELSE
-               format('Your incident "%s on %s" is now %s.', i.category_title, i.street,
+               format('Your report "%s on %s" is now %s.', i.category_title, i.street,
                       lower(replace(i.final_status, '_', ' ')))
                    || CASE WHEN i.final_status = 'REJECTED'
                            THEN ' Message: Duplicate of a report that is already being handled.'

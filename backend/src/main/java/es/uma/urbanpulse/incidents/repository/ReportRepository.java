@@ -2,6 +2,7 @@ package es.uma.urbanpulse.incidents.repository;
 
 import es.uma.urbanpulse.incidents.entity.Incident;
 import es.uma.urbanpulse.incidents.entity.Report;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -77,6 +78,34 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
             "select r.publicId from Report r where r.incident.id = :incidentId"
                     + " order by r.reportedAt asc, r.id asc")
     List<UUID> findPublicIdsOfIncident(@Param("incidentId") Long incidentId);
+
+    /**
+     * One row per enabled citizen with a report in the incident now, with the title of their oldest
+     * report there (lowest {@code reported_at}, then lowest id).
+     */
+    @Query(
+            "select new es.uma.urbanpulse.incidents.repository.ReportRecipient(r.reporter.id,"
+                    + " r.reporter.notifyByEmail, r.reporter.notifyByPush, r.title)"
+                    + " from Report r where r.incident.id = :incidentId and r.reporter.enabled = true"
+                    + " and not exists (select 1 from Report o where o.reporter = r.reporter"
+                    + " and o.incident.id = :incidentId and (o.reportedAt < r.reportedAt"
+                    + " or (o.reportedAt = r.reportedAt and o.id < r.id)))"
+                    + " order by r.reporter.id")
+    List<ReportRecipient> findRecipientsOfIncident(@Param("incidentId") Long incidentId);
+
+    /**
+     * Like {@link #findRecipientsOfIncident}, for the reports with these public ids, wherever they
+     * are now.
+     */
+    @Query(
+            "select new es.uma.urbanpulse.incidents.repository.ReportRecipient(r.reporter.id,"
+                    + " r.reporter.notifyByEmail, r.reporter.notifyByPush, r.title)"
+                    + " from Report r where r.publicId in :reportIds and r.reporter.enabled = true"
+                    + " and not exists (select 1 from Report o where o.reporter = r.reporter"
+                    + " and o.publicId in :reportIds and (o.reportedAt < r.reportedAt"
+                    + " or (o.reportedAt = r.reportedAt and o.id < r.id)))"
+                    + " order by r.reporter.id")
+    List<ReportRecipient> findRecipientsOfReports(@Param("reportIds") Collection<UUID> reportIds);
 
     /**
      * Moves every report of an incident to another one, in a merge (ADR-0029, "The merge", step 4).

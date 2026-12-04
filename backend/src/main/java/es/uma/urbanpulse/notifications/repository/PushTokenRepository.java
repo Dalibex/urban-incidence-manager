@@ -4,6 +4,7 @@ import es.uma.urbanpulse.notifications.entity.PushToken;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -11,7 +12,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface PushTokenRepository extends JpaRepository<PushToken, Long> {
 
-    boolean existsByUserId(Long userId);
+    /** The ids of those among these users that have at least one token. */
+    @Query("select distinct t.user.id from PushToken t where t.user.id in :userIds")
+    Set<Long> findUserIdsWithToken(@Param("userIds") Collection<Long> userIds);
 
     /** The most tokens a citizen keeps; the newest ones win. */
     int MAX_TOKENS_PER_CITIZEN = 5;
