@@ -72,12 +72,19 @@ public class MergeSuggestionService {
                         .findByIdIn(candidates.stream().map(MergeCandidate::getId).toList())
                         .stream()
                         .collect(Collectors.toMap(Incident::getId, Function.identity()));
-        // The order of the query, closest first.
+        // The order of the query, closest first. The candidates are loaded in a second query (read
+        // committed), so one merged, resolved or closed in between is left out: the response never
+        // lists an incident that is no longer a target of a merge.
         return candidates.stream()
+                .filter(candidate -> isTarget(byId.get(candidate.getId())))
                 .map(
                         candidate ->
                                 MergeSuggestionResponse.of(
                                         byId.get(candidate.getId()), candidate.getDistanceMeters()))
                 .toList();
+    }
+
+    private static boolean isTarget(Incident candidate) {
+        return candidate != null && Incident.mergeTargets().contains(candidate.getStatus());
     }
 }
