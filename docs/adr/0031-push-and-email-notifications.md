@@ -290,5 +290,11 @@ sends one citizen's notifications to someone else's phone. Expo explains it in
   or another citizen's. A merge also notifies the citizens of the merged incident: *Your report
   "<title>" was joined to another report of the same problem*, without the reason of the merge or
   the incident it joined; the citizens of the incident that remains get nothing for it. The texts
-  say *Your report*, not *Your incident*. The rules on channels, retries and what a notification
-  never carries are unchanged.
+  say *Your report*, not *Your incident*. A push no longer carries the incident's public id, which
+  a citizen whose report was merged can no longer open: its data carries `reportId`, the public id
+  of the report the text names, and `incidentId`, the public id of the incident that report opened,
+  which its citizen can always read, never the incident it was merged into. Each notification keeps
+  that report (`notification.report_id`, V34). The app still opens `incidentId` when the citizen
+  taps a push; it opens `reportId` once it has a screen for a report
+  ([#339](https://github.com/Dalibex/urban-incidence-manager/issues/339)). The rules on channels,
+  retries and what a notification never carries are unchanged.

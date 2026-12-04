@@ -27,7 +27,7 @@ The schema diagram above opens at full size with a click. It is a `.drawio.svg`:
 an image, and draw.io opens it as an editable diagram. The migrations are the source of truth: if
 the diagram and the migrations disagree, the migrations are right.
 
-The diagram does not show yet what V33 (#373, [ADR-0031](adr/0031-push-and-email-notifications.md))
+The diagram does not show yet what V33 and V34 (#373, [ADR-0031](adr/0031-push-and-email-notifications.md))
 added for the citizen's notifications:
 
 - `users`: `notify_by_push` (default `false`) and `notify_by_email` (default `true`), the channels
@@ -36,6 +36,11 @@ added for the citizen's notifications:
   `recipient_id` and `channel`), with `attempts`, `next_attempt_at` and `created_at` for the
   retries. The channel is `EMAIL` or `PUSH`. V33 deletes the rows that existed, which came only
   from the datasets.
+  Since V34, `report_id` (not null, foreign key to `report`) is the recipient's own report the
+  notification names, whose title its message carries: their oldest one in the incident, or for a
+  merge notice their oldest merged report. The push carries its public id and the
+  incident it opened. V34 fills it for the rows a developer database already holds and fails on a
+  row whose recipient has no report at all.
 - `push_token`: the Expo push tokens of the citizens' phones, unique by value, renewed at every
   registration and deleted after 60 days without one. A citizen holds at most 5: registering a
   6th deletes their token with the oldest `created_at`. `created_at` is the first registration by
