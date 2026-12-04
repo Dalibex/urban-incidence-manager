@@ -82,6 +82,7 @@ like the Sprint 2 ones:
 | `incidents` | `icon` in `CategoryResponse`, and `categoryId` in `IncidentPosition` | #267 |
 | `incidents` | `createReport`, `listReports`, `getReport`, `listReportStatusChanges`, `listReportAttachments`, `createReportAttachment`, `createIncidentMerge`, `listIncidentReports`, the status `MERGED`, `mergedIntoId` in `IncidentResponse` and the audit action `MERGE_INCIDENT` ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)); `createIncident` is deprecated | #336 |
 | `incidents` | `thumbnailAttachmentId` in `ReportResponse`, the first photo of the report for the thumbnail of a list, and `place` in `ReportResponse`: the address, neighbourhood and district of the position the citizen sent, from the incident the report opened, so a merge never shows another citizen's place, with `addressStatus` and `districtStatus` as in `IncidentLocation`, so a client waits for an address that is `PENDING` (#436); and the `status` filter of `listReports`, by the status of the incident each report belongs to now, so *My reports* pages its open and closed reports apart | #339 |
+| `incidents` | `listIncidentMergeSuggestions`, the incidents an incident may be merged into ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)) | #337 |
 
 ## 📏 Conventions
 

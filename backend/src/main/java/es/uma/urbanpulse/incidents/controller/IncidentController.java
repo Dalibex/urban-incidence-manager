@@ -4,11 +4,13 @@ import es.uma.urbanpulse.incidents.dto.CreateIncidentRequest;
 import es.uma.urbanpulse.incidents.dto.IncidentReportEntryResponse;
 import es.uma.urbanpulse.incidents.dto.IncidentResponse;
 import es.uma.urbanpulse.incidents.dto.IncidentSummaryResponse;
+import es.uma.urbanpulse.incidents.dto.MergeSuggestionResponse;
 import es.uma.urbanpulse.incidents.dto.StatusChangeResponse;
 import es.uma.urbanpulse.incidents.entity.IncidentStatus;
 import es.uma.urbanpulse.incidents.entity.Priority;
 import es.uma.urbanpulse.incidents.service.IncidentQueryService;
 import es.uma.urbanpulse.incidents.service.IncidentReportService;
+import es.uma.urbanpulse.incidents.service.MergeSuggestionService;
 import es.uma.urbanpulse.incidents.service.ReportQueryService;
 import es.uma.urbanpulse.shared.security.AuthenticatedUser;
 import es.uma.urbanpulse.shared.web.MalformedRequestException;
@@ -82,14 +84,17 @@ class IncidentController {
     private final IncidentQueryService incidents;
     private final IncidentReportService incidentReportService;
     private final ReportQueryService reports;
+    private final MergeSuggestionService mergeSuggestions;
 
     public IncidentController(
             IncidentReportService incidentReportService,
             IncidentQueryService incidentQueryService,
-            ReportQueryService reports) {
+            ReportQueryService reports,
+            MergeSuggestionService mergeSuggestions) {
         this.incidentReportService = incidentReportService;
         this.incidents = incidentQueryService;
         this.reports = reports;
+        this.mergeSuggestions = mergeSuggestions;
     }
 
     @GetMapping
@@ -163,6 +168,21 @@ class IncidentController {
         QueryParameters.requireSingle(parameters, HISTORY_PARAMETERS);
         return reports.ofIncident(
                 incidentId, user.id(), user.role(), PageRequests.of(page, size, Sort.unsorted()));
+    }
+
+    /** The incidents this one may be merged into (ADR-0029, #337); it takes no query parameter. */
+    @GetMapping("/{incidentId}/merge-suggestions")
+    List<MergeSuggestionResponse> mergeSuggestions(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID incidentId,
+            @RequestParam MultiValueMap<String, String> parameters) {
+        if (!parameters.isEmpty()) {
+            throw new MalformedRequestException(
+                    "Unknown parameter "
+                            + parameters.keySet().iterator().next()
+                            + ". This operation takes no query parameter.");
+        }
+        return mergeSuggestions.suggestionsFor(incidentId, user.id(), user.role());
     }
 
     /**

@@ -1057,6 +1057,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/incidents/{incidentId}/merge-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the incidents an incident may be merged into
+         * @description The incidents this one may be merged into with `createIncidentMerge` (ADR-0029, #337),
+         *     closest first, so the operator does not look for duplicates by hand. It only suggests: it
+         *     never merges, and it runs only when an operator asks for it, never while a citizen reports,
+         *     so it cannot block, delay or change a report.
+         *
+         *     - **Which incident asks:** only a `REPORTED` or `VALIDATED` one, which can be merged. Any
+         *       other status answers `200` with an empty list.
+         *     - **Which incidents it lists:** the valid targets of a merge, other than this one:
+         *       `REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` or `REOPENED`.
+         *     - **Distance:** their positions are at most 50 metres apart.
+         *     - **Window:** a candidate was reported at most 30 days before or after this one.
+         *     - **Order and limit:** the closest first, then the oldest report, then by id; at most five.
+         *       The list is bounded, so it is not paginated. No candidate is an empty list.
+         *
+         *     The distance, the window and the limit are the defaults of ADR-0029, which a deployment can
+         *     change (`docs/deployment.md`); the `maxItems` of the response is the most it allows. Each
+         *     candidate has its `version`, for the `targetVersion` of the merge. There are no query
+         *     parameters: any one returns `400`.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`. Other roles get `403`, and an unknown incident
+         *     `404`.
+         */
+        get: operations["listIncidentMergeSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/incidents/{incidentId}/comments": {
         parameters: {
             query?: never;
@@ -2260,6 +2300,42 @@ export interface components {
              * @example 7c0e5d3a-2b9f-4e61-8a14-3d5f6e7a8b9c
              */
             thumbnailAttachmentId?: string | null;
+        };
+        /** @description An incident that the incident that asks may be merged into (ADR-0029), as staff see it in a listing, with how far it is and its `version`. */
+        MergeSuggestionResponse: {
+            /**
+             * Format: uuid
+             * @example 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
+             */
+            id: string;
+            /** @example Street light off */
+            title: string;
+            status: components["schemas"]["IncidentStatus"];
+            /** @description `null` while the incident has no priority. */
+            priority: components["schemas"]["Priority"] | null;
+            /** @description `null` while the incident has no category. */
+            category: components["schemas"]["CategorySummary"] | null;
+            /**
+             * @description The normalized address, as in `IncidentLocation`; `null` while `addressStatus` is not `AVAILABLE`.
+             * @example Calle Larios, 5, 29005 Málaga
+             */
+            address: string | null;
+            addressStatus: components["schemas"]["AddressStatus"];
+            /**
+             * Format: date-time
+             * @example 2026-11-02T09:58:31Z
+             */
+            reportedAt: string;
+            /**
+             * @description The version of the candidate, to send as `targetVersion` of the merge.
+             * @example 3
+             */
+            version: number;
+            /**
+             * @description The distance between the positions of both incidents, in metres, on the WGS 84 spheroid.
+             * @example 12.4
+             */
+            distanceMeters: number;
         };
         /** @description One page of incidents. */
         IncidentPageResponse: {
@@ -4591,6 +4667,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncidentReportEntryPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listIncidentMergeSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The candidates, closest first; an empty list when there is none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeSuggestionResponse"][];
                 };
             };
             400: components["responses"]["BadRequest"];

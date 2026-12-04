@@ -1913,6 +1913,56 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+  /incidents/{incidentId}/merge-suggestions:
+    get:
+      tags: [incidents]
+      operationId: listIncidentMergeSuggestions
+      summary: List the incidents an incident may be merged into
+      description: |
+        The incidents this one may be merged into with `createIncidentMerge` (ADR-0029, #337),
+        closest first, so the operator does not look for duplicates by hand. It only suggests: it
+        never merges, and it runs only when an operator asks for it, never while a citizen reports,
+        so it cannot block, delay or change a report.
+
+        - **Which incident asks:** only a `REPORTED` or `VALIDATED` one, which can be merged. Any
+          other status answers `200` with an empty list.
+        - **Which incidents it lists:** the valid targets of a merge, other than this one:
+          `REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` or `REOPENED`.
+        - **Distance:** their positions are at most 50 metres apart.
+        - **Window:** a candidate was reported at most 30 days before or after this one.
+        - **Order and limit:** the closest first, then the oldest report, then by id; at most five.
+          The list is bounded, so it is not paginated. No candidate is an empty list.
+
+        The distance, the window and the limit are the defaults of ADR-0029, which a deployment can
+        change (`docs/deployment.md`); the `maxItems` of the response is the most it allows. Each
+        candidate has its `version`, for the `targetVersion` of the merge. There are no query
+        parameters: any one returns `400`.
+
+        Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`. Other roles get `403`, and an unknown incident
+        `404`.
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      responses:
+        "200":
+          description: The candidates, closest first; an empty list when there is none.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items:
+                  $ref: "#/components/schemas/MergeSuggestionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
   /incidents/{incidentId}/comments:
     get:
       tags: [incidents]
@@ -4203,6 +4253,59 @@ components:
             download with `getAttachmentThumbnail` (or `getAttachmentContent` for the whole photo);
             `null` when they uploaded none. It is never a photo added by staff.
           examples: [7c0e5d3a-2b9f-4e61-8a14-3d5f6e7a8b9c]
+
+    MergeSuggestionResponse:
+      type: object
+      description: >-
+        An incident that the incident that asks may be merged into (ADR-0029), as staff see it in a
+        listing, with how far it is and its `version`.
+      required:
+        [id, title, status, priority, category, address, addressStatus, reportedAt, version,
+         distanceMeters]
+      properties:
+        id:
+          type: string
+          format: uuid
+          examples: [3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e]
+        title:
+          type: string
+          examples: [Street light off]
+        status:
+          $ref: "#/components/schemas/IncidentStatus"
+        priority:
+          description: "`null` while the incident has no priority."
+          oneOf:
+            - $ref: "#/components/schemas/Priority"
+            - type: "null"
+        category:
+          description: "`null` while the incident has no category."
+          oneOf:
+            - $ref: "#/components/schemas/CategorySummary"
+            - type: "null"
+        address:
+          type: [string, "null"]
+          description: >-
+            The normalized address, as in `IncidentLocation`; `null` while `addressStatus` is not
+            `AVAILABLE`.
+          examples: ["Calle Larios, 5, 29005 Málaga"]
+        addressStatus:
+          $ref: "#/components/schemas/AddressStatus"
+        reportedAt:
+          type: string
+          format: date-time
+          examples: ["2026-11-02T09:58:31Z"]
+        version:
+          type: integer
+          minimum: 0
+          description: The version of the candidate, to send as `targetVersion` of the merge.
+          examples: [3]
+        distanceMeters:
+          type: number
+          minimum: 0
+          description: >-
+            The distance between the positions of both incidents, in metres, on the WGS 84
+            spheroid.
+          examples: [12.4]
 
     IncidentPageResponse:
       type: object
