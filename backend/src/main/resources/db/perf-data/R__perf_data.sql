@@ -25,7 +25,8 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 TRUNCATE report, incident, location, status_change, assignment, comment, attachment,
-    urban_context, external_observation, incident_asset, notification RESTART IDENTITY CASCADE;
+    urban_context, external_observation, incident_asset, notification, push_delivery, push_token
+    RESTART IDENTITY CASCADE;
 
 SELECT setseed(0.84);
 
@@ -386,19 +387,6 @@ FROM perf_incident i
 JOIN perf_key x ON x.id = i.id
 WHERE i.r_attachment < 0.4;
 
--- The citizen hears about the last change of every incident that changed after the report.
-INSERT INTO notification (incident_id, recipient_id, message, channel, delivery_status, sent_at)
-SELECT x.incident_key, x.reporter_key,
-       format('Your incident "%s on %s" is now %s.', i.category_title, i.street,
-              lower(replace(i.final_status, '_', ' '))),
-       CASE WHEN i.r_channel < 0.7 THEN 'APP' WHEN i.r_channel < 0.95 THEN 'EMAIL' ELSE 'SMS' END,
-       CASE WHEN i.r_delivery < 0.9 THEN 'DELIVERED' WHEN i.r_delivery < 0.95 THEN 'PENDING' ELSE 'FAILED' END,
-       CASE WHEN i.r_delivery < 0.9 OR i.r_delivery >= 0.95 THEN i.reported_at + s.last_step * i.gap END
-FROM perf_incident i
-JOIN perf_shape s ON s.id = i.id
-JOIN perf_key x ON x.id = i.id
-WHERE s.last_step > 0;
-
 -- Reports (ADR-0029): the one that opened each incident, with what its citizen sent, and the
 -- citizen's photos belong to it.
 INSERT INTO report (reporter_id, incident_id, origin_incident_id, category_id, title, description,
@@ -408,6 +396,40 @@ SELECT i.reporter_id, i.id, i.id, i.category_id, i.title, i.description, l.coord
 FROM incident i
          JOIN location l ON l.incident_id = i.id
 ORDER BY i.id;
+
+-- The citizen hears about the last change of every incident that changed after the report, with
+-- the reason only when the citizen sees it (a rejection, an information request). None is pending,
+-- so the delivery job has nothing to send when the dataset is loaded.
+INSERT INTO notification (incident_id, recipient_id, report_id, status_change_id, message, channel, delivery_status,
+                          attempts, next_attempt_at, created_at, sent_at)
+SELECT x.incident_key, x.reporter_key, r.id, sc.id,
+       CASE i.final_status
+           -- The status did not change: the staff asked for more information, as CitizenNotifications
+           -- words it.
+           WHEN 'REPORTED' THEN
+               format('Your report "%s on %s" needs more information: Please add a photo so the crew'
+                          || ' can find the exact place.', i.category_title, i.street)
+           ELSE
+               format('Your report "%s on %s" is now %s.', i.category_title, i.street,
+                      lower(replace(i.final_status, '_', ' ')))
+                   || CASE WHEN i.final_status = 'REJECTED'
+                           THEN ' Message: Duplicate of a report that is already being handled.'
+                           ELSE ''
+                      END
+       END,
+       CASE WHEN i.r_channel < 0.7 THEN 'PUSH' ELSE 'EMAIL' END,
+       CASE WHEN i.r_delivery < 0.9 THEN 'DELIVERED' ELSE 'FAILED' END,
+       CASE WHEN i.r_delivery < 0.9 THEN 1 ELSE 3 END,
+       i.reported_at + s.last_step * i.gap,
+       i.reported_at + s.last_step * i.gap,
+       i.reported_at + s.last_step * i.gap + interval '20 seconds'
+FROM perf_incident i
+JOIN perf_shape s ON s.id = i.id
+JOIN perf_key x ON x.id = i.id
+JOIN report r ON r.origin_incident_id = x.incident_key
+JOIN status_change sc
+    ON sc.public_id = format('f2000000-0000-4000-8000-%s', lpad(to_hex(i.n * 8 + s.last_step), 12, '0'))::uuid
+WHERE s.last_step > 0;
 
 UPDATE attachment a
 SET report_id = r.id

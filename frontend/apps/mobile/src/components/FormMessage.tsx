@@ -35,7 +35,11 @@ export function FormMessage({ message, tone = 'error' }: FormMessageProps) {
         accessible={false}
         importantForAccessibility="no"
       />
-      <Text accessibilityLiveRegion="polite" style={[styles.message, toneColors[tone]]}>
+      <Text
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+        style={[styles.message, toneColors[tone]]}
+      >
         {message}
       </Text>
     </View>

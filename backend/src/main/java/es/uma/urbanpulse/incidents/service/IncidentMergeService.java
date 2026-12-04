@@ -14,6 +14,7 @@ import es.uma.urbanpulse.incidents.entity.InvalidTransitionException;
 import es.uma.urbanpulse.incidents.repository.AttachmentRepository;
 import es.uma.urbanpulse.incidents.repository.IncidentRepository;
 import es.uma.urbanpulse.incidents.repository.ReportRepository;
+import es.uma.urbanpulse.notifications.service.CitizenNotifications;
 import es.uma.urbanpulse.shared.error.FieldError;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -54,6 +55,7 @@ public class IncidentMergeService {
     private final AttachmentRepository attachments;
     private final UserRepository users;
     private final AuditService audit;
+    private final CitizenNotifications notifications;
     private final EntityManager entityManager;
     private final Clock clock;
 
@@ -63,9 +65,11 @@ public class IncidentMergeService {
             AttachmentRepository attachments,
             UserRepository users,
             AuditService audit,
+            CitizenNotifications notifications,
             EntityManager entityManager,
             Clock clock) {
         this.incidents = incidents;
+        this.notifications = notifications;
         this.reports = reports;
         this.attachments = attachments;
         this.users = users;
@@ -115,7 +119,7 @@ public class IncidentMergeService {
 
         var previousStatus = merged.getStatus();
         var reportIds = reports.findPublicIdsOfIncident(merged.getId());
-        merged.mergeInto(remains, actor, request.reason(), reportIds, clock.instant());
+        var change = merged.mergeInto(remains, actor, request.reason(), reportIds, clock.instant());
         // The photos first: they are found by the reports, which still belong to the merged one.
         attachments.movePhotosOfReports(merged, remains);
         reports.moveReports(merged, remains);
@@ -128,6 +132,9 @@ public class IncidentMergeService {
         // Writes now, so a change committed by someone else after the lock fails here, and the
         // response carries the new version.
         incidents.flush();
+        // After the flush, which gives the status change its id, and the last write of this
+        // transaction, so a merge that fails leaves no notification behind.
+        notifications.reportsMerged(change, reportIds);
         return IncidentResponse.of(merged, role);
     }
 

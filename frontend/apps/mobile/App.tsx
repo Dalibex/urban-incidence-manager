@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { RootNavigator } from './src/navigation/RootNavigator';
+import { PendingNotificationTapProvider } from './src/notifications/PendingNotificationTap';
 import { createQueryClient, refetchOnAppForeground } from './src/query-client';
 import { SessionProvider } from './src/session/SessionContext';
 
@@ -16,9 +17,12 @@ export default function App() {
       {/* Outside the session, which clears the cache when the user signs out. */}
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
-          <NavigationContainer>
-            <RootNavigator />
-          </NavigationContainer>
+          {/* Inside the session: the tap that started the app belongs to the user signed in then. */}
+          <PendingNotificationTapProvider>
+            <NavigationContainer>
+              <RootNavigator />
+            </NavigationContainer>
+          </PendingNotificationTapProvider>
         </SessionProvider>
       </QueryClientProvider>
       <StatusBar style="auto" />

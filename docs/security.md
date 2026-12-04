@@ -582,6 +582,9 @@ Spring MVC: `GET /incidents/` matches `/incidents/*` with an empty segment, so a
 | `POST /mfa-verifications` | ✓, the challenge and the code are the credentials | | | | | | |
 | `DELETE /sessions/current` | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `GET /users/me` | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `GET /users/me/notification-settings`, `PATCH /users/me/notification-settings` | | ✓, their own | | | | | |
+| `POST /push-tokens` | | ✓, only while the session of the access token is active; a token another user holds moves to them, since the value is the credential; at most 5 per citizen, a 6th deletes the one registered first ([Accepted Risks](architecture.md#-accepted-risks)) | | | | | |
+| `POST /push-token-deletions` | | ✓, any token by its value, with no proof of holding the phone ([Accepted Risks](architecture.md#-accepted-risks)) | | | | | |
 | `GET /users` | | | | | ✓ | | |
 | `POST /users` | | | | | ✓, staff roles only | | |
 | `GET /users/{id}` | | | | | ✓ | | |

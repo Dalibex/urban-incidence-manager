@@ -58,6 +58,15 @@
     </Match>
 
     <!--
+      The same for PushTokenRepository (deleteByToken, deleteRegisteredBefore, #373): the services
+      keep the singleton that Spring injects.
+    -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2" />
+        <Field type="es.uma.urbanpulse.notifications.repository.PushTokenRepository" />
+    </Match>
+
+    <!--
       The same for AttachmentRepository (setThumbnailIfAbsent, #423): the services keep the
       singleton that Spring injects.
     -->

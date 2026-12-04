@@ -45,7 +45,9 @@ class DatabaseMigrationIT {
                     "urban_asset",
                     "incident_asset",
                     "data_source_config",
-                    "notification");
+                    "notification",
+                    "push_token",
+                    "push_delivery");
 
     // #369: the tables whose id leaves the database, in the API, in a token or in the audit log.
     private static final List<String> PUBLISHED_TABLES =

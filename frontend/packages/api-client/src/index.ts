@@ -31,6 +31,12 @@ export {
   type RestoredSession,
 } from './account';
 export {
+  deletePushToken,
+  getNotificationSettings,
+  registerPushToken,
+  updateNotificationSettings,
+} from './notifications';
+export {
   getAuditStatistics,
   listAuditEntries,
   type AuditEntryListQuery,

@@ -35,16 +35,48 @@ public final class TestReports {
     }
 
     /**
+     * Deletes the incident with the rows that reference it: its status changes, their notifications
+     * and push deliveries, and its reports with theirs. The reporter stays.
+     */
+    public static void deleteWithItsRows(JdbcTemplate jdbc, Long incident) {
+        TestHistories.delete(jdbc, "incident_id = ?", incident);
+        deleteOfIncidents(jdbc, "id = ?", incident);
+        jdbc.update("DELETE FROM incident WHERE id = ?", incident);
+    }
+
+    /**
+     * The id of the oldest report that opened, or now belongs to, {@code incident}: the one a
+     * notification of that incident names (V34). Call {@link #openTheIncidentsWithoutOne} first
+     * when the test inserted the incident with SQL.
+     */
+    public static Long oldestOf(JdbcTemplate jdbc, Long incident) {
+        return jdbc.queryForObject(
+                "SELECT id FROM report WHERE incident_id = ? OR origin_incident_id = ?"
+                        + " ORDER BY reported_at, id LIMIT 1",
+                Long.class,
+                incident,
+                incident);
+    }
+
+    /**
      * Deletes the reports that opened, or now belong to, the incidents that match {@code
-     * condition}, such as {@code "public_id = ?"}, with its arguments.
+     * condition}, such as {@code "public_id = ?"}, with its arguments. A notification references
+     * its report (V34), so the push deliveries and the notifications of those reports go first. A
+     * merge notice belongs to the merged incident while its report is in the target: that is why
+     * they are found by report.
      */
     public static void deleteOfIncidents(JdbcTemplate jdbc, String condition, Object... args) {
         var incidents = "(SELECT id FROM incident WHERE " + condition + ")";
-        jdbc.update(
-                "DELETE FROM report WHERE incident_id IN "
+        var reports =
+                "(SELECT id FROM report WHERE incident_id IN "
                         + incidents
                         + " OR origin_incident_id IN "
-                        + incidents,
-                Stream.concat(Arrays.stream(args), Arrays.stream(args)).toArray());
+                        + incidents
+                        + ")";
+        var notifications = "(SELECT id FROM notification WHERE report_id IN " + reports + ")";
+        Object[] twice = Stream.concat(Arrays.stream(args), Arrays.stream(args)).toArray();
+        jdbc.update("DELETE FROM push_delivery WHERE notification_id IN " + notifications, twice);
+        jdbc.update("DELETE FROM notification WHERE report_id IN " + reports, twice);
+        jdbc.update("DELETE FROM report WHERE id IN " + reports, twice);
     }
 }

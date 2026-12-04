@@ -27,13 +27,36 @@ The schema diagram above opens at full size with a click. It is a `.drawio.svg`:
 an image, and draw.io opens it as an editable diagram. The migrations are the source of truth: if
 the diagram and the migrations disagree, the migrations are right.
 
+The diagram does not show yet what V33 and V34 (#373, [ADR-0031](adr/0031-push-and-email-notifications.md))
+added for the citizen's notifications:
+
+- `users`: `notify_by_push` (default `false`) and `notify_by_email` (default `true`), the channels
+  the citizen chose.
+- `notification`: one row per status change, recipient and channel (`status_change_id`, unique with
+  `recipient_id` and `channel`), with `attempts`, `next_attempt_at` and `created_at` for the
+  retries. The channel is `EMAIL` or `PUSH`. V33 deletes the rows that existed, which came only
+  from the datasets.
+  Since V34, `report_id` (not null, foreign key to `report`) is the recipient's own report the
+  notification names, whose title its message carries: their oldest one in the incident, or for a
+  merge notice their oldest merged report. The push carries its public id and the
+  incident it opened. V34 fills it for the rows a developer database already holds and fails on a
+  row whose recipient has no report at all.
+- `push_token`: the Expo push tokens of the citizens' phones, unique by value, renewed at every
+  registration and deleted after 60 days without one. A citizen holds at most 5: registering a
+  6th deletes their token with the oldest `created_at`. `created_at` is the first registration by
+  the current holder: a token that moves to another citizen starts again, so it is not the first
+  one deleted.
+- `push_delivery`: one message to one device, with the Expo ticket and its status (`ACCEPTED`,
+  `DELIVERED` or `FAILED`).
+
 ## 🔑 Keys
 
 Since V25 (#369), every table has a numeric key that the database generates, and every foreign key
 points to it:
 
-- The primary key is `id bigint GENERATED ALWAYS AS IDENTITY`. It never leaves the database: the
-  API, the tokens and the audit log do not show it.
+- The primary key is `id bigint GENERATED ALWAYS AS IDENTITY`. The API, the tokens and the audit
+  log never show it; the backend's own logs may, such as the id of a notification the delivery
+  job could not send.
 - A table whose id does leave the database also has `public_id uuid`, unique (`uq_<table>_public_id`)
   and filled by the database with `uuidv7()` when the insert gives none. The API publishes it as
   `id`; a lookup by an id of the API is a lookup by `public_id`.
@@ -43,7 +66,8 @@ points to it:
   `attachment`. The others
   (`location`, `urban_context`, `external_observation`, `urban_asset`, `incident_asset`,
   `data_source_config`, `notification`, `mfa_challenges`, since V29 `boundary_file` and
-  `boundary`, and since V30 `weather_grid_point` and `weather_grid_reading`) have only the numeric key.
+  `boundary`, since V30 `weather_grid_point` and `weather_grid_reading`, and since V33 `push_token`
+  and `push_delivery`) have only the numeric key.
 - New public ids are UUIDv7, which grow with the time of creation; the rows that existed before
   V25 kept the UUID they had.
 - `audit_log.target_id` holds the public id of the record, the id the audit screen shows, and is
@@ -135,6 +159,9 @@ constraints, the schema has these indexes:
 | `ix_incident_title_search`, `ix_incident_description_search` | V21 (#266) | The text search `q`: trigram (`pg_trgm`) GIN indexes on `search_text(title)` and `search_text(description)`, the function of V21 that folds case and accents with `unaccent`; `search_pattern` folds the searched text the same way and escapes it for `LIKE` |
 | `ix_location_coordinates_geometry` | V26 (#360) | The area of the map: a GiST index on `coordinates::geometry`, which the bounding box of `listIncidentLocations` compares with an envelope (`&&`); `ix_location_coordinates` is on the geography and cannot serve it |
 | `ix_boundary_geometry` | V31 (#59) | Which district and neighbourhood cover a position (`ST_Covers`): the lookup of each report and the boundary job that resolves the `PENDING` locations |
+| `ix_notification_pending_due` | V33 (#373) | The delivery job: the pending notifications that are due. Partial, only the `PENDING` ones |
+| `ix_push_token_user_id`, `ix_push_token_last_registered_at` | V33 | The tokens of a recipient, and the clean-up of the tokens not renewed for 60 days |
+| `ix_push_delivery_accepted` | V33 | The receipts job: the tickets that still wait for their receipt. Partial, only the `ACCEPTED` ones |
 
 `mfa_challenges` (V20, #57) has no index on `user_id`: it holds at most a day of sign-in challenges
 of staff, because the daily clean-up deletes the expired ones, so reading it by user is a scan of a

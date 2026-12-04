@@ -22,7 +22,8 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 TRUNCATE report, incident, location, status_change, assignment, comment, attachment,
-    urban_context, external_observation, incident_asset, notification RESTART IDENTITY CASCADE;
+    urban_context, external_observation, incident_asset, notification, push_delivery, push_token
+    RESTART IDENTITY CASCADE;
 
 -- Every row is named by its fixed public id. key_of turns the public id of a user, an incident,
 -- a category or a department into the numeric key that foreign keys point to (#369), and fails on
