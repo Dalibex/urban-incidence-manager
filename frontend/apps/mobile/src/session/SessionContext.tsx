@@ -66,8 +66,9 @@ interface SessionValue {
   /** Typed client of the current session; it sends the access token and refreshes on its own. */
   api: ApiClient;
   /**
-   * Uploads a photo to one of the citizen's reports with the session's token, reporting the fraction sent. Every
-   * attempt of one upload passes the `session` of the first, so none is sent after a sign-out.
+   * Uploads a photo to one of the citizen's reports with the session's token, reporting the
+   * fraction sent. Every attempt of one upload passes the `session` of the first, so none is sent
+   * after a sign-out.
    */
   uploadAttachment: (
     reportId: string,

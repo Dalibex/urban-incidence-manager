@@ -402,8 +402,8 @@ function Timeline({ changes }: { changes: StatusChange[] }) {
         (entry) =>
           entry.kind === 'status' && (
             <View key={entry.key} style={styles.entry}>
-              {/* The mark of StatusBadge, so a status looks the same above and in its history. Icons do
-                  not scale with the text by default; this one does, so at a large text size it
+              {/* The mark of StatusBadge, so a status looks the same above and in its history. Icons
+                  do not scale with the text by default; this one does, so at a large text size it
                   stays the size of the title beside it. */}
               <Feather
                 testID="history-entry-icon"

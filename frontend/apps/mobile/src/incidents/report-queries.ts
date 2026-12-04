@@ -40,8 +40,8 @@ export const categoryKeys = {
 };
 
 /**
- * The citizen's reports (ADR-0029). A report keeps its own id through a merge, so the screens follow
- * it by that id, never by the incident it belongs to.
+ * The citizen's reports (ADR-0029). A report keeps its own id through a merge, so the screens
+ * follow it by that id, never by the incident it belongs to.
  */
 export const reportKeys = {
   all: ['reports'] as const,
@@ -89,10 +89,10 @@ export const PENDING_POLL_CHECKS = 8;
 
 /**
  * One of the citizen's reports, with the place of its pin and the status, category and dates of
- * its incident now. While the address of the pin is `PENDING`, it is read again every 15 s, up to two minutes,
- * so the address the worker resolves replaces *Looking up the address…* (#436); later, a pull to
- * refresh or coming back to the app reads it, and {@link useReportDetail} tells the screen that it
- * stopped.
+ * its incident now. While the address of the pin is `PENDING`, it is read again every 15 s, up to
+ * two minutes, so the address the worker resolves replaces *Looking up the address…* (#436);
+ * later, a pull to refresh or coming back to the app reads it, and {@link useReportDetail} tells
+ * the screen that it stopped.
  */
 export function useReport(reportId: string) {
   const { api } = useSession();
