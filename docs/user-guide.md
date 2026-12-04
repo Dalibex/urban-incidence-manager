@@ -427,8 +427,8 @@ every incident, and the menu and the sign-in then open it that way.
     save again. If it cannot be reached, what you typed is kept too, but the change may have been
     saved anyway ([below](#when-something-fails)).
 - **Merge into another incident:** on a reported or validated incident that is the same problem
-  as another one. The panel lists the open incidents reported within 50 metres and 30 days of it,
-  closest first, each with its status, how far it is, its category, when it was reported and its
+  as another one. The panel lists the open incidents reported near it around the same time (by
+  default within 50 metres and 30 days, which the deployment can change), closest first, each with its status, how far it is, its category, when it was reported and its
   address, and *Open* to see it in a new tab. Choose the incident it joins, write *Why they are the
   same problem* and press *Merge the incident*; the button stays unavailable until you choose one
   and says why. A dialog asks you to confirm, because merging is final: this incident becomes

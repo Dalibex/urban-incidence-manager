@@ -301,7 +301,7 @@ describe('merge an incident into another one (#338)', () => {
 
     expect(
       await form.findByText(
-        'No other open incident was reported within 50 metres and 30 days of this one.',
+        'No other open incident was reported near this one around the same time.',
       ),
     ).toBeDefined();
     expect(

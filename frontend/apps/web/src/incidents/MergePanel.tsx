@@ -145,7 +145,7 @@ function SuggestionChoice({
   if (suggestions.length === 0) {
     return (
       <p className={styles.fieldNote}>
-        No other open incident was reported within 50 metres and 30 days of this one.
+        No other open incident was reported near this one around the same time.
       </p>
     );
   }
