@@ -136,7 +136,7 @@ constraints, the schema has these indexes:
 
 | Index | Migration | What it serves |
 | --- | --- | --- |
-| `ix_location_coordinates` | V3 | Spatial queries on the incident position (PostGIS) |
+| `ix_location_coordinates` | V3 | Spatial queries on the incident position (PostGIS): the positions within the distance of the merge suggestions (`ST_DWithin`, #337, [datasets](datasets.md#merge-suggestions)) |
 | `ix_urban_asset_geometry` | V4 | Spatial queries on the urban assets (PostGIS) |
 | `uq_refresh_token_token_hash`, `ix_refresh_token_user_id` | V6 | Finding a session by its token, and the sessions of a user |
 | `ix_incident_reporter_reported_at` | V10 (#132) | *My reports* and its count |

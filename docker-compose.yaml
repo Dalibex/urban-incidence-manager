@@ -80,6 +80,10 @@ x-backend: &backend
     OPEN_DATA_BASE_URL: ${OPEN_DATA_BASE_URL:-https://datosabiertos.malaga.eu}
     OPEN_DATA_REFRESH_INTERVAL: ${OPEN_DATA_REFRESH_INTERVAL:-P7D}
     OPEN_DATA_TIMEOUT: ${OPEN_DATA_TIMEOUT:-PT30S}
+    # Merge suggestions for operators (ADR-0029, #337, docs/deployment.md).
+    MERGE_SUGGESTIONS_DISTANCE_METERS: ${MERGE_SUGGESTIONS_DISTANCE_METERS:-50}
+    MERGE_SUGGESTIONS_WINDOW: ${MERGE_SUGGESTIONS_WINDOW:-P30D}
+    MERGE_SUGGESTIONS_LIMIT: ${MERGE_SUGGESTIONS_LIMIT:-5}
     # The backend has no route to the internet: its calls to Open-Meteo, Nominatim, the open data
     # portal, Expo and Brevo go through egress-proxy, which only lets it reach the hosts of
     # egress-proxy/squid.conf. Fixed here, not in .env.

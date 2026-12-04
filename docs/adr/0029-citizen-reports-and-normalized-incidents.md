@@ -228,8 +228,12 @@ block, delay or change a report. If it fails, the detail shows the rest and the 
 merge into an incident they find by searching.
 
 **The values** are owned by this ADR, as configuration with these defaults: 50 m, 30 days and 5
-candidates. #337 measures them with the demo and `perf` data; if it changes one, it changes it here
-in the same pull request. #340 takes them from this ADR.
+candidates (`urbanpulse.incidents.merge-suggestions` in `application.yaml`, which a deployment
+changes with the `MERGE_SUGGESTIONS_*` variables of the [deployment guide](../deployment.md)). #340
+takes them from this ADR. #337 measured them on the `perf` data and kept them: 89% of the incidents that can be
+merged get at least one suggestion, the incident with the most candidates has 43, of which the
+closest five are listed, and the query takes about 2 ms through the GiST index of `location`
+([datasets](../datasets.md#merge-suggestions)).
 
 ### The contract and the migration
 

@@ -81,6 +81,7 @@ like the Sprint 2 ones:
 | `incidents` | The text search `q` of `listIncidents`, `listIncidentLocations` and `getIncidentStatistics` | #266 |
 | `incidents` | `icon` in `CategoryResponse`, and `categoryId` in `IncidentPosition` | #267 |
 | `incidents` | `createReport`, `listReports`, `getReport`, `listReportStatusChanges`, `listReportAttachments`, `createReportAttachment`, `createIncidentMerge`, `listIncidentReports`, the status `MERGED`, `mergedIntoId` in `IncidentResponse` and the audit action `MERGE_INCIDENT` ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)); `createIncident` is deprecated | #336 |
+| `incidents` | `listIncidentMergeSuggestions`, the incidents an incident may be merged into ([ADR-0029](adr/0029-citizen-reports-and-normalized-incidents.md)) | #337 |
 
 ## 📏 Conventions
 

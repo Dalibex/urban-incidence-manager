@@ -88,6 +88,60 @@ public interface IncidentRepository
                     + " order by i.title, i.id")
     List<Title> findTitlesInProgressFor(@Param("technicianId") Long technicianId);
 
+    /**
+     * The incidents the incident {@code incidentId} may be merged into (ADR-0029, #337): one of
+     * {@code statuses}, other than itself, whose position is at most {@code distanceMeters} from
+     * its own and which was reported at most {@code windowSeconds} before or after it; the closest
+     * first, then the oldest report, then by key, at most {@code limit}.
+     *
+     * <p>{@code ST_DWithin} on the geography is served by the GiST index of V3 ({@code
+     * ix_location_coordinates}), so the query reads only the locations near the incident, not the
+     * whole table (docs/datasets.md, "Merge Suggestions"). The distance is on the WGS 84 spheroid,
+     * as {@code ST_DWithin} measures it.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT candidate.id AS id,
+                           ST_Distance(candidate_location.coordinates, own_location.coordinates)
+                               AS "distanceMeters"
+                    FROM incident own
+                    JOIN location own_location ON own_location.incident_id = own.id
+                    JOIN location candidate_location
+                        ON ST_DWithin(candidate_location.coordinates, own_location.coordinates,
+                                      :distanceMeters)
+                    JOIN incident candidate ON candidate.id = candidate_location.incident_id
+                    WHERE own.id = :incidentId
+                      AND candidate.id <> own.id
+                      AND candidate.status IN (:statuses)
+                      AND candidate.reported_at
+                          BETWEEN own.reported_at - make_interval(secs => :windowSeconds)
+                              AND own.reported_at + make_interval(secs => :windowSeconds)
+                    ORDER BY 2, candidate.reported_at, candidate.id
+                    LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<MergeCandidate> findMergeCandidates(
+            @Param("incidentId") Long incidentId,
+            @Param("statuses") Collection<String> statuses,
+            @Param("distanceMeters") double distanceMeters,
+            @Param("windowSeconds") long windowSeconds,
+            @Param("limit") int limit);
+
+    /** An incident a merge suggestion lists, by key, and how far it is in metres. */
+    interface MergeCandidate {
+        Long getId();
+
+        double getDistanceMeters();
+    }
+
+    /**
+     * Some incidents by key, with their category and location in the same query, for the merge
+     * suggestions.
+     */
+    @EntityGraph(attributePaths = {"category", "location"})
+    List<Incident> findByIdIn(Collection<Long> ids);
+
     /** The public id and title of an incident. */
     interface Title {
         UUID getId();
