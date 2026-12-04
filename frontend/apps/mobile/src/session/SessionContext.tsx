@@ -1,7 +1,10 @@
 import {
   createApiClient,
+  deletePushToken,
   getCurrentUser,
+  getNotificationSettings,
   markSession as markStoreSession,
+  registerPushToken,
   signIn as signInOnApi,
   signOut as signOutOnApi,
   signUp as signUpOnApi,
@@ -27,6 +30,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { readPushPermission, readPushToken } from '../notifications/push';
 import { secureTokenStore } from './secure-token-store';
 
 /** The signed-in user, with the fields of `UserResponse` that the app shows. */
@@ -81,6 +85,11 @@ interface SessionValue {
   signIn: (credentials: Credentials) => Promise<ApiResult<void>>;
   signUp: (registration: Registration) => Promise<ApiResult<void>>;
   signOut: () => Promise<void>;
+  /**
+   * Called when a change of the push setting starts, before it registers, deletes or saves: a push
+   * sync that began earlier then sends nothing.
+   */
+  pushSettingsChanged: () => void;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -150,6 +159,61 @@ function withinTime<T>(work: Promise<T>, ms: number, late: T): Promise<T> {
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * Keeps the push token of this device in line with the citizen's setting: registered when push is
+ * on and the permission is granted; deleted when push is off, because the token may be the
+ * previous citizen's. The deletion runs at sign-in and at every start, so one that failed is
+ * repeated at the next start; an unknown token changes nothing. It never breaks the session: the
+ * app works without push, so every failure is only logged. It reads the settings and the token
+ * slowly, so a sign-in, a sign-out or a push change of the citizen may happen meanwhile: `isCurrent`
+ * says none did, and without it nothing is sent, or a late deletion would delete the token just
+ * registered.
+ */
+async function syncPushToken(api: ApiClient, isCurrent: () => boolean): Promise<void> {
+  try {
+    const settings = await getNotificationSettings(api);
+    if (!settings.ok) {
+      return;
+    }
+    if (settings.data.push) {
+      if ((await readPushPermission()) !== 'granted') {
+        return;
+      }
+      const token = await readPushToken();
+      if (token && isCurrent()) {
+        await registerPushToken(api, token);
+      }
+    } else {
+      const token = await readPushToken();
+      if (token && isCurrent()) {
+        await deletePushToken(api, token);
+      }
+    }
+  } catch (error) {
+    console.warn('The push token could not be synchronised', error);
+  }
+}
+
+/**
+ * Deletes the push token of this device after the session ended, with the access token the session
+ * had: it stays valid for a few minutes, and the deletion does not check the session (F2). Best
+ * effort: a failure leaves the token to the server's own cleanup.
+ */
+async function deleteDevicePushToken(
+  api: ApiClient,
+  token: Promise<string | null>,
+  accessToken: string | undefined,
+): Promise<void> {
+  try {
+    const deviceToken = await token;
+    if (deviceToken && accessToken) {
+      await deletePushToken(api, deviceToken, accessToken);
+    }
+  } catch (error) {
+    console.warn('The push token could not be deleted', error);
+  }
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   // The cached incidents belong to the user who read them: they go away with the session.
   const queryClient = useQueryClient();
@@ -158,6 +222,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [expired, setExpired] = useState(false);
   // A ref, not state: two taps in the same render must not start two checks.
   const checking = useRef(false);
+  // Grows at every sign-in, sign-out and push change, so a push sync that started earlier sends nothing.
+  const pushGeneration = useRef(0);
+  const startPushSync = useCallback((api: ApiClient) => {
+    const started = ++pushGeneration.current;
+    void syncPushToken(api, () => pushGeneration.current === started);
+  }, []);
   const [api] = useState(() =>
     createApiClient(API_BASE_URL, {
       tokenStore: secureTokenStore,
@@ -170,6 +240,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
     }),
   );
+
+  // An expired session counts as a sign-out; the client reports it from outside React.
+  useEffect(() => {
+    if (expired) {
+      pushGeneration.current++;
+    }
+  }, [expired]);
 
   const checkSession = useCallback(async () => {
     if (checking.current) {
@@ -185,6 +262,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         case 'signedIn':
           setUser(outcome.user);
           setRestore(DONE);
+          startPushSync(api);
           break;
         case 'signedOut':
           setRestore(DONE);
@@ -196,7 +274,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } finally {
       checking.current = false;
     }
-  }, [api]);
+  }, [api, startPushSync]);
 
   useEffect(() => {
     void checkSession();
@@ -245,6 +323,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
         setExpired(false);
         setUser(me.data);
+        startPushSync(api);
         return { ok: true, data: undefined };
       },
       // Only creates the account: the contract does not sign in, so the screen signs in next and
@@ -253,18 +332,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const account = await signUpOnApi(api, registration);
         return account.ok ? { ok: true, data: undefined } : account;
       },
+      pushSettingsChanged: () => {
+        pushGeneration.current++;
+      },
       signOut: async () => {
+        pushGeneration.current++;
+        // Read before signing out, which discards both; neither read may stop the sign-out.
+        const deviceToken = readPushToken().catch(() => null);
+        let accessToken = await secureTokenStore
+          .load()
+          .then((tokens) => tokens?.accessToken)
+          .catch(() => undefined);
         try {
-          await signOutOnApi(api, secureTokenStore);
+          // If this throws a non-network error, the device token is not deleted (best effort).
+          // A refresh during the sign-out may have replaced the access token that revokes it.
+          await signOutOnApi(api, secureTokenStore, (tokens) => {
+            accessToken = tokens?.accessToken ?? accessToken;
+          });
         } finally {
           // The tokens are gone either way. A refresh rejected while signing out is not an expiry.
           queryClient.clear();
           setUser(null);
           setExpired(false);
         }
+        await deleteDevicePushToken(api, deviceToken, accessToken);
       },
     }),
-    [api, queryClient, restore, retryRestore, user, expired],
+    [api, queryClient, restore, retryRestore, user, expired, startPushSync],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

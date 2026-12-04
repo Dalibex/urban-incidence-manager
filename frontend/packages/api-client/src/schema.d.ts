@@ -4,5085 +4,5298 @@
  */
 
 export interface paths {
-  '/registrations': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign up as a citizen
+         * @description Creates a citizen account. The new user always gets the `CITIZEN` role: a `role` sent in
+         *     the body is ignored. Staff accounts are created by an administrator, not here. The
+         *     response does not sign the user in; the client calls `createSession` afterwards.
+         *
+         *     `EMAIL_ALREADY_EXISTS` reveals that an email has an account, so sign-up is rate limited
+         *     like sign-in, to keep anyone from checking many emails.
+         *
+         *     Roles: public.
+         */
+        post: operations["createRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Sign up as a citizen
-     * @description Creates a citizen account. The new user always gets the `CITIZEN` role: a `role` sent in
-     *     the body is ignored. Staff accounts are created by an administrator, not here. The
-     *     response does not sign the user in; the client calls `createSession` afterwards.
-     *
-     *     `EMAIL_ALREADY_EXISTS` reveals that an email has an account, so sign-up is rate limited
-     *     like sign-in, to keep anyone from checking many emails.
-     *
-     *     Roles: public.
-     */
-    post: operations['createRegistration'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in
+         * @description Checks the email and password and returns a new token pair (ADR-0004). Repeated failed
+         *     attempts are rate limited.
+         *
+         *     A wrong email and a wrong password get the same `401`, so sign-in does not reveal which
+         *     emails have an account (sign-up does, with `EMAIL_ALREADY_EXISTS`). `ACCOUNT_DISABLED` is
+         *     only returned when the password is right.
+         *
+         *     `PASSWORD_CHANGE_REQUIRED` is also only returned when the password is right, so a wrong
+         *     password does not reveal that an account has to change it. The client then calls
+         *     `createPasswordChange` and signs in again.
+         *
+         *     Second factor (ADR-0021). When the password is right and the role of the
+         *     account is in `MFA_REQUIRED_ROLES` (by default every staff role), the answer is `202` with a
+         *     challenge and **no tokens**. The client sends a code from the authenticator app with
+         *     `createMfaVerification`, which returns the token pair; an account that has not enrolled yet
+         *     calls `createMfaEnrollment` first. `ACCOUNT_DISABLED` and `PASSWORD_CHANGE_REQUIRED` are
+         *     checked before the challenge is created. Other roles get `201` as before.
+         *
+         *     Refresh token in a cookie (ADR-0033). With `refreshTokenTransport: COOKIE` (the web app,
+         *     in a secure context) the `201` sets the `urbanpulse_refresh_token` cookie and leaves
+         *     `refreshToken` out of the body. Without the field, or with `BODY` (the mobile app), the
+         *     refresh token comes in the body and no cookie is set. A challenge (`202`) sets nothing: the
+         *     client asks again in `createMfaVerification`. The browser also sends the cookie here,
+         *     because of its path, and this operation ignores it.
+         *
+         *     Roles: public.
+         */
+        post: operations["createSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Sign in
-     * @description Checks the email and password and returns a new token pair (ADR-0004). Repeated failed
-     *     attempts are rate limited.
-     *
-     *     A wrong email and a wrong password get the same `401`, so sign-in does not reveal which
-     *     emails have an account (sign-up does, with `EMAIL_ALREADY_EXISTS`). `ACCOUNT_DISABLED` is
-     *     only returned when the password is right.
-     *
-     *     `PASSWORD_CHANGE_REQUIRED` is also only returned when the password is right, so a wrong
-     *     password does not reveal that an account has to change it. The client then calls
-     *     `createPasswordChange` and signs in again.
-     *
-     *     Second factor (ADR-0021). When the password is right and the role of the
-     *     account is in `MFA_REQUIRED_ROLES` (by default every staff role), the answer is `202` with a
-     *     challenge and **no tokens**. The client sends a code from the authenticator app with
-     *     `createMfaVerification`, which returns the token pair; an account that has not enrolled yet
-     *     calls `createMfaEnrollment` first. `ACCOUNT_DISABLED` and `PASSWORD_CHANGE_REQUIRED` are
-     *     checked before the challenge is created. Other roles get `201` as before.
-     *
-     *     Refresh token in a cookie (ADR-0033). With `refreshTokenTransport: COOKIE` (the web app,
-     *     in a secure context) the `201` sets the `urbanpulse_refresh_token` cookie and leaves
-     *     `refreshToken` out of the body. Without the field, or with `BODY` (the mobile app), the
-     *     refresh token comes in the body and no cookie is set. A challenge (`202`) sets nothing: the
-     *     client asks again in `createMfaVerification`. The browser also sends the cookie here,
-     *     because of its path, and this operation ignores it.
-     *
-     *     Roles: public.
-     */
-    post: operations['createSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/refresh': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/sessions/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew the token pair
+         * @description Exchanges a refresh token for a new token pair. The refresh token is rotated: the one sent
+         *     stops working. Sending a revoked refresh token again (already used, or signed out) before
+         *     it expires fails and also revokes every session of its user, because someone else may hold
+         *     a copy of it. The answer does not say whether the token was reused, expired or unknown.
+         *
+         *     Second factor (ADR-0021): when the role of the account is in `MFA_REQUIRED_ROLES` and the
+         *     session was not opened with a code (`createMfaVerification`), as a session from before the
+         *     second factor was deployed or from before a role change, the refresh fails and that refresh
+         *     token ends; the user signs in again with a code. Other sessions of the user are kept.
+         *
+         *     A client must not try to refresh again when this operation returns `401`: it signs the
+         *     user out instead.
+         *
+         *     Refresh token in a cookie (ADR-0033). The refresh token comes from the body (the mobile
+         *     app) or from the `urbanpulse_refresh_token` cookie (the web app), never both. With the
+         *     cookie the request has no body and the answer rotates the cookie, with no `refreshToken`
+         *     in the body. A body and a cookie together, or a cookie that is unknown, expired or
+         *     revoked, get `401 INVALID_REFRESH_TOKEN` and clear the cookie. A request with neither gets
+         *     the same `401`: that is how the web app learns at start that there is no session. A body
+         *     without `refreshToken` is still `422`.
+         *
+         *     CSRF: a request with the cookie whose `Origin` header is not the API's own origin (the
+         *     scheme, host and port the request reached), or that has no `Origin`, gets `403
+         *     FOREIGN_ORIGIN` and rotates nothing. A request with the body needs no `Origin`.
+         *
+         *     Roles: public (the refresh token is the credential).
+         */
+        post: operations["refreshSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Renew the token pair
-     * @description Exchanges a refresh token for a new token pair. The refresh token is rotated: the one sent
-     *     stops working. Sending a revoked refresh token again (already used, or signed out) before
-     *     it expires fails and also revokes every session of its user, because someone else may hold
-     *     a copy of it. The answer does not say whether the token was reused, expired or unknown.
-     *
-     *     Second factor (ADR-0021): when the role of the account is in `MFA_REQUIRED_ROLES` and the
-     *     session was not opened with a code (`createMfaVerification`), as a session from before the
-     *     second factor was deployed or from before a role change, the refresh fails and that refresh
-     *     token ends; the user signs in again with a code. Other sessions of the user are kept.
-     *
-     *     A client must not try to refresh again when this operation returns `401`: it signs the
-     *     user out instead.
-     *
-     *     Refresh token in a cookie (ADR-0033). The refresh token comes from the body (the mobile
-     *     app) or from the `urbanpulse_refresh_token` cookie (the web app), never both. With the
-     *     cookie the request has no body and the answer rotates the cookie, with no `refreshToken`
-     *     in the body. A body and a cookie together, or a cookie that is unknown, expired or
-     *     revoked, get `401 INVALID_REFRESH_TOKEN` and clear the cookie. A request with neither gets
-     *     the same `401`: that is how the web app learns at start that there is no session. A body
-     *     without `refreshToken` is still `422`.
-     *
-     *     CSRF: a request with the cookie whose `Origin` header is not the API's own origin (the
-     *     scheme, host and port the request reached), or that has no `Origin`, gets `403
-     *     FOREIGN_ORIGIN` and rotates nothing. A request with the body needs no `Origin`.
-     *
-     *     Roles: public (the refresh token is the credential).
-     */
-    post: operations['refreshSession'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/sessions/current': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/sessions/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out
+         * @description Revokes the refresh token of the session the access token belongs to: the access token
+         *     carries the id of the refresh token issued with it. Other sessions of the same user (other
+         *     devices) stay open. The access token keeps working until it expires (about 15 minutes,
+         *     ADR-0004), so the client discards both tokens.
+         *
+         *     It is idempotent: a session that is already revoked also returns `204`. If the access
+         *     token has expired, the client refreshes first and then signs out, so the refresh token
+         *     does not stay valid on the device.
+         *
+         *     Refresh token in a cookie (ADR-0033). When the request carries the
+         *     `urbanpulse_refresh_token` cookie, the answer clears it (`Max-Age=0`). A request with the
+         *     cookie whose `Origin` is not the API's own origin, or that has no `Origin`, gets `403
+         *     FOREIGN_ORIGIN` and revokes nothing.
+         *
+         *     Roles: any authenticated user.
+         */
+        delete: operations["deleteCurrentSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    /**
-     * Sign out
-     * @description Revokes the refresh token of the session the access token belongs to: the access token
-     *     carries the id of the refresh token issued with it. Other sessions of the same user (other
-     *     devices) stay open. The access token keeps working until it expires (about 15 minutes,
-     *     ADR-0004), so the client discards both tokens.
-     *
-     *     It is idempotent: a session that is already revoked also returns `204`. If the access
-     *     token has expired, the client refreshes first and then signs out, so the refresh token
-     *     does not stay valid on the device.
-     *
-     *     Refresh token in a cookie (ADR-0033). When the request carries the
-     *     `urbanpulse_refresh_token` cookie, the answer clears it (`Max-Age=0`). A request with the
-     *     cookie whose `Origin` is not the API's own origin, or that has no `Origin`, gets `403
-     *     FOREIGN_ORIGIN` and revokes nothing.
-     *
-     *     Roles: any authenticated user.
-     */
-    delete: operations['deleteCurrentSession'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/password-changes': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/password-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the password with the current one
+         * @description Replaces the password, clears the obligation to change it, revokes every refresh token of
+         *     the user and records a `CHANGE_PASSWORD` audit entry without any password, in one
+         *     transaction. It is public because an account that must change its password has no tokens
+         *     yet, so the current password is the credential. It works for every account, whether it is
+         *     obliged to change the password or not.
+         *
+         *     A wrong current password and an unknown email get the same `401`, in a comparable time, so
+         *     this operation does not reveal which emails have an account. Failed attempts are rate
+         *     limited like sign-in. Of two changes at once with the same current password, one succeeds
+         *     and the other gets `401`.
+         *
+         *     Roles: public.
+         */
+        post: operations["createPasswordChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Change the password with the current one
-     * @description Replaces the password, clears the obligation to change it, revokes every refresh token of
-     *     the user and records a `CHANGE_PASSWORD` audit entry without any password, in one
-     *     transaction. It is public because an account that must change its password has no tokens
-     *     yet, so the current password is the credential. It works for every account, whether it is
-     *     obliged to change the password or not.
-     *
-     *     A wrong current password and an unknown email get the same `401`, in a comparable time, so
-     *     this operation does not reveal which emails have an account. Failed attempts are rate
-     *     limited like sign-in. Of two changes at once with the same current password, one succeeds
-     *     and the other gets `401`.
-     *
-     *     Roles: public.
-     */
-    post: operations['createPasswordChange'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/mfa-enrollments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/mfa-enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the enrolment of the second factor
+         * @description For a challenge of `createSession` whose `enrollmentRequired` is `true`:
+         *     creates a new TOTP secret for that challenge and returns it as an `otpauth://` URI, which
+         *     the web app shows as a QR code for an authenticator app. The enrolment stays pending, and
+         *     the second factor does not protect the account, until `createMfaVerification` receives a
+         *     first valid code for the same challenge.
+         *
+         *     The pending secret belongs to the challenge, not to the account: two sign-ins enrolling at
+         *     once (two tabs, or someone else with the password) never replace each other's secret. The
+         *     first valid code confirms its own secret and cancels every other pending enrolment of the
+         *     account: their challenges are spent, and get `INVALID_MFA_CHALLENGE` in both operations.
+         *     That client goes back to the password step, and its new challenge asks for a code.
+         *
+         *     Calling this operation again for the same challenge replaces its pending secret, so a QR
+         *     shown before stops working. The secret is returned only here and only while the enrolment
+         *     is pending: once confirmed, no operation returns it again. It is stored encrypted, and never
+         *     written to the logs.
+         *
+         *     Accepted risk of ADR-0021 (trust on first use): while an account has no confirmed second
+         *     factor (when #57 is deployed, after `createUserMfaReset`, and for a new account), whoever knows
+         *     its password can enrol their own phone first. The real user's sign-in then asks for a code
+         *     their app cannot give (`INVALID_MFA_CODE`), and an administrator resets it.
+         *
+         *     The challenge token is the credential, in the body and not in the path, so it does not reach
+         *     the access logs. A challenge that is unknown, expired or already used gets
+         *     `INVALID_MFA_CHALLENGE`: the client goes back to the password step.
+         *
+         *     Roles: public (the challenge is the credential).
+         */
+        post: operations["createMfaEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Start the enrolment of the second factor
-     * @description For a challenge of `createSession` whose `enrollmentRequired` is `true`:
-     *     creates a new TOTP secret for that challenge and returns it as an `otpauth://` URI, which
-     *     the web app shows as a QR code for an authenticator app. The enrolment stays pending, and
-     *     the second factor does not protect the account, until `createMfaVerification` receives a
-     *     first valid code for the same challenge.
-     *
-     *     The pending secret belongs to the challenge, not to the account: two sign-ins enrolling at
-     *     once (two tabs, or someone else with the password) never replace each other's secret. The
-     *     first valid code confirms its own secret and cancels every other pending enrolment of the
-     *     account: their challenges are spent, and get `INVALID_MFA_CHALLENGE` in both operations.
-     *     That client goes back to the password step, and its new challenge asks for a code.
-     *
-     *     Calling this operation again for the same challenge replaces its pending secret, so a QR
-     *     shown before stops working. The secret is returned only here and only while the enrolment
-     *     is pending: once confirmed, no operation returns it again. It is stored encrypted, and never
-     *     written to the logs.
-     *
-     *     Accepted risk of ADR-0021 (trust on first use): while an account has no confirmed second
-     *     factor (when #57 is deployed, after `createUserMfaReset`, and for a new account), whoever knows
-     *     its password can enrol their own phone first. The real user's sign-in then asks for a code
-     *     their app cannot give (`INVALID_MFA_CODE`), and an administrator resets it.
-     *
-     *     The challenge token is the credential, in the body and not in the path, so it does not reach
-     *     the access logs. A challenge that is unknown, expired or already used gets
-     *     `INVALID_MFA_CHALLENGE`: the client goes back to the password step.
-     *
-     *     Roles: public (the challenge is the credential).
-     */
-    post: operations['createMfaEnrollment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/mfa-verifications': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/mfa-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish the sign-in with a code of the second factor
+         * @description Checks a code of the authenticator app for a challenge of `createSession` and,
+         *     if it is valid, returns the token pair of ADR-0004 and spends the challenge. If the
+         *     enrolment of the account is pending (`createMfaEnrollment`), a valid code also confirms it
+         *     and records an `ENROLL_MFA` audit entry, in the same transaction that issues the tokens.
+         *
+         *     A code is valid for its 30-second time step and one step on each side; a code that was
+         *     already used is refused. A wrong code does not spend the challenge, so the user can type
+         *     another one, up to five wrong codes per challenge: the fifth spends it, and the next request
+         *     gets `INVALID_MFA_CHALLENGE`. Wrong codes are written to the log without the code.
+         *
+         *     Brute force: wrong codes also have their own limit per account, keyed by the account only
+         *     (not by the client address) and separate from the password limit: 10 wrong codes per 15
+         *     minutes. A right password does not give these attempts back; only a valid code does. Whoever
+         *     has the password can use them up and lock the real user out for a while; that is accepted,
+         *     like the trust on first use of `createMfaEnrollment`. Past the limit, `429`
+         *     `TOO_MANY_ATTEMPTS` with `Retry-After`, even for a right code (*Rate limits* in
+         *     `docs/security.md`).
+         *
+         *     Consecutive wrong codes are also counted per account in the database, across challenges and
+         *     windows, and only a valid code or `createUserMfaReset` sets the count back to zero. The
+         *     wrong code that reaches 100 (`urbanpulse.security.mfa.max-consecutive-wrong-codes`) is
+         *     still answered `INVALID_MFA_CODE` and records a `LOCK_MFA` audit entry, with the account as
+         *     its own actor; from then on every code, right or wrong, gets `403` `MFA_LOCKED` and spends
+         *     its challenge (or `429` while the limit per window above still lasts), until an
+         *     administrator resets the second factor.
+         *
+         *     The account is checked again here: if it was disabled after the password step, or its role
+         *     no longer needs the second factor, the answer is `403` `ACCOUNT_DISABLED` or `401`
+         *     `INVALID_MFA_CHALLENGE`, and no token is issued. Of two verifications at once of the same
+         *     challenge with a valid code, one gets the tokens and the other `INVALID_MFA_CHALLENGE`. A
+         *     challenge with `enrollmentRequired` and no `createMfaEnrollment` yet has no secret to match,
+         *     so any code gets `INVALID_MFA_CODE`.
+         *
+         *     Refresh token in a cookie (ADR-0033): every web session of staff opens here, so
+         *     `refreshTokenTransport` works as in `createSession`. With `COOKIE`, the `201` sets the
+         *     `urbanpulse_refresh_token` cookie and leaves `refreshToken` out of the body.
+         *
+         *     Roles: public (the challenge and the code are the credentials).
+         */
+        post: operations["createMfaVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Finish the sign-in with a code of the second factor
-     * @description Checks a code of the authenticator app for a challenge of `createSession` and,
-     *     if it is valid, returns the token pair of ADR-0004 and spends the challenge. If the
-     *     enrolment of the account is pending (`createMfaEnrollment`), a valid code also confirms it
-     *     and records an `ENROLL_MFA` audit entry, in the same transaction that issues the tokens.
-     *
-     *     A code is valid for its 30-second time step and one step on each side; a code that was
-     *     already used is refused. A wrong code does not spend the challenge, so the user can type
-     *     another one, up to five wrong codes per challenge: the fifth spends it, and the next request
-     *     gets `INVALID_MFA_CHALLENGE`. Wrong codes are written to the log without the code.
-     *
-     *     Brute force: wrong codes also have their own limit per account, keyed by the account only
-     *     (not by the client address) and separate from the password limit: 10 wrong codes per 15
-     *     minutes. A right password does not give these attempts back; only a valid code does. Whoever
-     *     has the password can use them up and lock the real user out for a while; that is accepted,
-     *     like the trust on first use of `createMfaEnrollment`. Past the limit, `429`
-     *     `TOO_MANY_ATTEMPTS` with `Retry-After`, even for a right code (*Rate limits* in
-     *     `docs/security.md`).
-     *
-     *     Consecutive wrong codes are also counted per account in the database, across challenges and
-     *     windows, and only a valid code or `createUserMfaReset` sets the count back to zero. The
-     *     wrong code that reaches 100 (`urbanpulse.security.mfa.max-consecutive-wrong-codes`) is
-     *     still answered `INVALID_MFA_CODE` and records a `LOCK_MFA` audit entry, with the account as
-     *     its own actor; from then on every code, right or wrong, gets `403` `MFA_LOCKED` and spends
-     *     its challenge (or `429` while the limit per window above still lasts), until an
-     *     administrator resets the second factor.
-     *
-     *     The account is checked again here: if it was disabled after the password step, or its role
-     *     no longer needs the second factor, the answer is `403` `ACCOUNT_DISABLED` or `401`
-     *     `INVALID_MFA_CHALLENGE`, and no token is issued. Of two verifications at once of the same
-     *     challenge with a valid code, one gets the tokens and the other `INVALID_MFA_CHALLENGE`. A
-     *     challenge with `enrollmentRequired` and no `createMfaEnrollment` yet has no secret to match,
-     *     so any code gets `INVALID_MFA_CODE`.
-     *
-     *     Refresh token in a cookie (ADR-0033): every web session of staff opens here, so
-     *     `refreshTokenTransport` works as in `createSession`. With `COOKIE`, the `201` sets the
-     *     `urbanpulse_refresh_token` cookie and leaves `refreshToken` out of the body.
-     *
-     *     Roles: public (the challenge and the code are the credentials).
-     */
-    post: operations['createMfaVerification'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/users/me': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/users/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the signed-in user
+         * @description Profile and role of the user the access token belongs to. The clients use `role` to choose
+         *     the landing screen; the API checks the role again in every operation.
+         *
+         *     Roles: any authenticated user.
+         */
+        get: operations["getCurrentUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Get the signed-in user
-     * @description Profile and role of the user the access token belongs to. The clients use `role` to choose
-     *     the landing screen; the API checks the role again in every operation.
-     *
-     *     Roles: any authenticated user.
-     */
-    get: operations['getCurrentUser'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/users': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/users/me/notification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the citizen's notification channels
+         * @description The channels through which the signed-in citizen hears about the status changes of their
+         *     own incidents. Email is on from sign-up; push starts off, because it needs the phone's
+         *     permission and a registered device. Every status change of the citizen's incident creates
+         *     one notification per channel that is on (push only while the citizen has a registered
+         *     device), sent after the change is saved, so a provider that is down never delays the
+         *     change (ADR-0031). A reassignment creates none, and a disabled account gets none.
+         *
+         *     Roles: citizen.
+         */
+        get: operations["getNotificationSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Turn the citizen's notification channels on or off
+         * @description Only the properties present in the body change. Turning push off stops push for every
+         *     device of the citizen; the app also deletes its own token with
+         *     `createPushTokenDeletion`. Turning a channel off also stops the notifications of that
+         *     channel still waiting to be sent: they end failed and are never sent. Turning a channel on
+         *     applies to the notifications created after it.
+         *
+         *     Roles: citizen.
+         */
+        patch: operations["updateNotificationSettings"];
+        trace?: never;
     };
-    /**
-     * List the users
-     * @description Paginated users of every role, enabled or not.
-     *
-     *     Sortable properties: `name`, `email`. Default `name,asc`; `id` is always added as the last
-     *     criterion so the order is stable between pages.
-     *
-     *     Roles: `ADMINISTRATOR`.
-     */
-    get: operations['listUsers'];
-    put?: never;
-    /**
-     * Create a staff account
-     * @description Creates an enabled staff account with the initial password the administrator typed. The
-     *     user must change it at the first sign-in (#165). Citizens sign up by themselves, so the
-     *     role `CITIZEN` returns `422`. It records a `CREATE_USER` audit entry.
-     *
-     *     Roles: `ADMINISTRATOR`.
-     */
-    post: operations['createUser'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/users/{userId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/push-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register the phone's Expo push token
+         * @description Registers the Expo push token of the phone for the signed-in citizen. The app sends it at
+         *     every sign-in and at every start while signed in, when the citizen has push on.
+         *
+         *     It is idempotent: registering a token the citizen already holds only updates the time it
+         *     was last registered. A token held by another user moves to this citizen, so a shared
+         *     phone stops showing the previous citizen's notifications once the next citizen signs in
+         *     on it. A token is tied to the device and the user, not to the session: refreshing or
+         *     letting a session expire does not touch it, and a sign-out that does not reach the API
+         *     leaves it, so that phone keeps getting the previous citizen's notifications until someone
+         *     signs in on it. A token not registered for 60 days is deleted.
+         *
+         *     A citizen holds at most 5 tokens. Registering a 6th deletes the one the citizen registered
+         *     first; a token that moved from another user counts as registered now. Push notifications
+         *     go to at most those 5 phones.
+         *
+         *     Unlike other operations, this one checks in the database that the session of the access
+         *     token is still active (not signed out, revoked or expired), so an access token issued
+         *     before every session of the user ended cannot bring back a deleted token (ADR-0031). If
+         *     it is not, it returns `401`. A `401` means the access token expired or the session
+         *     ended: the client refreshes once and retries, except while signing out, when the refresh
+         *     token may already be revoked and presenting it again would end every session of the
+         *     user.
+         *
+         *     Roles: citizen.
+         */
+        post: operations["createPushToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Get a user
-     * @description Roles: `ADMINISTRATOR`.
-     */
-    get: operations['getUser'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Change the name or role of a user, or disable or enable the account
-     * @description Only the properties present in the body change. There is no `DELETE`: users are referenced
-     *     by incidents, history and the audit trail, so an account is disabled instead.
-     *
-     *     A role change or a disabled account takes effect at the next refresh. Disabling revokes the
-     *     refresh tokens of the user in the same transaction. Each kind of change records its audit
-     *     entry (`UPDATE_USER`, `CHANGE_ROLE`, `DISABLE_USER`, `ENABLE_USER`); a name change records
-     *     which field changed, never its value.
-     *
-     *     Administrators cannot change their own role or disable themselves: it returns `422`. Citizen
-     *     and staff accounts are created in different ways (citizens sign up, staff accounts must change
-     *     the initial password), so a role change from or to `CITIZEN` returns `422` too. A technician
-     *     with incidents `IN_PROGRESS` cannot be disabled or change role, because only they can resolve
-     *     them (ADR-0020): it returns `422` on `enabled` or `role`, with a message that lists the first
-     *     five titles, and nothing changes. Incidents only `ASSIGNED` do not stop it, since the operator
-     *     can reassign them. A body that changes nothing answers `200` and records no entry. Of two
-     *     changes at once, both apply one after the other.
-     *
-     *     Roles: `ADMINISTRATOR`.
-     */
-    patch: operations['updateUser'];
-    trace?: never;
-  };
-  '/users/{userId}/mfa-resets': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/push-token-deletions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete the phone's Expo push token
+         * @description Deletes the token by its value, whoever holds it. The app calls it when the citizen signs
+         *     out on the phone or turns push off, and when a citizen with push off signs in or starts
+         *     the app, since the phone's token may still belong to the previous citizen: a deletion that
+         *     failed is so repeated at the next start. The token travels in the body,
+         *     never in the path, so it stays out of access logs.
+         *
+         *     It is idempotent: an unknown token also returns `204`.
+         *
+         *     Roles: citizen.
+         */
+        post: operations["createPushTokenDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Reset the second factor of a user
-     * @description For a user who lost their phone (ADR-0021): removes their TOTP secret, revokes
-     *     every refresh token and open sign-in challenge of the user, and records a `RESET_MFA` audit
-     *     entry with the actor, the instant, the user (`target`) and the `reason` the administrator
-     *     gives, in one transaction, as ADR-0021 asks. The user enrols again on their next sign-in.
-     *
-     *     It also sets the count of consecutive wrong codes back to zero, so it is how an account
-     *     whose code step answers `MFA_LOCKED` is unlocked (`createMfaVerification`). An account still
-     *     enrolling, with no secret yet but with wrong codes, is reset and recorded the same way.
-     *
-     *     A reset is a resource with a body, not a `DELETE`, because the audit needs that reason and a
-     *     `DELETE` has no body.
-     *
-     *     A user without a second factor and without wrong codes also gets `204`, and then nothing
-     *     changes and nothing is recorded.
-     *
-     *     Roles: `ADMINISTRATOR`.
-     */
-    post: operations['createUserMfaReset'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/technicians': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the users
+         * @description Paginated users of every role, enabled or not.
+         *
+         *     Sortable properties: `name`, `email`. Default `name,asc`; `id` is always added as the last
+         *     criterion so the order is stable between pages.
+         *
+         *     Roles: `ADMINISTRATOR`.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        /**
+         * Create a staff account
+         * @description Creates an enabled staff account with the initial password the administrator typed. The
+         *     user must change it at the first sign-in (#165). Citizens sign up by themselves, so the
+         *     role `CITIZEN` returns `422`. It records a `CREATE_USER` audit entry.
+         *
+         *     Roles: `ADMINISTRATOR`.
+         */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the active technicians
-     * @description One page of the enabled technicians, for the assignment form (#360). It returns only what
-     *     the form needs, without emails.
-     *
-     *     Ordered by name and then by id; there is no `sort`, which returns `400` like any parameter
-     *     the operation does not declare.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
-     */
-    get: operations['listTechnicians'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/audit-entries': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a user
+         * @description Roles: `ADMINISTRATOR`.
+         */
+        get: operations["getUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the name or role of a user, or disable or enable the account
+         * @description Only the properties present in the body change. There is no `DELETE`: users are referenced
+         *     by incidents, history and the audit trail, so an account is disabled instead.
+         *
+         *     A role change or a disabled account takes effect at the next refresh. Disabling revokes the
+         *     refresh tokens of the user in the same transaction. Each kind of change records its audit
+         *     entry (`UPDATE_USER`, `CHANGE_ROLE`, `DISABLE_USER`, `ENABLE_USER`); a name change records
+         *     which field changed, never its value.
+         *
+         *     Administrators cannot change their own role or disable themselves: it returns `422`. Citizen
+         *     and staff accounts are created in different ways (citizens sign up, staff accounts must change
+         *     the initial password), so a role change from or to `CITIZEN` returns `422` too. A technician
+         *     with incidents `IN_PROGRESS` cannot be disabled or change role, because only they can resolve
+         *     them (ADR-0020): it returns `422` on `enabled` or `role`, with a message that lists the first
+         *     five titles, and nothing changes. Incidents only `ASSIGNED` do not stop it, since the operator
+         *     can reassign them. A body that changes nothing answers `200` and records no entry. Of two
+         *     changes at once, both apply one after the other.
+         *
+         *     Roles: `ADMINISTRATOR`.
+         */
+        patch: operations["updateUser"];
+        trace?: never;
     };
-    /**
-     * List the audit trail
-     * @description Paginated entries of the audit trail (RF18): who did what, when and on which record. The
-     *     trail is append-only, so this collection has no operation to create, change or delete an
-     *     entry; entries are written by the operations they record (docs/security.md).
-     *
-     *     `actor.name` and `target.label` are read when the listing is requested, not when the entry
-     *     was written: a user renamed later shows their current name.
-     *
-     *     Besides the entries of the operations above, the trail holds one entry for every change of
-     *     an incident, derived when it is read (docs/security.md): `CHANGE_INCIDENT_STATUS` for each
-     *     status change, the creation of the incident included (its `before` is empty and its `after`
-     *     is `REPORTED`), `ASSIGN_INCIDENT` for each assignment, `REQUEST_INCIDENT_INFORMATION` for each
-     *     information request (the status stays `REPORTED`) and `COMMENT_INCIDENT` for each comment.
-     *     These entries never hold free text: the reason of a status change and the team of an
-     *     assignment show only as `reasonGiven` and `teamGiven`, and a comment shows only
-     *     `internal`, never its text. The merge of incidents has no entry yet. Planned: #336.
-     *
-     *     Sortable property: `instant`. Default `instant,desc` (newest first); `id` is always added as
-     *     the last criterion (the public id of the entry, which is unique across every kind of entry)
-     *     so the order is stable between pages. Filters that match nothing,
-     *     including an `actorId` of a user who never acted, return `200` with an empty page. An
-     *     unknown parameter, or one without a value, returns `400`.
-     *
-     *     Roles: `ADMINISTRATOR`, `AUDITOR`.
-     */
-    get: operations['listAuditEntries'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/audit-statistics': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/users/{userId}/mfa-resets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset the second factor of a user
+         * @description For a user who lost their phone (ADR-0021): removes their TOTP secret, revokes
+         *     every refresh token and open sign-in challenge of the user, and records a `RESET_MFA` audit
+         *     entry with the actor, the instant, the user (`target`) and the `reason` the administrator
+         *     gives, in one transaction, as ADR-0021 asks. The user enrols again on their next sign-in.
+         *
+         *     It also sets the count of consecutive wrong codes back to zero, so it is how an account
+         *     whose code step answers `MFA_LOCKED` is unlocked (`createMfaVerification`). An account still
+         *     enrolling, with no secret yet but with wrong codes, is reset and recorded the same way.
+         *
+         *     A reset is a resource with a body, not a `DELETE`, because the audit needs that reason and a
+         *     `DELETE` has no body.
+         *
+         *     A user without a second factor and without wrong codes also gets `204`, and then nothing
+         *     changes and nothing is recorded.
+         *
+         *     Roles: `ADMINISTRATOR`.
+         */
+        post: operations["createUserMfaReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Aggregate the audit trail
-     * @description The figures of the audit dashboard (RF18, #358): how many entries match, how they spread by
-     *     day and by actor, how long the incidents stay in each status, and how many incidents were
-     *     rejected or reopened. It takes the same filters as `listAuditEntries`, without `page`,
-     *     `size` and `sort`, and counts the same entries: `total` equals the `totalElements` of
-     *     `listAuditEntries` for the same filters. The database computes every figure; it is not
-     *     paginated. `byActor` and `timeInStatus` have a fixed maximum; `byDay` is bounded by the
-     *     period the client sends (one item per day and action at most), so a client asks for a
-     *     period. The web asks for the last 30 days by default; when the person filtering sets only
-     *     a last day, it asks for the whole history up to that day, as the audit list shows it.
-     *
-     *     It holds only counts and durations, never free text: no reason, team or comment text.
-     *
-     *     An unknown parameter (`page`, `size` and `sort` included), one without a value, or a
-     *     repeated one other than `action` returns `400`, like `listAuditEntries`. Filters that match
-     *     nothing return `200` with `total` `0` and empty lists.
-     *
-     *     These data are live and are not cached.
-     *
-     *     Roles: `ADMINISTRATOR`, `AUDITOR`.
-     */
-    get: operations['getAuditStatistics'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/categories': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/technicians": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the active technicians
+         * @description One page of the enabled technicians, for the assignment form (#360). It returns only what
+         *     the form needs, without emails.
+         *
+         *     Ordered by name and then by id; there is no `sort`, which returns `400` like any parameter
+         *     the operation does not declare.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+         */
+        get: operations["listTechnicians"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the active categories
-     * @description Active categories, ordered by name, for the category drop-down of the report form and the
-     *     icons of the map and the dashboard (#267). It is a short reference list managed by
-     *     administrators, so it is not paginated.
-     *
-     *     Roles: any authenticated user.
-     */
-    get: operations['listCategories'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/audit-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the audit trail
+         * @description Paginated entries of the audit trail (RF18): who did what, when and on which record. The
+         *     trail is append-only, so this collection has no operation to create, change or delete an
+         *     entry; entries are written by the operations they record (docs/security.md).
+         *
+         *     `actor.name` and `target.label` are read when the listing is requested, not when the entry
+         *     was written: a user renamed later shows their current name.
+         *
+         *     Besides the entries of the operations above, the trail holds one entry for every change of
+         *     an incident, derived when it is read (docs/security.md): `CHANGE_INCIDENT_STATUS` for each
+         *     status change, the creation of the incident included (its `before` is empty and its `after`
+         *     is `REPORTED`), `ASSIGN_INCIDENT` for each assignment, `REQUEST_INCIDENT_INFORMATION` for each
+         *     information request (the status stays `REPORTED`) and `COMMENT_INCIDENT` for each comment.
+         *     These entries never hold free text: the reason of a status change and the team of an
+         *     assignment show only as `reasonGiven` and `teamGiven`, and a comment shows only
+         *     `internal`, never its text. The merge of incidents has no entry yet. Planned: #336.
+         *
+         *     Sortable property: `instant`. Default `instant,desc` (newest first); `id` is always added as
+         *     the last criterion (the public id of the entry, which is unique across every kind of entry)
+         *     so the order is stable between pages. Filters that match nothing,
+         *     including an `actorId` of a user who never acted, return `200` with an empty page. An
+         *     unknown parameter, or one without a value, returns `400`.
+         *
+         *     Roles: `ADMINISTRATOR`, `AUDITOR`.
+         */
+        get: operations["listAuditEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the incidents the user can see
-     * @description Paginated incidents, scoped by role (#37):
-     *
-     *     - `CITIZEN`: only the incidents they reported.
-     *     - `TECHNICIAN`: only the incidents actively assigned to them.
-     *     - `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`: all incidents.
-     *     - `ANALYST`, `AUDITOR`: no access (`403`); analysts read the aggregated report instead
-     *       (`getIncidentReport`, #42).
-     *
-     *     Sortable properties: `reportedAt`, `updatedAt`. Default `reportedAt,desc` (newest first);
-     *     `id` is always added as the last criterion so the order is stable between pages.
-     *
-     *     Filters always apply inside what the caller may see, so they never widen it, and every
-     *     filter used must match. `status` and the text search `q` are open to every
-     *     role that can list. The other filters are for staff: a `CITIZEN` who uses one gets `403`.
-     *     An unknown parameter, or one without a value (`?categoryId=`), returns `400`.
-     */
-    get: operations['listIncidents'];
-    put?: never;
-    /**
-     * Report an incident
-     * @deprecated
-     * @description Creates an incident in `REPORTED` status with its first history entry, in one transaction
-     *     (#37, ADR-0020), and the report that opened it (ADR-0029). The reporter is the user of the
-     *     access token, never a property of the body.
-     *
-     *     Deprecated: `createReport` replaces it. It keeps working for one release, so the installed
-     *     mobile app does not break, and it is removed once the app uses `/reports` (#339).
-     *
-     *     No external source is called while reporting (RF26). The address starts as `null` with
-     *     `addressStatus` `PENDING` and is resolved from the position after the report (#375). The
-     *     `district` and `neighborhood` are looked up in the same transaction, in the copy of the
-     *     official boundaries of Málaga the backend keeps (#59): `districtStatus` is `AVAILABLE` or
-     *     `OUTSIDE_AREA` at once, or `PENDING` while the backend has not loaded the boundaries yet.
-     *
-     *     Retries (#289): a client that may retry the report sends an `Idempotency-Key`. A request
-     *     with a key the same citizen already used, and the same body, creates nothing: it answers
-     *     `201` with that incident as it is now, the same `Location` and no new history entry. Two
-     *     such requests at the same time also create one incident. The same key with a different
-     *     body answers `422` with `IDEMPOTENCY_KEY_REUSED` and leaves the stored incident as it was,
-     *     so a client creates a new key when the citizen changes the report. A request that failed
-     *     (`4xx`, `5xx`) stored nothing, so its retry with the same key, once the cause of the failure
-     *     is gone, creates the incident. Without the header every request creates an incident. The
-     *     key is kept with the report, and shared with `createReport`: a retry finds the report and
-     *     answers with the incident it opened, also after an operator merged it (`MERGED`).
-     *
-     *     Roles: `CITIZEN`.
-     */
-    post: operations['createIncident'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/audit-statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Aggregate the audit trail
+         * @description The figures of the audit dashboard (RF18, #358): how many entries match, how they spread by
+         *     day and by actor, how long the incidents stay in each status, and how many incidents were
+         *     rejected or reopened. It takes the same filters as `listAuditEntries`, without `page`,
+         *     `size` and `sort`, and counts the same entries: `total` equals the `totalElements` of
+         *     `listAuditEntries` for the same filters. The database computes every figure; it is not
+         *     paginated. `byActor` and `timeInStatus` have a fixed maximum; `byDay` is bounded by the
+         *     period the client sends (one item per day and action at most), so a client asks for a
+         *     period. The web asks for the last 30 days by default; when the person filtering sets only
+         *     a last day, it asks for the whole history up to that day, as the audit list shows it.
+         *
+         *     It holds only counts and durations, never free text: no reason, team or comment text.
+         *
+         *     An unknown parameter (`page`, `size` and `sort` included), one without a value, or a
+         *     repeated one other than `action` returns `400`, like `listAuditEntries`. Filters that match
+         *     nothing return `200` with `total` `0` and empty lists.
+         *
+         *     These data are live and are not cached.
+         *
+         *     Roles: `ADMINISTRATOR`, `AUDITOR`.
+         */
+        get: operations["getAuditStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Get an incident
-     * @description The incident, if the user may see it under the rules of `listIncidents`. An incident the
-     *     user may not see returns `404`, the same as one that does not exist, so its existence is
-     *     not revealed (#37).
-     *
-     *     Roles: `CITIZEN` (own incidents), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-     *     `ADMINISTRATOR`. `ANALYST` and `AUDITOR` get `403`.
-     */
-    get: operations['getIncident'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    /**
-     * Classify an incident
-     * @description Sets or corrects the category and the priority; send at least one of them. It is not a
-     *     lifecycle action, so it adds no history entry: each change records a `CLASSIFY_INCIDENT`
-     *     audit entry with the previous and new values, in the same transaction. The server records
-     *     the actor and the source `MANUAL` of the priority.
-     *
-     *     A priority needs its justification in `priorityReason`, or the request returns `422`.
-     *
-     *     `409` with `CONCURRENT_MODIFICATION` if `version` is stale, or with
-     *     `CLASSIFICATION_NOT_ALLOWED` if the incident is `REJECTED`, `CLOSED` or `MERGED`. Nothing
-     *     changes.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
-     */
-    patch: operations['updateIncident'];
-    trace?: never;
-  };
-  '/incidents/{incidentId}/classification-changes': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the active categories
+         * @description Active categories, ordered by name, for the category drop-down of the report form and the
+         *     icons of the map and the dashboard (#267). It is a short reference list managed by
+         *     administrators, so it is not paginated.
+         *
+         *     Roles: any authenticated user.
+         */
+        get: operations["listCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the classification changes of an incident
-     * @description The category and priority changes of one incident, for the timeline of its detail. They are
-     *     not status changes, so they are not in `listIncidentStatusChanges` (ADR-0020). This operation
-     *     reads the `CLASSIFY_INCIDENT` entries of the audit trail: the same records as
-     *     `listAuditEntries`, with no second copy, shown for another purpose. It exposes nothing else
-     *     from the trail.
-     *
-     *     Category names are read when the listing is requested. Each change holds only the values
-     *     that changed.
-     *
-     *     Sortable property: `instant`. Default `instant,asc` (oldest first, as the history); `id` is
-     *     always added as the last criterion so the order is stable between pages. An incident never
-     *     classified returns `200` with an empty page. An unknown parameter, or one without a value,
-     *     returns `400`.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`, `TECHNICIAN` (actively assigned; any other
-     *     technician gets `404`). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
-     */
-    get: operations['listIncidentClassificationChanges'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/validation': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the incidents the user can see
+         * @description Paginated incidents, scoped by role (#37):
+         *
+         *     - `CITIZEN`: only the incidents they reported.
+         *     - `TECHNICIAN`: only the incidents actively assigned to them.
+         *     - `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`: all incidents.
+         *     - `ANALYST`, `AUDITOR`: no access (`403`); analysts read the aggregated report instead
+         *       (`getIncidentReport`, #42).
+         *
+         *     Sortable properties: `reportedAt`, `updatedAt`. Default `reportedAt,desc` (newest first);
+         *     `id` is always added as the last criterion so the order is stable between pages.
+         *
+         *     Filters always apply inside what the caller may see, so they never widen it, and every
+         *     filter used must match. `status` and the text search `q` are open to every
+         *     role that can list. The other filters are for staff: a `CITIZEN` who uses one gets `403`.
+         *     An unknown parameter, or one without a value (`?categoryId=`), returns `400`.
+         */
+        get: operations["listIncidents"];
+        put?: never;
+        /**
+         * Report an incident
+         * @deprecated
+         * @description Creates an incident in `REPORTED` status with its first history entry, in one transaction
+         *     (#37, ADR-0020), and the report that opened it (ADR-0029). The reporter is the user of the
+         *     access token, never a property of the body.
+         *
+         *     Deprecated: `createReport` replaces it. It keeps working for one release, so the installed
+         *     mobile app does not break, and it is removed once the app uses `/reports` (#339).
+         *
+         *     No external source is called while reporting (RF26). The address starts as `null` with
+         *     `addressStatus` `PENDING` and is resolved from the position after the report (#375). The
+         *     `district` and `neighborhood` are looked up in the same transaction, in the copy of the
+         *     official boundaries of Málaga the backend keeps (#59): `districtStatus` is `AVAILABLE` or
+         *     `OUTSIDE_AREA` at once, or `PENDING` while the backend has not loaded the boundaries yet.
+         *
+         *     Retries (#289): a client that may retry the report sends an `Idempotency-Key`. A request
+         *     with a key the same citizen already used, and the same body, creates nothing: it answers
+         *     `201` with that incident as it is now, the same `Location` and no new history entry. Two
+         *     such requests at the same time also create one incident. The same key with a different
+         *     body answers `422` with `IDEMPOTENCY_KEY_REUSED` and leaves the stored incident as it was,
+         *     so a client creates a new key when the citizen changes the report. A request that failed
+         *     (`4xx`, `5xx`) stored nothing, so its retry with the same key, once the cause of the failure
+         *     is gone, creates the incident. Without the header every request creates an incident. The
+         *     key is kept with the report, and shared with `createReport`: a retry finds the report and
+         *     answers with the incident it opened, also after an operator merged it (`MERGED`).
+         *
+         *     Roles: `CITIZEN`.
+         */
+        post: operations["createIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Validate a reported incident
-     * @description `REPORTED` to `VALIDATED`. The category and the priority must already be set with
-     *     `updateIncident`, or the request returns `422`. The citizen sees the status.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
-     */
-    post: operations['createIncidentValidation'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/rejection': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an incident
+         * @description The incident, if the user may see it under the rules of `listIncidents`. An incident the
+         *     user may not see returns `404`, the same as one that does not exist, so its existence is
+         *     not revealed (#37).
+         *
+         *     Roles: `CITIZEN` (own incidents), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
+         *     `ADMINISTRATOR`. `ANALYST` and `AUDITOR` get `403`.
+         */
+        get: operations["getIncident"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Classify an incident
+         * @description Sets or corrects the category and the priority; send at least one of them. It is not a
+         *     lifecycle action, so it adds no history entry: each change records a `CLASSIFY_INCIDENT`
+         *     audit entry with the previous and new values, in the same transaction. The server records
+         *     the actor and the source `MANUAL` of the priority.
+         *
+         *     A priority needs its justification in `priorityReason`, or the request returns `422`.
+         *
+         *     `409` with `CONCURRENT_MODIFICATION` if `version` is stale, or with
+         *     `CLASSIFICATION_NOT_ALLOWED` if the incident is `REJECTED`, `CLOSED` or `MERGED`. Nothing
+         *     changes.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+         */
+        patch: operations["updateIncident"];
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Reject a reported incident
-     * @description `REPORTED` to `REJECTED`, which is final. `reason` is required, and the citizen sees the
-     *     status and the reason, so it must not hold internal data.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
-     */
-    post: operations['createIncidentRejection'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/information-requests': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/classification-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the classification changes of an incident
+         * @description The category and priority changes of one incident, for the timeline of its detail. They are
+         *     not status changes, so they are not in `listIncidentStatusChanges` (ADR-0020). This operation
+         *     reads the `CLASSIFY_INCIDENT` entries of the audit trail: the same records as
+         *     `listAuditEntries`, with no second copy, shown for another purpose. It exposes nothing else
+         *     from the trail.
+         *
+         *     Category names are read when the listing is requested. Each change holds only the values
+         *     that changed.
+         *
+         *     Sortable property: `instant`. Default `instant,asc` (oldest first, as the history); `id` is
+         *     always added as the last criterion so the order is stable between pages. An incident never
+         *     classified returns `200` with an empty page. An unknown parameter, or one without a value,
+         *     returns `400`.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`, `TECHNICIAN` (actively assigned; any other
+         *     technician gets `404`). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
+         */
+        get: operations["listIncidentClassificationChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Ask the citizen for more information
-     * @description The incident stays `REPORTED` and the request is one more entry of its history. `reason` is
-     *     the message to the citizen and is required; the citizen sees it. The citizen's reply is out
-     *     of the MVP.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
-     */
-    post: operations['createIncidentInformationRequest'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/assignments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/validation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate a reported incident
+         * @description `REPORTED` to `VALIDATED`. The category and the priority must already be set with
+         *     `updateIncident`, or the request returns `422`. The citizen sees the status.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+         */
+        post: operations["createIncidentValidation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Assign an incident to a department and, optionally, a technician
-     * @description `VALIDATED`, `REOPENED` or `ASSIGNED` to `ASSIGNED`. A reassignment deactivates the previous
-     *     assignment and keeps it. The assignment, the status and the history change in one
-     *     transaction, and there is never more than one active assignment.
-     *
-     *     Without a technician the incident stays in nobody's queue, and it cannot be accepted until a
-     *     reassignment adds one. An inactive or unknown department, or a user who is not an active
-     *     technician, returns `422`.
-     *
-     *     The citizen sees the status, never the technician.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
-     */
-    post: operations['createIncidentAssignment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/acceptance': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/rejection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a reported incident
+         * @description `REPORTED` to `REJECTED`, which is final. `reason` is required, and the citizen sees the
+         *     status and the reason, so it must not hold internal data.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+         */
+        post: operations["createIncidentRejection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Accept an assigned incident
-     * @description `ASSIGNED` to `IN_PROGRESS`. The citizen sees the status. A technician who is not the one of
-     *     the active assignment gets `404`, also after a reassignment. The technician of the active
-     *     assignment whose account is disabled, while their access token has not expired yet, gets
-     *     `409` with the code `INVALID_TRANSITION` (#274).
-     *
-     *     Roles: `TECHNICIAN` (actively assigned).
-     */
-    post: operations['createIncidentAcceptance'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/resolution': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/information-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the citizen for more information
+         * @description The incident stays `REPORTED` and the request is one more entry of its history. `reason` is
+         *     the message to the citizen and is required; the citizen sees it. The citizen's reply is out
+         *     of the MVP.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+         */
+        post: operations["createIncidentInformationRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Resolve an incident in progress
-     * @description `IN_PROGRESS` to `RESOLVED`. `reason` holds the resolution notes and is required. The citizen
-     *     sees the status, not the notes. A technician who is not the one of the active assignment
-     *     gets `404`. The technician of the active assignment whose account is disabled, while their
-     *     access token has not expired yet, gets `409` with the code `INVALID_TRANSITION` (#274).
-     *
-     *     Roles: `TECHNICIAN` (actively assigned).
-     */
-    post: operations['createIncidentResolution'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/closure': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assign an incident to a department and, optionally, a technician
+         * @description `VALIDATED`, `REOPENED` or `ASSIGNED` to `ASSIGNED`. A reassignment deactivates the previous
+         *     assignment and keeps it. The assignment, the status and the history change in one
+         *     transaction, and there is never more than one active assignment.
+         *
+         *     Without a technician the incident stays in nobody's queue, and it cannot be accepted until a
+         *     reassignment adds one. An inactive or unknown department, or a user who is not an active
+         *     technician, returns `422`.
+         *
+         *     The citizen sees the status, never the technician.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+         */
+        post: operations["createIncidentAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Close a resolved incident
-     * @description `RESOLVED` to `CLOSED`, which is final, and sets `closedAt`. The citizen sees the status.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
-     */
-    post: operations['createIncidentClosure'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/reopening': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an assigned incident
+         * @description `ASSIGNED` to `IN_PROGRESS`. The citizen sees the status. A technician who is not the one of
+         *     the active assignment gets `404`, also after a reassignment. The technician of the active
+         *     assignment whose account is disabled, while their access token has not expired yet, gets
+         *     `409` with the code `INVALID_TRANSITION` (#274).
+         *
+         *     Roles: `TECHNICIAN` (actively assigned).
+         */
+        post: operations["createIncidentAcceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Reopen a resolved incident
-     * @description `RESOLVED` to `REOPENED`, after which it can be assigned again. `reason` is required. The
-     *     citizen sees the status, not the reason.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
-     */
-    post: operations['createIncidentReopening'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/merge': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve an incident in progress
+         * @description `IN_PROGRESS` to `RESOLVED`. `reason` holds the resolution notes and is required. The citizen
+         *     sees the status, not the notes. A technician who is not the one of the active assignment
+         *     gets `404`. The technician of the active assignment whose account is disabled, while their
+         *     access token has not expired yet, gets `409` with the code `INVALID_TRANSITION` (#274).
+         *
+         *     Roles: `TECHNICIAN` (actively assigned).
+         */
+        post: operations["createIncidentResolution"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * Merge an incident into another one
-     * @description `REPORTED` or `VALIDATED` to `MERGED`, which is final (ADR-0029): the incident of the path
-     *     is a duplicate of `targetIncidentId`, which remains. Its reports, with the photos their
-     *     citizens uploaded, move to the target, so they are worked on there; the staff photos and
-     *     comments stay. The target must be `REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` or
-     *     `REOPENED`, and not the incident itself. Everything happens in one transaction.
-     *
-     *     Both histories say it: the merged incident gets the transition `MERGE`, with the reason,
-     *     which the citizen sees as *Joined to another report of the same problem*, never the reason;
-     *     the target gets an entry only staff see (`associated_data.action` `REPORTS_MERGED`), with
-     *     no change of status. The audit trail gets one `MERGE_INCIDENT`.
-     *
-     *     The client sends the `version` of both incidents as it read them: if either changed, it
-     *     returns `409` with `CONCURRENT_MODIFICATION`, and nothing changes. Two merges at the same
-     *     time lock both incidents in the same order, so one waits for the other and then sees its
-     *     result. Errors come in this order: `403` for the role, `404` for an incident the user may
-     *     not see, `409 CONCURRENT_MODIFICATION`, `409 INVALID_TRANSITION` for a status rule, `422`
-     *     for missing or invalid data, with every field at once. There is no `Idempotency-Key`: a
-     *     repeated merge finds the incident `MERGED` and answers `409`.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
-     */
-    post: operations['createIncidentMerge'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/reports': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/closure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a resolved incident
+         * @description `RESOLVED` to `CLOSED`, which is final, and sets `closedAt`. The citizen sees the status.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+         */
+        post: operations["createIncidentClosure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the reports of an incident
-     * @description One page of the reports that belong to the incident, oldest first and then by id (ADR-0029,
-     *     #360): the one that opened it, and those of the incidents merged into it. Each one has what
-     *     its citizen sent and the incident it opened (`originIncidentId`), never who sent it. There
-     *     is no `sort`, which returns `400`.
-     *
-     *     Roles: `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`. An incident
-     *     the user may not see returns `404`.
-     */
-    get: operations['listIncidentReports'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/comments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/reopening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen a resolved incident
+         * @description `RESOLVED` to `REOPENED`, after which it can be assigned again. `reason` is required. The
+         *     citizen sees the status, not the reason.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+         */
+        post: operations["createIncidentReopening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the internal comments of an incident
-     * @description Paginated comments. In the MVP every comment is internal, so citizens never get one, in this
-     *     or any other response.
-     *
-     *     Sortable property: `createdAt`. Default `createdAt,asc` (oldest first, as the history); `id`
-     *     is always added as the last criterion so the order is stable between pages. An unknown
-     *     parameter, or one without a value, returns `400`.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`, `TECHNICIAN` (actively assigned; any other
-     *     technician gets `404`). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
-     */
-    get: operations['listIncidentComments'];
-    put?: never;
-    /**
-     * Add an internal comment to an incident
-     * @description The author is the user of the access token. There is no `Location` header because a comment
-     *     has no read operation of its own: it appears in `listIncidentComments`.
-     *
-     *     Roles: the same as `listIncidentComments`, with the same `404` rule.
-     */
-    post: operations['createIncidentComment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/attachments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge an incident into another one
+         * @description `REPORTED` or `VALIDATED` to `MERGED`, which is final (ADR-0029): the incident of the path
+         *     is a duplicate of `targetIncidentId`, which remains. Its reports, with the photos their
+         *     citizens uploaded, move to the target, so they are worked on there; the staff photos and
+         *     comments stay. The target must be `REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS` or
+         *     `REOPENED`, and not the incident itself. Everything happens in one transaction.
+         *
+         *     Both histories say it: the merged incident gets the transition `MERGE`, with the reason,
+         *     which the citizen sees as *Joined to another report of the same problem*, never the reason;
+         *     the target gets an entry only staff see (`associated_data.action` `REPORTS_MERGED`), with
+         *     no change of status. The audit trail gets one `MERGE_INCIDENT`.
+         *
+         *     The client sends the `version` of both incidents as it read them: if either changed, it
+         *     returns `409` with `CONCURRENT_MODIFICATION`, and nothing changes. Two merges at the same
+         *     time lock both incidents in the same order, so one waits for the other and then sees its
+         *     result. Errors come in this order: `403` for the role, `404` for an incident the user may
+         *     not see, `409 CONCURRENT_MODIFICATION`, `409 INVALID_TRANSITION` for a status rule, `422`
+         *     for missing or invalid data, with every field at once. There is no `Idempotency-Key`: a
+         *     repeated merge finds the incident `MERGED` and answers `409`.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`.
+         */
+        post: operations["createIncidentMerge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the photos of an incident
-     * @description Metadata of the photos, oldest first. The limit of files per incident bounds it, so it is not
-     *     paginated. It never holds a storage key or a public URL: the file is read with
-     *     `getAttachmentContent`, and its small version with `getAttachmentThumbnail`, after
-     *     authorisation.
-     *
-     *     Roles: `CITIZEN` (own incidents, and only the photos they uploaded themselves: a photo added
-     *     by staff is never listed to them), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-     *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` and `AUDITOR` get `403`.
-     */
-    get: operations['listIncidentAttachments'];
-    put?: never;
-    /**
-     * Upload a photo to an incident
-     * @description One JPEG, PNG or WebP photo per request. The type is detected from the content, never from
-     *     the file name or the declared `Content-Type`. The size and the number of files per incident
-     *     come from configuration (`EVIDENCE_MAX_FILE_SIZE`, `EVIDENCE_MAX_FILES_PER_INCIDENT`).
-     *
-     *     A file over the size limit returns `413`. Another type, an image over 25 megapixels
-     *     (its width times its height, read from the header of a JPEG, PNG or WebP, ADR-0027), or too
-     *     many files, returns `422`, before anything is stored. An image the storage refuses itself,
-     *     such as one whose header cannot be read, returns `422` too, and nothing is recorded: the
-     *     same file would be refused again. A body that is not valid `multipart/form-data` returns
-     *     `400`.
-     *
-     *     The same content uploaded again to the same incident, such as a retry, stores nothing new
-     *     and returns `200` with the existing attachment, so a client can retry safely. For a
-     *     `CITIZEN`, the existing attachment may be one uploaded by staff, with the `fileName` staff
-     *     gave it, which they cannot list or download (an accepted limit, see `docs/security.md`).
-     *
-     *     If the storage is down, too slow or limiting the calls, it returns `503` with the code
-     *     `STORAGE_UNAVAILABLE` and `Retry-After`; any other failure of the storage returns `500`. In
-     *     both cases no attachment is recorded and the incident stays as it was. The upload is never
-     *     retried by the backend: the client may send the same photo again.
-     *
-     *     Roles: `CITIZEN` (own incidents, only while `REPORTED`; later it returns `409` with the code
-     *     `ATTACHMENT_NOT_ALLOWED`), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
-     *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` and `AUDITOR` get `403`.
-     */
-    post: operations['createIncidentAttachment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/attachments/{attachmentId}/content': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the reports of an incident
+         * @description One page of the reports that belong to the incident, oldest first and then by id (ADR-0029,
+         *     #360): the one that opened it, and those of the incidents merged into it. Each one has what
+         *     its citizen sent and the incident it opened (`originIncidentId`), never who sent it. There
+         *     is no `sort`, which returns `400`.
+         *
+         *     Roles: `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`. An incident
+         *     the user may not see returns `404`.
+         */
+        get: operations["listIncidentReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Download a photo
-     * @description The file, with the type detected when it was uploaded. An opaque identifier does not replace
-     *     authorisation: the same rules as `listIncidentAttachments` apply to the incident of the
-     *     attachment, with the same `404` rule. A `CITIZEN` asking for a photo of their incident that
-     *     they did not upload gets `404` too, as if it did not exist.
-     *
-     *     The backend reads the file from the storage and sends it itself, with
-     *     `Cache-Control: no-store`: no URL of the storage provider is ever returned (ADR-0027). If
-     *     the storage is down or too slow, it returns `503` `STORAGE_UNAVAILABLE`.
-     *
-     *     Downloads of photos and thumbnails (`getAttachmentThumbnail` counts too) have two daily
-     *     budgets, so the monthly credits of the storage provider last the month: 500 MB for every
-     *     user together and 200 MB for each user, so one account cannot use up the day of everyone.
-     *     The download that crosses one is served; after it, until that day ends, it returns `429`
-     *     `TOO_MANY_ATTEMPTS` with `Retry-After`. Downloads at the same time can end a day a little
-     *     over a budget.
-     *
-     *     Roles: the same as `listIncidentAttachments`.
-     */
-    get: operations['getAttachmentContent'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/attachments/{attachmentId}/thumbnail': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the internal comments of an incident
+         * @description Paginated comments. In the MVP every comment is internal, so citizens never get one, in this
+         *     or any other response.
+         *
+         *     Sortable property: `createdAt`. Default `createdAt,asc` (oldest first, as the history); `id`
+         *     is always added as the last criterion so the order is stable between pages. An unknown
+         *     parameter, or one without a value, returns `400`.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR`, `TECHNICIAN` (actively assigned; any other
+         *     technician gets `404`). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
+         */
+        get: operations["listIncidentComments"];
+        put?: never;
+        /**
+         * Add an internal comment to an incident
+         * @description The author is the user of the access token. There is no `Location` header because a comment
+         *     has no read operation of its own: it appears in `listIncidentComments`.
+         *
+         *     Roles: the same as `listIncidentComments`, with the same `404` rule.
+         */
+        post: operations["createIncidentComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Download the small version of a photo
-     * @description A JPEG of the photo whose longest side is at most 256 px, for the thumbnails of a list
-     *     (#423). The backend generates it when the photo is uploaded. A photo without one answers
-     *     the photo itself, with its own type, so the client always gets an image: a WebP, an image
-     *     over the pixel limit or one that could not be read, and a photo uploaded before the
-     *     thumbnails until the one-off process of the deployment generates it.
-     *
-     *     It reveals nothing the photo does not: the same rules, the same `404` and the same headers
-     *     as `getAttachmentContent`. A `CITIZEN` asking for the thumbnail of a photo of their incident
-     *     that they did not upload gets `404`. It counts against the same daily download budgets, with
-     *     the same `429`.
-     *
-     *     Roles: the same as `listIncidentAttachments`.
-     */
-    get: operations['getAttachmentThumbnail'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/departments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the photos of an incident
+         * @description Metadata of the photos, oldest first. The limit of files per incident bounds it, so it is not
+         *     paginated. It never holds a storage key or a public URL: the file is read with
+         *     `getAttachmentContent`, and its small version with `getAttachmentThumbnail`, after
+         *     authorisation.
+         *
+         *     Roles: `CITIZEN` (own incidents, and only the photos they uploaded themselves: a photo added
+         *     by staff is never listed to them), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
+         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` and `AUDITOR` get `403`.
+         */
+        get: operations["listIncidentAttachments"];
+        put?: never;
+        /**
+         * Upload a photo to an incident
+         * @description One JPEG, PNG or WebP photo per request. The type is detected from the content, never from
+         *     the file name or the declared `Content-Type`. The size and the number of files per incident
+         *     come from configuration (`EVIDENCE_MAX_FILE_SIZE`, `EVIDENCE_MAX_FILES_PER_INCIDENT`).
+         *
+         *     A file over the size limit returns `413`. Another type, an image over 25 megapixels
+         *     (its width times its height, read from the header of a JPEG, PNG or WebP, ADR-0027), or too
+         *     many files, returns `422`, before anything is stored. An image the storage refuses itself,
+         *     such as one whose header cannot be read, returns `422` too, and nothing is recorded: the
+         *     same file would be refused again. A body that is not valid `multipart/form-data` returns
+         *     `400`.
+         *
+         *     The same content uploaded again to the same incident, such as a retry, stores nothing new
+         *     and returns `200` with the existing attachment, so a client can retry safely. For a
+         *     `CITIZEN`, the existing attachment may be one uploaded by staff, with the `fileName` staff
+         *     gave it, which they cannot list or download (an accepted limit, see `docs/security.md`).
+         *
+         *     If the storage is down, too slow or limiting the calls, it returns `503` with the code
+         *     `STORAGE_UNAVAILABLE` and `Retry-After`; any other failure of the storage returns `500`. In
+         *     both cases no attachment is recorded and the incident stays as it was. The upload is never
+         *     retried by the backend: the client may send the same photo again.
+         *
+         *     Roles: `CITIZEN` (own incidents, only while `REPORTED`; later it returns `409` with the code
+         *     `ATTACHMENT_NOT_ALLOWED`), `TECHNICIAN` (actively assigned), `MUNICIPAL_OPERATOR`,
+         *     `ADMINISTRATOR`. An incident the user may not see returns `404`. `ANALYST` and `AUDITOR` get `403`.
+         */
+        post: operations["createIncidentAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the active departments
-     * @description Active departments, ordered by name, for the assignment form and the staff filters. It is a
-     *     short reference list managed by administrators, so it is not paginated.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`.
-     */
-    get: operations['listDepartments'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incident-locations': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/attachments/{attachmentId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a photo
+         * @description The file, with the type detected when it was uploaded. An opaque identifier does not replace
+         *     authorisation: the same rules as `listIncidentAttachments` apply to the incident of the
+         *     attachment, with the same `404` rule. A `CITIZEN` asking for a photo of their incident that
+         *     they did not upload gets `404` too, as if it did not exist.
+         *
+         *     The backend reads the file from the storage and sends it itself, with
+         *     `Cache-Control: no-store`: no URL of the storage provider is ever returned (ADR-0027). If
+         *     the storage is down or too slow, it returns `503` `STORAGE_UNAVAILABLE`.
+         *
+         *     Downloads of photos and thumbnails (`getAttachmentThumbnail` counts too) have two daily
+         *     budgets, so the monthly credits of the storage provider last the month: 500 MB for every
+         *     user together and 200 MB for each user, so one account cannot use up the day of everyone.
+         *     The download that crosses one is served; after it, until that day ends, it returns `429`
+         *     `TOO_MANY_ATTEMPTS` with `Retry-After`. Downloads at the same time can end a day a little
+         *     over a budget.
+         *
+         *     Roles: the same as `listIncidentAttachments`.
+         */
+        get: operations["getAttachmentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the positions of incidents for the map
-     * @description A lightweight list for the map, with the same filters and the same scope as `listIncidents`
-     *     and an optional bounding box (#195), one page at a time (#360). An empty result is `200`. An
-     *     unknown parameter, or one without a value, returns `400`, like `listIncidents`.
-     *
-     *     The pages are ordered by the incident's internal key only, descending: the newest reported
-     *     first, whatever their priority or status; there is no `sort`, which returns `400`. A client
-     *     that stops before the last page keeps the newest incidents. The pages are not a snapshot: an
-     *     incident reported while a client reads them moves the rest one place, so the last position of
-     *     a page comes again first on the next, and an incident whose status or priority changes
-     *     between two pages can leave or join the filters, so one position is skipped or repeated. A
-     *     client that reads several pages drops the repeats by `id`.
-     *
-     *     The bounding box takes all four parameters or none, and its edges are included. It uses named
-     *     limits instead of a list of four numbers, so its order cannot be mistaken. A minimum over its
-     *     maximum, a value out of range or only some of the four returns `400`. A box across the antimeridian is not supported:
-     *     the service covers Málaga.
-     *
-     *     These data are live and are not cached.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` (every incident), `TECHNICIAN` (active
-     *     assignments). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
-     */
-    get: operations['listIncidentLocations'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incident-statistics': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/attachments/{attachmentId}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the small version of a photo
+         * @description A JPEG of the photo whose longest side is at most 256 px, for the thumbnails of a list
+         *     (#423). The backend generates it when the photo is uploaded. A photo without one answers
+         *     the photo itself, with its own type, so the client always gets an image: a WebP, an image
+         *     over the pixel limit or one that could not be read, and a photo uploaded before the
+         *     thumbnails until the one-off process of the deployment generates it.
+         *
+         *     It reveals nothing the photo does not: the same rules, the same `404` and the same headers
+         *     as `getAttachmentContent`. A `CITIZEN` asking for the thumbnail of a photo of their incident
+         *     that they did not upload gets `404`. It counts against the same daily download budgets, with
+         *     the same `429`.
+         *
+         *     Roles: the same as `listIncidentAttachments`.
+         */
+        get: operations["getAttachmentThumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Count the incidents of the map by status, priority, category and department
-     * @description The indicators of the staff dashboard (#177), shown beside the map: how many incidents
-     *     match, and how they split by status, priority, category and department. It takes the same
-     *     filters and the same scope as `listIncidentLocations`, without the bounding box, so it
-     *     counts the incidents that match the filters of the map, also while the text search `q`
-     *     narrows them. It is not paginated: it counts every one in one answer.
-     *     An unknown parameter, or one without a value, returns `400`, like `listIncidents`.
-     *
-     *     Every group of a dimension adds up to `total`: they are read from one snapshot, so an
-     *     incident that changes meanwhile is counted once. A status or priority that the filters
-     *     allow is listed even with `0`, a real zero; one that the filters leave out is not listed,
-     *     because its count is not known. A category or department is only listed when it has
-     *     incidents. An incident without priority, category or active assignment is the group
-     *     `null`, which goes last.
-     *
-     *     These data are live and are not cached.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` (every incident), `TECHNICIAN` (active
-     *     assignments). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
-     */
-    get: operations['getIncidentStatistics'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/districts': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the active departments
+         * @description Active departments, ordered by name, for the assignment form and the staff filters. It is a
+         *     short reference list managed by administrators, so it is not paginated.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`.
+         */
+        get: operations["listDepartments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the districts of Málaga
-     * @description The districts of Málaga whose official boundaries are loaded, ordered by name, for the
-     *     `district` filter of the staff lists, the map and the dashboard. Their names are the values
-     *     of `location.district` and of that filter. It is a short reference list (Málaga has eleven
-     *     districts) that changes only with a new load of the boundaries, so it is not paginated.
-     *     Empty while the backend has not loaded the boundaries yet. The names are the official ones,
-     *     as the open data portal of Málaga writes them (`CENTRO`, `CIUDAD JARDIN`).
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN`, `ANALYST` and `AUDITOR`
-     *     get `403`.
-     */
-    get: operations['listDistricts'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/places': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incident-locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the positions of incidents for the map
+         * @description A lightweight list for the map, with the same filters and the same scope as `listIncidents`
+         *     and an optional bounding box (#195), one page at a time (#360). An empty result is `200`. An
+         *     unknown parameter, or one without a value, returns `400`, like `listIncidents`.
+         *
+         *     The pages are ordered by the incident's internal key only, descending: the newest reported
+         *     first, whatever their priority or status; there is no `sort`, which returns `400`. A client
+         *     that stops before the last page keeps the newest incidents. The pages are not a snapshot: an
+         *     incident reported while a client reads them moves the rest one place, so the last position of
+         *     a page comes again first on the next, and an incident whose status or priority changes
+         *     between two pages can leave or join the filters, so one position is skipped or repeated. A
+         *     client that reads several pages drops the repeats by `id`.
+         *
+         *     The bounding box takes all four parameters or none, and its edges are included. It uses named
+         *     limits instead of a list of four numbers, so its order cannot be mistaken. A minimum over its
+         *     maximum, a value out of range or only some of the four returns `400`. A box across the antimeridian is not supported:
+         *     the service covers Málaga.
+         *
+         *     These data are live and are not cached.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` (every incident), `TECHNICIAN` (active
+         *     assignments). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
+         */
+        get: operations["listIncidentLocations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Search an address or a place in Málaga
-     * @description Address search of the report form of the mobile app (#179): the places of the
-     *     municipality of Málaga that match `q`, the most relevant first, so the citizen can move the
-     *     pin there instead of panning from the city centre. The backend asks OpenStreetMap's
-     *     Nominatim (ADR-0002) through its adapter; the phone never calls Nominatim.
-     *
-     *     - **Search on submit.** The client sends one request when the user submits the search,
-     *       never while typing: Nominatim's usage policy forbids autocomplete.
-     *     - **Málaga only.** The search is bounded to the municipality; a place outside it is never
-     *       returned. No match is `200` with an empty list.
-     *     - **At most five places.** The list is bounded, so it is not paginated.
-     *     - **Rate limits.** The backend sends Nominatim at most one request per second, for every
-     *       user together, and each user to 10 searches a minute, so one user cannot use up what the
-     *       others share. It keeps repeated searches in a cache, as the policy asks. A search waits
-     *       for its turn to call Nominatim at most the time between two calls (one second by
-     *       default). Over the limit of the user, or when the turn is further away, it answers `429`
-     *       with `Retry-After`; a search refused because Nominatim was busy does not count against
-     *       the user.
-     *     - **Provider down or switched off.** If Nominatim does not answer in time, or answers with
-     *       an error, the answer is `503` `GEOCODING_UNAVAILABLE`. It is also `503`, without calling
-     *       Nominatim, when the deployment switches the address enrichment off
-     *       (`ADDRESS_ENRICHMENT_ENABLED=false`, docs/deployment.md), so that nothing is sent to
-     *       OpenStreetMap. The report does not depend on it: the user can still place the pin by hand
-     *       (RF26).
-     *
-     *     Roles: `CITIZEN`. Other roles get `403`.
-     */
-    get: operations['listPlaces'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incident-reports': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incident-statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the incidents of the map by status, priority, category and department
+         * @description The indicators of the staff dashboard (#177), shown beside the map: how many incidents
+         *     match, and how they split by status, priority, category and department. It takes the same
+         *     filters and the same scope as `listIncidentLocations`, without the bounding box, so it
+         *     counts the incidents that match the filters of the map, also while the text search `q`
+         *     narrows them. It is not paginated: it counts every one in one answer.
+         *     An unknown parameter, or one without a value, returns `400`, like `listIncidents`.
+         *
+         *     Every group of a dimension adds up to `total`: they are read from one snapshot, so an
+         *     incident that changes meanwhile is counted once. A status or priority that the filters
+         *     allow is listed even with `0`, a real zero; one that the filters leave out is not listed,
+         *     because its count is not known. A category or department is only listed when it has
+         *     incidents. An incident without priority, category or active assignment is the group
+         *     `null`, which goes last.
+         *
+         *     These data are live and are not cached.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` (every incident), `TECHNICIAN` (active
+         *     assignments). `CITIZEN`, `ANALYST` and `AUDITOR` get `403`.
+         */
+        get: operations["getIncidentStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Get an operational report of incidents
-     * @description Incidents reported in the period, counted with their current status and grouped by
-     *     `groupBy`. `Accept: application/json` returns it for the screen and `Accept: text/csv` as a
-     *     file with the same rows; without `Accept`, or with `*\/*`, it is JSON. Errors stay
-     *     `application/problem+json` in both cases.
-     *
-     *     `from`, `to` and `groupBy` are required, once each: one that is missing, repeated or empty,
-     *     a date-time without its UTC offset or outside the years 1 to 9999, or an unknown parameter
-     *     is a `400`. A role that may not read reports gets `403` before any of these checks.
-     *     `from` must be earlier than `to` and the period may not exceed 366 days, or the request
-     *     returns `422` with the error on the field `to`. A period without incidents returns `200`
-     *     with no rows, and a CSV with only its header.
-     *
-     *     It holds no personal data. In the CSV, a group that is not available says `Not available`,
-     *     a missing percentile is an empty cell, decimals use a dot, lines end in CRLF, the encoding is
-     *     UTF-8 with a BOM, and a text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage
-     *     return is escaped with a leading `'`. Status and priority groups use the values of the API
-     *     (`IN_PROGRESS`), not the labels of a screen. The last column, `source`, holds the
-     *     `attribution` of the row's `source` (empty when it has none), so the credit the licence of
-     *     the districts asks for stays with each row of the file.
-     *
-     *     Roles: `ANALYST`, `ADMINISTRATOR`.
-     */
-    get: operations['getIncidentReport'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/status-changes': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/districts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the districts of Málaga
+         * @description The districts of Málaga whose official boundaries are loaded, ordered by name, for the
+         *     `district` filter of the staff lists, the map and the dashboard. Their names are the values
+         *     of `location.district` and of that filter. It is a short reference list (Málaga has eleven
+         *     districts) that changes only with a new load of the boundaries, so it is not paginated.
+         *     Empty while the backend has not loaded the boundaries yet. The names are the official ones,
+         *     as the open data portal of Málaga writes them (`CENTRO`, `CIUDAD JARDIN`).
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `TECHNICIAN`, `ADMINISTRATOR`. `CITIZEN`, `ANALYST` and `AUDITOR`
+         *     get `403`.
+         */
+        get: operations["listDistricts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Get the status history of an incident
-     * @description One page of the status changes of the incident, oldest first and then by id (#360): the
-     *     history has no upper bound, because information requests, reassignments and reopening can
-     *     repeat. There is no `sort`, which returns `400`.
-     *
-     *     A citizen only gets the entries visible to them, with the reason only where ADR-0020 says
-     *     the citizen sees it, and without the staff-only properties. Staff get every entry.
-     *
-     *     A citizen's pages and `totalElements` only count the entries visible to them, so none of
-     *     their pages is short.
-     *
-     *     Roles: the same as `getIncident`, with the same `404` rule.
-     */
-    get: operations['listIncidentStatusChanges'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/reports': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search an address or a place in Málaga
+         * @description Address search of the report form of the mobile app (#179): the places of the
+         *     municipality of Málaga that match `q`, the most relevant first, so the citizen can move the
+         *     pin there instead of panning from the city centre. The backend asks OpenStreetMap's
+         *     Nominatim (ADR-0002) through its adapter; the phone never calls Nominatim.
+         *
+         *     - **Search on submit.** The client sends one request when the user submits the search,
+         *       never while typing: Nominatim's usage policy forbids autocomplete.
+         *     - **Málaga only.** The search is bounded to the municipality; a place outside it is never
+         *       returned. No match is `200` with an empty list.
+         *     - **At most five places.** The list is bounded, so it is not paginated.
+         *     - **Rate limits.** The backend sends Nominatim at most one request per second, for every
+         *       user together, and each user to 10 searches a minute, so one user cannot use up what the
+         *       others share. It keeps repeated searches in a cache, as the policy asks. A search waits
+         *       for its turn to call Nominatim at most the time between two calls (one second by
+         *       default). Over the limit of the user, or when the turn is further away, it answers `429`
+         *       with `Retry-After`; a search refused because Nominatim was busy does not count against
+         *       the user.
+         *     - **Provider down or switched off.** If Nominatim does not answer in time, or answers with
+         *       an error, the answer is `503` `GEOCODING_UNAVAILABLE`. It is also `503`, without calling
+         *       Nominatim, when the deployment switches the address enrichment off
+         *       (`ADDRESS_ENRICHMENT_ENABLED=false`, docs/deployment.md), so that nothing is sent to
+         *       OpenStreetMap. The report does not depend on it: the user can still place the pin by hand
+         *       (RF26).
+         *
+         *     Roles: `CITIZEN`. Other roles get `403`.
+         */
+        get: operations["listPlaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the citizen's own reports
-     * @description One page of the reports the citizen sent, newest first and then by id (#360). Each one
-     *     shows the status, category and dates of the incident it belongs to now. There is no `sort`,
-     *     which returns `400`.
-     *
-     *     `status` keeps the reports whose incident is now in one of those statuses, so a client
-     *     pages the open and the closed reports apart (#339): a report merged into an open incident
-     *     is open. Without it, every report.
-     *
-     *     Roles: `CITIZEN`.
-     */
-    get: operations['listReports'];
-    put?: never;
-    /**
-     * Send a report
-     * @description Creates the report and the incident it opens, in `REPORTED` status with its first history
-     *     entry, in one transaction (ADR-0029), with the same body and rules as `createIncident`,
-     *     which it replaces. The reporter is the user of the access token.
-     *
-     *     Retries (#289): with an `Idempotency-Key` the citizen already used and the same body, it
-     *     creates nothing and answers `201` with that report as it is now, the same `Location`, also
-     *     after an operator merged its incident (the report then shows the status of the incident it
-     *     belongs to now). The same key with a different body answers `422` with
-     *     `IDEMPOTENCY_KEY_REUSED`. The keys are shared with `createIncident`.
-     *
-     *     Roles: `CITIZEN`.
-     */
-    post: operations['createReport'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/reports/{reportId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incident-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an operational report of incidents
+         * @description Incidents reported in the period, counted with their current status and grouped by
+         *     `groupBy`. `Accept: application/json` returns it for the screen and `Accept: text/csv` as a
+         *     file with the same rows; without `Accept`, or with `*\/*`, it is JSON. Errors stay
+         *     `application/problem+json` in both cases.
+         *
+         *     `from`, `to` and `groupBy` are required, once each: one that is missing, repeated or empty,
+         *     a date-time without its UTC offset or outside the years 1 to 9999, or an unknown parameter
+         *     is a `400`. A role that may not read reports gets `403` before any of these checks.
+         *     `from` must be earlier than `to` and the period may not exceed 366 days, or the request
+         *     returns `422` with the error on the field `to`. A period without incidents returns `200`
+         *     with no rows, and a CSV with only its header.
+         *
+         *     It holds no personal data. In the CSV, a group that is not available says `Not available`,
+         *     a missing percentile is an empty cell, decimals use a dot, lines end in CRLF, the encoding is
+         *     UTF-8 with a BOM, and a text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage
+         *     return is escaped with a leading `'`. Status and priority groups use the values of the API
+         *     (`IN_PROGRESS`), not the labels of a screen. The last column, `source`, holds the
+         *     `attribution` of the row's `source` (empty when it has none), so the credit the licence of
+         *     the districts asks for stays with each row of the file.
+         *
+         *     Roles: `ANALYST`, `ADMINISTRATOR`.
+         */
+        get: operations["getIncidentReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Get one of the citizen's reports
-     * @description What the citizen sent, and the status, category and dates of the incident it belongs to
-     *     now. Another citizen's report, or one that does not exist, returns `404`.
-     *
-     *     Roles: `CITIZEN`.
-     */
-    get: operations['getReport'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/reports/{reportId}/status-changes': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/incidents/{incidentId}/status-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the status history of an incident
+         * @description One page of the status changes of the incident, oldest first and then by id (#360): the
+         *     history has no upper bound, because information requests, reassignments and reopening can
+         *     repeat. There is no `sort`, which returns `400`.
+         *
+         *     A citizen only gets the entries visible to them, with the reason only where ADR-0020 says
+         *     the citizen sees it, and without the staff-only properties. Staff get every entry.
+         *
+         *     A citizen's pages and `totalElements` only count the entries visible to them, so none of
+         *     their pages is short.
+         *
+         *     Roles: the same as `getIncident`, with the same `404` rule.
+         */
+        get: operations["listIncidentStatusChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Get the timeline of one of the citizen's reports
-     * @description One page of the citizen view of the history of every incident the report belonged to,
-     *     each while it belonged to it, oldest first (ADR-0029): the incident it opened until the
-     *     merge, whose entry `MERGED` says it joined another report of the same problem, then the
-     *     entries of the next incident after the merge. The entries of that incident from before the
-     *     merge were written for its own citizen and are left out; the report shows its current
-     *     status. The entries have no staff-only properties. There is no `sort`, which returns `400`.
-     *
-     *     Roles: `CITIZEN`, with the same `404` rule as `getReport`.
-     */
-    get: operations['listReportStatusChanges'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/reports/{reportId}/attachments': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the citizen's own reports
+         * @description One page of the reports the citizen sent, newest first and then by id (#360). Each one
+         *     shows the status, category and dates of the incident it belongs to now. There is no `sort`,
+         *     which returns `400`.
+         *
+         *     `status` keeps the reports whose incident is now in one of those statuses, so a client
+         *     pages the open and the closed reports apart (#339): a report merged into an open incident
+         *     is open. Without it, every report.
+         *
+         *     Roles: `CITIZEN`.
+         */
+        get: operations["listReports"];
+        put?: never;
+        /**
+         * Send a report
+         * @description Creates the report and the incident it opens, in `REPORTED` status with its first history
+         *     entry, in one transaction (ADR-0029), with the same body and rules as `createIncident`,
+         *     which it replaces. The reporter is the user of the access token.
+         *
+         *     Retries (#289): with an `Idempotency-Key` the citizen already used and the same body, it
+         *     creates nothing and answers `201` with that report as it is now, the same `Location`, also
+         *     after an operator merged its incident (the report then shows the status of the incident it
+         *     belongs to now). The same key with a different body answers `422` with
+         *     `IDEMPOTENCY_KEY_REUSED`. The keys are shared with `createIncident`.
+         *
+         *     Roles: `CITIZEN`.
+         */
+        post: operations["createReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * List the photos of one of the citizen's reports
-     * @description Metadata of the photos the citizen uploaded to the report, oldest first; they follow the
-     *     report when its incident is merged. The limit of files per incident bounds it, so it is not
-     *     paginated. The files are read with `getAttachmentContent` and `getAttachmentThumbnail`.
-     *
-     *     Roles: `CITIZEN`, with the same `404` rule as `getReport`.
-     */
-    get: operations['listReportAttachments'];
-    put?: never;
-    /**
-     * Upload a photo to one of the citizen's reports
-     * @description The same rules as `createIncidentAttachment` for a citizen: the incident the report belongs
-     *     to now must be `REPORTED` (otherwise `409` with the code `ATTACHMENT_NOT_ALLOWED`), and the
-     *     photo counts against the limit of that incident. The same content uploaded again returns
-     *     `200` with the existing attachment.
-     *
-     *     Roles: `CITIZEN`, with the same `404` rule as `getReport`.
-     */
-    post: operations['createReportAttachment'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/incidents/{incidentId}/urban-context': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/reports/{reportId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one of the citizen's reports
+         * @description What the citizen sent, and the status, category and dates of the incident it belongs to
+         *     now. Another citizen's report, or one that does not exist, returns `404`.
+         *
+         *     Roles: `CITIZEN`.
+         */
+        get: operations["getReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * Get the urban context of an incident
-     * @description The urban context of the incident when it was reported: today only its weather, from
-     *     Open-Meteo (ADR-0018, ADR-0028). The context is filled after the report, never while it
-     *     is created (RF26), from the weather grid the backend keeps: up to about 45 minutes after
-     *     the report, so `status` says whether it is there yet. Unknown weather is `null`, never a
-     *     default value.
-     *
-     *     It only reads the database: Open-Meteo being slow or down does not change this answer.
-     *     An incident reported before the enrichment existed has no context and answers
-     *     `UNAVAILABLE`, never `404` or `500`.
-     *
-     *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` and `TECHNICIAN` (actively assigned), with
-     *     the same `404` rule as `getIncident`. `CITIZEN`, also for their own incident, `ANALYST` and
-     *     `AUDITOR` get `403`.
-     */
-    get: operations['getIncidentUrbanContext'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/reports/{reportId}/status-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the timeline of one of the citizen's reports
+         * @description One page of the citizen view of the history of every incident the report belonged to,
+         *     each while it belonged to it, oldest first (ADR-0029): the incident it opened until the
+         *     merge, whose entry `MERGED` says it joined another report of the same problem, then the
+         *     entries of the next incident after the merge. The entries of that incident from before the
+         *     merge were written for its own citizen and are left out; the report shows its current
+         *     status. The entries have no staff-only properties. There is no `sort`, which returns `400`.
+         *
+         *     Roles: `CITIZEN`, with the same `404` rule as `getReport`.
+         */
+        get: operations["listReportStatusChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{reportId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the photos of one of the citizen's reports
+         * @description Metadata of the photos the citizen uploaded to the report, oldest first; they follow the
+         *     report when its incident is merged. The limit of files per incident bounds it, so it is not
+         *     paginated. The files are read with `getAttachmentContent` and `getAttachmentThumbnail`.
+         *
+         *     Roles: `CITIZEN`, with the same `404` rule as `getReport`.
+         */
+        get: operations["listReportAttachments"];
+        put?: never;
+        /**
+         * Upload a photo to one of the citizen's reports
+         * @description The same rules as `createIncidentAttachment` for a citizen: the incident the report belongs
+         *     to now must be `REPORTED` (otherwise `409` with the code `ATTACHMENT_NOT_ALLOWED`), and the
+         *     photo counts against the limit of that incident. The same content uploaded again returns
+         *     `200` with the existing attachment.
+         *
+         *     Roles: `CITIZEN`, with the same `404` rule as `getReport`.
+         */
+        post: operations["createReportAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incidents/{incidentId}/urban-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the urban context of an incident
+         * @description The urban context of the incident when it was reported: today only its weather, from
+         *     Open-Meteo (ADR-0018, ADR-0028). The context is filled after the report, never while it
+         *     is created (RF26), from the weather grid the backend keeps: up to about 45 minutes after
+         *     the report, so `status` says whether it is there yet. Unknown weather is `null`, never a
+         *     default value.
+         *
+         *     It only reads the database: Open-Meteo being slow or down does not change this answer.
+         *     An incident reported before the enrichment existed has no context and answers
+         *     `UNAVAILABLE`, never `404` or `500`.
+         *
+         *     Roles: `MUNICIPAL_OPERATOR`, `ADMINISTRATOR` and `TECHNICIAN` (actively assigned), with
+         *     the same `404` rule as `getIncident`. `CITIZEN`, also for their own incident, `ANALYST` and
+         *     `AUDITOR` get `403`.
+         */
+        get: operations["getIncidentUrbanContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    /** @description Error body for every 4xx and 5xx response (RFC 9457 Problem Details). Clients must not parse `detail`, which is for humans; they branch on `status` and, when present, `code`. */
-    Problem: {
-      /**
-       * Format: uri-reference
-       * @description Identifies the kind of problem. `about:blank` when the HTTP status says it all.
-       * @default about:blank
-       * @example about:blank
-       */
-      type: string;
-      /**
-       * @description Short, human-readable summary of the kind of problem.
-       * @example Not Found
-       */
-      title: string;
-      /**
-       * Format: int32
-       * @description HTTP status code, repeated in the body.
-       * @example 404
-       */
-      status: number;
-      /**
-       * @description Stable, machine-readable reason, for the cases where the status alone is not enough for the client (for example `INVALID_CREDENTIALS` and `ACCOUNT_DISABLED`). Once published, a code never changes its meaning. The catalogue is in `docs/api.md`.
-       * @example EMAIL_ALREADY_EXISTS
-       */
-      code?: string;
-      /**
-       * @description Explanation of this occurrence. Never contains stack traces, SQL or personal data.
-       * @example Incident 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e does not exist.
-       */
-      detail?: string;
-      /**
-       * Format: uri-reference
-       * @description Request path where the problem happened.
-       * @example /api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
-       */
-      instance?: string;
-      /**
-       * @description Id of the request, equal to its `X-Request-ID` response header and written in its log lines, so a report from a user can be matched with the server side.
-       * @example 4bf92f3577b34da6a3ce929d0e0e4736
-       */
-      traceId?: string;
-      /** @description Only in `422` responses, one item per invalid field. */
-      errors?: components['schemas']['FieldError'][];
-    };
-    /** @description One invalid field of the request. */
-    FieldError: {
-      /**
-       * @description Path of the invalid property in the request body, or name of the parameter.
-       * @example location.latitude
-       */
-      field: string;
-      /**
-       * @description Why the value is not valid.
-       * @example must be between -90 and 90
-       */
-      message: string;
-    };
-    /** @description Position of a page inside a paginated listing. */
-    PageMetadata: {
-      /**
-       * Format: int32
-       * @description Number of this page, starting at 0.
-       * @example 0
-       */
-      number: number;
-      /**
-       * Format: int32
-       * @description Requested page size. The last page may hold fewer items.
-       * @example 20
-       */
-      size: number;
-      /**
-       * Format: int64
-       * @description Items in the whole listing with the current filters.
-       * @example 1
-       */
-      totalElements: number;
-      /**
-       * Format: int32
-       * @description Pages in the whole listing with the current filters.
-       * @example 1
-       */
-      totalPages: number;
-    };
-    /**
-     * @description Role of a user (ADR-0004). A user has exactly one.
-     * @example CITIZEN
-     * @enum {string}
-     */
-    Role: 'CITIZEN' | 'MUNICIPAL_OPERATOR' | 'TECHNICIAN' | 'ADMINISTRATOR' | 'ANALYST' | 'AUDITOR';
-    /** @description Data to create a citizen account. */
-    CreateRegistrationRequest: {
-      /**
-       * @description Full name, shown to staff working on the user's incidents. It may not be blank.
-       * @example Lucía Martín
-       */
-      name: string;
-      /**
-       * Format: email
-       * @description Email used to sign in. It is stored in lower case and is unique, so two emails that only differ in case are the same account.
-       * @example lucia.martin@example.com
-       */
-      email: string;
-      /**
-       * Format: password
-       * @description At least 8 characters and at most 72 bytes in UTF-8 (a password hash limit; a letter such as "ñ" takes 2 bytes). The server checks the byte length and returns `422` above it. It is stored hashed and never returned.
-       * @example correct-horse-battery
-       */
-      password: string;
-    };
-    /** @description Credentials to sign in. */
-    CreateSessionRequest: {
-      refreshTokenTransport?: components['schemas']['RefreshTokenTransport'];
-      /**
-       * Format: email
-       * @example lucia.martin@example.com
-       */
-      email: string;
-      /**
-       * Format: password
-       * @example correct-horse-battery
-       */
-      password: string;
-    };
-    /**
-     * @description Where the client gets its refresh token (ADR-0033): `BODY`, the default and the mobile app, in `refreshToken` of the answer; `COOKIE`, the web app in a secure context, in the `HttpOnly` cookie `urbanpulse_refresh_token`, and not in the body.
-     * @default BODY
-     * @enum {string}
-     */
-    RefreshTokenTransport: 'BODY' | 'COOKIE';
-    /** @description The refresh token received with the last token pair. */
-    RefreshSessionRequest: {
-      /** @example Yh2k7sQ9vX1mN4pR8tW3zB6cF0gJ5lD2 */
-      refreshToken: string;
-    };
-    /** @description Token pair of a session (ADR-0004). Each client keeps the refresh token in the storage agreed for it (#39) and sends the access token in `Authorization: Bearer`. A client that asked for the cookie of ADR-0033 gets no `refreshToken`: it travels in the cookie. */
-    SessionResponse: {
-      /**
-       * @example Bearer
-       * @constant
-       */
-      tokenType: 'Bearer';
-      /**
-       * @description Signed JWT with the user id and role. Clients do not need to decode it.
-       * @example eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3YzJlIn0.c2lnbmF0dXJl
-       */
-      accessToken: string;
-      /**
-       * Format: date-time
-       * @description When the access token expires (UTC).
-       * @example 2026-11-02T10:15:00Z
-       */
-      accessTokenExpiresAt: string;
-      /**
-       * @description Opaque token for `refreshSession`. It works once. Absent when the client asked for the cookie (`refreshTokenTransport: COOKIE`).
-       * @example Yh2k7sQ9vX1mN4pR8tW3zB6cF0gJ5lD2
-       */
-      refreshToken?: string;
-      /**
-       * Format: date-time
-       * @description When the refresh token expires (UTC). After it, the user signs in again.
-       * @example 2026-11-16T10:00:00Z
-       */
-      refreshTokenExpiresAt: string;
-    };
-    /** @description The first step of a sign-in that needs the second factor (ADR-0021): no tokens yet. */
-    MfaChallengeResponse: {
-      /** @description Opaque, single-use credential of this sign-in, for `createMfaEnrollment` and `createMfaVerification`. The client keeps it in memory only, never in storage. */
-      challengeToken: string;
-      /**
-       * Format: date-time
-       * @description When the challenge expires (UTC), a few minutes after it was created.
-       */
-      challengeExpiresAt: string;
-      /** @description `true` when the account has no confirmed second factor yet: the client calls `createMfaEnrollment` and shows the QR code before asking for a code. */
-      enrollmentRequired: boolean;
-    };
-    /** @description The challenge of the sign-in that is enrolling. */
-    CreateMfaEnrollmentRequest: {
-      challengeToken: string;
-    };
-    /** @description A pending enrolment of the second factor. The secret is shown only now, while the enrolment is pending. */
-    MfaEnrollmentResponse: {
-      /**
-       * Format: uri
-       * @description `otpauth://totp/` URI (RFC 6238: SHA-1, 6 digits, 30-second steps) with the issuer and the email of the account, for the web app to show as a QR code.
-       */
-      otpauthUri: string;
-      /** @description The same secret in Base32, for a user who types it into the authenticator app instead of scanning the QR code. */
-      secret: string;
-    };
-    /** @description Why the second factor of the user is reset, for the audit trail. */
-    CreateUserMfaResetRequest: {
-      /** @description The reason, as the administrator writes it (for example, a lost phone). It is kept in the `RESET_MFA` entry; write no personal data in it. */
-      reason: string;
-    };
-    /** @description A code of the authenticator app for a sign-in challenge. */
-    CreateMfaVerificationRequest: {
-      refreshTokenTransport?: components['schemas']['RefreshTokenTransport'];
-      challengeToken: string;
-      /** @description The six digits the authenticator app shows now. */
-      code: string;
-    };
-    /** @description Public profile of a user. It never includes the password or its hash. */
-    UserResponse: {
-      /**
-       * Format: uuid
-       * @example 7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c
-       */
-      id: string;
-      /** @example Lucía Martín */
-      name: string;
-      /**
-       * Format: email
-       * @example lucia.martin@example.com
-       */
-      email: string;
-      role: components['schemas']['Role'];
-      /**
-       * @description Whether the account can sign in.
-       * @example true
-       */
-      enabled: boolean;
-    };
-    /** @description One page of users. */
-    UserPageResponse: {
-      content: components['schemas']['UserResponse'][];
-      page: components['schemas']['PageMetadata'];
-    };
-    /** @description Data to create a staff account. */
-    CreateUserRequest: {
-      /**
-       * @description Full name. It may not be blank.
-       * @example Pedro Gómez
-       */
-      name: string;
-      /**
-       * Format: email
-       * @description Email used to sign in, stored in lower case and unique.
-       * @example pedro.gomez@example.com
-       */
-      email: string;
-      /**
-       * Format: password
-       * @description Initial password, under the same rules as in `createRegistration`. It stops working when the user changes it at the first sign-in.
-       * @example correct-horse-battery
-       */
-      password: string;
-      /** @description A staff role. `CITIZEN` returns `422`. */
-      role: components['schemas']['Role'];
-    };
-    /** @description The properties to change; the absent ones stay as they are. */
-    UpdateUserRequest: {
-      /**
-       * @description Full name. It may not be blank.
-       * @example Pedro Gómez
-       */
-      name?: string;
-      /** @description A staff role, for a staff account. From or to `CITIZEN` returns `422`. */
-      role?: components['schemas']['Role'];
-      /**
-       * @description `false` disables the account and `true` enables it again.
-       * @example false
-       */
-      enabled?: boolean;
-    };
-    /** @description One page of the enabled technicians. */
-    TechnicianPageResponse: {
-      content: components['schemas']['TechnicianSummary'][];
-      page: components['schemas']['PageMetadata'];
-    };
-    /** @description An enabled technician, as the assignment form shows it. */
-    TechnicianSummary: {
-      /**
-       * Format: uuid
-       * @example 7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c
-       */
-      id: string;
-      /** @example Pedro Gómez */
-      name: string;
-    };
-    /** @description The credentials of the account and its new password. */
-    CreatePasswordChangeRequest: {
-      /**
-       * Format: email
-       * @example pedro.gomez@example.com
-       */
-      email: string;
-      /**
-       * Format: password
-       * @example correct-horse-battery
-       */
-      currentPassword: string;
-      /**
-       * Format: password
-       * @description Under the same rules as in `createRegistration`. It must differ from the current one, or the request returns `422`.
-       * @example another-long-passphrase
-       */
-      newPassword: string;
-    };
-    /**
-     * @description What an audit entry records (docs/security.md, "Audit trail"). A value is never renamed or removed, because old entries keep it; new ones are added with the feature that records them. `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `REQUEST_INCIDENT_INFORMATION` and `COMMENT_INCIDENT` are derived when the trail is read, from the changes of the incidents; nothing records them. `MERGE_INCIDENT` is recorded once per merge, on the merged incident (ADR-0029); the two history entries of a merge are not derived again.
-     * @example CHANGE_ROLE
-     * @enum {string}
-     */
-    AuditAction:
-      | 'CREATE_USER'
-      | 'UPDATE_USER'
-      | 'CHANGE_ROLE'
-      | 'DISABLE_USER'
-      | 'ENABLE_USER'
-      | 'CHANGE_PASSWORD'
-      | 'CLASSIFY_INCIDENT'
-      | 'ENROLL_MFA'
-      | 'RESET_MFA'
-      | 'LOCK_MFA'
-      | 'MERGE_INCIDENT'
-      | 'CHANGE_INCIDENT_STATUS'
-      | 'ASSIGN_INCIDENT'
-      | 'REQUEST_INCIDENT_INFORMATION'
-      | 'COMMENT_INCIDENT';
-    /**
-     * @description The kind of record an audit entry is about.
-     * @example USER
-     * @enum {string}
-     */
-    AuditTargetType: 'USER' | 'INCIDENT';
-    /** @description Who made the change. It has no role on purpose: the trail does not store the role the actor had at that moment, and their current role could be a different one. */
-    AuditActor: {
-      /**
-       * Format: uuid
-       * @example 7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c
-       */
-      id: string;
-      /** @example Lucía Martín */
-      name: string;
-    };
-    /** @description The record the entry is about. */
-    AuditTarget: {
-      type: components['schemas']['AuditTargetType'];
-      /**
-       * Format: uuid
-       * @example 2b8d4f6a-1c3e-4a5b-9d7f-0e2c4a6b8d1f
-       */
-      id: string;
-      /**
-       * @description Current name of the user or title of the incident, to recognise the record without its id. `null` when the record no longer exists.
-       * @example Pedro Gómez
-       */
-      label: string | null;
-    };
-    /** @description A value recorded in an entry; entries only hold scalars. */
-    AuditValue: string | number | boolean | null;
-    /** @description The values the change replaced (`before`) and the ones it set (`after`), by field. A side that does not exist, such as the `before` of a creation, is an empty object. In an entry written by an operation, a field that had no value is `null`; in an entry derived from an incident change, it is left out. Never holds passwords, tokens or emails, and the only names it holds are the two of an assignment. The entries derived from an incident change hold no free text (reason, team, comment text); the free text of `CLASSIFY_INCIDENT` is its `priorityReason`. The derived entries hold: `CHANGE_INCIDENT_STATUS`, `before.status` (absent for the creation) and `after.status` and `after.reasonGiven`; `ASSIGN_INCIDENT`, `before.status` (the previous one) and `after.status` (`ASSIGNED`), `after.departmentId`, `after.technicianId` (absent without a technician), `after.departmentName` and `after.technicianName` (their current names, read with the page, whatever the record's role or state is now; absent when the stored id names no record, so the id is the only trace) and `after.teamGiven`; `REQUEST_INCIDENT_INFORMATION`, empty `before` and `after`; `COMMENT_INCIDENT`, `after.internal`. */
-    AuditDetails: {
-      /**
-       * @example {
-       *       "role": "TECHNICIAN"
-       *     }
-       */
-      before: {
-        [key: string]: components['schemas']['AuditValue'];
-      };
-      /**
-       * @example {
-       *       "role": "MUNICIPAL_OPERATOR"
-       *     }
-       */
-      after: {
-        [key: string]: components['schemas']['AuditValue'];
-      };
-    };
-    /** @description One entry of the audit trail (RF18). */
-    AuditEntryResponse: {
-      /**
-       * Format: uuid
-       * @example 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
-       */
-      id: string;
-      /**
-       * Format: date-time
-       * @description When the change happened (UTC).
-       * @example 2026-11-02T09:58:31Z
-       */
-      instant: string;
-      actor: components['schemas']['AuditActor'];
-      action: components['schemas']['AuditAction'];
-      /** @description `null` when the action is not about a single record. */
-      target: components['schemas']['AuditTarget'] | null;
-      /** @description `null` when the entry has no details. */
-      details: components['schemas']['AuditDetails'] | null;
-    };
-    /** @description One page of audit entries. */
-    AuditEntryPageResponse: {
-      content: components['schemas']['AuditEntryResponse'][];
-      page: components['schemas']['PageMetadata'];
-    };
-    /** @description The aggregates of the audit dashboard for the entries that match the filters (`getAuditStatistics`). Only counts and durations, never free text. */
-    AuditStatisticsResponse: {
-      /**
-       * Format: int64
-       * @description Every entry that matches, with no cap: the `totalElements` of `listAuditEntries` for the same filters.
-       * @example 1250
-       */
-      total: number;
-      /** @description The entries per calendar day in Málaga (`Europe/Madrid`) and action, only the pairs with entries, by `day` and then by `action` in the order of `AuditAction`. A change at 00:30 in Málaga counts on its own day, although in UTC it is still the day before. The counts add up to `total`. At most one item per day of the period and action. */
-      byDay: components['schemas']['AuditDayCount'][];
-      /** @description The 10 actors with the most entries, by `count` from most to fewest, then by `name` and then by `id`. The entries of the other actors are `total` minus the sum of these counts. */
-      byActor: components['schemas']['AuditActorCount'][];
-      /** @description How long the incidents stay in each status. A stay is the time from one status change of an incident to its next one, read over the whole history of the incident, whatever the filters. A stay counts when the change that ends it matches the filters (a `CHANGE_INCIDENT_STATUS` or `ASSIGN_INCIDENT` entry), so the figures match the entries of the list. The current status of an incident is an open stay and does not count. A request for information keeps the status `REPORTED` and a reassignment keeps the status `ASSIGNED`, so neither ends nor starts a stay: an incident assigned on day 1, reassigned on day 3 and accepted on day 10 has one `ASSIGNED` stay of 9 days. Only the statuses with stays, in the order of `IncidentStatus`. */
-      timeInStatus: components['schemas']['AuditStatusTime'][];
-      /**
-       * Format: int64
-       * @description The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REJECTED`.
-       * @example 12
-       */
-      rejectedIncidents: number;
-      /**
-       * Format: int64
-       * @description The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REOPENED`.
-       * @example 3
-       */
-      reopenedIncidents: number;
-    };
-    /** @description The entries of one action on one calendar day in Málaga. */
-    AuditDayCount: {
-      /**
-       * Format: date
-       * @description Calendar day in `Europe/Madrid`.
-       * @example 2026-11-02
-       */
-      day: string;
-      action: components['schemas']['AuditAction'];
-      /**
-       * Format: int64
-       * @example 37
-       */
-      count: number;
-    };
-    /** @description The entries made by one actor. */
-    AuditActorCount: {
-      actor: components['schemas']['AuditActor'];
-      /**
-       * Format: int64
-       * @example 214
-       */
-      count: number;
-    };
-    /** @description The closed stays in one status. Each duration is the one of a real stay, in whole seconds (rounded down): the shortest stay with at least half (`medianSeconds`) or 90 % (`p90Seconds`) of the stays at or below it. */
-    AuditStatusTime: {
-      status: components['schemas']['IncidentStatus'];
-      /**
-       * Format: int64
-       * @description The closed stays counted.
-       * @example 96
-       */
-      stays: number;
-      /**
-       * Format: int64
-       * @example 86400
-       */
-      medianSeconds: number;
-      /**
-       * Format: int64
-       * @example 432000
-       */
-      p90Seconds: number;
-    };
-    /**
-     * @description Lifecycle status (ADR-0020). `IN_PROGRESS` is the "IN PROGRESS" status of the case study. `MERGED` is final: an operator merged the incident into another one, which keeps its reports (ADR-0029).
-     * @example REPORTED
-     * @enum {string}
-     */
-    IncidentStatus:
-      | 'REPORTED'
-      | 'VALIDATED'
-      | 'REJECTED'
-      | 'ASSIGNED'
-      | 'IN_PROGRESS'
-      | 'RESOLVED'
-      | 'REOPENED'
-      | 'CLOSED'
-      | 'MERGED';
-    /**
-     * @description Priority set by an operator.
-     * @example HIGH
-     * @enum {string}
-     */
-    Priority: 'LOW' | 'MEDIUM' | 'HIGH';
-    /** @description Category an incident can be classified in. */
-    CategoryResponse: {
-      /**
-       * Format: uuid
-       * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
-       */
-      id: string;
-      /** @example Street lighting */
-      name: string;
-      /**
-       * @description Help text for the citizen. `null` when the category has none.
-       * @example Broken or flickering street lights.
-       */
-      description: string | null;
-      /** @description The icon of the category on the map and in the dashboard. `null` when the category has none: the clients draw their generic icon, the same as for an incident without category. */
-      icon: components['schemas']['CategoryIcon'] | null;
-    };
-    /**
-     * @description Which icon represents a category (#267). The clients map each value to a drawing of their own icon set, so the API names the meaning and never ships an image or the icon name of a library. A new value is added with the category that needs it.
-     * @example STREET_LIGHTING
-     * @enum {string}
-     */
-    CategoryIcon:
-      'STREET_LIGHTING' | 'PAVEMENT' | 'WASTE' | 'URBAN_FURNITURE' | 'PARKS' | 'SIGNAGE';
-    /** @description Category of an incident, embedded so a listing needs no extra request. */
-    CategorySummary: {
-      /**
-       * Format: uuid
-       * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
-       */
-      id: string;
-      /** @example Street lighting */
-      name: string;
-    };
-    /** @description A citizen's report. The category is optional: an operator classifies the incident if the citizen does not. */
-    CreateIncidentRequest: {
-      /**
-       * @description Short summary. It may not be blank.
-       * @example Street light off
-       */
-      title: string;
-      /**
-       * @description What happens and where. It may not be blank.
-       * @example The street light in front of number 12 has been off for three days.
-       */
-      description: string;
-      /**
-       * Format: uuid
-       * @description An active category from `listCategories`. Absent if the citizen does not choose one; an unknown or inactive category returns `422`.
-       * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
-       */
-      categoryId?: string;
-      location: components['schemas']['ReportedLocation'];
-    };
-    /** @description Position of the incident: the device's GPS fix, or a position the citizen chose on a map. */
-    ReportedLocation: {
-      /**
-       * Format: double
-       * @description WGS 84 latitude in decimal degrees.
-       * @example 36.7213
-       */
-      latitude: number;
-      /**
-       * Format: double
-       * @description WGS 84 longitude in decimal degrees.
-       * @example -4.4214
-       */
-      longitude: number;
-      /**
-       * Format: double
-       * @description Accuracy radius in metres reported by the device. Absent when the device does not report it, or when the position was not measured by the device, such as a point the citizen chose on a map. A finite number: a value too large for a double, such as `1e400`, returns `422`.
-       * @example 12.5
-       */
-      accuracy?: number;
-    };
-    /** @description Position of the incident and what is known about the place. `null` in `accuracy`, `address`, `neighborhood` or `district` means "not available": unknown or not looked up yet, never "none". `addressStatus` says why there is no `address`, and `districtStatus` why there is no `district`. */
-    IncidentLocation: {
-      /**
-       * Format: double
-       * @description WGS 84 latitude in decimal degrees.
-       * @example 36.7213
-       */
-      latitude: number;
-      /**
-       * Format: double
-       * @description WGS 84 longitude in decimal degrees.
-       * @example -4.4214
-       */
-      longitude: number;
-      /**
-       * Format: double
-       * @description Accuracy radius in metres. `null` when the device did not report it.
-       * @example 12.5
-       */
-      accuracy: number | null;
-      /**
-       * @description Normalized address of Málaga, resolved from the position after the report: the street, the house number and the postcode when the source has them. Set only while `addressStatus` is `AVAILABLE`; `null` otherwise.
-       * @example Calle Larios, 5, 29005 Málaga
-       */
-      address: string | null;
-      addressStatus: components['schemas']['AddressStatus'];
-      /** @description Where the address comes from, with the attribution its licence asks for: a client that shows the address shows the attribution next to it. `null` while there is no address. */
-      addressSource: components['schemas']['ContextSource'] | null;
-      /**
-       * @description Official name of the neighbourhood of Málaga whose boundary covers the position. Set only while `districtStatus` is `AVAILABLE`, and `null` then too when no neighbourhood covers it.
-       * @example CENTRO HISTORICO
-       */
-      neighborhood: string | null;
-      /**
-       * @description Official name of the district of Málaga whose boundary covers the position, as `listDistricts` returns it. Set only while `districtStatus` is `AVAILABLE`; `null` otherwise.
-       * @example CENTRO
-       */
-      district: string | null;
-      districtStatus: components['schemas']['DistrictStatus'];
-      /** @description Where the district and the neighbourhood come from, with the attribution its licence asks for: a client that shows either shows the attribution next to it. `null` while there is no district. */
-      districtSource: components['schemas']['ContextSource'] | null;
-    };
-    /** @description One incident in a listing. `priority`, `address` and `addressStatus` are staff-only: they are absent in the responses to a citizen. `thumbnailAttachmentId` is citizen-only: it is absent in the responses to staff. */
-    IncidentSummaryResponse: {
-      /**
-       * Format: uuid
-       * @example 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
-       */
-      id: string;
-      /** @example Street light off */
-      title: string;
-      status: components['schemas']['IncidentStatus'];
-      /** @description Staff only. `null` while the incident has no priority. */
-      priority?: components['schemas']['Priority'] | null;
-      /** @description `null` while the incident has no category. */
-      category: components['schemas']['CategorySummary'] | null;
-      /**
-       * @description Staff only. The normalized address, as in `IncidentLocation`; `null` while `addressStatus` is not `AVAILABLE`.
-       * @example Calle Larios, 5, 29005 Málaga
-       */
-      address?: string | null;
-      /** @description Staff only. Why there is no `address`, as in `IncidentLocation`. */
-      addressStatus?: components['schemas']['AddressStatus'];
-      /**
-       * Format: date-time
-       * @example 2026-11-02T09:58:31Z
-       */
-      reportedAt: string;
-      /**
-       * Format: date-time
-       * @description Last change of the incident, including status changes.
-       * @example 2026-11-02T09:58:31Z
-       */
-      updatedAt: string;
-      /**
-       * Format: uuid
-       * @description Citizen only. The first photo the citizen uploaded to the incident, oldest first, to download with `getAttachmentThumbnail` (or `getAttachmentContent` for the whole photo); `null` when they uploaded none. It is never a photo added by staff.
-       * @example 7c0e5d3a-2b9f-4e61-8a14-3d5f6e7a8b9c
-       */
-      thumbnailAttachmentId?: string | null;
-    };
-    /** @description One page of incidents. */
-    IncidentPageResponse: {
-      content: components['schemas']['IncidentSummaryResponse'][];
-      page: components['schemas']['PageMetadata'];
-    };
-    /** @description Full incident. `priority`, `priorityReason`, `assignment` and `version` are staff-only: they are absent in the responses to a citizen. */
-    IncidentResponse: {
-      /**
-       * Format: uuid
-       * @example 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
-       */
-      id: string;
-      /** @example Street light off */
-      title: string;
-      /** @example The street light in front of number 12 has been off for three days. */
-      description: string;
-      status: components['schemas']['IncidentStatus'];
-      /** @description Staff only. `null` while the incident has no priority. */
-      priority?: components['schemas']['Priority'] | null;
-      /** @description Staff only. Justification of the current priority. `null` while the incident has no priority. */
-      priorityReason?: string | null;
-      /** @description Staff only. The active assignment. `null` while the incident has none. Previous assignments are not listed here. */
-      assignment?: components['schemas']['AssignmentResponse'] | null;
-      /** @description `null` while the incident has no category. */
-      category: components['schemas']['CategorySummary'] | null;
-      location: components['schemas']['IncidentLocation'];
-      /**
-       * Format: date-time
-       * @example 2026-11-02T09:58:31Z
-       */
-      reportedAt: string;
-      /**
-       * Format: date-time
-       * @example 2026-11-02T09:58:31Z
-       */
-      updatedAt: string;
-      /**
-       * Format: date-time
-       * @description When the incident was closed. `null` while it is not closed.
-       * @example null
-       */
-      closedAt: string | null;
-      /**
-       * @description Staff only. Changes every time the incident changes. Lifecycle actions send back the version the client read; if the incident changed since then, they answer `409` with the code `CONCURRENT_MODIFICATION` (ADR-0020).
-       * @example 3
-       */
-      version?: number;
-      /**
-       * Format: uuid
-       * @description The incident this one was merged into, which keeps its reports (ADR-0029). `null` unless the status is `MERGED`, and always `null` for a citizen, who never sees the other incident, as in the reports.
-       * @example null
-       */
-      mergedIntoId: string | null;
-    };
-    /** @description Who made a status change. */
-    StatusChangeActor: {
-      /**
-       * Format: uuid
-       * @example 7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c
-       */
-      id: string;
-      /** @example Lucía Martín */
-      name: string;
-      role: components['schemas']['Role'];
-    };
-    /** @description One entry of the status history (ADR-0020). `actor` and `visibleToCitizen` are staff-only: they are absent in the responses to a citizen. */
-    StatusChangeResponse: {
-      /**
-       * Format: uuid
-       * @example 5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9
-       */
-      id: string;
-      /**
-       * Format: date-time
-       * @description When the change happened (UTC).
-       * @example 2026-11-02T09:58:31Z
-       */
-      instant: string;
-      /** @description `null` in the first entry, when the incident was reported. */
-      previousStatus: components['schemas']['IncidentStatus'] | null;
-      newStatus: components['schemas']['IncidentStatus'];
-      /**
-       * @description Reason or message of the change, such as the reason of a rejection or the message of an information request. `null` when there is none, or when the caller is a citizen and ADR-0020 does not show it to citizens.
-       * @example null
-       */
-      reason: string | null;
-      actor?: components['schemas']['StatusChangeActor'];
-      /**
-       * @description Staff only. Whether the citizen sees this entry.
-       * @example true
-       */
-      visibleToCitizen?: boolean;
-    };
-    /** @description The classification to change, with at least one of `categoryId` and `priority`. The absent ones stay as they are. */
-    UpdateIncidentRequest: {
-      version: components['schemas']['IncidentVersion'];
-      /**
-       * Format: uuid
-       * @description An active category. An unknown or inactive one returns `422`.
-       * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
-       */
-      categoryId?: string;
-      priority?: components['schemas']['Priority'];
-      /**
-       * @description Why this priority. Required with `priority`, and not accepted without it.
-       * @example The street is dark near a school.
-       */
-      priorityReason?: string;
-    };
-    /** @description Classification values of an incident at one moment. A property is present only if that value changed; `null` means it had no value. */
-    ClassificationValues: {
-      category?: components['schemas']['CategorySummary'] | null;
-      priority?: components['schemas']['Priority'] | null;
-      /**
-       * @description Justification of the priority.
-       * @example The street is dark near a school.
-       */
-      priorityReason?: string | null;
-    };
-    /** @description One change of the category or the priority of an incident. Only staff get it. */
-    ClassificationChangeResponse: {
-      /**
-       * Format: uuid
-       * @description Identifier of the audit entry.
-       * @example 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
-       */
-      id: string;
-      /**
-       * Format: date-time
-       * @description When the change happened (UTC).
-       * @example 2026-11-02T10:30:00Z
-       */
-      instant: string;
-      actor: components['schemas']['AuditActor'];
-      before: components['schemas']['ClassificationValues'];
-      after: components['schemas']['ClassificationValues'];
-    };
-    /** @description One page of the status history of an incident. */
-    StatusChangePageResponse: {
-      content: components['schemas']['StatusChangeResponse'][];
-      page: components['schemas']['PageMetadata'];
-    };
-    /** @description One page of classification changes. */
-    ClassificationChangePageResponse: {
-      content: components['schemas']['ClassificationChangeResponse'][];
-      page: components['schemas']['PageMetadata'];
-    };
-    /**
-     * @description The `version` of the incident the client read. If the incident changed since then, the request returns `409` with the code `CONCURRENT_MODIFICATION` and changes nothing.
-     * @example 3
-     */
-    IncidentVersion: number;
-    /** @description A lifecycle action that needs no data besides the version. */
-    IncidentActionRequest: {
-      version: components['schemas']['IncidentVersion'];
-      /**
-       * @description Optional note that only staff see (ADR-0020).
-       * @example Checked on site.
-       */
-      reason?: string;
-    };
-    /** @description A lifecycle action that needs a text. Its operation says what `reason` means and who sees it. */
-    IncidentReasonRequest: {
-      version: components['schemas']['IncidentVersion'];
-      /**
-       * @description The reason, the message to the citizen or the resolution notes. Blank returns `422`.
-       * @example Duplicate of the report at number 12.
-       */
-      reason: string;
-    };
-    /** @description The incident the one of the path joins, the versions of both as the client read them, and the reason, which only staff see (ADR-0029). A missing field returns `422`. */
-    MergeIncidentRequest: {
-      version: components['schemas']['IncidentVersion'];
-      /**
-       * Format: uuid
-       * @description The incident that remains. Not the incident of the path.
-       * @example 8a1b2c3d-4e5f-4a6b-9c7d-0e1f2a3b4c5d
-       */
-      targetIncidentId: string;
-      targetVersion: components['schemas']['IncidentVersion'];
-      /**
-       * @description Why they are the same problem. Blank returns `422`.
-       * @example The same broken street light
-       * @example reported twice.
-       */
-      reason: string;
-    };
-    /** @description The position as the citizen sent it, in WGS 84 decimal degrees. */
-    ReportPosition: {
-      /** @example 36.7213 */
-      latitude: number;
-      /** @example -4.4214 */
-      longitude: number;
-      /**
-       * @description In metres. `null` when the device did not report one.
-       * @example 12.5
-       */
-      accuracy: number | null;
-    };
-    /** @description The incident a report belongs to now, as its citizen sees it: never its title, description or place, which may come from another citizen's report. */
-    ReportIncident: {
-      status: components['schemas']['IncidentStatus'];
-      /** @description `null` while the incident has no category. */
-      category: components['schemas']['CategorySummary'] | null;
-      /**
-       * Format: date-time
-       * @example 2026-11-02T09:58:31Z
-       */
-      reportedAt: string;
-      /**
-       * Format: date-time
-       * @example 2026-11-03T08:00:00Z
-       */
-      updatedAt: string;
-      /**
-       * Format: date-time
-       * @description When the incident was closed. `null` while it is not closed.
-       * @example null
-       */
-      closedAt: string | null;
-    };
-    /** @description What is known about the place of the position the citizen sent, with the same properties and rules as `IncidentLocation` but without the position, which is the report's `location`. It comes from the incident the report opened, so a merge never changes it: it is never the place of another citizen's position. `null` means "not available": unknown or not looked up yet. `addressStatus` says why there is no `address`, and `districtStatus` why there is no `district`; while either is `PENDING`, a client may read the report again to get it. */
-    ReportPlace: {
-      /**
-       * @description Normalized address of Málaga, resolved from the position after the report: the street, the house number and the postcode when the source has them. Set only while `addressStatus` is `AVAILABLE`; `null` otherwise.
-       * @example Calle Larios, 5, 29005 Málaga
-       */
-      address: string | null;
-      addressStatus: components['schemas']['AddressStatus'];
-      /** @description Where the address comes from, with the attribution its licence asks for: a client that shows the address shows the attribution next to it. `null` while there is no address. */
-      addressSource: components['schemas']['ContextSource'] | null;
-      /**
-       * @description Official name of the neighbourhood of Málaga whose boundary covers the position. Set only while `districtStatus` is `AVAILABLE`, and `null` then too when no neighbourhood covers it.
-       * @example CENTRO HISTORICO
-       */
-      neighborhood: string | null;
-      /**
-       * @description Official name of the district of Málaga whose boundary covers the position, as `listDistricts` returns it. Set only while `districtStatus` is `AVAILABLE`; `null` otherwise.
-       * @example CENTRO
-       */
-      district: string | null;
-      districtStatus: components['schemas']['DistrictStatus'];
-      /** @description Where the district and the neighbourhood come from, with the attribution its licence asks for: a client that shows either shows the attribution next to it. `null` while there is no district. */
-      districtSource: components['schemas']['ContextSource'] | null;
-    };
-    /** @description A citizen's own report (ADR-0029): what they sent, the place of its position, and the incident it belongs to now. */
-    ReportResponse: {
-      /**
-       * Format: uuid
-       * @example 0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b
-       */
-      id: string;
-      /** @example Street light off */
-      title: string;
-      /** @example The street light in front of number 12 has been off for three days. */
-      description: string;
-      /** @description The category the citizen chose. `null` when they chose none. */
-      category: components['schemas']['CategorySummary'] | null;
-      location: components['schemas']['ReportPosition'];
-      place: components['schemas']['ReportPlace'];
-      /**
-       * Format: date-time
-       * @example 2026-11-02T09:58:31Z
-       */
-      reportedAt: string;
-      /**
-       * Format: uuid
-       * @description The first photo of the report, oldest first, for the thumbnail of a listing: its small version comes from `getAttachmentThumbnail`. `null` when the report has no photo.
-       * @example 0193a3c4-6e7f-7a80-9b1c-2d3e4f5a6b7c
-       */
-      thumbnailAttachmentId: string | null;
-      incident: components['schemas']['ReportIncident'];
-    };
-    /** @description One page of the citizen's reports. */
-    ReportPageResponse: {
-      content: components['schemas']['ReportResponse'][];
-      page: components['schemas']['PageMetadata'];
-    };
-    /** @description One report of an incident, for staff (ADR-0029): what its citizen sent, never who they are. */
-    IncidentReportEntryResponse: {
-      /**
-       * Format: uuid
-       * @example 0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b
-       */
-      id: string;
-      /** @example Street light off */
-      title: string;
-      /** @example The street light in front of number 12 has been off for three days. */
-      description: string;
-      /** @description The category the citizen chose. `null` when they chose none. */
-      category: components['schemas']['CategorySummary'] | null;
-      location: components['schemas']['ReportPosition'];
-      /**
-       * Format: date-time
-       * @example 2026-11-02T09:58:31Z
-       */
-      reportedAt: string;
-      /**
-       * Format: uuid
-       * @description The incident the report opened. Another incident than the one of the path when that incident was merged into it.
-       * @example 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
-       */
-      originIncidentId: string;
-    };
-    /** @description One page of the reports of an incident. */
-    IncidentReportEntryPageResponse: {
-      content: components['schemas']['IncidentReportEntryResponse'][];
-      page: components['schemas']['PageMetadata'];
-    };
-    /** @description Department that incidents can be assigned to. */
-    DepartmentResponse: {
-      /**
-       * Format: uuid
-       * @example d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a
-       */
-      id: string;
-      /** @example Street lighting service */
-      name: string;
-    };
-    /** @description Who becomes responsible for the incident. */
-    CreateAssignmentRequest: {
-      version: components['schemas']['IncidentVersion'];
-      /**
-       * Format: uuid
-       * @description An active department from `listDepartments`.
-       * @example d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a
-       */
-      departmentId: string;
-      /**
-       * Format: uuid
-       * @description An active technician from `listTechnicians`. Absent to assign the department only.
-       * @example 7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c
-       */
-      technicianId?: string;
-      /**
-       * @description Team inside the department. Absent if there is none.
-       * @example Night shift
-       */
-      team?: string;
-    };
-    /** @description An assignment of an incident. Only staff get it. */
-    AssignmentResponse: {
-      /**
-       * Format: uuid
-       * @example e5f6a7b8-c9d0-4e1f-a2b3-c4d5e6f7a8b9
-       */
-      id: string;
-      department: components['schemas']['DepartmentResponse'];
-      /** @description `null` when it is assigned to the department only. */
-      technician: components['schemas']['TechnicianSummary'] | null;
-      /**
-       * @description `null` when there is no team.
-       * @example Night shift
-       */
-      team: string | null;
-      /**
-       * Format: date-time
-       * @example 2026-11-02T11:20:00Z
-       */
-      assignedAt: string;
-    };
-    /** @description An internal comment. */
-    CreateCommentRequest: {
-      /**
-       * @description The comment. Blank or too long returns `422`.
-       * @example The access is through the back street.
-       */
-      text: string;
-    };
-    /** @description An internal comment on an incident. */
-    CommentResponse: {
-      /**
-       * Format: uuid
-       * @example f6a7b8c9-d0e1-4f2a-b3c4-d5e6f7a8b9c0
-       */
-      id: string;
-      author: components['schemas']['StatusChangeActor'];
-      /** @example The access is through the back street. */
-      text: string;
-      /**
-       * Format: date-time
-       * @example 2026-11-02T12:05:00Z
-       */
-      createdAt: string;
-    };
-    /** @description One page of comments. */
-    CommentPageResponse: {
-      content: components['schemas']['CommentResponse'][];
-      page: components['schemas']['PageMetadata'];
-    };
-    /** @description The photo to upload. */
-    CreateAttachmentRequest: {
-      /**
-       * Format: binary
-       * @description A JPEG, PNG or WebP image.
-       */
-      file: string;
-    };
-    /** @description Metadata of a stored photo. It never holds the storage key or a public URL (ADR-0013). */
-    AttachmentResponse: {
-      /**
-       * Format: uuid
-       * @example c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f
-       */
-      id: string;
-      /**
-       * @description Name of the file on the device, only to show it. It is never used as a path.
-       * @example street-light.jpg
-       */
-      fileName: string;
-      /**
-       * @description The type detected from the content.
-       * @example image/jpeg
-       * @enum {string}
-       */
-      contentType: 'image/jpeg' | 'image/png' | 'image/webp';
-      /**
-       * Format: int64
-       * @description Size of the file in bytes.
-       * @example 2483115
-       */
-      size: number;
-      /**
-       * Format: date-time
-       * @example 2026-11-02T10:00:12Z
-       */
-      uploadedAt: string;
-    };
-    /** @description An incident on the map. The side panel reads the rest with `getIncident`. */
-    IncidentPosition: {
-      /**
-       * Format: uuid
-       * @example 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
-       */
-      id: string;
-      status: components['schemas']['IncidentStatus'];
-      /**
-       * Format: uuid
-       * @description The category of the incident, whose `icon` from `listCategories` the marker shows. `null` while the incident has no category.
-       * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
-       */
-      categoryId: string | null;
-      /** @description `null` while the incident has no priority. */
-      priority: components['schemas']['Priority'] | null;
-      /**
-       * Format: double
-       * @description WGS 84 latitude in decimal degrees.
-       * @example 36.7213
-       */
-      latitude: number;
-      /**
-       * Format: double
-       * @description WGS 84 longitude in decimal degrees.
-       * @example -4.4214
-       */
-      longitude: number;
-    };
-    /** @description One page of the positions for the map. */
-    IncidentPositionPageResponse: {
-      content: components['schemas']['IncidentPosition'][];
-      page: components['schemas']['PageMetadata'];
-    };
-    /** @description The counts of the staff dashboard. Each list adds up to `total`. It is not paginated: the groups are few by nature. */
-    IncidentStatisticsResponse: {
-      /**
-       * Format: int64
-       * @description Every incident that matches, with no cap.
-       * @example 42
-       */
-      total: number;
-      /** @description Each status the filters allow, every one without a status filter, in the order of `IncidentStatus`; `0` when none has it. */
-      byStatus: components['schemas']['StatusCount'][];
-      /** @description `HIGH`, `MEDIUM`, `LOW` and then `null` (no priority), only the ones the filters allow; `0` when none has it. With a priority filter, `null` is not listed. */
-      byPriority: components['schemas']['PriorityCount'][];
-      /** @description Each category with incidents, the largest first and then by name; `null` (not classified) last. */
-      byCategory: components['schemas']['CategoryCount'][];
-      /** @description Each department of an active assignment, the largest first and then by name; `null` (no active assignment) last. */
-      byDepartment: components['schemas']['DepartmentCount'][];
-    };
-    StatusCount: {
-      status: components['schemas']['IncidentStatus'];
-      /**
-       * Format: int64
-       * @example 12
-       */
-      count: number;
-    };
-    PriorityCount: {
-      /** @description `null` for the incidents without priority. */
-      priority: components['schemas']['Priority'] | null;
-      /**
-       * Format: int64
-       * @example 7
-       */
-      count: number;
-    };
-    CategoryCount: {
-      /**
-       * Format: uuid
-       * @description `null` for the incidents without category.
-       * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
-       */
-      categoryId: string | null;
-      /**
-       * @description `null` together with `categoryId`.
-       * @example Street lighting
-       */
-      name: string | null;
-      /**
-       * Format: int64
-       * @example 9
-       */
-      count: number;
-    };
-    DepartmentCount: {
-      /**
-       * Format: uuid
-       * @description `null` for the incidents without an active assignment.
-       * @example 5b2e9c1a-3d4f-4e6a-8b7c-9d0e1f2a3b4c
-       */
-      departmentId: string | null;
-      /**
-       * @description `null` together with `departmentId`.
-       * @example Public works
-       */
-      name: string | null;
-      /**
-       * Format: int64
-       * @example 5
-       */
-      count: number;
-    };
-    /**
-     * @description How a report groups the incidents. `department` uses the active assignment.
-     * @example category
-     * @enum {string}
-     */
-    IncidentReportGrouping: 'status' | 'category' | 'priority' | 'department' | 'district';
-    /** @description One group of a report, only for groups with incidents. `total` is the sum of `open`, `closed`, `rejected` and `merged`; `open` counts every status that is not final, including `RESOLVED`. */
-    IncidentReportRow: {
-      /**
-       * @description The status, priority, or name of the category, department or district. `null` means "not available", for example an incident without a district; it goes last.
-       * @example Street lighting
-       */
-      group: string | null;
-      /**
-       * Format: int64
-       * @example 12
-       */
-      total: number;
-      /**
-       * Format: int64
-       * @example 5
-       */
-      open: number;
-      /**
-       * Format: int64
-       * @example 6
-       */
-      closed: number;
-      /**
-       * Format: int64
-       * @example 1
-       */
-      rejected: number;
-      /**
-       * Format: int64
-       * @description Incidents merged into another one (ADR-0029). Their reports are counted with the incident that remains, which has its own row.
-       * @example 0
-       */
-      merged: number;
-      /**
-       * Format: double
-       * @description Median hours from reported to closed, of the closed incidents, rounded to two decimals (continuous percentile, as `PERCENTILE.INC` of a spreadsheet). `null` when none is closed, never `0`.
-       * @example 18.5
-       */
-      resolutionHoursP50: number | null;
-      /**
-       * Format: double
-       * @description 95th percentile of the same hours, computed and rounded the same way. `null` when none is closed, never `0`.
-       * @example 40.25
-       */
-      resolutionHoursP95: number | null;
-      /** @description Where the name of the group comes from, when its licence asks to credit it wherever it is shown: the districts of the Málaga open data portal (#59). A client that shows the report shows its `attribution`, linked to `url`. `null` for the other groupings and for the group that is not available. */
-      source: components['schemas']['ContextSource'] | null;
-    };
-    /** @description An operational report. Status and priority go in their declared order and the others alphabetically. It is not paginated: the groups are few by nature. */
-    IncidentReportResponse: {
-      rows: components['schemas']['IncidentReportRow'][];
-    };
-    /**
-     * @description Whether the normalized address of an incident is there (#375). A new incident
-     *     starts `PENDING`, and the address worker ends it as `AVAILABLE`, `OUTSIDE_AREA` or
-     *     `UNAVAILABLE`, usually within a minute.
-     *
-     *     - `PENDING`: the address has not been resolved yet.
-     *     - `AVAILABLE`: `address` and `addressSource` are set.
-     *     - `OUTSIDE_AREA`: the position is outside the municipality of Málaga, so there is no
-     *       address to give.
-     *     - `UNAVAILABLE`: there is no address: the source has no street at the position, refused
-     *       the request, or did not answer within a day of the report, resolving it failed
-     *       unexpectedly, or the incident was reported before the addresses existed.
-     * @example AVAILABLE
-     * @enum {string}
-     */
-    AddressStatus: 'PENDING' | 'AVAILABLE' | 'OUTSIDE_AREA' | 'UNAVAILABLE';
-    /**
-     * @description Whether the district and neighbourhood of an incident are there (#59). They come from the
-     *     copy of the official boundaries of Málaga the backend keeps, never from a call while
-     *     reporting, so a new incident gets them with the report.
-     *
-     *     - `PENDING`: the backend had not loaded the boundaries yet when the incident was
-     *       reported; it resolves it once they are loaded, within an hour.
-     *     - `AVAILABLE`: `district` and `districtSource` are set, and `neighborhood` when a
-     *       neighbourhood covers the position.
-     *     - `OUTSIDE_AREA`: no district of Málaga covers the position, so there is no district or
-     *       neighbourhood to give.
-     *
-     *     A new load of the boundaries never changes a district already resolved.
-     * @example AVAILABLE
-     * @enum {string}
-     */
-    DistrictStatus: 'PENDING' | 'AVAILABLE' | 'OUTSIDE_AREA';
-    /**
-     * @description Whether the urban context of an incident is there (ADR-0018, ADR-0028). A new incident
-     *     starts `PENDING`, and the enrichment ends it as `COMPLETE` or `UNAVAILABLE`; only the
-     *     `dev` dataset has a context of each status.
-     *
-     *     - `PENDING`: the incident is waiting for its weather.
-     *     - `COMPLETE`: the weather is there.
-     *     - `PARTIAL`: some parts of the context are there and others are not. The enrichment does
-     *       not write it while the weather is the only part (ADR-0018).
-     *     - `ERROR`: the enrichment of new incidents no longer writes it: a failed call to the
-     *       source leaves the context `PENDING` until the next run of the grid. Contexts stored
-     *       with it before ADR-0028 keep it.
-     *     - `UNAVAILABLE`: there is no weather to give: no reading came before `WEATHER_MAX_DELAY`
-     *       from the report, the incident is more than 6 km from every point of the grid, the
-     *       source sent a weather code outside the mapping table or none for a step it never
-     *       sends again, enriching it failed unexpectedly, or the incident was reported before the
-     *       enrichment existed.
-     * @example COMPLETE
-     * @enum {string}
-     */
-    UrbanContextStatus: 'PENDING' | 'COMPLETE' | 'PARTIAL' | 'ERROR' | 'UNAVAILABLE';
-    /**
-     * @description The weather near the incident's position (its nearest grid point, ADR-0028), mapped from the WMO code that Open-Meteo answers (ADR-0018).
-     * @example RAINY
-     * @enum {string}
-     */
-    WeatherCondition:
-      'SUNNY' | 'WINDY' | 'CLOUDY' | 'PARTLY_CLOUDY' | 'RAINY' | 'STORMY' | 'SNOWY' | 'FOGGY';
-    /** @description Where a part of the context comes from, with the attribution its licence asks for. A client that shows the value shows `attribution` next to it, linked to `url`. */
-    ContextSource: {
-      /** @example Open-Meteo */
-      name: string;
-      /** @example Weather data by Open-Meteo.com */
-      attribution: string;
-      /**
-       * Format: uri
-       * @example https://open-meteo.com/
-       */
-      url: string;
-    };
-    /** @description The weather of the incident and its source. */
-    WeatherContext: {
-      condition: components['schemas']['WeatherCondition'];
-      source: components['schemas']['ContextSource'];
-    };
-    /** @description The urban context of an incident, for staff. Each part is `null` while it is not there; `status` says why. */
-    UrbanContextResponse: {
-      status: components['schemas']['UrbanContextStatus'];
-      /**
-       * Format: date-time
-       * @description When the backend stored the context (UTC). `null` while there is no context to show, that is, when `status` is `PENDING`, `ERROR` or `UNAVAILABLE`.
-       * @example 2026-11-02T09:58:47Z
-       */
-      capturedAt: string | null;
-      /** @description `null` while there is no weather: always when `status` is `PENDING`, `ERROR` or `UNAVAILABLE`, and with `PARTIAL` when the weather is the part that is missing. */
-      weather: components['schemas']['WeatherContext'] | null;
-    };
-    /** @description A district of Málaga, from its official boundaries (ADR-0028, */
-    DistrictResponse: {
-      /** @description The official name, as `location.district` and the `district` filter use it. */
-      name: string;
-    };
-    /** @description A place of Málaga found by the address search, from OpenStreetMap data (ODbL; the map shows the attribution). */
-    PlaceResponse: {
-      /**
-       * @description The address or place as the provider writes it, for the list of results.
-       * @example 5, Calle Marqués de Larios, Centro Histórico, Málaga, Andalucía, 29015, España
-       */
-      displayName: string;
-      /**
-       * Format: double
-       * @description WGS 84 latitude in decimal degrees.
-       * @example 36.7196
-       */
-      latitude: number;
-      /**
-       * Format: double
-       * @description WGS 84 longitude in decimal degrees.
-       * @example -4.4214
-       */
-      longitude: number;
-    };
-  };
-  responses: {
-    /** @description The file is over the size limit. Code: `FILE_TOO_LARGE`. */
-    ContentTooLarge: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        [name: string]: unknown;
-      };
-      content: {
+    schemas: {
+        /** @description Error body for every 4xx and 5xx response (RFC 9457 Problem Details). Clients must not parse `detail`, which is for humans; they branch on `status` and, when present, `code`. */
+        Problem: {
+            /**
+             * Format: uri-reference
+             * @description Identifies the kind of problem. `about:blank` when the HTTP status says it all.
+             * @default about:blank
+             * @example about:blank
+             */
+            type: string;
+            /**
+             * @description Short, human-readable summary of the kind of problem.
+             * @example Not Found
+             */
+            title: string;
+            /**
+             * Format: int32
+             * @description HTTP status code, repeated in the body.
+             * @example 404
+             */
+            status: number;
+            /**
+             * @description Stable, machine-readable reason, for the cases where the status alone is not enough for the client (for example `INVALID_CREDENTIALS` and `ACCOUNT_DISABLED`). Once published, a code never changes its meaning. The catalogue is in `docs/api.md`.
+             * @example EMAIL_ALREADY_EXISTS
+             */
+            code?: string;
+            /**
+             * @description Explanation of this occurrence. Never contains stack traces, SQL or personal data.
+             * @example Incident 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e does not exist.
+             */
+            detail?: string;
+            /**
+             * Format: uri-reference
+             * @description Request path where the problem happened.
+             * @example /api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
+             */
+            instance?: string;
+            /**
+             * @description Id of the request, equal to its `X-Request-ID` response header and written in its log lines, so a report from a user can be matched with the server side.
+             * @example 4bf92f3577b34da6a3ce929d0e0e4736
+             */
+            traceId?: string;
+            /** @description Only in `422` responses, one item per invalid field. */
+            errors?: components["schemas"]["FieldError"][];
+        };
+        /** @description One invalid field of the request. */
+        FieldError: {
+            /**
+             * @description Path of the invalid property in the request body, or name of the parameter.
+             * @example location.latitude
+             */
+            field: string;
+            /**
+             * @description Why the value is not valid.
+             * @example must be between -90 and 90
+             */
+            message: string;
+        };
+        /** @description Position of a page inside a paginated listing. */
+        PageMetadata: {
+            /**
+             * Format: int32
+             * @description Number of this page, starting at 0.
+             * @example 0
+             */
+            number: number;
+            /**
+             * Format: int32
+             * @description Requested page size. The last page may hold fewer items.
+             * @example 20
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description Items in the whole listing with the current filters.
+             * @example 1
+             */
+            totalElements: number;
+            /**
+             * Format: int32
+             * @description Pages in the whole listing with the current filters.
+             * @example 1
+             */
+            totalPages: number;
+        };
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Content Too Large",
-         *       "status": 413,
-         *       "code": "FILE_TOO_LARGE",
-         *       "detail": "The file is over the size limit.",
-         *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e/attachments",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-         *     }
+         * @description Role of a user (ADR-0004). A user has exactly one.
+         * @example CITIZEN
+         * @enum {string}
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
-    };
-    /** @description The request is malformed: the body is not valid JSON or not valid multipart, a value has the wrong type, a parameter is out of range (for example `size` over 100), or a parameter that takes one value is repeated (`?page=0&page=5`). Validation of well-formed data returns `422` instead. */
-    BadRequest: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        [name: string]: unknown;
-      };
-      content: {
+        Role: "CITIZEN" | "MUNICIPAL_OPERATOR" | "TECHNICIAN" | "ADMINISTRATOR" | "ANALYST" | "AUDITOR";
+        /** @description Data to create a citizen account. */
+        CreateRegistrationRequest: {
+            /**
+             * @description Full name, shown to staff working on the user's incidents. It may not be blank.
+             * @example Lucía Martín
+             */
+            name: string;
+            /**
+             * Format: email
+             * @description Email used to sign in. It is stored in lower case and is unique, so two emails that only differ in case are the same account.
+             * @example lucia.martin@example.com
+             */
+            email: string;
+            /**
+             * Format: password
+             * @description At least 8 characters and at most 72 bytes in UTF-8 (a password hash limit; a letter such as "ñ" takes 2 bytes). The server checks the byte length and returns `422` above it. It is stored hashed and never returned.
+             * @example correct-horse-battery
+             */
+            password: string;
+        };
+        /** @description Credentials to sign in. */
+        CreateSessionRequest: {
+            refreshTokenTransport?: components["schemas"]["RefreshTokenTransport"];
+            /**
+             * Format: email
+             * @example lucia.martin@example.com
+             */
+            email: string;
+            /**
+             * Format: password
+             * @example correct-horse-battery
+             */
+            password: string;
+        };
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Bad Request",
-         *       "status": 400,
-         *       "code": "MALFORMED_REQUEST",
-         *       "detail": "The request body is not valid JSON.",
-         *       "instance": "/api/v1/incidents",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-         *     }
+         * @description Where the client gets its refresh token (ADR-0033): `BODY`, the default and the mobile app, in `refreshToken` of the answer; `COOKIE`, the web app in a secure context, in the `HttpOnly` cookie `urbanpulse_refresh_token`, and not in the body.
+         * @default BODY
+         * @enum {string}
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
-    };
-    /** @description The access token is missing, invalid or expired. */
-    Unauthorized: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        [name: string]: unknown;
-      };
-      content: {
+        RefreshTokenTransport: "BODY" | "COOKIE";
+        /** @description The refresh token received with the last token pair. */
+        RefreshSessionRequest: {
+            /** @example Yh2k7sQ9vX1mN4pR8tW3zB6cF0gJ5lD2 */
+            refreshToken: string;
+        };
+        /** @description Token pair of a session (ADR-0004). Each client keeps the refresh token in the storage agreed for it (#39) and sends the access token in `Authorization: Bearer`. A client that asked for the cookie of ADR-0033 gets no `refreshToken`: it travels in the cookie. */
+        SessionResponse: {
+            /**
+             * @example Bearer
+             * @constant
+             */
+            tokenType: "Bearer";
+            /**
+             * @description Signed JWT with the user id and role. Clients do not need to decode it.
+             * @example eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3YzJlIn0.c2lnbmF0dXJl
+             */
+            accessToken: string;
+            /**
+             * Format: date-time
+             * @description When the access token expires (UTC).
+             * @example 2026-11-02T10:15:00Z
+             */
+            accessTokenExpiresAt: string;
+            /**
+             * @description Opaque token for `refreshSession`. It works once. Absent when the client asked for the cookie (`refreshTokenTransport: COOKIE`).
+             * @example Yh2k7sQ9vX1mN4pR8tW3zB6cF0gJ5lD2
+             */
+            refreshToken?: string;
+            /**
+             * Format: date-time
+             * @description When the refresh token expires (UTC). After it, the user signs in again.
+             * @example 2026-11-16T10:00:00Z
+             */
+            refreshTokenExpiresAt: string;
+        };
+        /** @description The first step of a sign-in that needs the second factor (ADR-0021): no tokens yet. */
+        MfaChallengeResponse: {
+            /** @description Opaque, single-use credential of this sign-in, for `createMfaEnrollment` and `createMfaVerification`. The client keeps it in memory only, never in storage. */
+            challengeToken: string;
+            /**
+             * Format: date-time
+             * @description When the challenge expires (UTC), a few minutes after it was created.
+             */
+            challengeExpiresAt: string;
+            /** @description `true` when the account has no confirmed second factor yet: the client calls `createMfaEnrollment` and shows the QR code before asking for a code. */
+            enrollmentRequired: boolean;
+        };
+        /** @description The challenge of the sign-in that is enrolling. */
+        CreateMfaEnrollmentRequest: {
+            challengeToken: string;
+        };
+        /** @description A pending enrolment of the second factor. The secret is shown only now, while the enrolment is pending. */
+        MfaEnrollmentResponse: {
+            /**
+             * Format: uri
+             * @description `otpauth://totp/` URI (RFC 6238: SHA-1, 6 digits, 30-second steps) with the issuer and the email of the account, for the web app to show as a QR code.
+             */
+            otpauthUri: string;
+            /** @description The same secret in Base32, for a user who types it into the authenticator app instead of scanning the QR code. */
+            secret: string;
+        };
+        /** @description Why the second factor of the user is reset, for the audit trail. */
+        CreateUserMfaResetRequest: {
+            /** @description The reason, as the administrator writes it (for example, a lost phone). It is kept in the `RESET_MFA` entry; write no personal data in it. */
+            reason: string;
+        };
+        /** @description A code of the authenticator app for a sign-in challenge. */
+        CreateMfaVerificationRequest: {
+            refreshTokenTransport?: components["schemas"]["RefreshTokenTransport"];
+            challengeToken: string;
+            /** @description The six digits the authenticator app shows now. */
+            code: string;
+        };
+        /** @description Public profile of a user. It never includes the password or its hash. */
+        UserResponse: {
+            /**
+             * Format: uuid
+             * @example 7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c
+             */
+            id: string;
+            /** @example Lucía Martín */
+            name: string;
+            /**
+             * Format: email
+             * @example lucia.martin@example.com
+             */
+            email: string;
+            role: components["schemas"]["Role"];
+            /**
+             * @description Whether the account can sign in.
+             * @example true
+             */
+            enabled: boolean;
+        };
+        /** @description One page of users. */
+        UserPageResponse: {
+            content: components["schemas"]["UserResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        /** @description Data to create a staff account. */
+        CreateUserRequest: {
+            /**
+             * @description Full name. It may not be blank.
+             * @example Pedro Gómez
+             */
+            name: string;
+            /**
+             * Format: email
+             * @description Email used to sign in, stored in lower case and unique.
+             * @example pedro.gomez@example.com
+             */
+            email: string;
+            /**
+             * Format: password
+             * @description Initial password, under the same rules as in `createRegistration`. It stops working when the user changes it at the first sign-in.
+             * @example correct-horse-battery
+             */
+            password: string;
+            /** @description A staff role. `CITIZEN` returns `422`. */
+            role: components["schemas"]["Role"];
+        };
+        /** @description The properties to change; the absent ones stay as they are. */
+        UpdateUserRequest: {
+            /**
+             * @description Full name. It may not be blank.
+             * @example Pedro Gómez
+             */
+            name?: string;
+            /** @description A staff role, for a staff account. From or to `CITIZEN` returns `422`. */
+            role?: components["schemas"]["Role"];
+            /**
+             * @description `false` disables the account and `true` enables it again.
+             * @example false
+             */
+            enabled?: boolean;
+        };
+        /** @description One page of the enabled technicians. */
+        TechnicianPageResponse: {
+            content: components["schemas"]["TechnicianSummary"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        /** @description An enabled technician, as the assignment form shows it. */
+        TechnicianSummary: {
+            /**
+             * Format: uuid
+             * @example 7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c
+             */
+            id: string;
+            /** @example Pedro Gómez */
+            name: string;
+        };
+        /** @description The channels of the citizen's notifications. There is no SMS channel (ADR-0031). */
+        NotificationSettings: {
+            /**
+             * @description Push notifications to the citizen's registered phones.
+             * @example true
+             */
+            push: boolean;
+            /**
+             * @description Email to the citizen's account address.
+             * @example true
+             */
+            email: boolean;
+        };
+        /** @description The channels to change. An absent property keeps its value. */
+        UpdateNotificationSettingsRequest: {
+            /** @example true */
+            push?: boolean;
+            /** @example false */
+            email?: boolean;
+        };
+        /** @description An Expo push token, as `expo-notifications` returns it. */
+        PushTokenRequest: {
+            /** @example ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx] */
+            token: string;
+        };
+        /** @description The credentials of the account and its new password. */
+        CreatePasswordChangeRequest: {
+            /**
+             * Format: email
+             * @example pedro.gomez@example.com
+             */
+            email: string;
+            /**
+             * Format: password
+             * @example correct-horse-battery
+             */
+            currentPassword: string;
+            /**
+             * Format: password
+             * @description Under the same rules as in `createRegistration`. It must differ from the current one, or the request returns `422`.
+             * @example another-long-passphrase
+             */
+            newPassword: string;
+        };
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Unauthorized",
-         *       "status": 401,
-         *       "detail": "The access token has expired.",
-         *       "instance": "/api/v1/incidents",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-         *     }
+         * @description What an audit entry records (docs/security.md, "Audit trail"). A value is never renamed or removed, because old entries keep it; new ones are added with the feature that records them. `CHANGE_INCIDENT_STATUS`, `ASSIGN_INCIDENT`, `REQUEST_INCIDENT_INFORMATION` and `COMMENT_INCIDENT` are derived when the trail is read, from the changes of the incidents; nothing records them. `MERGE_INCIDENT` is recorded once per merge, on the merged incident (ADR-0029); the two history entries of a merge are not derived again.
+         * @example CHANGE_ROLE
+         * @enum {string}
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
-    };
-    /** @description The user is authenticated but their role or relationship with the resource does not allow this action. */
-    Forbidden: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        [name: string]: unknown;
-      };
-      content: {
+        AuditAction: "CREATE_USER" | "UPDATE_USER" | "CHANGE_ROLE" | "DISABLE_USER" | "ENABLE_USER" | "CHANGE_PASSWORD" | "CLASSIFY_INCIDENT" | "ENROLL_MFA" | "RESET_MFA" | "LOCK_MFA" | "MERGE_INCIDENT" | "CHANGE_INCIDENT_STATUS" | "ASSIGN_INCIDENT" | "REQUEST_INCIDENT_INFORMATION" | "COMMENT_INCIDENT";
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Forbidden",
-         *       "status": 403,
-         *       "detail": "You are not allowed to perform this action.",
-         *       "instance": "/api/v1/incidents",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-         *     }
+         * @description The kind of record an audit entry is about.
+         * @example USER
+         * @enum {string}
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
-    };
-    /** @description The request carries the refresh token cookie of the web app, but its `Origin` is not the API's own origin, or it has none (ADR-0033). Nothing is rotated or revoked. Code: `FOREIGN_ORIGIN`. */
-    ForeignOrigin: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        [name: string]: unknown;
-      };
-      content: {
+        AuditTargetType: "USER" | "INCIDENT";
+        /** @description Who made the change. It has no role on purpose: the trail does not store the role the actor had at that moment, and their current role could be a different one. */
+        AuditActor: {
+            /**
+             * Format: uuid
+             * @example 7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c
+             */
+            id: string;
+            /** @example Lucía Martín */
+            name: string;
+        };
+        /** @description The record the entry is about. */
+        AuditTarget: {
+            type: components["schemas"]["AuditTargetType"];
+            /**
+             * Format: uuid
+             * @example 2b8d4f6a-1c3e-4a5b-9d7f-0e2c4a6b8d1f
+             */
+            id: string;
+            /**
+             * @description Current name of the user or title of the incident, to recognise the record without its id. `null` when the record no longer exists.
+             * @example Pedro Gómez
+             */
+            label: string | null;
+        };
+        /** @description A value recorded in an entry; entries only hold scalars. */
+        AuditValue: string | number | boolean | null;
+        /** @description The values the change replaced (`before`) and the ones it set (`after`), by field. A side that does not exist, such as the `before` of a creation, is an empty object. In an entry written by an operation, a field that had no value is `null`; in an entry derived from an incident change, it is left out. Never holds passwords, tokens or emails, and the only names it holds are the two of an assignment. The entries derived from an incident change hold no free text (reason, team, comment text); the free text of `CLASSIFY_INCIDENT` is its `priorityReason`. The derived entries hold: `CHANGE_INCIDENT_STATUS`, `before.status` (absent for the creation) and `after.status` and `after.reasonGiven`; `ASSIGN_INCIDENT`, `before.status` (the previous one) and `after.status` (`ASSIGNED`), `after.departmentId`, `after.technicianId` (absent without a technician), `after.departmentName` and `after.technicianName` (their current names, read with the page, whatever the record's role or state is now; absent when the stored id names no record, so the id is the only trace) and `after.teamGiven`; `REQUEST_INCIDENT_INFORMATION`, empty `before` and `after`; `COMMENT_INCIDENT`, `after.internal`. */
+        AuditDetails: {
+            /**
+             * @example {
+             *       "role": "TECHNICIAN"
+             *     }
+             */
+            before: {
+                [key: string]: components["schemas"]["AuditValue"];
+            };
+            /**
+             * @example {
+             *       "role": "MUNICIPAL_OPERATOR"
+             *     }
+             */
+            after: {
+                [key: string]: components["schemas"]["AuditValue"];
+            };
+        };
+        /** @description One entry of the audit trail (RF18). */
+        AuditEntryResponse: {
+            /**
+             * Format: uuid
+             * @example 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
+             */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the change happened (UTC).
+             * @example 2026-11-02T09:58:31Z
+             */
+            instant: string;
+            actor: components["schemas"]["AuditActor"];
+            action: components["schemas"]["AuditAction"];
+            /** @description `null` when the action is not about a single record. */
+            target: components["schemas"]["AuditTarget"] | null;
+            /** @description `null` when the entry has no details. */
+            details: components["schemas"]["AuditDetails"] | null;
+        };
+        /** @description One page of audit entries. */
+        AuditEntryPageResponse: {
+            content: components["schemas"]["AuditEntryResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        /** @description The aggregates of the audit dashboard for the entries that match the filters (`getAuditStatistics`). Only counts and durations, never free text. */
+        AuditStatisticsResponse: {
+            /**
+             * Format: int64
+             * @description Every entry that matches, with no cap: the `totalElements` of `listAuditEntries` for the same filters.
+             * @example 1250
+             */
+            total: number;
+            /** @description The entries per calendar day in Málaga (`Europe/Madrid`) and action, only the pairs with entries, by `day` and then by `action` in the order of `AuditAction`. A change at 00:30 in Málaga counts on its own day, although in UTC it is still the day before. The counts add up to `total`. At most one item per day of the period and action. */
+            byDay: components["schemas"]["AuditDayCount"][];
+            /** @description The 10 actors with the most entries, by `count` from most to fewest, then by `name` and then by `id`. The entries of the other actors are `total` minus the sum of these counts. */
+            byActor: components["schemas"]["AuditActorCount"][];
+            /** @description How long the incidents stay in each status. A stay is the time from one status change of an incident to its next one, read over the whole history of the incident, whatever the filters. A stay counts when the change that ends it matches the filters (a `CHANGE_INCIDENT_STATUS` or `ASSIGN_INCIDENT` entry), so the figures match the entries of the list. The current status of an incident is an open stay and does not count. A request for information keeps the status `REPORTED` and a reassignment keeps the status `ASSIGNED`, so neither ends nor starts a stay: an incident assigned on day 1, reassigned on day 3 and accepted on day 10 has one `ASSIGNED` stay of 9 days. Only the statuses with stays, in the order of `IncidentStatus`. */
+            timeInStatus: components["schemas"]["AuditStatusTime"][];
+            /**
+             * Format: int64
+             * @description The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REJECTED`.
+             * @example 12
+             */
+            rejectedIncidents: number;
+            /**
+             * Format: int64
+             * @description The distinct incidents with a matching `CHANGE_INCIDENT_STATUS` entry to `REOPENED`.
+             * @example 3
+             */
+            reopenedIncidents: number;
+        };
+        /** @description The entries of one action on one calendar day in Málaga. */
+        AuditDayCount: {
+            /**
+             * Format: date
+             * @description Calendar day in `Europe/Madrid`.
+             * @example 2026-11-02
+             */
+            day: string;
+            action: components["schemas"]["AuditAction"];
+            /**
+             * Format: int64
+             * @example 37
+             */
+            count: number;
+        };
+        /** @description The entries made by one actor. */
+        AuditActorCount: {
+            actor: components["schemas"]["AuditActor"];
+            /**
+             * Format: int64
+             * @example 214
+             */
+            count: number;
+        };
+        /** @description The closed stays in one status. Each duration is the one of a real stay, in whole seconds (rounded down): the shortest stay with at least half (`medianSeconds`) or 90 % (`p90Seconds`) of the stays at or below it. */
+        AuditStatusTime: {
+            status: components["schemas"]["IncidentStatus"];
+            /**
+             * Format: int64
+             * @description The closed stays counted.
+             * @example 96
+             */
+            stays: number;
+            /**
+             * Format: int64
+             * @example 86400
+             */
+            medianSeconds: number;
+            /**
+             * Format: int64
+             * @example 432000
+             */
+            p90Seconds: number;
+        };
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Forbidden",
-         *       "status": 403,
-         *       "code": "FOREIGN_ORIGIN",
-         *       "detail": "This request does not come from the UrbanPulse web app.",
-         *       "instance": "/api/v1/sessions/refresh",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-         *     }
+         * @description Lifecycle status (ADR-0020). `IN_PROGRESS` is the "IN PROGRESS" status of the case study. `MERGED` is final: an operator merged the incident into another one, which keeps its reports (ADR-0029).
+         * @example REPORTED
+         * @enum {string}
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
-    };
-    /** @description The resource does not exist or the user is not allowed to know that it exists. */
-    NotFound: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        [name: string]: unknown;
-      };
-      content: {
+        IncidentStatus: "REPORTED" | "VALIDATED" | "REJECTED" | "ASSIGNED" | "IN_PROGRESS" | "RESOLVED" | "REOPENED" | "CLOSED" | "MERGED";
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Not Found",
-         *       "status": 404,
-         *       "detail": "Incident 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e does not exist.",
-         *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-         *     }
+         * @description Priority set by an operator.
+         * @example HIGH
+         * @enum {string}
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
-    };
-    /** @description The request conflicts with the current state of the resource, for example a status transition that is not allowed, a change made on a stale version or a duplicated unique value. `code` says which. */
-    Conflict: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        [name: string]: unknown;
-      };
-      content: {
+        Priority: "LOW" | "MEDIUM" | "HIGH";
+        /** @description Category an incident can be classified in. */
+        CategoryResponse: {
+            /**
+             * Format: uuid
+             * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
+             */
+            id: string;
+            /** @example Street lighting */
+            name: string;
+            /**
+             * @description Help text for the citizen. `null` when the category has none.
+             * @example Broken or flickering street lights.
+             */
+            description: string | null;
+            /** @description The icon of the category on the map and in the dashboard. `null` when the category has none: the clients draw their generic icon, the same as for an incident without category. */
+            icon: components["schemas"]["CategoryIcon"] | null;
+        };
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Conflict",
-         *       "status": 409,
-         *       "code": "INVALID_TRANSITION",
-         *       "detail": "An incident in status CLOSED cannot change to IN_PROGRESS.",
-         *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e/acceptance",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-         *     }
+         * @description Which icon represents a category (#267). The clients map each value to a drawing of their own icon set, so the API names the meaning and never ships an image or the icon name of a library. A new value is added with the category that needs it.
+         * @example STREET_LIGHTING
+         * @enum {string}
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
-    };
-    /** @description The request is well formed but its data does not pass validation. `errors` lists every invalid field, so a form can show them all at once. */
-    UnprocessableEntity: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        [name: string]: unknown;
-      };
-      content: {
+        CategoryIcon: "STREET_LIGHTING" | "PAVEMENT" | "WASTE" | "URBAN_FURNITURE" | "PARKS" | "SIGNAGE";
+        /** @description Category of an incident, embedded so a listing needs no extra request. */
+        CategorySummary: {
+            /**
+             * Format: uuid
+             * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
+             */
+            id: string;
+            /** @example Street lighting */
+            name: string;
+        };
+        /** @description A citizen's report. The category is optional: an operator classifies the incident if the citizen does not. */
+        CreateIncidentRequest: {
+            /**
+             * @description Short summary. It may not be blank.
+             * @example Street light off
+             */
+            title: string;
+            /**
+             * @description What happens and where. It may not be blank.
+             * @example The street light in front of number 12 has been off for three days.
+             */
+            description: string;
+            /**
+             * Format: uuid
+             * @description An active category from `listCategories`. Absent if the citizen does not choose one; an unknown or inactive category returns `422`.
+             * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
+             */
+            categoryId?: string;
+            location: components["schemas"]["ReportedLocation"];
+        };
+        /** @description Position of the incident: the device's GPS fix, or a position the citizen chose on a map. */
+        ReportedLocation: {
+            /**
+             * Format: double
+             * @description WGS 84 latitude in decimal degrees.
+             * @example 36.7213
+             */
+            latitude: number;
+            /**
+             * Format: double
+             * @description WGS 84 longitude in decimal degrees.
+             * @example -4.4214
+             */
+            longitude: number;
+            /**
+             * Format: double
+             * @description Accuracy radius in metres reported by the device. Absent when the device does not report it, or when the position was not measured by the device, such as a point the citizen chose on a map. A finite number: a value too large for a double, such as `1e400`, returns `422`.
+             * @example 12.5
+             */
+            accuracy?: number;
+        };
+        /** @description Position of the incident and what is known about the place. `null` in `accuracy`, `address`, `neighborhood` or `district` means "not available": unknown or not looked up yet, never "none". `addressStatus` says why there is no `address`, and `districtStatus` why there is no `district`. */
+        IncidentLocation: {
+            /**
+             * Format: double
+             * @description WGS 84 latitude in decimal degrees.
+             * @example 36.7213
+             */
+            latitude: number;
+            /**
+             * Format: double
+             * @description WGS 84 longitude in decimal degrees.
+             * @example -4.4214
+             */
+            longitude: number;
+            /**
+             * Format: double
+             * @description Accuracy radius in metres. `null` when the device did not report it.
+             * @example 12.5
+             */
+            accuracy: number | null;
+            /**
+             * @description Normalized address of Málaga, resolved from the position after the report: the street, the house number and the postcode when the source has them. Set only while `addressStatus` is `AVAILABLE`; `null` otherwise.
+             * @example Calle Larios, 5, 29005 Málaga
+             */
+            address: string | null;
+            addressStatus: components["schemas"]["AddressStatus"];
+            /** @description Where the address comes from, with the attribution its licence asks for: a client that shows the address shows the attribution next to it. `null` while there is no address. */
+            addressSource: components["schemas"]["ContextSource"] | null;
+            /**
+             * @description Official name of the neighbourhood of Málaga whose boundary covers the position. Set only while `districtStatus` is `AVAILABLE`, and `null` then too when no neighbourhood covers it.
+             * @example CENTRO HISTORICO
+             */
+            neighborhood: string | null;
+            /**
+             * @description Official name of the district of Málaga whose boundary covers the position, as `listDistricts` returns it. Set only while `districtStatus` is `AVAILABLE`; `null` otherwise.
+             * @example CENTRO
+             */
+            district: string | null;
+            districtStatus: components["schemas"]["DistrictStatus"];
+            /** @description Where the district and the neighbourhood come from, with the attribution its licence asks for: a client that shows either shows the attribution next to it. `null` while there is no district. */
+            districtSource: components["schemas"]["ContextSource"] | null;
+        };
+        /** @description One incident in a listing. `priority`, `address` and `addressStatus` are staff-only: they are absent in the responses to a citizen. `thumbnailAttachmentId` is citizen-only: it is absent in the responses to staff. */
+        IncidentSummaryResponse: {
+            /**
+             * Format: uuid
+             * @example 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
+             */
+            id: string;
+            /** @example Street light off */
+            title: string;
+            status: components["schemas"]["IncidentStatus"];
+            /** @description Staff only. `null` while the incident has no priority. */
+            priority?: components["schemas"]["Priority"] | null;
+            /** @description `null` while the incident has no category. */
+            category: components["schemas"]["CategorySummary"] | null;
+            /**
+             * @description Staff only. The normalized address, as in `IncidentLocation`; `null` while `addressStatus` is not `AVAILABLE`.
+             * @example Calle Larios, 5, 29005 Málaga
+             */
+            address?: string | null;
+            /** @description Staff only. Why there is no `address`, as in `IncidentLocation`. */
+            addressStatus?: components["schemas"]["AddressStatus"];
+            /**
+             * Format: date-time
+             * @example 2026-11-02T09:58:31Z
+             */
+            reportedAt: string;
+            /**
+             * Format: date-time
+             * @description Last change of the incident, including status changes.
+             * @example 2026-11-02T09:58:31Z
+             */
+            updatedAt: string;
+            /**
+             * Format: uuid
+             * @description Citizen only. The first photo the citizen uploaded to the incident, oldest first, to download with `getAttachmentThumbnail` (or `getAttachmentContent` for the whole photo); `null` when they uploaded none. It is never a photo added by staff.
+             * @example 7c0e5d3a-2b9f-4e61-8a14-3d5f6e7a8b9c
+             */
+            thumbnailAttachmentId?: string | null;
+        };
+        /** @description One page of incidents. */
+        IncidentPageResponse: {
+            content: components["schemas"]["IncidentSummaryResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        /** @description Full incident. `priority`, `priorityReason`, `assignment` and `version` are staff-only: they are absent in the responses to a citizen. */
+        IncidentResponse: {
+            /**
+             * Format: uuid
+             * @example 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
+             */
+            id: string;
+            /** @example Street light off */
+            title: string;
+            /** @example The street light in front of number 12 has been off for three days. */
+            description: string;
+            status: components["schemas"]["IncidentStatus"];
+            /** @description Staff only. `null` while the incident has no priority. */
+            priority?: components["schemas"]["Priority"] | null;
+            /** @description Staff only. Justification of the current priority. `null` while the incident has no priority. */
+            priorityReason?: string | null;
+            /** @description Staff only. The active assignment. `null` while the incident has none. Previous assignments are not listed here. */
+            assignment?: components["schemas"]["AssignmentResponse"] | null;
+            /** @description `null` while the incident has no category. */
+            category: components["schemas"]["CategorySummary"] | null;
+            location: components["schemas"]["IncidentLocation"];
+            /**
+             * Format: date-time
+             * @example 2026-11-02T09:58:31Z
+             */
+            reportedAt: string;
+            /**
+             * Format: date-time
+             * @example 2026-11-02T09:58:31Z
+             */
+            updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When the incident was closed. `null` while it is not closed.
+             * @example null
+             */
+            closedAt: string | null;
+            /**
+             * @description Staff only. Changes every time the incident changes. Lifecycle actions send back the version the client read; if the incident changed since then, they answer `409` with the code `CONCURRENT_MODIFICATION` (ADR-0020).
+             * @example 3
+             */
+            version?: number;
+            /**
+             * Format: uuid
+             * @description The incident this one was merged into, which keeps its reports (ADR-0029). `null` unless the status is `MERGED`, and always `null` for a citizen, who never sees the other incident, as in the reports.
+             * @example null
+             */
+            mergedIntoId: string | null;
+        };
+        /** @description Who made a status change. */
+        StatusChangeActor: {
+            /**
+             * Format: uuid
+             * @example 7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c
+             */
+            id: string;
+            /** @example Lucía Martín */
+            name: string;
+            role: components["schemas"]["Role"];
+        };
+        /** @description One entry of the status history (ADR-0020). `actor` and `visibleToCitizen` are staff-only: they are absent in the responses to a citizen. */
+        StatusChangeResponse: {
+            /**
+             * Format: uuid
+             * @example 5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9
+             */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the change happened (UTC).
+             * @example 2026-11-02T09:58:31Z
+             */
+            instant: string;
+            /** @description `null` in the first entry, when the incident was reported. */
+            previousStatus: components["schemas"]["IncidentStatus"] | null;
+            newStatus: components["schemas"]["IncidentStatus"];
+            /**
+             * @description Reason or message of the change, such as the reason of a rejection or the message of an information request. `null` when there is none, or when the caller is a citizen and ADR-0020 does not show it to citizens.
+             * @example null
+             */
+            reason: string | null;
+            actor?: components["schemas"]["StatusChangeActor"];
+            /**
+             * @description Staff only. Whether the citizen sees this entry.
+             * @example true
+             */
+            visibleToCitizen?: boolean;
+        };
+        /** @description The classification to change, with at least one of `categoryId` and `priority`. The absent ones stay as they are. */
+        UpdateIncidentRequest: {
+            version: components["schemas"]["IncidentVersion"];
+            /**
+             * Format: uuid
+             * @description An active category. An unknown or inactive one returns `422`.
+             * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
+             */
+            categoryId?: string;
+            priority?: components["schemas"]["Priority"];
+            /**
+             * @description Why this priority. Required with `priority`, and not accepted without it.
+             * @example The street is dark near a school.
+             */
+            priorityReason?: string;
+        };
+        /** @description Classification values of an incident at one moment. A property is present only if that value changed; `null` means it had no value. */
+        ClassificationValues: {
+            category?: components["schemas"]["CategorySummary"] | null;
+            priority?: components["schemas"]["Priority"] | null;
+            /**
+             * @description Justification of the priority.
+             * @example The street is dark near a school.
+             */
+            priorityReason?: string | null;
+        };
+        /** @description One change of the category or the priority of an incident. Only staff get it. */
+        ClassificationChangeResponse: {
+            /**
+             * Format: uuid
+             * @description Identifier of the audit entry.
+             * @example 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
+             */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the change happened (UTC).
+             * @example 2026-11-02T10:30:00Z
+             */
+            instant: string;
+            actor: components["schemas"]["AuditActor"];
+            before: components["schemas"]["ClassificationValues"];
+            after: components["schemas"]["ClassificationValues"];
+        };
+        /** @description One page of the status history of an incident. */
+        StatusChangePageResponse: {
+            content: components["schemas"]["StatusChangeResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        /** @description One page of classification changes. */
+        ClassificationChangePageResponse: {
+            content: components["schemas"]["ClassificationChangeResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Unprocessable Content",
-         *       "status": 422,
-         *       "code": "VALIDATION_FAILED",
-         *       "detail": "The request has 2 invalid fields.",
-         *       "instance": "/api/v1/incidents",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
-         *       "errors": [
-         *         {
-         *           "field": "title",
-         *           "message": "must not be blank"
-         *         },
-         *         {
-         *           "field": "location.latitude",
-         *           "message": "must be between -90 and 90"
-         *         }
-         *       ]
-         *     }
+         * @description The `version` of the incident the client read. If the incident changed since then, the request returns `409` with the code `CONCURRENT_MODIFICATION` and changes nothing.
+         * @example 3
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
-    };
-    /** @description The storage of the photos is down, too slow or limiting the calls. Code: `STORAGE_UNAVAILABLE`. Nothing was stored and no attachment was recorded; the client may try again after `Retry-After`. Creating a report never depends on it. */
-    StorageUnavailable: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        'Retry-After': components['headers']['RetryAfter'];
-        [name: string]: unknown;
-      };
-      content: {
+        IncidentVersion: number;
+        /** @description A lifecycle action that needs no data besides the version. */
+        IncidentActionRequest: {
+            version: components["schemas"]["IncidentVersion"];
+            /**
+             * @description Optional note that only staff see (ADR-0020).
+             * @example Checked on site.
+             */
+            reason?: string;
+        };
+        /** @description A lifecycle action that needs a text. Its operation says what `reason` means and who sees it. */
+        IncidentReasonRequest: {
+            version: components["schemas"]["IncidentVersion"];
+            /**
+             * @description The reason, the message to the citizen or the resolution notes. Blank returns `422`.
+             * @example Duplicate of the report at number 12.
+             */
+            reason: string;
+        };
+        /** @description The incident the one of the path joins, the versions of both as the client read them, and the reason, which only staff see (ADR-0029). A missing field returns `422`. */
+        MergeIncidentRequest: {
+            version: components["schemas"]["IncidentVersion"];
+            /**
+             * Format: uuid
+             * @description The incident that remains. Not the incident of the path.
+             * @example 8a1b2c3d-4e5f-4a6b-9c7d-0e1f2a3b4c5d
+             */
+            targetIncidentId: string;
+            targetVersion: components["schemas"]["IncidentVersion"];
+            /**
+             * @description Why they are the same problem. Blank returns `422`.
+             * @example The same broken street light
+             * @example reported twice.
+             */
+            reason: string;
+        };
+        /** @description The position as the citizen sent it, in WGS 84 decimal degrees. */
+        ReportPosition: {
+            /** @example 36.7213 */
+            latitude: number;
+            /** @example -4.4214 */
+            longitude: number;
+            /**
+             * @description In metres. `null` when the device did not report one.
+             * @example 12.5
+             */
+            accuracy: number | null;
+        };
+        /** @description The incident a report belongs to now, as its citizen sees it: never its title, description or place, which may come from another citizen's report. */
+        ReportIncident: {
+            status: components["schemas"]["IncidentStatus"];
+            /** @description `null` while the incident has no category. */
+            category: components["schemas"]["CategorySummary"] | null;
+            /**
+             * Format: date-time
+             * @example 2026-11-02T09:58:31Z
+             */
+            reportedAt: string;
+            /**
+             * Format: date-time
+             * @example 2026-11-03T08:00:00Z
+             */
+            updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When the incident was closed. `null` while it is not closed.
+             * @example null
+             */
+            closedAt: string | null;
+        };
+        /** @description What is known about the place of the position the citizen sent, with the same properties and rules as `IncidentLocation` but without the position, which is the report's `location`. It comes from the incident the report opened, so a merge never changes it: it is never the place of another citizen's position. `null` means "not available": unknown or not looked up yet. `addressStatus` says why there is no `address`, and `districtStatus` why there is no `district`; while either is `PENDING`, a client may read the report again to get it. */
+        ReportPlace: {
+            /**
+             * @description Normalized address of Málaga, resolved from the position after the report: the street, the house number and the postcode when the source has them. Set only while `addressStatus` is `AVAILABLE`; `null` otherwise.
+             * @example Calle Larios, 5, 29005 Málaga
+             */
+            address: string | null;
+            addressStatus: components["schemas"]["AddressStatus"];
+            /** @description Where the address comes from, with the attribution its licence asks for: a client that shows the address shows the attribution next to it. `null` while there is no address. */
+            addressSource: components["schemas"]["ContextSource"] | null;
+            /**
+             * @description Official name of the neighbourhood of Málaga whose boundary covers the position. Set only while `districtStatus` is `AVAILABLE`, and `null` then too when no neighbourhood covers it.
+             * @example CENTRO HISTORICO
+             */
+            neighborhood: string | null;
+            /**
+             * @description Official name of the district of Málaga whose boundary covers the position, as `listDistricts` returns it. Set only while `districtStatus` is `AVAILABLE`; `null` otherwise.
+             * @example CENTRO
+             */
+            district: string | null;
+            districtStatus: components["schemas"]["DistrictStatus"];
+            /** @description Where the district and the neighbourhood come from, with the attribution its licence asks for: a client that shows either shows the attribution next to it. `null` while there is no district. */
+            districtSource: components["schemas"]["ContextSource"] | null;
+        };
+        /** @description A citizen's own report (ADR-0029): what they sent, the place of its position, and the incident it belongs to now. */
+        ReportResponse: {
+            /**
+             * Format: uuid
+             * @example 0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b
+             */
+            id: string;
+            /** @example Street light off */
+            title: string;
+            /** @example The street light in front of number 12 has been off for three days. */
+            description: string;
+            /** @description The category the citizen chose. `null` when they chose none. */
+            category: components["schemas"]["CategorySummary"] | null;
+            location: components["schemas"]["ReportPosition"];
+            place: components["schemas"]["ReportPlace"];
+            /**
+             * Format: date-time
+             * @example 2026-11-02T09:58:31Z
+             */
+            reportedAt: string;
+            /**
+             * Format: uuid
+             * @description The first photo of the report, oldest first, for the thumbnail of a listing: its small version comes from `getAttachmentThumbnail`. `null` when the report has no photo.
+             * @example 0193a3c4-6e7f-7a80-9b1c-2d3e4f5a6b7c
+             */
+            thumbnailAttachmentId: string | null;
+            incident: components["schemas"]["ReportIncident"];
+        };
+        /** @description One page of the citizen's reports. */
+        ReportPageResponse: {
+            content: components["schemas"]["ReportResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        /** @description One report of an incident, for staff (ADR-0029): what its citizen sent, never who they are. */
+        IncidentReportEntryResponse: {
+            /**
+             * Format: uuid
+             * @example 0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b
+             */
+            id: string;
+            /** @example Street light off */
+            title: string;
+            /** @example The street light in front of number 12 has been off for three days. */
+            description: string;
+            /** @description The category the citizen chose. `null` when they chose none. */
+            category: components["schemas"]["CategorySummary"] | null;
+            location: components["schemas"]["ReportPosition"];
+            /**
+             * Format: date-time
+             * @example 2026-11-02T09:58:31Z
+             */
+            reportedAt: string;
+            /**
+             * Format: uuid
+             * @description The incident the report opened. Another incident than the one of the path when that incident was merged into it.
+             * @example 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
+             */
+            originIncidentId: string;
+        };
+        /** @description One page of the reports of an incident. */
+        IncidentReportEntryPageResponse: {
+            content: components["schemas"]["IncidentReportEntryResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        /** @description Department that incidents can be assigned to. */
+        DepartmentResponse: {
+            /**
+             * Format: uuid
+             * @example d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a
+             */
+            id: string;
+            /** @example Street lighting service */
+            name: string;
+        };
+        /** @description Who becomes responsible for the incident. */
+        CreateAssignmentRequest: {
+            version: components["schemas"]["IncidentVersion"];
+            /**
+             * Format: uuid
+             * @description An active department from `listDepartments`.
+             * @example d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a
+             */
+            departmentId: string;
+            /**
+             * Format: uuid
+             * @description An active technician from `listTechnicians`. Absent to assign the department only.
+             * @example 7c2e4b1a-9d3f-4e8a-b6c5-1f0a2d3e4b5c
+             */
+            technicianId?: string;
+            /**
+             * @description Team inside the department. Absent if there is none.
+             * @example Night shift
+             */
+            team?: string;
+        };
+        /** @description An assignment of an incident. Only staff get it. */
+        AssignmentResponse: {
+            /**
+             * Format: uuid
+             * @example e5f6a7b8-c9d0-4e1f-a2b3-c4d5e6f7a8b9
+             */
+            id: string;
+            department: components["schemas"]["DepartmentResponse"];
+            /** @description `null` when it is assigned to the department only. */
+            technician: components["schemas"]["TechnicianSummary"] | null;
+            /**
+             * @description `null` when there is no team.
+             * @example Night shift
+             */
+            team: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-11-02T11:20:00Z
+             */
+            assignedAt: string;
+        };
+        /** @description An internal comment. */
+        CreateCommentRequest: {
+            /**
+             * @description The comment. Blank or too long returns `422`.
+             * @example The access is through the back street.
+             */
+            text: string;
+        };
+        /** @description An internal comment on an incident. */
+        CommentResponse: {
+            /**
+             * Format: uuid
+             * @example f6a7b8c9-d0e1-4f2a-b3c4-d5e6f7a8b9c0
+             */
+            id: string;
+            author: components["schemas"]["StatusChangeActor"];
+            /** @example The access is through the back street. */
+            text: string;
+            /**
+             * Format: date-time
+             * @example 2026-11-02T12:05:00Z
+             */
+            createdAt: string;
+        };
+        /** @description One page of comments. */
+        CommentPageResponse: {
+            content: components["schemas"]["CommentResponse"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        /** @description The photo to upload. */
+        CreateAttachmentRequest: {
+            /**
+             * Format: binary
+             * @description A JPEG, PNG or WebP image.
+             */
+            file: string;
+        };
+        /** @description Metadata of a stored photo. It never holds the storage key or a public URL (ADR-0013). */
+        AttachmentResponse: {
+            /**
+             * Format: uuid
+             * @example c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f
+             */
+            id: string;
+            /**
+             * @description Name of the file on the device, only to show it. It is never used as a path.
+             * @example street-light.jpg
+             */
+            fileName: string;
+            /**
+             * @description The type detected from the content.
+             * @example image/jpeg
+             * @enum {string}
+             */
+            contentType: "image/jpeg" | "image/png" | "image/webp";
+            /**
+             * Format: int64
+             * @description Size of the file in bytes.
+             * @example 2483115
+             */
+            size: number;
+            /**
+             * Format: date-time
+             * @example 2026-11-02T10:00:12Z
+             */
+            uploadedAt: string;
+        };
+        /** @description An incident on the map. The side panel reads the rest with `getIncident`. */
+        IncidentPosition: {
+            /**
+             * Format: uuid
+             * @example 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e
+             */
+            id: string;
+            status: components["schemas"]["IncidentStatus"];
+            /**
+             * Format: uuid
+             * @description The category of the incident, whose `icon` from `listCategories` the marker shows. `null` while the incident has no category.
+             * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
+             */
+            categoryId: string | null;
+            /** @description `null` while the incident has no priority. */
+            priority: components["schemas"]["Priority"] | null;
+            /**
+             * Format: double
+             * @description WGS 84 latitude in decimal degrees.
+             * @example 36.7213
+             */
+            latitude: number;
+            /**
+             * Format: double
+             * @description WGS 84 longitude in decimal degrees.
+             * @example -4.4214
+             */
+            longitude: number;
+        };
+        /** @description One page of the positions for the map. */
+        IncidentPositionPageResponse: {
+            content: components["schemas"]["IncidentPosition"][];
+            page: components["schemas"]["PageMetadata"];
+        };
+        /** @description The counts of the staff dashboard. Each list adds up to `total`. It is not paginated: the groups are few by nature. */
+        IncidentStatisticsResponse: {
+            /**
+             * Format: int64
+             * @description Every incident that matches, with no cap.
+             * @example 42
+             */
+            total: number;
+            /** @description Each status the filters allow, every one without a status filter, in the order of `IncidentStatus`; `0` when none has it. */
+            byStatus: components["schemas"]["StatusCount"][];
+            /** @description `HIGH`, `MEDIUM`, `LOW` and then `null` (no priority), only the ones the filters allow; `0` when none has it. With a priority filter, `null` is not listed. */
+            byPriority: components["schemas"]["PriorityCount"][];
+            /** @description Each category with incidents, the largest first and then by name; `null` (not classified) last. */
+            byCategory: components["schemas"]["CategoryCount"][];
+            /** @description Each department of an active assignment, the largest first and then by name; `null` (no active assignment) last. */
+            byDepartment: components["schemas"]["DepartmentCount"][];
+        };
+        StatusCount: {
+            status: components["schemas"]["IncidentStatus"];
+            /**
+             * Format: int64
+             * @example 12
+             */
+            count: number;
+        };
+        PriorityCount: {
+            /** @description `null` for the incidents without priority. */
+            priority: components["schemas"]["Priority"] | null;
+            /**
+             * Format: int64
+             * @example 7
+             */
+            count: number;
+        };
+        CategoryCount: {
+            /**
+             * Format: uuid
+             * @description `null` for the incidents without category.
+             * @example a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
+             */
+            categoryId: string | null;
+            /**
+             * @description `null` together with `categoryId`.
+             * @example Street lighting
+             */
+            name: string | null;
+            /**
+             * Format: int64
+             * @example 9
+             */
+            count: number;
+        };
+        DepartmentCount: {
+            /**
+             * Format: uuid
+             * @description `null` for the incidents without an active assignment.
+             * @example 5b2e9c1a-3d4f-4e6a-8b7c-9d0e1f2a3b4c
+             */
+            departmentId: string | null;
+            /**
+             * @description `null` together with `departmentId`.
+             * @example Public works
+             */
+            name: string | null;
+            /**
+             * Format: int64
+             * @example 5
+             */
+            count: number;
+        };
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Service Unavailable",
-         *       "status": 503,
-         *       "code": "STORAGE_UNAVAILABLE",
-         *       "detail": "The photos are not available now. Try again in a few minutes.",
-         *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e/attachments",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-         *     }
+         * @description How a report groups the incidents. `department` uses the active assignment.
+         * @example category
+         * @enum {string}
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
-    };
-    /** @description Too many attempts in a short time. `Retry-After` says when to try again. */
-    TooManyRequests: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        'Retry-After': components['headers']['RetryAfter'];
-        [name: string]: unknown;
-      };
-      content: {
+        IncidentReportGrouping: "status" | "category" | "priority" | "department" | "district";
+        /** @description One group of a report, only for groups with incidents. `total` is the sum of `open`, `closed`, `rejected` and `merged`; `open` counts every status that is not final, including `RESOLVED`. */
+        IncidentReportRow: {
+            /**
+             * @description The status, priority, or name of the category, department or district. `null` means "not available", for example an incident without a district; it goes last.
+             * @example Street lighting
+             */
+            group: string | null;
+            /**
+             * Format: int64
+             * @example 12
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @example 5
+             */
+            open: number;
+            /**
+             * Format: int64
+             * @example 6
+             */
+            closed: number;
+            /**
+             * Format: int64
+             * @example 1
+             */
+            rejected: number;
+            /**
+             * Format: int64
+             * @description Incidents merged into another one (ADR-0029). Their reports are counted with the incident that remains, which has its own row.
+             * @example 0
+             */
+            merged: number;
+            /**
+             * Format: double
+             * @description Median hours from reported to closed, of the closed incidents, rounded to two decimals (continuous percentile, as `PERCENTILE.INC` of a spreadsheet). `null` when none is closed, never `0`.
+             * @example 18.5
+             */
+            resolutionHoursP50: number | null;
+            /**
+             * Format: double
+             * @description 95th percentile of the same hours, computed and rounded the same way. `null` when none is closed, never `0`.
+             * @example 40.25
+             */
+            resolutionHoursP95: number | null;
+            /** @description Where the name of the group comes from, when its licence asks to credit it wherever it is shown: the districts of the Málaga open data portal (#59). A client that shows the report shows its `attribution`, linked to `url`. `null` for the other groupings and for the group that is not available. */
+            source: components["schemas"]["ContextSource"] | null;
+        };
+        /** @description An operational report. Status and priority go in their declared order and the others alphabetically. It is not paginated: the groups are few by nature. */
+        IncidentReportResponse: {
+            rows: components["schemas"]["IncidentReportRow"][];
+        };
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Too Many Requests",
-         *       "status": 429,
-         *       "code": "TOO_MANY_ATTEMPTS",
-         *       "detail": "Too many attempts. Try again later.",
-         *       "instance": "/api/v1/sessions",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-         *     }
+         * @description Whether the normalized address of an incident is there (#375). A new incident
+         *     starts `PENDING`, and the address worker ends it as `AVAILABLE`, `OUTSIDE_AREA` or
+         *     `UNAVAILABLE`, usually within a minute.
+         *
+         *     - `PENDING`: the address has not been resolved yet.
+         *     - `AVAILABLE`: `address` and `addressSource` are set.
+         *     - `OUTSIDE_AREA`: the position is outside the municipality of Málaga, so there is no
+         *       address to give.
+         *     - `UNAVAILABLE`: there is no address: the source has no street at the position, refused
+         *       the request, or did not answer within a day of the report, resolving it failed
+         *       unexpectedly, or the incident was reported before the addresses existed.
+         * @example AVAILABLE
+         * @enum {string}
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
-    };
-    /** @description Unexpected error. The body never reveals internal details; use `traceId`. */
-    InternalServerError: {
-      headers: {
-        'X-Request-ID': components['headers']['XRequestId'];
-        [name: string]: unknown;
-      };
-      content: {
+        AddressStatus: "PENDING" | "AVAILABLE" | "OUTSIDE_AREA" | "UNAVAILABLE";
         /**
-         * @example {
-         *       "type": "about:blank",
-         *       "title": "Internal Server Error",
-         *       "status": 500,
-         *       "detail": "An unexpected error occurred.",
-         *       "instance": "/api/v1/incidents",
-         *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-         *     }
+         * @description Whether the district and neighbourhood of an incident are there (#59). They come from the
+         *     copy of the official boundaries of Málaga the backend keeps, never from a call while
+         *     reporting, so a new incident gets them with the report.
+         *
+         *     - `PENDING`: the backend had not loaded the boundaries yet when the incident was
+         *       reported; it resolves it once they are loaded, within an hour.
+         *     - `AVAILABLE`: `district` and `districtSource` are set, and `neighborhood` when a
+         *       neighbourhood covers the position.
+         *     - `OUTSIDE_AREA`: no district of Málaga covers the position, so there is no district or
+         *       neighbourhood to give.
+         *
+         *     A new load of the boundaries never changes a district already resolved.
+         * @example AVAILABLE
+         * @enum {string}
          */
-        'application/problem+json': components['schemas']['Problem'];
-      };
+        DistrictStatus: "PENDING" | "AVAILABLE" | "OUTSIDE_AREA";
+        /**
+         * @description Whether the urban context of an incident is there (ADR-0018, ADR-0028). A new incident
+         *     starts `PENDING`, and the enrichment ends it as `COMPLETE` or `UNAVAILABLE`; only the
+         *     `dev` dataset has a context of each status.
+         *
+         *     - `PENDING`: the incident is waiting for its weather.
+         *     - `COMPLETE`: the weather is there.
+         *     - `PARTIAL`: some parts of the context are there and others are not. The enrichment does
+         *       not write it while the weather is the only part (ADR-0018).
+         *     - `ERROR`: the enrichment of new incidents no longer writes it: a failed call to the
+         *       source leaves the context `PENDING` until the next run of the grid. Contexts stored
+         *       with it before ADR-0028 keep it.
+         *     - `UNAVAILABLE`: there is no weather to give: no reading came before `WEATHER_MAX_DELAY`
+         *       from the report, the incident is more than 6 km from every point of the grid, the
+         *       source sent a weather code outside the mapping table or none for a step it never
+         *       sends again, enriching it failed unexpectedly, or the incident was reported before the
+         *       enrichment existed.
+         * @example COMPLETE
+         * @enum {string}
+         */
+        UrbanContextStatus: "PENDING" | "COMPLETE" | "PARTIAL" | "ERROR" | "UNAVAILABLE";
+        /**
+         * @description The weather near the incident's position (its nearest grid point, ADR-0028), mapped from the WMO code that Open-Meteo answers (ADR-0018).
+         * @example RAINY
+         * @enum {string}
+         */
+        WeatherCondition: "SUNNY" | "WINDY" | "CLOUDY" | "PARTLY_CLOUDY" | "RAINY" | "STORMY" | "SNOWY" | "FOGGY";
+        /** @description Where a part of the context comes from, with the attribution its licence asks for. A client that shows the value shows `attribution` next to it, linked to `url`. */
+        ContextSource: {
+            /** @example Open-Meteo */
+            name: string;
+            /** @example Weather data by Open-Meteo.com */
+            attribution: string;
+            /**
+             * Format: uri
+             * @example https://open-meteo.com/
+             */
+            url: string;
+        };
+        /** @description The weather of the incident and its source. */
+        WeatherContext: {
+            condition: components["schemas"]["WeatherCondition"];
+            source: components["schemas"]["ContextSource"];
+        };
+        /** @description The urban context of an incident, for staff. Each part is `null` while it is not there; `status` says why. */
+        UrbanContextResponse: {
+            status: components["schemas"]["UrbanContextStatus"];
+            /**
+             * Format: date-time
+             * @description When the backend stored the context (UTC). `null` while there is no context to show, that is, when `status` is `PENDING`, `ERROR` or `UNAVAILABLE`.
+             * @example 2026-11-02T09:58:47Z
+             */
+            capturedAt: string | null;
+            /** @description `null` while there is no weather: always when `status` is `PENDING`, `ERROR` or `UNAVAILABLE`, and with `PARTIAL` when the weather is the part that is missing. */
+            weather: components["schemas"]["WeatherContext"] | null;
+        };
+        /** @description A district of Málaga, from its official boundaries (ADR-0028, */
+        DistrictResponse: {
+            /** @description The official name, as `location.district` and the `district` filter use it. */
+            name: string;
+        };
+        /** @description A place of Málaga found by the address search, from OpenStreetMap data (ODbL; the map shows the attribution). */
+        PlaceResponse: {
+            /**
+             * @description The address or place as the provider writes it, for the list of results.
+             * @example 5, Calle Marqués de Larios, Centro Histórico, Málaga, Andalucía, 29015, España
+             */
+            displayName: string;
+            /**
+             * Format: double
+             * @description WGS 84 latitude in decimal degrees.
+             * @example 36.7196
+             */
+            latitude: number;
+            /**
+             * Format: double
+             * @description WGS 84 longitude in decimal degrees.
+             * @example -4.4214
+             */
+            longitude: number;
+        };
     };
-  };
-  parameters: {
-    /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
-    RefreshTokenCookie: string;
-    /** @description Identifier of the incident. */
-    IncidentId: string;
-    /** @description Identifier of the user. */
-    UserId: string;
-    /** @description Identifier of one of the citizen's reports. */
-    ReportId: string;
-    /** @description Identifier of the attachment. */
-    AttachmentId: string;
-    /** @description A UUID the client creates once per report and sends again, unchanged, on every retry of that report, so a retry after a lost answer returns the incident already created instead of a second one (#289). It is kept with the incident for as long as the incident exists, and it is unique per reporter: another citizen who sends the same key gets their own incident. A value that is not a UUID in its canonical form (36 characters, with hyphens) returns `400`. */
-    IdempotencyKey: string;
-    /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
-    StatusFilter: components['schemas']['IncidentStatus'][];
-    /** @description Only incidents in one of these categories. Repeat it for several values. */
-    CategoryIdFilter: string[];
-    /** @description Only incidents with one of these priorities. Repeat it for several values. */
-    PriorityFilter: components['schemas']['Priority'][];
-    /** @description Only incidents reported at or after this instant (included). An RFC 3339 date-time with its offset (`Z` for UTC; `+` encoded as `%2B` in the URL); without an offset, or outside the years 1 to 9999, it returns `400`. It must be earlier than `reportedTo`, or the request returns `400`. */
-    ReportedFromFilter: string;
-    /** @description Only incidents reported before this instant (excluded). The same format as `reportedFrom`. */
-    ReportedToFilter: string;
-    /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
-    DepartmentIdFilter: string[];
-    /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
-    DistrictFilter: string[];
-    /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
-    TextSearch: string;
-    /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
-    AuditFromFilter: string;
-    /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
-    AuditToFilter: string;
-    /** @description Only entries made by this user. */
-    AuditActorIdFilter: string;
-    /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
-    AuditActionFilter: components['schemas']['AuditAction'][];
-    /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
-    AuditIncidentIdFilter: string;
-    /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-    Page: number;
-    /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-    Size: number;
-    /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
-    Sort: string;
-  };
-  requestBodies: never;
-  headers: {
-    /** @description Id of the request, the same as `traceId` in an error body and in the backend logs. The client's own `X-Request-ID` when it was 1 to 64 letters, digits, `.`, `_` or `-`, otherwise a generated one. */
-    XRequestId: string;
-    /** @description The `urbanpulse_refresh_token` cookie of the web app (ADR-0033): `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/sessions`, with `Max-Age` equal to `REFRESH_TOKEN_TTL`, or `Max-Age=0` to clear it. Only sent when the client asked for the cookie, or when the request carried it. */
-    RefreshTokenCookie: string;
-    /** @description Seconds to wait before trying again. */
-    RetryAfter: number;
-  };
-  pathItems: never;
+    responses: {
+        /** @description The file is over the size limit. Code: `FILE_TOO_LARGE`. */
+        ContentTooLarge: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Content Too Large",
+                 *       "status": 413,
+                 *       "code": "FILE_TOO_LARGE",
+                 *       "detail": "The file is over the size limit.",
+                 *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e/attachments",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The request is malformed: the body is not valid JSON or not valid multipart, a value has the wrong type, a parameter is out of range (for example `size` over 100), or a parameter that takes one value is repeated (`?page=0&page=5`). Validation of well-formed data returns `422` instead. */
+        BadRequest: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Bad Request",
+                 *       "status": 400,
+                 *       "code": "MALFORMED_REQUEST",
+                 *       "detail": "The request body is not valid JSON.",
+                 *       "instance": "/api/v1/incidents",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The access token is missing, invalid or expired. */
+        Unauthorized: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Unauthorized",
+                 *       "status": 401,
+                 *       "detail": "The access token has expired.",
+                 *       "instance": "/api/v1/incidents",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The user is authenticated but their role or relationship with the resource does not allow this action. */
+        Forbidden: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Forbidden",
+                 *       "status": 403,
+                 *       "detail": "You are not allowed to perform this action.",
+                 *       "instance": "/api/v1/incidents",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The request carries the refresh token cookie of the web app, but its `Origin` is not the API's own origin, or it has none (ADR-0033). Nothing is rotated or revoked. Code: `FOREIGN_ORIGIN`. */
+        ForeignOrigin: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Forbidden",
+                 *       "status": 403,
+                 *       "code": "FOREIGN_ORIGIN",
+                 *       "detail": "This request does not come from the UrbanPulse web app.",
+                 *       "instance": "/api/v1/sessions/refresh",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The resource does not exist or the user is not allowed to know that it exists. */
+        NotFound: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Not Found",
+                 *       "status": 404,
+                 *       "detail": "Incident 3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e does not exist.",
+                 *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The request conflicts with the current state of the resource, for example a status transition that is not allowed, a change made on a stale version or a duplicated unique value. `code` says which. */
+        Conflict: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Conflict",
+                 *       "status": 409,
+                 *       "code": "INVALID_TRANSITION",
+                 *       "detail": "An incident in status CLOSED cannot change to IN_PROGRESS.",
+                 *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e/acceptance",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The request is well formed but its data does not pass validation. `errors` lists every invalid field, so a form can show them all at once. */
+        UnprocessableEntity: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Unprocessable Content",
+                 *       "status": 422,
+                 *       "code": "VALIDATION_FAILED",
+                 *       "detail": "The request has 2 invalid fields.",
+                 *       "instance": "/api/v1/incidents",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+                 *       "errors": [
+                 *         {
+                 *           "field": "title",
+                 *           "message": "must not be blank"
+                 *         },
+                 *         {
+                 *           "field": "location.latitude",
+                 *           "message": "must be between -90 and 90"
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The storage of the photos is down, too slow or limiting the calls. Code: `STORAGE_UNAVAILABLE`. Nothing was stored and no attachment was recorded; the client may try again after `Retry-After`. Creating a report never depends on it. */
+        StorageUnavailable: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Service Unavailable",
+                 *       "status": 503,
+                 *       "code": "STORAGE_UNAVAILABLE",
+                 *       "detail": "The photos are not available now. Try again in a few minutes.",
+                 *       "instance": "/api/v1/incidents/3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e/attachments",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Too many attempts in a short time. `Retry-After` says when to try again. */
+        TooManyRequests: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Too Many Requests",
+                 *       "status": 429,
+                 *       "code": "TOO_MANY_ATTEMPTS",
+                 *       "detail": "Too many attempts. Try again later.",
+                 *       "instance": "/api/v1/sessions",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Unexpected error. The body never reveals internal details; use `traceId`. */
+        InternalServerError: {
+            headers: {
+                "X-Request-ID": components["headers"]["XRequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "about:blank",
+                 *       "title": "Internal Server Error",
+                 *       "status": 500,
+                 *       "detail": "An unexpected error occurred.",
+                 *       "instance": "/api/v1/incidents",
+                 *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
+    parameters: {
+        /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
+        RefreshTokenCookie: string;
+        /** @description Identifier of the incident. */
+        IncidentId: string;
+        /** @description Identifier of the user. */
+        UserId: string;
+        /** @description Identifier of one of the citizen's reports. */
+        ReportId: string;
+        /** @description Identifier of the attachment. */
+        AttachmentId: string;
+        /** @description A UUID the client creates once per report and sends again, unchanged, on every retry of that report, so a retry after a lost answer returns the incident already created instead of a second one (#289). It is kept with the incident for as long as the incident exists, and it is unique per reporter: another citizen who sends the same key gets their own incident. A value that is not a UUID in its canonical form (36 characters, with hyphens) returns `400`. */
+        IdempotencyKey: string;
+        /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
+        StatusFilter: components["schemas"]["IncidentStatus"][];
+        /** @description Only incidents in one of these categories. Repeat it for several values. */
+        CategoryIdFilter: string[];
+        /** @description Only incidents with one of these priorities. Repeat it for several values. */
+        PriorityFilter: components["schemas"]["Priority"][];
+        /** @description Only incidents reported at or after this instant (included). An RFC 3339 date-time with its offset (`Z` for UTC; `+` encoded as `%2B` in the URL); without an offset, or outside the years 1 to 9999, it returns `400`. It must be earlier than `reportedTo`, or the request returns `400`. */
+        ReportedFromFilter: string;
+        /** @description Only incidents reported before this instant (excluded). The same format as `reportedFrom`. */
+        ReportedToFilter: string;
+        /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
+        DepartmentIdFilter: string[];
+        /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+        DistrictFilter: string[];
+        /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
+        TextSearch: string;
+        /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
+        AuditFromFilter: string;
+        /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
+        AuditToFilter: string;
+        /** @description Only entries made by this user. */
+        AuditActorIdFilter: string;
+        /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
+        AuditActionFilter: components["schemas"]["AuditAction"][];
+        /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
+        AuditIncidentIdFilter: string;
+        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+        Page: number;
+        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+        Size: number;
+        /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
+        Sort: string;
+    };
+    requestBodies: never;
+    headers: {
+        /** @description Id of the request, the same as `traceId` in an error body and in the backend logs. The client's own `X-Request-ID` when it was 1 to 64 letters, digits, `.`, `_` or `-`, otherwise a generated one. */
+        XRequestId: string;
+        /** @description The `urbanpulse_refresh_token` cookie of the web app (ADR-0033): `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/sessions`, with `Max-Age` equal to `REFRESH_TOKEN_TTL`, or `Max-Age=0` to clear it. Only sent when the client asked for the cookie, or when the request carried it. */
+        RefreshTokenCookie: string;
+        /** @description Seconds to wait before trying again. */
+        RetryAfter: number;
+    };
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  createRegistration: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateRegistrationRequest'];
-      };
-    };
-    responses: {
-      /** @description The account was created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      /** @description An account with this email already exists. Code: `EMAIL_ALREADY_EXISTS`. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          /**
-           * @example {
-           *       "type": "about:blank",
-           *       "title": "Conflict",
-           *       "status": 409,
-           *       "code": "EMAIL_ALREADY_EXISTS",
-           *       "detail": "An account with this email already exists.",
-           *       "instance": "/api/v1/registrations",
-           *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-           *     }
-           */
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      422: components['responses']['UnprocessableEntity'];
-      429: components['responses']['TooManyRequests'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateSessionRequest'];
-      };
-    };
-    responses: {
-      /** @description Signed in. The body holds the new token pair, without `refreshToken` when the client asked for the cookie. */
-      201: {
-        headers: {
-          'Set-Cookie': components['headers']['RefreshTokenCookie'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionResponse'];
-        };
-      };
-      /** @description The password is right, but the account needs its second factor: no session starts until a valid code is sent for this challenge. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['MfaChallengeResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      /** @description The email or the password is wrong. Code: `INVALID_CREDENTIALS`. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          /**
-           * @example {
-           *       "type": "about:blank",
-           *       "title": "Unauthorized",
-           *       "status": 401,
-           *       "code": "INVALID_CREDENTIALS",
-           *       "detail": "The email or the password is not correct.",
-           *       "instance": "/api/v1/sessions",
-           *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-           *     }
-           */
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      /** @description The credentials are right but no session can start: the account is disabled, code `ACCOUNT_DISABLED`, or its password must change first, code `PASSWORD_CHANGE_REQUIRED`. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      422: components['responses']['UnprocessableEntity'];
-      429: components['responses']['TooManyRequests'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  refreshSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: {
-        /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
-        urbanpulse_refresh_token?: components['parameters']['RefreshTokenCookie'];
-      };
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['RefreshSessionRequest'];
-      };
-    };
-    responses: {
-      /** @description The new token pair. With the cookie, the answer rotates it and the body has no `refreshToken`. */
-      200: {
-        headers: {
-          'Set-Cookie': components['headers']['RefreshTokenCookie'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      /** @description The refresh token is unknown, expired, revoked or already used, the account is disabled, or its role needs a second factor its session was not opened with; or the request has a body and a cookie together, or neither. Code: `INVALID_REFRESH_TOKEN`. With the cookie, the answer clears it. */
-      401: {
-        headers: {
-          'Set-Cookie': components['headers']['RefreshTokenCookie'];
-          [name: string]: unknown;
-        };
-        content: {
-          /**
-           * @example {
-           *       "type": "about:blank",
-           *       "title": "Unauthorized",
-           *       "status": 401,
-           *       "code": "INVALID_REFRESH_TOKEN",
-           *       "detail": "The session has expired. Sign in again.",
-           *       "instance": "/api/v1/sessions/refresh",
-           *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-           *     }
-           */
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      403: components['responses']['ForeignOrigin'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  deleteCurrentSession: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: {
-        /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
-        urbanpulse_refresh_token?: components['parameters']['RefreshTokenCookie'];
-      };
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Signed out. With the cookie, the answer clears it. */
-      204: {
-        headers: {
-          'Set-Cookie': components['headers']['RefreshTokenCookie'];
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['ForeignOrigin'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createPasswordChange: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreatePasswordChangeRequest'];
-      };
-    };
-    responses: {
-      /** @description The password changed. The client signs in with the new one. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components['responses']['BadRequest'];
-      /** @description The email or the current password is wrong. Code: `INVALID_CREDENTIALS`. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          /**
-           * @example {
-           *       "type": "about:blank",
-           *       "title": "Unauthorized",
-           *       "status": 401,
-           *       "code": "INVALID_CREDENTIALS",
-           *       "detail": "The email or the password is not correct.",
-           *       "instance": "/api/v1/password-changes",
-           *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-           *     }
-           */
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      /** @description The credentials are right but the account is disabled. Code: `ACCOUNT_DISABLED`. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          /**
-           * @example {
-           *       "type": "about:blank",
-           *       "title": "Forbidden",
-           *       "status": 403,
-           *       "code": "ACCOUNT_DISABLED",
-           *       "detail": "This account is disabled.",
-           *       "instance": "/api/v1/password-changes",
-           *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-           *     }
-           */
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      422: components['responses']['UnprocessableEntity'];
-      429: components['responses']['TooManyRequests'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createMfaEnrollment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateMfaEnrollmentRequest'];
-      };
-    };
-    responses: {
-      /** @description The pending enrolment, with the secret to show as a QR code. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['MfaEnrollmentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      /** @description The challenge is unknown, expired or already used. Code: `INVALID_MFA_CHALLENGE`. Sign in again. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          /**
-           * @example {
-           *       "type": "about:blank",
-           *       "title": "Unauthorized",
-           *       "status": 401,
-           *       "code": "INVALID_MFA_CHALLENGE",
-           *       "detail": "The sign-in has expired. Sign in again.",
-           *       "instance": "/api/v1/mfa-enrollments",
-           *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-           *     }
-           */
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      /** @description The account already has a second factor, so the challenge asks for a code, not an enrolment. Code: `MFA_ALREADY_ENROLLED`. An administrator resets it with `createUserMfaReset` when the phone is lost. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          /**
-           * @example {
-           *       "type": "about:blank",
-           *       "title": "Conflict",
-           *       "status": 409,
-           *       "code": "MFA_ALREADY_ENROLLED",
-           *       "detail": "This account already has a second factor.",
-           *       "instance": "/api/v1/mfa-enrollments",
-           *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-           *     }
-           */
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createMfaVerification: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateMfaVerificationRequest'];
-      };
-    };
-    responses: {
-      /** @description Signed in. The body holds the new token pair, without `refreshToken` when the client asked for the cookie. */
-      201: {
-        headers: {
-          'Set-Cookie': components['headers']['RefreshTokenCookie'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['SessionResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      /** @description The code is wrong, outside its time window or already used, code `INVALID_MFA_CODE`: the user types another one. Or the challenge is unknown, expired or already used, code `INVALID_MFA_CHALLENGE`: the client goes back to the password step. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      /** @description The account was disabled after the password step, code `ACCOUNT_DISABLED`. Or it reached its limit of consecutive wrong codes, code `MFA_LOCKED`: no code is checked until an administrator resets its second factor. No token is issued. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      422: components['responses']['UnprocessableEntity'];
-      429: components['responses']['TooManyRequests'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  getCurrentUser: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The signed-in user. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserResponse'];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listUsers: {
-    parameters: {
-      query?: {
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-        /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
-        sort?: components['parameters']['Sort'];
-        /** @description Only users whose name contains this text, ignoring case. */
-        name?: string;
-        /** @description Only users whose email contains this text, ignoring case. */
-        email?: string;
-        /** @description Only users with one of these roles. Repeat it for several values (`?role=TECHNICIAN&role=ANALYST`). Absent means every role. */
-        role?: components['schemas']['Role'][];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of users. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserPageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createUser: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateUserRequest'];
-      };
-    };
-    responses: {
-      /** @description The account was created. `Location` points to it and the body repeats it. */
-      201: {
-        headers: {
-          /** @description URL of the new user. */
-          Location?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      /** @description An account with this email already exists. Code: `EMAIL_ALREADY_EXISTS`. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          /**
-           * @example {
-           *       "type": "about:blank",
-           *       "title": "Conflict",
-           *       "status": 409,
-           *       "code": "EMAIL_ALREADY_EXISTS",
-           *       "detail": "An account with this email already exists.",
-           *       "instance": "/api/v1/users",
-           *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-           *     }
-           */
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  getUser: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the user. */
-        userId: components['parameters']['UserId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The user. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  updateUser: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the user. */
-        userId: components['parameters']['UserId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UpdateUserRequest'];
-      };
-    };
-    responses: {
-      /** @description The user after the change. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createUserMfaReset: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the user. */
-        userId: components['parameters']['UserId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateUserMfaResetRequest'];
-      };
-    };
-    responses: {
-      /** @description The user has no second factor now. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listTechnicians: {
-    parameters: {
-      query?: {
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of the enabled technicians. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['TechnicianPageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listAuditEntries: {
-    parameters: {
-      query?: {
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-        /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
-        sort?: components['parameters']['Sort'];
-        /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
-        from?: components['parameters']['AuditFromFilter'];
-        /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
-        to?: components['parameters']['AuditToFilter'];
-        /** @description Only entries made by this user. */
-        actorId?: components['parameters']['AuditActorIdFilter'];
-        /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
-        action?: components['parameters']['AuditActionFilter'];
-        /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
-        incidentId?: components['parameters']['AuditIncidentIdFilter'];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of audit entries. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AuditEntryPageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  getAuditStatistics: {
-    parameters: {
-      query?: {
-        /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
-        from?: components['parameters']['AuditFromFilter'];
-        /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
-        to?: components['parameters']['AuditToFilter'];
-        /** @description Only entries made by this user. */
-        actorId?: components['parameters']['AuditActorIdFilter'];
-        /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
-        action?: components['parameters']['AuditActionFilter'];
-        /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
-        incidentId?: components['parameters']['AuditIncidentIdFilter'];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The aggregates of the entries that match. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AuditStatisticsResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listCategories: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The active categories. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CategoryResponse'][];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listIncidents: {
-    parameters: {
-      query?: {
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-        /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
-        sort?: components['parameters']['Sort'];
-        /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
-        status?: components['parameters']['StatusFilter'];
-        /** @description Only incidents in one of these categories. Repeat it for several values. */
-        categoryId?: components['parameters']['CategoryIdFilter'];
-        /** @description Only incidents with one of these priorities. Repeat it for several values. */
-        priority?: components['parameters']['PriorityFilter'];
-        /** @description Only incidents reported at or after this instant (included). An RFC 3339 date-time with its offset (`Z` for UTC; `+` encoded as `%2B` in the URL); without an offset, or outside the years 1 to 9999, it returns `400`. It must be earlier than `reportedTo`, or the request returns `400`. */
-        reportedFrom?: components['parameters']['ReportedFromFilter'];
-        /** @description Only incidents reported before this instant (excluded). The same format as `reportedFrom`. */
-        reportedTo?: components['parameters']['ReportedToFilter'];
-        /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
-        departmentId?: components['parameters']['DepartmentIdFilter'];
-        /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
-        district?: components['parameters']['DistrictFilter'];
-        /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
-        q?: components['parameters']['TextSearch'];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of incidents. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentPageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncident: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description A UUID the client creates once per report and sends again, unchanged, on every retry of that report, so a retry after a lost answer returns the incident already created instead of a second one (#289). It is kept with the incident for as long as the incident exists, and it is unique per reporter: another citizen who sends the same key gets their own incident. A value that is not a UUID in its canonical form (36 characters, with hyphens) returns `400`. */
-        'Idempotency-Key'?: components['parameters']['IdempotencyKey'];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateIncidentRequest'];
-      };
-    };
-    responses: {
-      /** @description The incident was created, or it already existed with this `Idempotency-Key` and body. `Location` points to it and the body repeats it. */
-      201: {
-        headers: {
-          /** @description URL of the incident. */
-          Location?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      /** @description The data does not pass validation, code `VALIDATION_FAILED`, with every invalid field in `errors`; or the `Idempotency-Key` was already used by this citizen for a different report, code `IDEMPOTENCY_KEY_REUSED`, and nothing was created. */
-      422: {
-        headers: {
-          'X-Request-ID': components['headers']['XRequestId'];
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  getIncident: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The incident. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  updateIncident: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UpdateIncidentRequest'];
-      };
-    };
-    responses: {
-      /** @description The incident after the change, with its new `version`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listIncidentClassificationChanges: {
-    parameters: {
-      query?: {
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-        /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
-        sort?: components['parameters']['Sort'];
-      };
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of classification changes. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ClassificationChangePageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentValidation: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['IncidentActionRequest'];
-      };
-    };
-    responses: {
-      /** @description The incident after the change, with its new `version`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentRejection: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['IncidentReasonRequest'];
-      };
-    };
-    responses: {
-      /** @description The incident after the change, with its new `version`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentInformationRequest: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['IncidentReasonRequest'];
-      };
-    };
-    responses: {
-      /** @description The incident after the change, with its new `version`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentAssignment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateAssignmentRequest'];
-      };
-    };
-    responses: {
-      /** @description The incident after the change, with its new `version` and its active `assignment`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentAcceptance: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['IncidentActionRequest'];
-      };
-    };
-    responses: {
-      /** @description The incident after the change, with its new `version`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentResolution: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['IncidentReasonRequest'];
-      };
-    };
-    responses: {
-      /** @description The incident after the change, with its new `version`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentClosure: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['IncidentActionRequest'];
-      };
-    };
-    responses: {
-      /** @description The incident after the change, with its new `version`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentReopening: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['IncidentReasonRequest'];
-      };
-    };
-    responses: {
-      /** @description The incident after the change, with its new `version`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentMerge: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['MergeIncidentRequest'];
-      };
-    };
-    responses: {
-      /** @description The merged incident, now `MERGED` with `mergedIntoId`, and its new `version`. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listIncidentReports: {
-    parameters: {
-      query?: {
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-      };
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of reports. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentReportEntryPageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listIncidentComments: {
-    parameters: {
-      query?: {
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-        /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
-        sort?: components['parameters']['Sort'];
-      };
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of comments. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CommentPageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentComment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateCommentRequest'];
-      };
-    };
-    responses: {
-      /** @description The comment was created. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CommentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listIncidentAttachments: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The metadata of the photos. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AttachmentResponse'][];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createIncidentAttachment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'multipart/form-data': components['schemas']['CreateAttachmentRequest'];
-      };
-    };
-    responses: {
-      /** @description This content was already attached to the incident. Nothing new was stored. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AttachmentResponse'];
-        };
-      };
-      /** @description The photo was stored. `Location` points to its content. */
-      201: {
-        headers: {
-          /** @description URL of the content of the new attachment. */
-          Location?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AttachmentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      413: components['responses']['ContentTooLarge'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-      503: components['responses']['StorageUnavailable'];
-    };
-  };
-  getAttachmentContent: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the attachment. */
-        attachmentId: components['parameters']['AttachmentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The file. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'image/jpeg': string;
-          'image/png': string;
-          'image/webp': string;
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      429: components['responses']['TooManyRequests'];
-      500: components['responses']['InternalServerError'];
-      503: components['responses']['StorageUnavailable'];
-    };
-  };
-  getAttachmentThumbnail: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the attachment. */
-        attachmentId: components['parameters']['AttachmentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The thumbnail, or the photo itself when it has none. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'image/jpeg': string;
-          'image/png': string;
-          'image/webp': string;
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      429: components['responses']['TooManyRequests'];
-      500: components['responses']['InternalServerError'];
-      503: components['responses']['StorageUnavailable'];
-    };
-  };
-  listDepartments: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The active departments. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DepartmentResponse'][];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listIncidentLocations: {
-    parameters: {
-      query?: {
-        /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
-        status?: components['parameters']['StatusFilter'];
-        /** @description Only incidents in one of these categories. Repeat it for several values. */
-        categoryId?: components['parameters']['CategoryIdFilter'];
-        /** @description Only incidents with one of these priorities. Repeat it for several values. */
-        priority?: components['parameters']['PriorityFilter'];
-        /** @description Only incidents reported at or after this instant (included). An RFC 3339 date-time with its offset (`Z` for UTC; `+` encoded as `%2B` in the URL); without an offset, or outside the years 1 to 9999, it returns `400`. It must be earlier than `reportedTo`, or the request returns `400`. */
-        reportedFrom?: components['parameters']['ReportedFromFilter'];
-        /** @description Only incidents reported before this instant (excluded). The same format as `reportedFrom`. */
-        reportedTo?: components['parameters']['ReportedToFilter'];
-        /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
-        departmentId?: components['parameters']['DepartmentIdFilter'];
-        /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
-        district?: components['parameters']['DistrictFilter'];
-        /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
-        q?: components['parameters']['TextSearch'];
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-        /** @description South limit of the bounding box, WGS 84 latitude in decimal degrees. */
-        minLatitude?: number;
-        /** @description West limit of the bounding box, WGS 84 longitude in decimal degrees. */
-        minLongitude?: number;
-        /** @description North limit of the bounding box, WGS 84 latitude in decimal degrees. */
-        maxLatitude?: number;
-        /** @description East limit of the bounding box, WGS 84 longitude in decimal degrees. */
-        maxLongitude?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of the positions, the newest reported first. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentPositionPageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  getIncidentStatistics: {
-    parameters: {
-      query?: {
-        /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
-        status?: components['parameters']['StatusFilter'];
-        /** @description Only incidents in one of these categories. Repeat it for several values. */
-        categoryId?: components['parameters']['CategoryIdFilter'];
-        /** @description Only incidents with one of these priorities. Repeat it for several values. */
-        priority?: components['parameters']['PriorityFilter'];
-        /** @description Only incidents reported at or after this instant (included). An RFC 3339 date-time with its offset (`Z` for UTC; `+` encoded as `%2B` in the URL); without an offset, or outside the years 1 to 9999, it returns `400`. It must be earlier than `reportedTo`, or the request returns `400`. */
-        reportedFrom?: components['parameters']['ReportedFromFilter'];
-        /** @description Only incidents reported before this instant (excluded). The same format as `reportedFrom`. */
-        reportedTo?: components['parameters']['ReportedToFilter'];
-        /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
-        departmentId?: components['parameters']['DepartmentIdFilter'];
-        /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
-        district?: components['parameters']['DistrictFilter'];
-        /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
-        q?: components['parameters']['TextSearch'];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The counts. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentStatisticsResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listDistricts: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The districts. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DistrictResponse'][];
-        };
-      };
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listPlaces: {
-    parameters: {
-      query: {
-        /** @description The address or place to search, as the user typed it (`Calle Larios 5`). Leading and trailing white space is ignored, and each run of white space inside it, a line break or a tab included, counts as one space. Then it must have 3 to 200 characters and no other control character (U+0000 to U+001F, U+007F to U+009F), or the request returns `400`. */
-        q: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The matching places, the most relevant first; empty when nothing matches. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PlaceResponse'][];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      429: components['responses']['TooManyRequests'];
-      500: components['responses']['InternalServerError'];
-      /** @description The address search provider is down or too slow, or the deployment switched the address enrichment off. Code: `GEOCODING_UNAVAILABLE`. The user places the pin by hand, or searches again later. */
-      503: {
-        headers: {
-          'X-Request-ID': components['headers']['XRequestId'];
-          [name: string]: unknown;
-        };
-        content: {
-          /**
-           * @example {
-           *       "type": "about:blank",
-           *       "title": "Service Unavailable",
-           *       "status": 503,
-           *       "code": "GEOCODING_UNAVAILABLE",
-           *       "detail": "The address search is not available now. Place the pin on the map.",
-           *       "instance": "/api/v1/places",
-           *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
-           *     }
-           */
-          'application/problem+json': components['schemas']['Problem'];
-        };
-      };
-    };
-  };
-  getIncidentReport: {
-    parameters: {
-      query: {
-        /** @description Start of the period (UTC, included). */
-        from: string;
-        /** @description End of the period (UTC, excluded). */
-        to: string;
-        /** @description How to group the rows. An unknown value returns `400`. */
-        groupBy: components['schemas']['IncidentReportGrouping'];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The report. */
-      200: {
-        headers: {
-          /** @description Only with `text/csv`, so the browser downloads the file. */
-          'Content-Disposition'?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['IncidentReportResponse'];
-          /**
-           * @example group,total,open,closed,rejected,merged,resolutionHoursP50,resolutionHoursP95,source
-           *     CENTRO,12,5,6,1,0,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
-           *     Not available,3,3,0,0,0,,,
-           */
-          'text/csv': string;
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listIncidentStatusChanges: {
-    parameters: {
-      query?: {
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-      };
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of the status history. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['StatusChangePageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listReports: {
-    parameters: {
-      query?: {
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-        /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
-        status?: components['parameters']['StatusFilter'];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of reports. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ReportPageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createReport: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description A UUID the client creates once per report and sends again, unchanged, on every retry of that report, so a retry after a lost answer returns the incident already created instead of a second one (#289). It is kept with the incident for as long as the incident exists, and it is unique per reporter: another citizen who sends the same key gets their own incident. A value that is not a UUID in its canonical form (36 characters, with hyphens) returns `400`. */
-        'Idempotency-Key'?: components['parameters']['IdempotencyKey'];
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreateIncidentRequest'];
-      };
-    };
-    responses: {
-      /** @description The report was created, or it already existed with this `Idempotency-Key` and body. `Location` points to it and the body repeats it. */
-      201: {
-        headers: {
-          /** @description URL of the report. */
-          Location?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ReportResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  getReport: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of one of the citizen's reports. */
-        reportId: components['parameters']['ReportId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The report. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ReportResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listReportStatusChanges: {
-    parameters: {
-      query?: {
-        /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
-        page?: components['parameters']['Page'];
-        /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
-        size?: components['parameters']['Size'];
-      };
-      header?: never;
-      path: {
-        /** @description Identifier of one of the citizen's reports. */
-        reportId: components['parameters']['ReportId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of the timeline. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['StatusChangePageResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  listReportAttachments: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of one of the citizen's reports. */
-        reportId: components['parameters']['ReportId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The metadata of the photos. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AttachmentResponse'][];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
-  createReportAttachment: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of one of the citizen's reports. */
-        reportId: components['parameters']['ReportId'];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'multipart/form-data': components['schemas']['CreateAttachmentRequest'];
-      };
-    };
-    responses: {
-      /** @description This content was already attached. Nothing new was stored. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AttachmentResponse'];
-        };
-      };
-      /** @description The photo was stored. `Location` points to its content. */
-      201: {
-        headers: {
-          /** @description URL of the content of the new attachment. */
-          Location?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AttachmentResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      409: components['responses']['Conflict'];
-      413: components['responses']['ContentTooLarge'];
-      422: components['responses']['UnprocessableEntity'];
-      500: components['responses']['InternalServerError'];
-      503: components['responses']['StorageUnavailable'];
-    };
-  };
-  getIncidentUrbanContext: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Identifier of the incident. */
-        incidentId: components['parameters']['IncidentId'];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The urban context of the incident. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UrbanContextResponse'];
-        };
-      };
-      400: components['responses']['BadRequest'];
-      401: components['responses']['Unauthorized'];
-      403: components['responses']['Forbidden'];
-      404: components['responses']['NotFound'];
-      500: components['responses']['InternalServerError'];
-    };
-  };
+    createRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description The account was created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description An account with this email already exists. Code: `EMAIL_ALREADY_EXISTS`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "EMAIL_ALREADY_EXISTS",
+                     *       "detail": "An account with this email already exists.",
+                     *       "instance": "/api/v1/registrations",
+                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in. The body holds the new token pair, without `refreshToken` when the client asked for the cookie. */
+            201: {
+                headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description The password is right, but the account needs its second factor: no session starts until a valid code is sent for this challenge. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaChallengeResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The email or the password is wrong. Code: `INVALID_CREDENTIALS`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_CREDENTIALS",
+                     *       "detail": "The email or the password is not correct.",
+                     *       "instance": "/api/v1/sessions",
+                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The credentials are right but no session can start: the account is disabled, code `ACCOUNT_DISABLED`, or its password must change first, code `PASSWORD_CHANGE_REQUIRED`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    refreshSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
+                urbanpulse_refresh_token?: components["parameters"]["RefreshTokenCookie"];
+            };
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RefreshSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description The new token pair. With the cookie, the answer rotates it and the body has no `refreshToken`. */
+            200: {
+                headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The refresh token is unknown, expired, revoked or already used, the account is disabled, or its role needs a second factor its session was not opened with; or the request has a body and a cookie together, or neither. Code: `INVALID_REFRESH_TOKEN`. With the cookie, the answer clears it. */
+            401: {
+                headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_REFRESH_TOKEN",
+                     *       "detail": "The session has expired. Sign in again.",
+                     *       "instance": "/api/v1/sessions/refresh",
+                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: components["responses"]["ForeignOrigin"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    deleteCurrentSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                /** @description The refresh token of the web app (ADR-0033), set by `createSession` or `createMfaVerification` with `refreshTokenTransport: COOKIE`. Only `refreshSession` and `deleteCurrentSession` read it, and only from the API's own origin. */
+                urbanpulse_refresh_token?: components["parameters"]["RefreshTokenCookie"];
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out. With the cookie, the answer clears it. */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["ForeignOrigin"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createPasswordChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description The password changed. The client signs in with the new one. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The email or the current password is wrong. Code: `INVALID_CREDENTIALS`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_CREDENTIALS",
+                     *       "detail": "The email or the password is not correct.",
+                     *       "instance": "/api/v1/password-changes",
+                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The credentials are right but the account is disabled. Code: `ACCOUNT_DISABLED`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Forbidden",
+                     *       "status": 403,
+                     *       "code": "ACCOUNT_DISABLED",
+                     *       "detail": "This account is disabled.",
+                     *       "instance": "/api/v1/password-changes",
+                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createMfaEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMfaEnrollmentRequest"];
+            };
+        };
+        responses: {
+            /** @description The pending enrolment, with the secret to show as a QR code. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaEnrollmentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The challenge is unknown, expired or already used. Code: `INVALID_MFA_CHALLENGE`. Sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "code": "INVALID_MFA_CHALLENGE",
+                     *       "detail": "The sign-in has expired. Sign in again.",
+                     *       "instance": "/api/v1/mfa-enrollments",
+                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The account already has a second factor, so the challenge asks for a code, not an enrolment. Code: `MFA_ALREADY_ENROLLED`. An administrator resets it with `createUserMfaReset` when the phone is lost. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "MFA_ALREADY_ENROLLED",
+                     *       "detail": "This account already has a second factor.",
+                     *       "instance": "/api/v1/mfa-enrollments",
+                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createMfaVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMfaVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in. The body holds the new token pair, without `refreshToken` when the client asked for the cookie. */
+            201: {
+                headers: {
+                    "Set-Cookie": components["headers"]["RefreshTokenCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The code is wrong, outside its time window or already used, code `INVALID_MFA_CODE`: the user types another one. Or the challenge is unknown, expired or already used, code `INVALID_MFA_CHALLENGE`: the client goes back to the password step. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The account was disabled after the password step, code `ACCOUNT_DISABLED`. Or it reached its limit of consecutive wrong codes, code `MFA_LOCKED`: no code is checked until an administrator resets its second factor. No token is issued. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getCurrentUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in user. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The citizen's channels. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNotificationSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The channels after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createPushToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description The token is registered for the citizen. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createPushTokenDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description The token is no longer registered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+                /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
+                sort?: components["parameters"]["Sort"];
+                /** @description Only users whose name contains this text, ignoring case. */
+                name?: string;
+                /** @description Only users whose email contains this text, ignoring case. */
+                email?: string;
+                /** @description Only users with one of these roles. Repeat it for several values (`?role=TECHNICIAN&role=ANALYST`). Absent means every role. */
+                role?: components["schemas"]["Role"][];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of users. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description The account was created. `Location` points to it and the body repeats it. */
+            201: {
+                headers: {
+                    /** @description URL of the new user. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description An account with this email already exists. Code: `EMAIL_ALREADY_EXISTS`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "code": "EMAIL_ALREADY_EXISTS",
+                     *       "detail": "An account with this email already exists.",
+                     *       "instance": "/api/v1/users",
+                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the user. */
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the user. */
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description The user after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createUserMfaReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the user. */
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserMfaResetRequest"];
+            };
+        };
+        responses: {
+            /** @description The user has no second factor now. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listTechnicians: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the enabled technicians. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicianPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listAuditEntries: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+                /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
+                sort?: components["parameters"]["Sort"];
+                /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
+                from?: components["parameters"]["AuditFromFilter"];
+                /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
+                to?: components["parameters"]["AuditToFilter"];
+                /** @description Only entries made by this user. */
+                actorId?: components["parameters"]["AuditActorIdFilter"];
+                /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
+                action?: components["parameters"]["AuditActionFilter"];
+                /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
+                incidentId?: components["parameters"]["AuditIncidentIdFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of audit entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntryPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getAuditStatistics: {
+        parameters: {
+            query?: {
+                /** @description Only entries at or after this instant (UTC, included). Outside the years 1 to 9999 it returns `400`. Together with `to` it must be earlier than `to`, or the request returns `400`. */
+                from?: components["parameters"]["AuditFromFilter"];
+                /** @description Only entries before this instant (UTC, excluded), so consecutive ranges (`to` of one equal to `from` of the next) never count an entry twice. Outside the years 1 to 9999 it returns `400`. */
+                to?: components["parameters"]["AuditToFilter"];
+                /** @description Only entries made by this user. */
+                actorId?: components["parameters"]["AuditActorIdFilter"];
+                /** @description Only entries of one of these actions. Repeat it for several values (`?action=CREATE_USER&action=CHANGE_ROLE`). Absent means every action. */
+                action?: components["parameters"]["AuditActionFilter"];
+                /** @description Only the entries about this incident: its status changes, assignments, information requests, comments and classification changes. It is not repeatable: a repeated `incidentId`, or one that is not a UUID, returns `400`. */
+                incidentId?: components["parameters"]["AuditIncidentIdFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aggregates of the entries that match. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditStatisticsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active categories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listIncidents: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+                /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
+                sort?: components["parameters"]["Sort"];
+                /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
+                status?: components["parameters"]["StatusFilter"];
+                /** @description Only incidents in one of these categories. Repeat it for several values. */
+                categoryId?: components["parameters"]["CategoryIdFilter"];
+                /** @description Only incidents with one of these priorities. Repeat it for several values. */
+                priority?: components["parameters"]["PriorityFilter"];
+                /** @description Only incidents reported at or after this instant (included). An RFC 3339 date-time with its offset (`Z` for UTC; `+` encoded as `%2B` in the URL); without an offset, or outside the years 1 to 9999, it returns `400`. It must be earlier than `reportedTo`, or the request returns `400`. */
+                reportedFrom?: components["parameters"]["ReportedFromFilter"];
+                /** @description Only incidents reported before this instant (excluded). The same format as `reportedFrom`. */
+                reportedTo?: components["parameters"]["ReportedToFilter"];
+                /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
+                departmentId?: components["parameters"]["DepartmentIdFilter"];
+                /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+                district?: components["parameters"]["DistrictFilter"];
+                /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
+                q?: components["parameters"]["TextSearch"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of incidents. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncident: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A UUID the client creates once per report and sends again, unchanged, on every retry of that report, so a retry after a lost answer returns the incident already created instead of a second one (#289). It is kept with the incident for as long as the incident exists, and it is unique per reporter: another citizen who sends the same key gets their own incident. A value that is not a UUID in its canonical form (36 characters, with hyphens) returns `400`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description The incident was created, or it already existed with this `Idempotency-Key` and body. `Location` points to it and the body repeats it. */
+            201: {
+                headers: {
+                    /** @description URL of the incident. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The data does not pass validation, code `VALIDATION_FAILED`, with every invalid field in `errors`; or the `Idempotency-Key` was already used by this citizen for a different report, code `IDEMPOTENCY_KEY_REUSED`, and nothing was created. */
+            422: {
+                headers: {
+                    "X-Request-ID": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The incident. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    updateIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description The incident after the change, with its new `version`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listIncidentClassificationChanges: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+                /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
+                sort?: components["parameters"]["Sort"];
+            };
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of classification changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassificationChangePageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentValidation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The incident after the change, with its new `version`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentRejection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The incident after the change, with its new `version`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentInformationRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The incident after the change, with its new `version`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description The incident after the change, with its new `version` and its active `assignment`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The incident after the change, with its new `version`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentResolution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The incident after the change, with its new `version`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentClosure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The incident after the change, with its new `version`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentReopening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description The incident after the change, with its new `version`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description The merged incident, now `MERGED` with `mergedIntoId`, and its new `version`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listIncidentReports: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentReportEntryPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listIncidentComments: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+                /** @description Sort criterion as `property,asc` or `property,desc`. Each listing documents the properties it accepts and its default; an unknown property returns `400`. */
+                sort?: components["parameters"]["Sort"];
+            };
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of comments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description The comment was created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listIncidentAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata of the photos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResponse"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createIncidentAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CreateAttachmentRequest"];
+            };
+        };
+        responses: {
+            /** @description This content was already attached to the incident. Nothing new was stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResponse"];
+                };
+            };
+            /** @description The photo was stored. `Location` points to its content. */
+            201: {
+                headers: {
+                    /** @description URL of the content of the new attachment. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["ContentTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    getAttachmentContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the attachment. */
+                attachmentId: components["parameters"]["AttachmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    getAttachmentThumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the attachment. */
+                attachmentId: components["parameters"]["AttachmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thumbnail, or the photo itself when it has none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    listDepartments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active departments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentResponse"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listIncidentLocations: {
+        parameters: {
+            query?: {
+                /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
+                status?: components["parameters"]["StatusFilter"];
+                /** @description Only incidents in one of these categories. Repeat it for several values. */
+                categoryId?: components["parameters"]["CategoryIdFilter"];
+                /** @description Only incidents with one of these priorities. Repeat it for several values. */
+                priority?: components["parameters"]["PriorityFilter"];
+                /** @description Only incidents reported at or after this instant (included). An RFC 3339 date-time with its offset (`Z` for UTC; `+` encoded as `%2B` in the URL); without an offset, or outside the years 1 to 9999, it returns `400`. It must be earlier than `reportedTo`, or the request returns `400`. */
+                reportedFrom?: components["parameters"]["ReportedFromFilter"];
+                /** @description Only incidents reported before this instant (excluded). The same format as `reportedFrom`. */
+                reportedTo?: components["parameters"]["ReportedToFilter"];
+                /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
+                departmentId?: components["parameters"]["DepartmentIdFilter"];
+                /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+                district?: components["parameters"]["DistrictFilter"];
+                /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
+                q?: components["parameters"]["TextSearch"];
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+                /** @description South limit of the bounding box, WGS 84 latitude in decimal degrees. */
+                minLatitude?: number;
+                /** @description West limit of the bounding box, WGS 84 longitude in decimal degrees. */
+                minLongitude?: number;
+                /** @description North limit of the bounding box, WGS 84 latitude in decimal degrees. */
+                maxLatitude?: number;
+                /** @description East limit of the bounding box, WGS 84 longitude in decimal degrees. */
+                maxLongitude?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the positions, the newest reported first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentPositionPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getIncidentStatistics: {
+        parameters: {
+            query?: {
+                /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
+                status?: components["parameters"]["StatusFilter"];
+                /** @description Only incidents in one of these categories. Repeat it for several values. */
+                categoryId?: components["parameters"]["CategoryIdFilter"];
+                /** @description Only incidents with one of these priorities. Repeat it for several values. */
+                priority?: components["parameters"]["PriorityFilter"];
+                /** @description Only incidents reported at or after this instant (included). An RFC 3339 date-time with its offset (`Z` for UTC; `+` encoded as `%2B` in the URL); without an offset, or outside the years 1 to 9999, it returns `400`. It must be earlier than `reportedTo`, or the request returns `400`. */
+                reportedFrom?: components["parameters"]["ReportedFromFilter"];
+                /** @description Only incidents reported before this instant (excluded). The same format as `reportedFrom`. */
+                reportedTo?: components["parameters"]["ReportedToFilter"];
+                /** @description Only incidents whose active assignment is in one of these departments. Repeat it for several values. A previous assignment does not count. */
+                departmentId?: components["parameters"]["DepartmentIdFilter"];
+                /** @description Only incidents in one of these districts, by the name `listDistricts` returns. Repeat it for several values. It matches `location.district` exactly, so an incident whose district is not available (`null`) never matches; a name that is not a district matches nothing. */
+                district?: components["parameters"]["DistrictFilter"];
+                /** @description Only incidents whose title or description contains this text, each on its own, ignoring case and accents (`farola` finds `Farola rota` and `FAROLA`; `camion` finds `camión`; `ñ` counts as `n`, so `ano` finds `año`). The text is matched as one piece, after removing its leading and trailing spaces: `farola rota` does not find `rota la farola`, nor a title that ends in `farola` with a description that starts with `rota`. `%`, `_` and `\` are plain characters, not wildcards. After removing those spaces it must have 3 to 100 characters, and no null character (U+0000), or the request returns `400`. `minLength` and `maxLength` count the trimmed text. */
+                q?: components["parameters"]["TextSearch"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentStatisticsResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listDistricts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The districts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DistrictResponse"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listPlaces: {
+        parameters: {
+            query: {
+                /** @description The address or place to search, as the user typed it (`Calle Larios 5`). Leading and trailing white space is ignored, and each run of white space inside it, a line break or a tab included, counts as one space. Then it must have 3 to 200 characters and no other control character (U+0000 to U+001F, U+007F to U+009F), or the request returns `400`. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matching places, the most relevant first; empty when nothing matches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceResponse"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalServerError"];
+            /** @description The address search provider is down or too slow, or the deployment switched the address enrichment off. Code: `GEOCODING_UNAVAILABLE`. The user places the pin by hand, or searches again later. */
+            503: {
+                headers: {
+                    "X-Request-ID": components["headers"]["XRequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "code": "GEOCODING_UNAVAILABLE",
+                     *       "detail": "The address search is not available now. Place the pin on the map.",
+                     *       "instance": "/api/v1/places",
+                     *       "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getIncidentReport: {
+        parameters: {
+            query: {
+                /** @description Start of the period (UTC, included). */
+                from: string;
+                /** @description End of the period (UTC, excluded). */
+                to: string;
+                /** @description How to group the rows. An unknown value returns `400`. */
+                groupBy: components["schemas"]["IncidentReportGrouping"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    /** @description Only with `text/csv`, so the browser downloads the file. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentReportResponse"];
+                    /**
+                     * @example group,total,open,closed,rejected,merged,resolutionHoursP50,resolutionHoursP95,source
+                     *     CENTRO,12,5,6,1,0,18.5,40.25,"Ayuntamiento de Málaga, datosabiertos.malaga.eu"
+                     *     Not available,3,3,0,0,0,,,
+                     */
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listIncidentStatusChanges: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the status history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusChangePageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listReports: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+                /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
+                status?: components["parameters"]["StatusFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createReport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A UUID the client creates once per report and sends again, unchanged, on every retry of that report, so a retry after a lost answer returns the incident already created instead of a second one (#289). It is kept with the incident for as long as the incident exists, and it is unique per reporter: another citizen who sends the same key gets their own incident. A value that is not a UUID in its canonical form (36 characters, with hyphens) returns `400`. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description The report was created, or it already existed with this `Idempotency-Key` and body. `Location` points to it and the body repeats it. */
+            201: {
+                headers: {
+                    /** @description URL of the report. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    getReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of one of the citizen's reports. */
+                reportId: components["parameters"]["ReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listReportStatusChanges: {
+        parameters: {
+            query?: {
+                /** @description Page number, starting at 0. A page that starts past item 2,147,483,647 (`page` times `size`) returns `400`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                /** @description Identifier of one of the citizen's reports. */
+                reportId: components["parameters"]["ReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the timeline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusChangePageResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    listReportAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of one of the citizen's reports. */
+                reportId: components["parameters"]["ReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metadata of the photos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResponse"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    createReportAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of one of the citizen's reports. */
+                reportId: components["parameters"]["ReportId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CreateAttachmentRequest"];
+            };
+        };
+        responses: {
+            /** @description This content was already attached. Nothing new was stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResponse"];
+                };
+            };
+            /** @description The photo was stored. `Location` points to its content. */
+            201: {
+                headers: {
+                    /** @description URL of the content of the new attachment. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["ContentTooLarge"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["StorageUnavailable"];
+        };
+    };
+    getIncidentUrbanContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier of the incident. */
+                incidentId: components["parameters"]["IncidentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The urban context of the incident. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UrbanContextResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
 }

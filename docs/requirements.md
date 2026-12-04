@@ -34,8 +34,8 @@ differed and which side was kept.
 They can differ. An issue may be more urgent than its requirement because other issues wait for it:
 the classification of #47 (RF10, Medium) is `priority: high` because validation (#48) needs it.
 And a requirement can matter more than its place in the plan suggests, because it waits for an
-accepted ADR or for data the platform does not have yet: RF14 is Medium and stayed out of the MVP
-until ADR-0031 was accepted. What must not happen is a feature issue with no requirement, or a High
+accepted ADR or for data the platform does not have yet: RF14 is Medium and waited for ADR-0031
+to be accepted before #373 built it. What must not happen is a feature issue with no requirement, or a High
 requirement with no issue and no reason.
 
 ## 📌 Requirements
@@ -73,7 +73,7 @@ in which milestone, is in GitHub, not here.
 | RF08 | **Map** of incidents and relevant urban layers. | Partly. Incidents on the web map, with the icon of their category, clustered by zoom and refreshed on their own; the mobile report form places the incident with a pin on the base map; urban layers need urban data, which the MVP does not load. | #53 (#195 API, #196 web, #267 icons); #60 (mobile: #197, #198) | Urban layers on the staff map. Planned: #374. |
 | RF10 | **Priority**, manual or assisted, keeping its justification. | Partly. Manual priority with a required justification; assisted priority comes with RF20. | #47 | Assisted priority stays out with RF20. |
 | RF13 | **Collaboration.** Operators and technicians add comments, evidence and resolution data. | Yes. Every comment is internal in the MVP. | #50, #51, #44 | — |
-| RF14 | **Notifications** of relevant changes through configurable channels. | No. The providers are decided: push through the Expo push service and email through Brevo, no SMS (ADR-0031). | — | Notifications to the citizen. Planned: #373. |
+| RF14 | **Notifications** of relevant changes through configurable channels. | Yes, to the citizen, by push and email (no SMS). | #373 (ADR-0031) | — |
 | RF19 | **Reports.** Exportable operational and territorial reports. | Yes, with the district of RF21: an incident reported before the boundaries are loaded is grouped under *Not available* until the backend resolves it. | #42, #59 | |
 | RF21 | **District and neighbourhood** from the location. | Yes. The report looks up the district and neighbourhood of its position in the copy of the official polygons the backend keeps up to date (#350), in the same transaction and without calling the portal. `districtStatus` says whether they are `AVAILABLE`, `OUTSIDE_AREA` or `PENDING` (no copy yet, resolved after the load); a load never changes one already resolved. | #59, #350 | |
 
@@ -223,9 +223,8 @@ A new role of the [final delivery](#-final-delivery).
 - **Detail** (#45): the report, its position, the photos the citizen uploaded (#279, never those
   added by staff: #284) and the history the citizen may see (ADR-0020, *Citizen sees*): an
   information request shows as a message from the city council, and a rejection shows its reason.
-- **Profile:** name, email and *Sign out*.
-- **Not in the MVP:** replying to an information request from the app (ADR-0020) and the
-  notification channel settings (RF14).
+- **Profile:** name, email, the *Notifications* switches (push and email, #373) and *Sign out*.
+- **Not in the MVP:** replying to an information request from the app (ADR-0020).
 
 ## 🔀 Changes From the Original Prioritization
 
@@ -244,7 +243,7 @@ changed.
 | Resolve | Requires a text confirmation and/or a final photo. | Resolution notes are required; a final photo is not in the MVP. | ADR-0020, #51 |
 | Reopen | Requires a comment or new evidence; the citizen can answer a reopened incident. | Only an operator reopens, with a required reason; new evidence does not replace it. The citizen does not interact with a reopened incident. | ADR-0020, #52 |
 | Operator inbox | Prioritizes `REPORTED`, with filters by date, category, status, priority, district and department. | Opens filtered by `REPORTED`, and clearing the filters shows every incident; the district filter offers the districts by their official names (#59). | #46, #58, #183 |
-| Notification channels | Push, email and SMS switches in the citizen's profile (RF14, Medium). | Push and email switches: email on by default, push off until the citizen turns it on; no SMS, for its cost per message. Not in the MVP: RF14 stays Medium. Planned: #373. | ADR-0031 (supersedes ADR-0019) |
+| Notification channels | Push, email and SMS switches in the citizen's profile (RF14, Medium). | Push and email switches, built by #373: email on by default, push off until the citizen turns it on; no SMS, for its cost per message. RF14 stays Medium. | ADR-0031 (supersedes ADR-0019) |
 | Operator detail | Urban context (traffic, weather), urban assets and duplicate warnings. | Only the weather enters the MVP, in the *Context* section of the detail (#308). Traffic, urban assets and duplicate warnings do not (RF16, RF22–RF24, Low). | ADR-0018, ADR-0024 (proposed), #304 |
 | Menus | Administrator: *Users*, *Logs*, *Sources*. Operator: *Incident list*, *Incident map*. Technician: *My work queue*. Citizen: *New*, *My reports*, *Profile*. The analyst had none. | Administrator: *Users*, *Audit log*, plus the operator's screens. Auditor: *Audit log*. Operator: *Inbox*, *Map*. Technician: *Work queue*, *Map*. Analyst: *Reports*. Citizen: unchanged. | `frontend/apps/web/src/routing/sections.tsx`, #41, #42, #53, #127, #196, #355 |
 | Priority of RF18 (audit) | Low | High. `AGENTS.md` makes auditing status changes and administrative actions a domain rule, and Sprint 1 built the audit trail for it. | #36 |

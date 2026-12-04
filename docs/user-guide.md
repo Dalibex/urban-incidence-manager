@@ -300,8 +300,28 @@ each change are not shown to citizens.
 
 ### Profile
 
-Your name and email, and *Sign out*. The app asks before signing you out, because a report you
-are writing in *New* and have not sent is lost.
+Your name and email, the *Notifications* switches and *Sign out*. The app asks before signing
+you out, because a report you are writing in *New* and have not sent is lost.
+
+*Notifications* chooses how the city tells you that the status of one of your reports changed.
+Each switch saves when you tap it and moves only after the change is saved; if it cannot be saved,
+the switch stays as it was and the screen says so.
+
+- **Push notifications:** a notification on your phones. The switch is one for your account, not
+  for this phone: once it is on, it arrives on every phone where you sign in with notifications
+  allowed, up to 5 phones; signing in on a 6th stops it on the phone you added first. The first
+  time you turn it on, the phone asks you to allow notifications; if you say no, the switch stays
+  off and the screen explains how to allow them in the phone's settings, with a link to open them.
+  If the switch is on but this phone does not allow notifications, for example on a second phone,
+  the screen says they do not arrive there and offers *Allow on this phone*.
+  Tapping a notification opens that report. It is off until you turn it on. Signing out stops it on
+  that phone.
+- **Email:** a message to your account's email. It is on until you turn it off.
+
+A notification names your report and its new status, and gives the reason only when the city
+council asks you for more details or rejects the report. If the city council joins your report to
+another report of the same problem, a notification tells you so, and from then on you get the status
+changes of the joined problem, always with the title of your own report.
 
 ## 📥 Municipal Operator (Web)
 
