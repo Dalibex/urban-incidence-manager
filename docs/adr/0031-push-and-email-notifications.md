@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Decision Makers:** Project Team
 - **Date:** 2026-12-01 (proposed on 2026-11-25)
+- **Amended:** 2026-12-04 (see *Amendments*)
 - **Design document:** None
 - **Supersedes:** [ADR-0019](0019-notification-delivery-providers.md): it keeps its email provider
   (Brevo) and its delivery mechanism, adds the push channel, drops SMS and sets the retry and
@@ -278,3 +279,16 @@ sends one citizen's notifications to someone else's phone. Expo explains it in
 - C4 model: external systems `Expo push service` and `Brevo`, used by the `notifications` component
 - Expo push notifications: https://docs.expo.dev/push-notifications/overview/ and
   https://docs.expo.dev/push-notifications/sending-notifications/
+
+## Amendments
+
+- **2026-12-04** ([#373](https://github.com/Dalibex/urban-incidence-manager/issues/373),
+  [ADR-0029](0029-citizen-reports-and-normalized-incidents.md)). Once an incident holds the reports
+  of several citizens, *the citizen of the incident* is every citizen with a report in it. A status
+  change notifies each of them once, enabled accounts only, and each text names that citizen's own
+  report by its title (their oldest report there, if they have several), never the incident's title
+  or another citizen's. A merge also notifies the citizens of the merged incident: *Your report
+  "<title>" was joined to another report of the same problem*, without the reason of the merge or
+  the incident it joined; the citizens of the incident that remains get nothing for it. The texts
+  say *Your report*, not *Your incident*. The rules on channels, retries and what a notification
+  never carries are unchanged.
