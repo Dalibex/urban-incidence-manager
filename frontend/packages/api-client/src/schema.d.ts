@@ -1360,6 +1360,10 @@ export interface paths {
          *     shows the status, category and dates of the incident it belongs to now. There is no `sort`,
          *     which returns `400`.
          *
+         *     `status` keeps the reports whose incident is now in one of those statuses, so a client
+         *     pages the open and the closed reports apart (#339): a report merged into an open incident
+         *     is open. Without it, every report.
+         *
          *     Roles: `CITIZEN`.
          */
         get: operations["listReports"];
@@ -4833,6 +4837,8 @@ export interface operations {
                 page?: components["parameters"]["Page"];
                 /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
                 size?: components["parameters"]["Size"];
+                /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
+                status?: components["parameters"]["StatusFilter"];
             };
             header?: never;
             path?: never;

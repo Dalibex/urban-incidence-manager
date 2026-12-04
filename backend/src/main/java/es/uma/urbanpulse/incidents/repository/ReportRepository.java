@@ -1,7 +1,9 @@
 package es.uma.urbanpulse.incidents.repository;
 
 import es.uma.urbanpulse.incidents.entity.Incident;
+import es.uma.urbanpulse.incidents.entity.IncidentStatus;
 import es.uma.urbanpulse.incidents.entity.Report;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -66,6 +68,31 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
                             + " order by r.reportedAt desc, r.id desc",
             countQuery = "select count(r) from Report r where r.reporter.publicId = :citizenId")
     Page<Report> findOwnNewestFirst(@Param("citizenId") UUID citizenId, Pageable page);
+
+    /**
+     * One page of a citizen's reports whose incident is now in one of {@code statuses}, newest
+     * first, as {@link #findOwnNewestFirst}: the open and the closed reports of #339.
+     */
+    @EntityGraph(
+            attributePaths = {
+                "category",
+                "incident",
+                "incident.category",
+                "originIncident",
+                "originIncident.location"
+            })
+    @Query(
+            value =
+                    "select r from Report r where r.reporter.publicId = :citizenId"
+                            + " and r.incident.status in :statuses"
+                            + " order by r.reportedAt desc, r.id desc",
+            countQuery =
+                    "select count(r) from Report r where r.reporter.publicId = :citizenId"
+                            + " and r.incident.status in :statuses")
+    Page<Report> findOwnInStatusesNewestFirst(
+            @Param("citizenId") UUID citizenId,
+            @Param("statuses") Collection<IncidentStatus> statuses,
+            Pageable page);
 
     /** One page of the reports of an incident, oldest first ({@code ix_report_incident_id}). */
     @EntityGraph(attributePaths = {"category", "originIncident"})

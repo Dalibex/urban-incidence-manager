@@ -15,6 +15,7 @@ import es.uma.urbanpulse.incidents.repository.StatusChangeRepository;
 import es.uma.urbanpulse.shared.web.PageResponse;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,9 +54,18 @@ public class ReportQueryService {
         this.attachments = attachments;
     }
 
-    /** One page of the citizen's reports, newest first, each with its first photo. */
-    public PageResponse<ReportResponse> listOwn(UUID citizenId, Pageable page) {
-        var found = reports.findOwnNewestFirst(citizenId, page);
+    /**
+     * One page of the citizen's reports, newest first, each with its first photo.
+     *
+     * @param statuses only the reports whose incident is now in one of them; {@code null} or empty
+     *     for every report
+     */
+    public PageResponse<ReportResponse> listOwn(
+            UUID citizenId, Collection<IncidentStatus> statuses, Pageable page) {
+        var found =
+                statuses == null || statuses.isEmpty()
+                        ? reports.findOwnNewestFirst(citizenId, page)
+                        : reports.findOwnInStatusesNewestFirst(citizenId, statuses, page);
         var thumbnails = firstPhotos(found.map(Report::getId).toList());
         return PageResponse.of(
                 found, report -> ReportResponse.of(report, thumbnails.get(report.getId())));

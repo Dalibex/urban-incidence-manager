@@ -90,6 +90,14 @@ describe('citizen reports (ADR-0029)', () => {
     expect(sent[0]?.headers.get('Authorization')).toBe('Bearer access-1');
   });
 
+  it('sends the statuses of the incidents as one status parameter each', async () => {
+    const { client, sent } = setUp(200, { content: [], page: {} });
+
+    await listReports(client, { page: 0, size: 20, status: ['RESOLVED', 'CLOSED'] });
+
+    expect(sent[0]?.url).toBe(`${BASE_URL}/reports?page=0&size=20&status=RESOLVED&status=CLOSED`);
+  });
+
   it('reads one report, its timeline and its photos by the id of the report', async () => {
     const { client, sent } = setUp(200, REPORT);
 

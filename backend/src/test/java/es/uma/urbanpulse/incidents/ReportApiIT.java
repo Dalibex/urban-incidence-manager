@@ -179,6 +179,51 @@ class ReportApiIT {
                 .andExpect(status().isBadRequest());
     }
 
+    // #339: the citizen pages their open and closed reports apart, by the status of the incident
+    // each one belongs to now; a report merged into an open incident is open.
+    @Test
+    void aCitizenListsTheirReportsByTheStatusOfTheirIncidentNow() throws Exception {
+        UUID closed = id(report(citizen, "Closed"));
+        UUID merged = id(report(citizen, "Merged"));
+        UUID open = id(report(citizen, "Open"));
+        UUID other = id(report(otherCitizen, "Somebody else's"));
+        jdbc.update(
+                "UPDATE incident SET status = 'CLOSED', closed_at = now()"
+                        + " WHERE id = (SELECT incident_id FROM report WHERE public_id = ?)",
+                closed);
+        jdbc.update(
+                "UPDATE incident SET status = 'IN_PROGRESS'"
+                        + " WHERE id = (SELECT incident_id FROM report WHERE public_id = ?)",
+                other);
+        // As a merge leaves it: the report follows the open incident of the other report.
+        jdbc.update(
+                "UPDATE report SET incident_id ="
+                        + " (SELECT incident_id FROM report WHERE public_id = ?) WHERE public_id = ?",
+                other,
+                merged);
+
+        perform(
+                        get(API + "/reports")
+                                .param("status", "REPORTED")
+                                .param("status", "IN_PROGRESS"),
+                        citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(
+                        jsonPath("$.content[*].id", contains(open.toString(), merged.toString())));
+        perform(get(API + "/reports").param("status", "CLOSED").param("size", "1"), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[*].id", contains(closed.toString())));
+        perform(get(API + "/reports").param("status", "RESOLVED"), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+        perform(get(API + "/reports").param("status", "DONE"), citizen)
+                .andExpect(status().isBadRequest());
+        perform(get(API + "/reports").param("status", ""), citizen)
+                .andExpect(status().isBadRequest());
+    }
+
     // #339: a report carries the id of its first photo, so a list needs no request per row for its
     // thumbnail; a report without photos has none.
     @Test

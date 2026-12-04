@@ -33,7 +33,10 @@ export function createReport(
   );
 }
 
-/** A page of the citizen's own reports, newest first, each with the incident it belongs to now. */
+/**
+ * A page of the citizen's own reports, newest first, each with the incident it belongs to now;
+ * `status` keeps those whose incident is now in one of those statuses.
+ */
 export function listReports(
   client: ApiClient,
   query: ReportListQuery = {},
