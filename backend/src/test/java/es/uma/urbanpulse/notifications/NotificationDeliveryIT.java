@@ -380,6 +380,51 @@ class NotificationDeliveryIT {
         }
 
         @Test
+        @DisplayName("each message carries the report id and the incident that report opened")
+        void eachMessageCarriesTheReportAndItsOriginIncident() {
+            // Arrange
+            device(citizen);
+            device(citizen);
+            pendingNotification(incident, citizen, "PUSH");
+
+            // Act
+            worker.deliverPending();
+
+            // Assert
+            FakeExpo.Call send = EXPO.sends().getFirst();
+            assertThat(FakeExpo.reportIdsOf(send))
+                    .containsOnly(reportOpening(incident).toString())
+                    .hasSize(2);
+            assertThat(FakeExpo.incidentIdsOf(send)).containsOnly(incident.toString());
+        }
+
+        // After a merge the citizen cannot read the incident the report moved to (404), so the push
+        // names the incident their own report opened, never the one that remains.
+        @Test
+        @DisplayName("after a merge, a citizen of the merged incident gets their report and origin")
+        void afterAMergeTheMessageNamesTheOriginIncidentNotTheTarget() {
+            // Arrange
+            UUID joinedCitizen = user(Role.CITIZEN);
+            UUID merged = incidentOf(joinedCitizen);
+            UUID target = incidentOf(citizen);
+            merge(merged, target);
+            device(joinedCitizen);
+            // A status change of the target after the merge: the row is the target's, the push
+            // must still name the incident the citizen's report opened.
+            pendingNotification(target, joinedCitizen, "PUSH");
+
+            // Act
+            worker.deliverPending();
+
+            // Assert
+            FakeExpo.Call send = EXPO.sends().getFirst();
+            assertThat(FakeExpo.reportIdsOf(send)).containsOnly(reportOpening(merged).toString());
+            assertThat(FakeExpo.incidentIdsOf(send))
+                    .containsOnly(merged.toString())
+                    .doesNotContain(target.toString());
+        }
+
+        @Test
         @DisplayName("the Expo request carries the access token as a bearer token")
         void theRequestCarriesTheAccessToken() {
             // Arrange
@@ -893,11 +938,19 @@ class NotificationDeliveryIT {
                         ofIncident,
                         operator,
                         Timestamp.from(due));
+        // The row names the oldest report of the recipient in the incident, or opened by it (a
+        // report merged away), as the status change leaves it (V34).
         return jdbc.queryForObject(
                 "INSERT INTO notification (incident_id, recipient_id, status_change_id, message,"
-                        + " channel, delivery_status, attempts, next_attempt_at, created_at)"
+                        + " channel, delivery_status, attempts, next_attempt_at, created_at,"
+                        + " report_id)"
                         + " VALUES ((SELECT id FROM incident WHERE public_id = ?),"
-                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?, ?, 'PENDING', 0, ?, ?)"
+                        + " (SELECT id FROM users WHERE public_id = ?), ?, ?, ?, 'PENDING', 0, ?, ?,"
+                        + " (SELECT r.id FROM report r"
+                        + " WHERE r.reporter_id = (SELECT id FROM users WHERE public_id = ?)"
+                        + " AND (r.incident_id = (SELECT id FROM incident WHERE public_id = ?)"
+                        + " OR r.origin_incident_id = (SELECT id FROM incident WHERE public_id = ?))"
+                        + " ORDER BY r.reported_at, r.id LIMIT 1))"
                         + " RETURNING id",
                 Long.class,
                 ofIncident,
@@ -906,7 +959,34 @@ class NotificationDeliveryIT {
                 message,
                 channel,
                 Timestamp.from(due),
-                Timestamp.from(due));
+                Timestamp.from(due),
+                recipient,
+                ofIncident,
+                ofIncident);
+    }
+
+    /** The public id of the report that opened {@code ofIncident}. */
+    private UUID reportOpening(UUID ofIncident) {
+        return jdbc.queryForObject(
+                "SELECT public_id FROM report"
+                        + " WHERE origin_incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                UUID.class,
+                ofIncident);
+    }
+
+    /** An operator merges {@code merged} into {@code target}: its reports move there. */
+    private void merge(UUID merged, UUID target) {
+        jdbc.update(
+                "UPDATE incident SET status = 'MERGED',"
+                        + " merged_into_id = (SELECT id FROM incident WHERE public_id = ?)"
+                        + " WHERE public_id = ?",
+                target,
+                merged);
+        jdbc.update(
+                "UPDATE report SET incident_id = (SELECT id FROM incident WHERE public_id = ?)"
+                        + " WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
+                target,
+                merged);
     }
 
     /** A classified incident of {@code reporter}, reported, with the report in its history. */

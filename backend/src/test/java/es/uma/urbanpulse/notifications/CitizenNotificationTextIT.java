@@ -2,7 +2,6 @@ package es.uma.urbanpulse.notifications;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import es.uma.urbanpulse.TestHistories;
 import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.incidents.repository.StatusChangeRepository;
@@ -67,9 +66,7 @@ class CitizenNotificationTextIT {
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
-        TestHistories.delete(jdbc, "incident_id = ?", incident);
-        TestReports.deleteOfIncidents(jdbc, "id = ?", incident);
-        jdbc.update("DELETE FROM incident WHERE id = ?", incident);
+        TestReports.deleteWithItsRows(jdbc, incident);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", citizen, operator);
     }
 

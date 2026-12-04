@@ -3,6 +3,7 @@ package es.uma.urbanpulse.notifications;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,15 +36,16 @@ class NotificationSchemaIT {
 
     private static final String INSERT_NOTIFICATION =
             "INSERT INTO notification (incident_id, recipient_id, status_change_id, message,"
-                    + " channel, delivery_status, next_attempt_at, created_at)"
+                    + " channel, delivery_status, next_attempt_at, created_at, report_id)"
                     + " VALUES (?, ?, ?, 'Your incident is now validated.', ?, 'PENDING',"
-                    + " now(), now())";
+                    + " now(), now(), ?)";
 
     @Autowired private JdbcTemplate jdbc;
 
     private Long citizen;
     private Long incident;
     private Long change;
+    private Long report;
 
     @BeforeEach
     void createAStatusChange() {
@@ -68,6 +70,9 @@ class NotificationSchemaIT {
                         Long.class,
                         incident,
                         citizen);
+        // A notification names the report of its recipient (V34).
+        TestReports.openTheIncidentsWithoutOne(jdbc);
+        report = TestReports.oldestOf(jdbc, incident);
     }
 
     @Nested
@@ -79,7 +84,7 @@ class NotificationSchemaIT {
         @DisplayName("accepts EMAIL and PUSH, with no attempt yet")
         void acceptsEmailAndPush(String channel) {
             // Act
-            jdbc.update(INSERT_NOTIFICATION, incident, citizen, change, channel);
+            jdbc.update(INSERT_NOTIFICATION, incident, citizen, change, channel, report);
 
             // Assert
             assertThat(
@@ -105,7 +110,8 @@ class NotificationSchemaIT {
                                             incident,
                                             citizen,
                                             change,
-                                            channel));
+                                            channel,
+                                            report));
 
             // Assert
             assertThat(thrown).isInstanceOf(DataIntegrityViolationException.class);
@@ -120,7 +126,7 @@ class NotificationSchemaIT {
         @DisplayName("refuses a second row for the same change, recipient and channel")
         void refusesASecondRowForTheSameChangeRecipientAndChannel() {
             // Arrange
-            jdbc.update(INSERT_NOTIFICATION, incident, citizen, change, "EMAIL");
+            jdbc.update(INSERT_NOTIFICATION, incident, citizen, change, "EMAIL", report);
 
             // Act
             Throwable thrown =
@@ -131,7 +137,8 @@ class NotificationSchemaIT {
                                             incident,
                                             citizen,
                                             change,
-                                            "EMAIL"));
+                                            "EMAIL",
+                                            report));
 
             // Assert
             assertThat(thrown).isInstanceOf(DataIntegrityViolationException.class);
@@ -141,10 +148,10 @@ class NotificationSchemaIT {
         @DisplayName("accepts another channel for the same change and recipient")
         void acceptsAnotherChannelForTheSameChange() {
             // Arrange
-            jdbc.update(INSERT_NOTIFICATION, incident, citizen, change, "EMAIL");
+            jdbc.update(INSERT_NOTIFICATION, incident, citizen, change, "EMAIL", report);
 
             // Act
-            jdbc.update(INSERT_NOTIFICATION, incident, citizen, change, "PUSH");
+            jdbc.update(INSERT_NOTIFICATION, incident, citizen, change, "PUSH", report);
 
             // Assert
             assertThat(
@@ -163,7 +170,12 @@ class NotificationSchemaIT {
                     catchThrowable(
                             () ->
                                     jdbc.update(
-                                            INSERT_NOTIFICATION, incident, citizen, null, "EMAIL"));
+                                            INSERT_NOTIFICATION,
+                                            incident,
+                                            citizen,
+                                            null,
+                                            "EMAIL",
+                                            report));
 
             // Assert
             assertThat(thrown).isInstanceOf(DataIntegrityViolationException.class);

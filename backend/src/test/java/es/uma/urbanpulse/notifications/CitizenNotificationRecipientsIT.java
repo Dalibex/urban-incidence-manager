@@ -161,21 +161,31 @@ class CitizenNotificationRecipientsIT {
     @DisplayName("a citizen with two reports and different reported_at gets the oldest title")
     void twoReportsAtDifferentInstantsGiveTheOldestTitle() throws Exception {
         // Arrange
-        Citizen opener = citizen();
-        Citizen twice = citizen();
-        Reported remains = reported(opener, TITLE_A);
-        Reported lowerId = reported(twice, TITLE_B);
-        Reported oldest = reported(twice, TITLE_C);
-        merge(lowerId.incident(), remains.incident()).andExpect(status().isOk());
-        merge(oldest.incident(), remains.incident()).andExpect(status().isOk());
-        reportedAt(lowerId, NOW);
-        reportedAt(oldest, NOW.minusSeconds(3600));
+        MergedTwice merged = twoReportsOfOneCitizenMergedIntoAnIncident();
 
         // Act
-        Long change = requestInformation(remains.incident());
+        Long change = requestInformation(merged.remains().incident());
 
         // Assert
-        assertBothChannelsNameOnly(rowsOf(twice, change), TITLE_C, TITLE_B);
+        assertBothChannelsNameOnly(rowsOf(merged.twice(), change), TITLE_C, TITLE_B);
+    }
+
+    // #373 part 2b: each row stores the report of its recipient, the one whose title the message
+    // names, so the push can carry the report id.
+    @Test
+    @DisplayName("a change stores in each row the oldest report of the citizen in the incident")
+    void aChangeStoresTheOldestReportOfTheCitizen() throws Exception {
+        // Arrange
+        MergedTwice merged = twoReportsOfOneCitizenMergedIntoAnIncident();
+
+        // Act
+        Long change = requestInformation(merged.remains().incident());
+
+        // Assert
+        assertThat(reportIdsOf(merged.twice(), change))
+                .containsExactly(idOf(merged.oldest()), idOf(merged.oldest()));
+        assertThat(reportIdsOf(merged.opener(), change))
+                .containsExactly(idOf(merged.remains()), idOf(merged.remains()));
     }
 
     @Test
@@ -280,6 +290,27 @@ class CitizenNotificationRecipientsIT {
     }
 
     @Test
+    @DisplayName("a merge notice stores the oldest of the merged reports of the citizen")
+    void aMergeNoticeStoresTheOldestMergedReportOfTheCitizen() throws Exception {
+        // Arrange
+        Citizen onlyInRemains = citizen();
+        Citizen twice = citizen();
+        Reported remains = reported(onlyInRemains, TITLE_A);
+        Reported merged = reported(twice, TITLE_B);
+        Reported older = reported(twice, TITLE_C);
+        merge(older.incident(), merged.incident()).andExpect(status().isOk());
+        reportedAt(merged, NOW);
+        reportedAt(older, NOW.minusSeconds(3600));
+
+        // Act
+        merge(merged.incident(), remains.incident()).andExpect(status().isOk());
+
+        // Assert
+        assertThat(reportIdsOf(twice, mergedEntryOf(merged.incident())))
+                .containsExactly(idOf(older), idOf(older));
+    }
+
+    @Test
     @DisplayName("a citizen with a report in each incident gets one merge row per channel")
     void aCitizenWithAReportInBothIncidentsGetsOneMergeRowPerChannel() throws Exception {
         // Arrange
@@ -366,6 +397,25 @@ class CitizenNotificationRecipientsIT {
 
     /** A citizen's report and the incident it opened. */
     private record Reported(UUID report, UUID incident) {}
+
+    /**
+     * An incident that keeps its opener's report, and the two reports of {@code twice} merged in.
+     */
+    private record MergedTwice(Citizen opener, Citizen twice, Reported remains, Reported oldest) {}
+
+    /** {@code twice} reported TITLE_B (lower id, now) and TITLE_C (the oldest), both merged. */
+    private MergedTwice twoReportsOfOneCitizenMergedIntoAnIncident() throws Exception {
+        Citizen opener = citizen();
+        Citizen twice = citizen();
+        Reported remains = reported(opener, TITLE_A);
+        Reported lowerId = reported(twice, TITLE_B);
+        Reported oldest = reported(twice, TITLE_C);
+        merge(lowerId.incident(), remains.incident()).andExpect(status().isOk());
+        merge(oldest.incident(), remains.incident()).andExpect(status().isOk());
+        reportedAt(lowerId, NOW);
+        reportedAt(oldest, NOW.minusSeconds(3600));
+        return new MergedTwice(opener, twice, remains, oldest);
+    }
 
     private Citizen citizen() {
         return TestCitizenReports.citizenWithAPhone(jdbc, NOW);
@@ -508,6 +558,21 @@ class CitizenNotificationRecipientsIT {
                                 assertThat(message)
                                         .contains("\"" + title + "\"")
                                         .doesNotContain(other));
+    }
+
+    /** The report_id of the rows of the citizen for a change, one per channel. */
+    private List<Long> reportIdsOf(Citizen citizen, Long change) {
+        return jdbc.queryForList(
+                "SELECT report_id FROM notification WHERE recipient_id = ? AND status_change_id = ?"
+                        + " ORDER BY channel",
+                Long.class,
+                citizen.id(),
+                change);
+    }
+
+    private Long idOf(Reported reported) {
+        return jdbc.queryForObject(
+                "SELECT id FROM report WHERE public_id = ?", Long.class, reported.report());
     }
 
     private Long idOf(UUID incident) {

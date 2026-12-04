@@ -2,6 +2,7 @@ package es.uma.urbanpulse.notifications;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.incidents.repository.StatusChangeRepository;
 import es.uma.urbanpulse.notifications.service.CitizenNotifications;
@@ -102,14 +103,16 @@ class NotificationsOffInTheDeploymentIT {
         Instant due = clock.instant().minusSeconds(1);
         return jdbc.queryForObject(
                 "INSERT INTO notification (incident_id, recipient_id, status_change_id, message,"
-                        + " channel, delivery_status, attempts, next_attempt_at, created_at)"
+                        + " channel, delivery_status, attempts, next_attempt_at, created_at,"
+                        + " report_id)"
                         + " VALUES (?, ?, ?, 'Your incident is now validated.', 'EMAIL', 'PENDING',"
-                        + " 0, ?, ?) RETURNING id",
+                        + " 0, ?, ?, ?) RETURNING id",
                 Long.class,
                 fixture.incident(),
                 fixture.citizen(),
                 validation,
                 Timestamp.from(due),
-                Timestamp.from(due));
+                Timestamp.from(due),
+                TestReports.oldestOf(jdbc, fixture.incident()));
     }
 }

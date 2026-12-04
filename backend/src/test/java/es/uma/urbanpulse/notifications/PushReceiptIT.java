@@ -2,7 +2,7 @@ package es.uma.urbanpulse.notifications;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.notifications.service.PushReceiptWorker;
 import java.sql.Timestamp;
@@ -107,25 +107,28 @@ class PushReceiptIT {
                         incident,
                         citizen,
                         Timestamp.from(reportedAt));
+        // A notification names the report of its recipient (V34).
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         notification =
                 jdbc.queryForObject(
                         "INSERT INTO notification (incident_id, recipient_id, status_change_id,"
                                 + " message, channel, delivery_status, attempts, next_attempt_at,"
-                                + " created_at, sent_at) VALUES (?, ?, ?, 'Your incident is now"
-                                + " validated.', 'PUSH', 'DELIVERED', 1, ?, ?, ?) RETURNING id",
+                                + " created_at, sent_at, report_id) VALUES (?, ?, ?, 'Your incident is"
+                                + " now validated.', 'PUSH', 'DELIVERED', 1, ?, ?, ?, ?)"
+                                + " RETURNING id",
                         Long.class,
                         incident,
                         citizen,
                         change,
                         Timestamp.from(reportedAt),
                         Timestamp.from(reportedAt),
-                        Timestamp.from(reportedAt));
+                        Timestamp.from(reportedAt),
+                        TestReports.oldestOf(jdbc, incident));
     }
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
-        TestHistories.delete(jdbc, "incident_id = ?", incident);
-        jdbc.update("DELETE FROM incident WHERE id = ?", incident);
+        TestReports.deleteWithItsRows(jdbc, incident);
         jdbc.update("DELETE FROM push_token WHERE user_id = ?", citizen);
         jdbc.update("DELETE FROM users WHERE id = ?", citizen);
     }

@@ -125,6 +125,13 @@ final class FakeExpo implements AutoCloseable {
                 .toList();
     }
 
+    /** The {@code data.reportId} of every message of a send, in order. */
+    static List<Object> reportIdsOf(Call send) {
+        return messagesOf(send.body()).stream()
+                .<Object>map(message -> ((Map<?, ?>) message.get("data")).get("reportId"))
+                .toList();
+    }
+
     /** The {@code body} of every message of a send, in order. */
     static List<String> bodiesOf(Call send) {
         return messagesOf(send.body()).stream()

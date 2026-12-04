@@ -3,7 +3,7 @@ package es.uma.urbanpulse.notifications;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.notifications.service.NotificationDeliveryWorker;
 import java.sql.Timestamp;
@@ -88,12 +88,13 @@ class NotificationDeliveryWithChannelsOffIT {
                         citizen,
                         Timestamp.from(REPORTED_AT),
                         Timestamp.from(REPORTED_AT));
+        // A notification names the report of its recipient (V34).
+        TestReports.openTheIncidentsWithoutOne(jdbc);
     }
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
-        TestHistories.delete(jdbc, "incident_id = ?", incident);
-        jdbc.update("DELETE FROM incident WHERE id = ?", incident);
+        TestReports.deleteWithItsRows(jdbc, incident);
         jdbc.update("DELETE FROM push_token WHERE user_id = ?", citizen);
         jdbc.update("DELETE FROM users WHERE id = ?", citizen);
     }
@@ -251,8 +252,9 @@ class NotificationDeliveryWithChannelsOffIT {
                         Timestamp.from(due));
         return jdbc.queryForObject(
                 "INSERT INTO notification (incident_id, recipient_id, status_change_id, message,"
-                        + " channel, delivery_status, attempts, next_attempt_at, created_at)"
-                        + " VALUES (?, ?, ?, ?, ?, 'PENDING', 0, ?, ?) RETURNING id",
+                        + " channel, delivery_status, attempts, next_attempt_at, created_at,"
+                        + " report_id)"
+                        + " VALUES (?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, ?) RETURNING id",
                 Long.class,
                 incident,
                 citizen,
@@ -260,7 +262,8 @@ class NotificationDeliveryWithChannelsOffIT {
                 MESSAGE,
                 channel,
                 Timestamp.from(due),
-                Timestamp.from(due));
+                Timestamp.from(due),
+                TestReports.oldestOf(jdbc, incident));
     }
 
     private Map<String, Object> notification(Long id) {
