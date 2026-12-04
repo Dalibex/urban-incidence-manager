@@ -1508,6 +1508,10 @@ export interface paths {
          *     shows the status, category and dates of the incident it belongs to now. There is no `sort`,
          *     which returns `400`.
          *
+         *     `status` keeps the reports whose incident is now in one of those statuses, so a client
+         *     pages the open and the closed reports apart (#339): a report merged into an open incident
+         *     is open. Without it, every report.
+         *
          *     Roles: `CITIZEN`.
          */
         get: operations["listReports"];
@@ -2532,7 +2536,7 @@ export interface components {
              */
             accuracy: number | null;
         };
-        /** @description The incident a report belongs to now, as its citizen sees it: never its title or description, which may be another citizen's text. */
+        /** @description The incident a report belongs to now, as its citizen sees it: never its title, description or place, which may come from another citizen's report. */
         ReportIncident: {
             status: components["schemas"]["IncidentStatus"];
             /** @description `null` while the incident has no category. */
@@ -2554,7 +2558,31 @@ export interface components {
              */
             closedAt: string | null;
         };
-        /** @description A citizen's own report (ADR-0029): what they sent, and the incident it belongs to now. */
+        /** @description What is known about the place of the position the citizen sent, with the same properties and rules as `IncidentLocation` but without the position, which is the report's `location`. It comes from the incident the report opened, so a merge never changes it: it is never the place of another citizen's position. `null` means "not available": unknown or not looked up yet. `addressStatus` says why there is no `address`, and `districtStatus` why there is no `district`; while either is `PENDING`, a client may read the report again to get it. */
+        ReportPlace: {
+            /**
+             * @description Normalized address of Málaga, resolved from the position after the report: the street, the house number and the postcode when the source has them. Set only while `addressStatus` is `AVAILABLE`; `null` otherwise.
+             * @example Calle Larios, 5, 29005 Málaga
+             */
+            address: string | null;
+            addressStatus: components["schemas"]["AddressStatus"];
+            /** @description Where the address comes from, with the attribution its licence asks for: a client that shows the address shows the attribution next to it. `null` while there is no address. */
+            addressSource: components["schemas"]["ContextSource"] | null;
+            /**
+             * @description Official name of the neighbourhood of Málaga whose boundary covers the position. Set only while `districtStatus` is `AVAILABLE`, and `null` then too when no neighbourhood covers it.
+             * @example CENTRO HISTORICO
+             */
+            neighborhood: string | null;
+            /**
+             * @description Official name of the district of Málaga whose boundary covers the position, as `listDistricts` returns it. Set only while `districtStatus` is `AVAILABLE`; `null` otherwise.
+             * @example CENTRO
+             */
+            district: string | null;
+            districtStatus: components["schemas"]["DistrictStatus"];
+            /** @description Where the district and the neighbourhood come from, with the attribution its licence asks for: a client that shows either shows the attribution next to it. `null` while there is no district. */
+            districtSource: components["schemas"]["ContextSource"] | null;
+        };
+        /** @description A citizen's own report (ADR-0029): what they sent, the place of its position, and the incident it belongs to now. */
         ReportResponse: {
             /**
              * Format: uuid
@@ -2568,11 +2596,18 @@ export interface components {
             /** @description The category the citizen chose. `null` when they chose none. */
             category: components["schemas"]["CategorySummary"] | null;
             location: components["schemas"]["ReportPosition"];
+            place: components["schemas"]["ReportPlace"];
             /**
              * Format: date-time
              * @example 2026-11-02T09:58:31Z
              */
             reportedAt: string;
+            /**
+             * Format: uuid
+             * @description The first photo of the report, oldest first, for the thumbnail of a listing: its small version comes from `getAttachmentThumbnail`. `null` when the report has no photo.
+             * @example 0193a3c4-6e7f-7a80-9b1c-2d3e4f5a6b7c
+             */
+            thumbnailAttachmentId: string | null;
             incident: components["schemas"]["ReportIncident"];
         };
         /** @description One page of the citizen's reports. */
@@ -5145,6 +5180,8 @@ export interface operations {
                 page?: components["parameters"]["Page"];
                 /** @description Items per page. A value over 100 returns `400`; it is never silently reduced. */
                 size?: components["parameters"]["Size"];
+                /** @description Only incidents in one of these statuses. Repeat it for several values (`?status=REPORTED&status=VALIDATED`). Absent means every status. */
+                status?: components["parameters"]["StatusFilter"];
             };
             header?: never;
             path?: never;

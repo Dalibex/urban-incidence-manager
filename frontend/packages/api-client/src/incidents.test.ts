@@ -4,7 +4,7 @@ import {
   assignIncident,
   closeIncident,
   createApiClient,
-  createIncident,
+  createReport,
   createIncidentComment,
   getIncident,
   getIncidentStatistics,
@@ -88,7 +88,7 @@ const CREATED: components['schemas']['IncidentResponse'] = {
 
 const IDEMPOTENCY_KEY = '9b2d6f4e-1c3a-4e8b-a7d5-0f6e2c4b8a13';
 
-describe('createIncident', () => {
+describe('createReport', () => {
   it('returns the created incident and sends the body with the access token', async () => {
     let authorization: string | null = null;
     let sent: unknown = undefined;
@@ -102,7 +102,7 @@ describe('createIncident', () => {
       fetch,
     });
 
-    const result = await createIncident(client, BODY, IDEMPOTENCY_KEY);
+    const result = await createReport(client, BODY, IDEMPOTENCY_KEY);
 
     expect(result).toEqual({ ok: true, data: CREATED });
     expect(authorization).toBe('Bearer access-1');
@@ -118,8 +118,8 @@ describe('createIncident', () => {
     });
     const client = createApiClient(BASE_URL, { tokenStore: memoryStore(TOKENS), fetch });
 
-    await createIncident(client, BODY, IDEMPOTENCY_KEY);
-    await createIncident(client, BODY, IDEMPOTENCY_KEY);
+    await createReport(client, BODY, IDEMPOTENCY_KEY);
+    await createReport(client, BODY, IDEMPOTENCY_KEY);
 
     expect(keys).toEqual([IDEMPOTENCY_KEY, IDEMPOTENCY_KEY]);
   });
@@ -139,7 +139,7 @@ describe('createIncident', () => {
     );
     const client = createApiClient(BASE_URL, { tokenStore: memoryStore(TOKENS), fetch });
 
-    expect(await createIncident(client, BODY, IDEMPOTENCY_KEY)).toEqual({
+    expect(await createReport(client, BODY, IDEMPOTENCY_KEY)).toEqual({
       ok: false,
       failure: { kind: 'problem', status: 422, code: 'IDEMPOTENCY_KEY_REUSED' },
       fieldErrors: [],
@@ -152,7 +152,7 @@ describe('createIncident', () => {
       { field: 'categoryId', message: 'The category does not exist or is not active.' },
     ];
     const fetch = vi.fn(async (request: Request) => {
-      expect(new URL(request.url).pathname).toBe('/api/v1/incidents');
+      expect(new URL(request.url).pathname).toBe('/api/v1/reports');
       return json(422, {
         type: 'about:blank',
         title: 'Unprocessable Content',
@@ -162,7 +162,7 @@ describe('createIncident', () => {
     });
     const client = createApiClient(BASE_URL, { tokenStore: memoryStore(TOKENS), fetch });
 
-    expect(await createIncident(client, BODY, IDEMPOTENCY_KEY)).toEqual({
+    expect(await createReport(client, BODY, IDEMPOTENCY_KEY)).toEqual({
       ok: false,
       failure: { kind: 'problem', status: 422, code: undefined },
       fieldErrors: errors,
@@ -175,7 +175,7 @@ describe('createIncident', () => {
     });
     const client = createApiClient(BASE_URL, { tokenStore: memoryStore(TOKENS), fetch });
 
-    expect(await createIncident(client, BODY, IDEMPOTENCY_KEY)).toEqual({
+    expect(await createReport(client, BODY, IDEMPOTENCY_KEY)).toEqual({
       ok: false,
       failure: { kind: 'network' },
       fieldErrors: [],

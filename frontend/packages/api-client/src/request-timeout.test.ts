@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createApiClient,
-  createIncident,
+  createReport,
   getCurrentUser,
   type SessionTokens,
   type TokenStore,
@@ -88,7 +88,7 @@ describe('a request the API never answers (#276 C)', () => {
   it('ends a form as a network failure, so the screen keeps what was typed', async () => {
     const client = clientWith(NEVER);
 
-    const result = createIncident(client, REPORT, REPORT_KEY);
+    const result = createReport(client, REPORT, REPORT_KEY);
     await vi.advanceTimersByTimeAsync(RESPONSE_TIMEOUT_MS);
 
     expect(await result).toEqual({ ok: false, failure: { kind: 'network' }, fieldErrors: [] });

@@ -1,11 +1,11 @@
 import {
   getAttachmentContent,
   getAttachmentThumbnail,
-  getIncident,
+  getReport,
   listCategories,
-  listIncidentAttachments,
-  listIncidents,
-  listIncidentStatusChanges,
+  listReportAttachments,
+  listReports,
+  listReportStatusChanges,
   readPages,
   type components,
 } from '@urbanpulse/api-client';
@@ -22,10 +22,10 @@ import { blobToDataUri } from '../attachments/blob-uri';
 import { dataOf } from '../query-client';
 import { useSession } from '../session/SessionContext';
 
+type Report = components['schemas']['ReportResponse'];
+
 /** Reports per page; the API allows up to 100 (docs/api.md, "Listings"). */
 export const MY_REPORTS_PAGE_SIZE = 20;
-
-type Incident = components['schemas']['IncidentResponse'];
 
 /** The two groups of *My reports*: closed are the final states of ADR-0020, open the rest. */
 export type ReportGroup = 'open' | 'closed';
@@ -39,13 +39,17 @@ export const categoryKeys = {
   active: ['categories'] as const,
 };
 
-export const incidentKeys = {
-  all: ['incidents'] as const,
-  myReports: (group: ReportGroup) => ['incidents', 'mine', group] as const,
-  detail: (incidentId: string) => ['incidents', incidentId] as const,
-  history: (incidentId: string) => ['incidents', incidentId, 'status-changes'] as const,
-  // Under `all`, so refreshing the incidents refreshes the photos too.
-  attachments: (incidentId: string) => ['incidents', incidentId, 'attachments'] as const,
+/**
+ * The citizen's reports (ADR-0029). A report keeps its own id through a merge, so the screens
+ * follow it by that id, never by the incident it belongs to.
+ */
+export const reportKeys = {
+  all: ['reports'] as const,
+  mine: (group: ReportGroup) => ['reports', 'mine', group] as const,
+  detail: (reportId: string) => ['reports', reportId] as const,
+  history: (reportId: string) => ['reports', reportId, 'status-changes'] as const,
+  // Under `all`, so refreshing the reports refreshes the photos too.
+  attachments: (reportId: string) => ['reports', reportId, 'attachments'] as const,
 };
 
 export const attachmentKeys = {
@@ -56,16 +60,16 @@ export const attachmentKeys = {
 
 /**
  * The citizen's reports of one group, newest first, one page more each time the list reaches its
- * end. The API scopes `GET /incidents` to the reporter for a citizen (#37), so no user filter is
- * sent.
+ * end. The group is the status of the incident each report belongs to now, filtered by the API: a
+ * report merged into an open incident is open.
  */
 export function useMyReports(group: ReportGroup) {
   const { api } = useSession();
   return useInfiniteQuery({
-    queryKey: incidentKeys.myReports(group),
+    queryKey: reportKeys.mine(group),
     queryFn: ({ pageParam }) =>
       dataOf(
-        listIncidents(api, {
+        listReports(api, {
           page: pageParam,
           size: MY_REPORTS_PAGE_SIZE,
           status: [...STATUSES[group]],
@@ -84,16 +88,17 @@ export const PENDING_POLL_INTERVAL_MS = 15_000;
 export const PENDING_POLL_CHECKS = 8;
 
 /**
- * One of the citizen's reports. While its address is `PENDING`, it is read again every 15 s, up to
- * two minutes, so the address the worker resolves after the report replaces *Looking up the
- * address…* (#436); later, a pull to refresh or coming back to the app reads it, and
- * {@link useIncidentDetail} tells the screen that it stopped.
+ * One of the citizen's reports, with the place of its pin and the status, category and dates of
+ * its incident now. While the address of the pin is `PENDING`, it is read again every 15 s, up to
+ * two minutes, so the address the worker resolves replaces *Looking up the address…* (#436);
+ * later, a pull to refresh or coming back to the app reads it, and {@link useReportDetail} tells
+ * the screen that it stopped.
  */
-export function useIncident(incidentId: string) {
+export function useReport(reportId: string) {
   const { api } = useSession();
   return useQuery({
-    queryKey: incidentKeys.detail(incidentId),
-    queryFn: () => dataOf(getIncident(api, incidentId)),
+    queryKey: reportKeys.detail(reportId),
+    queryFn: () => dataOf(getReport(api, reportId)),
     refetchInterval: (query) => (waitingForAddress(query.state) ? PENDING_POLL_INTERVAL_MS : false),
   });
 }
@@ -103,19 +108,18 @@ export function useIncident(incidentId: string) {
  * address is still `PENDING`: after the last check, or after a failed read. The screen then says
  * the address has not arrived yet, instead of a progress it no longer follows (#436).
  */
-export function useIncidentDetail(incidentId: string) {
+export function useReportDetail(reportId: string) {
   const queryClient = useQueryClient();
-  const incident = useIncident(incidentId);
+  const report = useReport(reportId);
   // Read again on every answer and every failure (each changes one of the two), so the count and
   // the status are current.
   const state =
-    incident.dataUpdatedAt > 0 || incident.errorUpdatedAt > 0
-      ? queryClient.getQueryState<Incident>(incidentKeys.detail(incidentId))
+    report.dataUpdatedAt > 0 || report.errorUpdatedAt > 0
+      ? queryClient.getQueryState<Report>(reportKeys.detail(reportId))
       : undefined;
   return {
-    incident,
-    addressWaitEnded:
-      state?.data?.location.addressStatus === 'PENDING' && !waitingForAddress(state),
+    report,
+    addressWaitEnded: state?.data?.place.addressStatus === 'PENDING' && !waitingForAddress(state),
   };
 }
 
@@ -124,34 +128,36 @@ export function useIncidentDetail(incidentId: string) {
  * its notice, never a poll that keeps failing. The count belongs to the cached query, so it
  * survives a navigation while it is kept.
  */
-function waitingForAddress(state: QueryState<Incident>): boolean {
+function waitingForAddress(state: QueryState<Report>): boolean {
   return (
     state.status === 'success' &&
-    state.data?.location.addressStatus === 'PENDING' &&
+    state.data?.place.addressStatus === 'PENDING' &&
     state.dataUpdateCount <= PENDING_POLL_CHECKS
   );
 }
 
 /**
- * The whole history the citizen may see, read page after page (#360): the API leaves out the
- * internal entries and reasons. A page that fails fails the whole read, so the timeline is never
- * shown with entries missing.
+ * The timeline of the report, read page after page (#360): the history of every incident it
+ * belonged to, each while it belonged to it, with one entry where it joined another report of the
+ * same problem. The API leaves out the internal entries and the reasons written for another
+ * citizen. A page that fails fails the whole read, so the timeline is never shown with entries
+ * missing.
  */
-export function useIncidentHistory(incidentId: string) {
+export function useReportHistory(reportId: string) {
   const { api } = useSession();
   return useQuery({
-    queryKey: incidentKeys.history(incidentId),
+    queryKey: reportKeys.history(reportId),
     queryFn: async () =>
-      (await dataOf(readPages((query) => listIncidentStatusChanges(api, incidentId, query)))).items,
+      (await dataOf(readPages((query) => listReportStatusChanges(api, reportId, query)))).items,
   });
 }
 
-/** The photos the citizen uploaded to the report: the API leaves out any other. */
-export function useIncidentAttachments(incidentId: string) {
+/** The photos the citizen uploaded to the report; they follow it after a merge. */
+export function useReportAttachments(reportId: string) {
   const { api } = useSession();
   return useQuery({
-    queryKey: incidentKeys.attachments(incidentId),
-    queryFn: () => dataOf(listIncidentAttachments(api, incidentId)),
+    queryKey: reportKeys.attachments(reportId),
+    queryFn: () => dataOf(listReportAttachments(api, reportId)),
   });
 }
 
@@ -187,7 +193,7 @@ export function useAttachmentThumbnail(attachmentId: string) {
 }
 
 /**
- * Downloads again the photos that failed. They live outside {@link incidentKeys}, so a pull to
+ * Downloads again the photos that failed. They live outside {@link reportKeys}, so a pull to
  * refresh does not reach them; a photo already loaded never changes and is left alone.
  */
 export function refetchFailedPhotos(queryClient: QueryClient): Promise<void> {

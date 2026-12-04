@@ -179,6 +179,145 @@ class ReportApiIT {
                 .andExpect(status().isBadRequest());
     }
 
+    // #339: the citizen pages their open and closed reports apart, by the status of the incident
+    // each one belongs to now; a report merged into an open incident is open.
+    @Test
+    void aCitizenListsTheirReportsByTheStatusOfTheirIncidentNow() throws Exception {
+        UUID closed = id(report(citizen, "Closed"));
+        UUID merged = id(report(citizen, "Merged"));
+        UUID open = id(report(citizen, "Open"));
+        UUID other = id(report(otherCitizen, "Somebody else's"));
+        jdbc.update(
+                "UPDATE incident SET status = 'CLOSED', closed_at = now()"
+                        + " WHERE id = (SELECT incident_id FROM report WHERE public_id = ?)",
+                closed);
+        jdbc.update(
+                "UPDATE incident SET status = 'IN_PROGRESS'"
+                        + " WHERE id = (SELECT incident_id FROM report WHERE public_id = ?)",
+                other);
+        // As a merge leaves it: the report follows the open incident of the other report.
+        jdbc.update(
+                "UPDATE report SET incident_id ="
+                        + " (SELECT incident_id FROM report WHERE public_id = ?) WHERE public_id = ?",
+                other,
+                merged);
+
+        perform(
+                        get(API + "/reports")
+                                .param("status", "REPORTED")
+                                .param("status", "IN_PROGRESS"),
+                        citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(
+                        jsonPath("$.content[*].id", contains(open.toString(), merged.toString())));
+        perform(get(API + "/reports").param("status", "CLOSED").param("size", "1"), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[*].id", contains(closed.toString())));
+        perform(get(API + "/reports").param("status", "RESOLVED"), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+        perform(get(API + "/reports").param("status", "DONE"), citizen)
+                .andExpect(status().isBadRequest());
+        perform(get(API + "/reports").param("status", ""), citizen)
+                .andExpect(status().isBadRequest());
+    }
+
+    // #339: a report carries the id of its first photo, so a list needs no request per row for its
+    // thumbnail; a report without photos has none.
+    @Test
+    void eachReportCarriesItsFirstPhotoForTheThumbnail() throws Exception {
+        UUID withPhotos = id(report(citizen, "With photos"));
+        UUID withoutPhotos = id(report(citizen, "Without photos"));
+        String first = photoOf(withPhotos, photo());
+        photoOf(
+                withPhotos,
+                new MockMultipartFile(
+                        "file",
+                        "other.jpg",
+                        MediaType.IMAGE_JPEG_VALUE,
+                        withHeader(JPEG, new byte[] {1, 2, 3})));
+
+        perform(get(API + "/reports"), citizen)
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(
+                                "$.content[*].id",
+                                contains(withoutPhotos.toString(), withPhotos.toString())))
+                .andExpect(jsonPath("$.content[0].thumbnailAttachmentId").isEmpty())
+                .andExpect(jsonPath("$.content[1].thumbnailAttachmentId").value(first));
+        perform(get(API + "/reports/" + withPhotos), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.thumbnailAttachmentId").value(first));
+    }
+
+    // #339: the report shows the place of the position its citizen sent, with why a value is
+    // missing, so the app can wait for an address that is being looked up (#436).
+    @Test
+    void aReportShowsThePlaceOfItsOwnPosition() throws Exception {
+        UUID report = id(report(citizen, "Street light off"));
+        perform(get(API + "/reports/" + report), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.place.address").isEmpty())
+                .andExpect(jsonPath("$.place.addressStatus").value("PENDING"))
+                .andExpect(jsonPath("$.place.addressSource").isEmpty());
+
+        setAddressOfTheIncidentOf(report, "Calle Larios, 5, 29005 Málaga");
+
+        perform(get(API + "/reports/" + report), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.place.address").value("Calle Larios, 5, 29005 Málaga"))
+                .andExpect(jsonPath("$.place.addressStatus").value("AVAILABLE"))
+                .andExpect(jsonPath("$.place.addressSource.name").value("OpenStreetMap"));
+    }
+
+    // ADR-0029, "What each person sees": after a merge the report keeps the place of its own
+    // position, never the address, neighbourhood or district of another citizen's position.
+    @Test
+    void aMergedReportKeepsThePlaceOfItsOwnPosition() throws Exception {
+        UUID report = id(report(citizen, "Street light off"));
+        setAddressOfTheIncidentOf(report, "Calle Larios, 5, 29005 Málaga");
+        UUID other = id(report(otherCitizen, "Lamp post broken"));
+        setAddressOfTheIncidentOf(other, "Calle Granada, 12, 29015 Málaga");
+        // As a merge leaves it: the report follows the incident of the other report.
+        jdbc.update(
+                "UPDATE report SET incident_id ="
+                        + " (SELECT incident_id FROM report WHERE public_id = ?) WHERE public_id = ?",
+                other,
+                report);
+
+        String body =
+                perform(get(API + "/reports/" + report), citizen)
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.title").value("Street light off"))
+                        .andExpect(jsonPath("$.location.latitude").value(36.7213))
+                        .andExpect(
+                                jsonPath("$.place.address").value("Calle Larios, 5, 29005 Málaga"))
+                        .andExpect(jsonPath("$.incident.place").doesNotExist())
+                        .andExpect(jsonPath("$.incident.title").doesNotExist())
+                        .andExpect(jsonPath("$.incident.description").doesNotExist())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(body).doesNotContain("Calle Granada");
+        perform(get(API + "/reports"), citizen)
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.content[0].place.address")
+                                .value("Calle Larios, 5, 29005 Málaga"));
+    }
+
+    private void setAddressOfTheIncidentOf(UUID report, String address) {
+        jdbc.update(
+                "UPDATE location SET address = ?,"
+                        + " address_status = 'AVAILABLE', address_source = 'OpenStreetMap',"
+                        + " address_resolved_at = now()"
+                        + " WHERE incident_id = (SELECT incident_id FROM report WHERE public_id = ?)",
+                address,
+                report);
+    }
+
     // #336 criterion 3: another citizen's report is a 404, the same as one that does not exist,
     // on every operation.
     @Test
@@ -337,6 +476,17 @@ class ReportApiIT {
                                 .content(body(title)),
                         reporter)
                 .andExpect(status().isCreated());
+    }
+
+    /** Uploads a photo to a citizen's report and returns its id. */
+    private String photoOf(UUID report, MockMultipartFile file) throws Exception {
+        String created =
+                perform(multipart(API + "/reports/" + report + "/attachments").file(file), citizen)
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return JsonPath.read(created, "$.id");
     }
 
     private static UUID id(ResultActions result) throws Exception {

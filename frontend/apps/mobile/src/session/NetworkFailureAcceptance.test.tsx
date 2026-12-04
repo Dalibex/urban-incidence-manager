@@ -77,15 +77,32 @@ const REPORTS: Answer = () =>
   json(200, {
     content: [
       {
-        id: 'e1000000-0000-4000-8000-000000000001',
+        id: '0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b',
         title: 'Street light off',
-        status: 'REPORTED',
+        description: 'Off for three days.',
         category: null,
+        location: { latitude: 36.7213, longitude: -4.4214, accuracy: 12.5 },
         reportedAt: '2026-11-02T09:58:31Z',
-        updatedAt: '2026-11-02T09:58:31Z',
+        thumbnailAttachmentId: null,
+        place: {
+          address: null,
+          addressStatus: 'UNAVAILABLE',
+          addressSource: null,
+          neighborhood: null,
+          district: null,
+          districtStatus: 'OUTSIDE_AREA',
+          districtSource: null,
+        },
+        incident: {
+          status: 'REPORTED',
+          category: null,
+          reportedAt: '2026-11-02T09:58:31Z',
+          updatedAt: '2026-11-02T09:58:31Z',
+          closedAt: null,
+        },
       },
     ],
-    page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+    page: { number: 0, size: 100, totalElements: 1, totalPages: 1 },
   });
 
 /** The API: each operation answers with its handler; the requests are kept to count them. */
@@ -141,15 +158,15 @@ describe('network failures on the mobile app, acceptance of #236', () => {
   // T1
   it('retries a list without network, says so, and loads it on "Try again"', async () => {
     items.set(TOKENS_KEY, JSON.stringify(SAVED));
-    const server = api({ 'GET /users/me': () => json(200, CITIZEN), 'GET /incidents': NO_NETWORK });
+    const server = api({ 'GET /users/me': () => json(200, CITIZEN), 'GET /reports': NO_NETWORK });
 
     await startApp();
 
     expect(await screen.findByText(NETWORK_MESSAGE)).toBeOnTheScreen();
     // The first attempt and the two retries of `query-client.ts`.
-    expect(server.count('GET /incidents')).toBe(3);
+    expect(server.count('GET /reports')).toBe(3);
 
-    server.answer({ 'GET /incidents': REPORTS });
+    server.answer({ 'GET /reports': REPORTS });
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Street light off')).toBeOnTheScreen();
@@ -160,7 +177,7 @@ describe('network failures on the mobile app, acceptance of #236', () => {
     items.set(TOKENS_KEY, JSON.stringify(SAVED));
     api({
       'GET /users/me': () => json(200, CITIZEN),
-      'GET /incidents': () => json(503, { status: 503 }),
+      'GET /reports': () => json(503, { status: 503 }),
     });
 
     await startApp();

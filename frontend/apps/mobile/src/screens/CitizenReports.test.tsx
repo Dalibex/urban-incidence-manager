@@ -1,15 +1,16 @@
 import {
-  getIncident,
-  listIncidents,
-  listIncidentStatusChanges,
+  getReport,
+  listReportAttachments,
+  listReports,
+  listReportStatusChanges,
   type components,
-  type IncidentListQuery,
+  type ReportListQuery,
 } from '@urbanpulse/api-client';
 import { fireEvent, screen, within } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 
 import { ok, onePage, renderWithQueries } from '../test-utils';
-import { IncidentDetailScreen } from './IncidentDetailScreen';
+import { ReportDetailScreen } from './ReportDetailScreen';
 import { MyReportsScreen } from './MyReportsScreen';
 
 /**
@@ -22,58 +23,52 @@ import { MyReportsScreen } from './MyReportsScreen';
 jest.mock('@urbanpulse/api-client', () => ({
   // The real reading of the pages, over the mocked calls.
   readPages: jest.requireActual('@urbanpulse/api-client').readPages,
-  listIncidents: jest.fn(),
-  getIncident: jest.fn(),
-  listIncidentStatusChanges: jest.fn(),
+  listReports: jest.fn(),
+  getReport: jest.fn(),
+  listReportStatusChanges: jest.fn(),
+  listReportAttachments: jest.fn(),
 }));
 jest.mock('../session/SessionContext', () => ({ useSession: () => ({ api: {} }) }));
 jest.mock('@react-navigation/native', () => ({ useFocusEffect: jest.fn() }));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null, Ionicons: () => null }));
 
-type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
-type Incident = components['schemas']['IncidentResponse'];
+type Report = components['schemas']['ReportResponse'];
 type StatusChange = components['schemas']['StatusChangeResponse'];
 type ListNavigation = ComponentProps<typeof MyReportsScreen>['navigation'];
-type DetailNavigation = ComponentProps<typeof IncidentDetailScreen>['navigation'];
+type DetailNavigation = ComponentProps<typeof ReportDetailScreen>['navigation'];
 
-const mockedListIncidents = jest.mocked(listIncidents);
-const mockedGetIncident = jest.mocked(getIncident);
-const mockedListStatusChanges = jest.mocked(listIncidentStatusChanges);
+const mockedListReports = jest.mocked(listReports);
+const mockedGetReport = jest.mocked(getReport);
+const mockedListStatusChanges = jest.mocked(listReportStatusChanges);
 
 /** Text that means a missing value leaked to the screen instead of "Not available". */
 const LEAKED_VALUE = /\b(null|undefined|NaN)\b/;
 
 // What the API returns to a citizen: no priority, version, actor or visibleToCitizen.
-const FOUNTAIN: Incident = {
-  id: 'e1000000-0000-4000-8000-000000000014',
+const FOUNTAIN: Report = {
+  id: '0193a3c4-5d6e-7f80-9a1b-2c3d4e5f6a14',
   title: 'Leaking fountain',
   description: 'Water is leaking from the base of the fountain.',
-  status: 'REOPENED',
   category: { id: '16fff6f7-e8ab-4841-ae3e-9dff80314c01', name: 'Urban furniture' },
-  location: {
-    latitude: 36.721,
-    longitude: -4.4208,
-    accuracy: 8,
-    address: 'Plaza de la Constitución',
-    addressStatus: 'AVAILABLE' as const,
-    addressSource: {
-      name: 'OpenStreetMap',
-      attribution: '© OpenStreetMap contributors',
-      url: 'https://www.openstreetmap.org/copyright',
-    },
-    neighborhood: 'Centro Histórico',
-    district: 'Centro',
-    districtStatus: 'AVAILABLE',
-    districtSource: {
-      name: 'Open Data Málaga',
-      attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
-      url: 'https://datosabiertos.malaga.eu/',
-    },
-  },
+  location: { latitude: 36.721, longitude: -4.4208, accuracy: 8 },
   reportedAt: '2026-10-20T11:00:00Z',
-  updatedAt: '2026-10-23T09:15:00Z',
-  closedAt: null,
-  mergedIntoId: null,
+  thumbnailAttachmentId: null,
+  place: {
+    address: null,
+    addressStatus: 'UNAVAILABLE',
+    addressSource: null,
+    neighborhood: null,
+    district: null,
+    districtStatus: 'OUTSIDE_AREA',
+    districtSource: null,
+  },
+  incident: {
+    status: 'REOPENED',
+    category: { id: '16fff6f7-e8ab-4841-ae3e-9dff80314c01', name: 'Urban furniture' },
+    reportedAt: '2026-10-20T11:00:00Z',
+    updatedAt: '2026-10-23T09:15:00Z',
+    closedAt: null,
+  },
 };
 
 function change(
@@ -86,17 +81,14 @@ function change(
   return { id, instant, previousStatus, newStatus, reason: null };
 }
 
-function summary(id: string, title: string, status: IncidentSummary['status']): IncidentSummary {
+function report(id: string, title: string, status: Report['incident']['status']): Report {
   return {
+    ...FOUNTAIN,
     id,
     title,
-    status,
-    category: null,
-    reportedAt: '2026-11-02T09:58:31Z',
-    updatedAt: '2026-11-02T09:58:31Z',
+    incident: { ...FOUNTAIN.incident, status, category: null },
   };
 }
-
 function screenText(): string {
   return screen
     .getAllByText(/./)
@@ -106,9 +98,9 @@ function screenText(): string {
 
 async function renderDetail() {
   return renderWithQueries(
-    <IncidentDetailScreen
+    <ReportDetailScreen
       navigation={{} as DetailNavigation}
-      route={{ key: 'ReportDetail', name: 'ReportDetail', params: { incidentId: FOUNTAIN.id } }}
+      route={{ key: 'ReportDetail', name: 'ReportDetail', params: { reportId: FOUNTAIN.id } }}
     />,
   );
 }
@@ -123,29 +115,17 @@ async function renderList() {
 }
 
 beforeEach(() => {
-  mockedListIncidents.mockReset();
-  mockedGetIncident.mockReset().mockResolvedValue(ok(FOUNTAIN));
+  mockedListReports.mockReset();
+  mockedGetReport.mockReset().mockResolvedValue(ok(FOUNTAIN));
+  jest.mocked(listReportAttachments).mockReset().mockResolvedValue(ok([]));
   mockedListStatusChanges.mockReset().mockResolvedValue(ok(onePage([])));
 });
 
 describe('citizen reports (#68)', () => {
   // T5: the contract also sends a null accuracy when the device did not report it.
   it('shows an unknown accuracy, address, neighbourhood and district as "Not available"', async () => {
-    mockedGetIncident.mockResolvedValue(
-      ok({
-        ...FOUNTAIN,
-        location: {
-          ...FOUNTAIN.location,
-          accuracy: null,
-          address: null,
-          addressStatus: 'UNAVAILABLE' as const,
-          addressSource: null,
-          neighborhood: null,
-          district: null,
-          districtStatus: 'PENDING',
-          districtSource: null,
-        },
-      }),
+    mockedGetReport.mockResolvedValue(
+      ok({ ...FOUNTAIN, location: { ...FOUNTAIN.location, accuracy: null } }),
     );
     await renderDetail();
 
@@ -182,14 +162,16 @@ describe('citizen reports (#68)', () => {
   });
 
   // T3: "Open" holds what can still change, a resolved report too; "Closed" only the final ones.
+  // The API filters by the status of the incident each report belongs to now, so a report joined
+  // to an open incident is open.
   it('asks each filter for its statuses from the first page, after scrolling the other', async () => {
-    mockedListIncidents.mockImplementation(async (_api, query: IncidentListQuery = {}) => {
+    mockedListReports.mockImplementation(async (_api, query: ReportListQuery = {}) => {
       const closed = query.status?.includes('CLOSED') ?? false;
       const page = query.page ?? 0;
       return ok({
         content: closed
-          ? [summary('z', 'Graffiti cleaned', 'CLOSED')]
-          : [summary(`open-${page}`, `Open report ${page + 1}`, 'RESOLVED')],
+          ? [report('z', 'Graffiti cleaned', 'CLOSED')]
+          : [report(`open-${page}`, `Open report ${page + 1}`, 'RESOLVED')],
         page: { number: page, size: 20, totalElements: closed ? 1 : 2, totalPages: closed ? 1 : 2 },
       });
     });
@@ -201,8 +183,8 @@ describe('citizen reports (#68)', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Closed' }));
     await screen.findByText('Graffiti cleaned');
 
-    const [openQuery] = mockedListIncidents.mock.calls[0]!.slice(1) as [IncidentListQuery];
-    const [closedQuery] = mockedListIncidents.mock.lastCall!.slice(1) as [IncidentListQuery];
+    const [openQuery] = mockedListReports.mock.calls[0]!.slice(1) as [ReportListQuery];
+    const [closedQuery] = mockedListReports.mock.lastCall!.slice(1) as [ReportListQuery];
     expect([...(openQuery.status ?? [])].sort()).toEqual([
       'ASSIGNED',
       'IN_PROGRESS',

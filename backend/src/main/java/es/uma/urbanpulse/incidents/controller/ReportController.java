@@ -4,6 +4,7 @@ import es.uma.urbanpulse.incidents.dto.AttachmentResponse;
 import es.uma.urbanpulse.incidents.dto.CreateIncidentRequest;
 import es.uma.urbanpulse.incidents.dto.ReportResponse;
 import es.uma.urbanpulse.incidents.dto.StatusChangeResponse;
+import es.uma.urbanpulse.incidents.entity.IncidentStatus;
 import es.uma.urbanpulse.incidents.service.EvidenceService;
 import es.uma.urbanpulse.incidents.service.IncidentReportService;
 import es.uma.urbanpulse.incidents.service.ReportQueryService;
@@ -50,6 +51,7 @@ class ReportController {
     // The query parameters of the lists; any other one is a 400. None may repeat. There is no
     // sort: each list has one order.
     private static final Set<String> PAGE_PARAMETERS = Set.of("page", "size");
+    private static final Set<String> LIST_PARAMETERS = Set.of("page", "size", "status");
 
     private final IncidentReportService reporting;
     private final ReportQueryService reports;
@@ -93,10 +95,11 @@ class ReportController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @RequestParam MultiValueMap<String, String> parameters,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        QueryParameters.requireKnownAndFilled(parameters, PAGE_PARAMETERS);
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(required = false) List<IncidentStatus> status) {
+        QueryParameters.requireKnownAndFilled(parameters, LIST_PARAMETERS);
         QueryParameters.requireSingle(parameters, PAGE_PARAMETERS);
-        return reports.listOwn(user.id(), PageRequests.of(page, size, Sort.unsorted()));
+        return reports.listOwn(user.id(), status, PageRequests.of(page, size, Sort.unsorted()));
     }
 
     @GetMapping("/{reportId}")

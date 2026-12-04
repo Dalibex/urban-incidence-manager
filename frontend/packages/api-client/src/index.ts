@@ -47,7 +47,6 @@ export {
   acceptIncident,
   assignIncident,
   closeIncident,
-  createIncident,
   createIncidentComment,
   getIncident,
   getIncidentStatistics,
@@ -69,7 +68,6 @@ export {
   validateIncident,
   type ClassificationChangeQuery,
   type CommentQuery,
-  type CreateIncidentResult,
   type FieldError,
   type FormResult,
   type IncidentListQuery,
@@ -83,10 +81,19 @@ export {
   getAttachmentContent,
   getAttachmentThumbnail,
   listIncidentAttachments,
-  uploadIncidentAttachment,
+  uploadReportAttachment,
   type LocalFile,
   type UploadOptions,
 } from './attachments';
+export {
+  createReport,
+  getReport,
+  listReportAttachments,
+  listReports,
+  listReportStatusChanges,
+  type ReportListQuery,
+  type ReportStatusChangeQuery,
+} from './citizen-reports';
 export { listPlaces, type Place } from './places';
 export {
   downloadIncidentReport,

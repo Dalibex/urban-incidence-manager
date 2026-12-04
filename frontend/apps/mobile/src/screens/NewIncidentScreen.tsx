@@ -1,10 +1,5 @@
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import {
-  createIncident,
-  listPlaces,
-  type ApiFailure,
-  type FieldError,
-} from '@urbanpulse/api-client';
+import { createReport, listPlaces, type ApiFailure, type FieldError } from '@urbanpulse/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -36,7 +31,7 @@ import { LoadingSkeleton, SkeletonBlock } from '../components/Skeleton';
 import { TextField } from '../components/TextField';
 import { useIncidentLocation } from '../hooks/useIncidentLocation';
 import { isGpsFixOutsideMap, locationToReport, type MapPin } from '../location/report-location';
-import { incidentKeys, useCategories } from '../incidents/incident-queries';
+import { reportKeys, useCategories } from '../incidents/report-queries';
 import { useReportKey } from '../incidents/report-key';
 import type { MainTabsParamList } from '../navigation/MainTabs';
 import { ApiCallError } from '../query-client';
@@ -87,7 +82,7 @@ export function NewIncidentScreen({ navigation }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [pin, setPin] = useState<MapPin | null>(null);
   // The report the API confirmed: the form gives way to what happens next.
-  const [sentIncidentId, setSentIncidentId] = useState<string | null>(null);
+  const [sentReportId, setSentReportId] = useState<string | null>(null);
 
   const submittingRef = useRef(false);
   // The send button leaves the screen with the form: the focus goes to the result instead.
@@ -97,10 +92,10 @@ export function NewIncidentScreen({ navigation }: Props) {
   const categories = useCategories();
 
   useEffect(() => {
-    if (sentIncidentId !== null && sentMessageRef.current) {
+    if (sentReportId !== null && sentMessageRef.current) {
       AccessibilityInfo.sendAccessibilityEvent(sentMessageRef.current, 'focus');
     }
-  }, [sentIncidentId]);
+  }, [sentReportId]);
 
   // The listener below calls the `reportAnother` of the latest render, not the one it subscribed
   // with.
@@ -112,11 +107,11 @@ export function NewIncidentScreen({ navigation }: Props) {
   // Coming back to the tab must not show an old "Report sent.": leaving it after a send is the same
   // as "Report another incident". Blur, not focus, so the old result never flashes.
   useEffect(() => {
-    if (sentIncidentId === null) {
+    if (sentReportId === null) {
       return undefined;
     }
     return navigation.addListener('blur', () => reportAnotherRef.current());
-  }, [navigation, sentIncidentId]);
+  }, [navigation, sentReportId]);
 
   const reportedLocation = locationToReport(location.gpsFix, pin);
   const fromGps = location.gpsFix !== null && (pin === null || pin.source === 'gpsFix');
@@ -173,19 +168,19 @@ export function NewIncidentScreen({ navigation }: Props) {
         location: reportedLocation,
       };
       // A retry after a lost answer sends the same key, so the API does not save it twice (#289).
-      const result = await createIncident(api, report, reportKey.keyFor(report));
+      const result = await createReport(api, report, reportKey.keyFor(report));
       if (!result.ok) {
         showProblems(result.failure, result.fieldErrors);
         return;
       }
       reportKey.forget();
       // The new report must show in "My reports" without waiting for the cache to go stale.
-      void queryClient.invalidateQueries({ queryKey: incidentKeys.all });
+      void queryClient.invalidateQueries({ queryKey: reportKeys.all });
       setTitle('');
       setDescription('');
       setCategoryId(null);
       // Photos go after the report, never with it: a failed upload cannot lose the report (#44).
-      setSentIncidentId(result.data.id);
+      setSentReportId(result.data.id);
     } catch (unexpected) {
       // A bug, not a user mistake: log it and let the user retry.
       console.error(unexpected);
@@ -239,7 +234,7 @@ export function NewIncidentScreen({ navigation }: Props) {
   }
 
   function reportAnother() {
-    setSentIncidentId(null);
+    setSentReportId(null);
     setFieldErrors({});
     setError(null);
     // The map mounts again and places the pin once it loads; the last report's pin is not this one.
@@ -252,8 +247,8 @@ export function NewIncidentScreen({ navigation }: Props) {
     }
   }
 
-  if (sentIncidentId !== null) {
-    const incidentId = sentIncidentId;
+  if (sentReportId !== null) {
+    const reportId = sentReportId;
     return (
       <ScrollView style={screenStyles.flex} contentContainerStyle={screenStyles.form}>
         <Text style={screenStyles.title}>Report an incident</Text>
@@ -267,7 +262,7 @@ export function NewIncidentScreen({ navigation }: Props) {
             onPress={() =>
               navigation.navigate('MyReports', {
                 screen: 'AddPhotos',
-                params: { incidentId },
+                params: { reportId },
                 // The list stays below, so going back from the photos shows the new report.
                 initial: false,
               })

@@ -36,12 +36,12 @@ import { LoadingSkeleton, SkeletonBlock } from '../components/Skeleton';
 import { StatusBadge } from '../components/StatusBadge';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import {
-  incidentKeys,
+  reportKeys,
   refetchFailedPhotos,
   useAttachmentThumbnail,
   useMyReports,
   type ReportGroup,
-} from '../incidents/incident-queries';
+} from '../incidents/report-queries';
 import type { MainTabsParamList } from '../navigation/MainTabs';
 import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
 import { isUnreachable } from '../query-client';
@@ -52,7 +52,7 @@ type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabsParamList>
 >;
 
-type IncidentSummary = components['schemas']['IncidentSummaryResponse'];
+type Report = components['schemas']['ReportResponse'];
 
 /** Rows drawn while the first page loads: enough to fill the screen, never a count to read. */
 const SKELETON_ROWS = 5;
@@ -62,7 +62,10 @@ const GROUPS: readonly { group: ReportGroup; label: string }[] = [
   { group: 'closed', label: 'Closed' },
 ];
 
-/** The citizen's own reports (RF06), open or closed, newest first. */
+/**
+ * The citizen's own reports (RF06), open or closed by the status of the incident each one belongs
+ * to now (ADR-0029), newest first.
+ */
 export function MyReportsScreen({ navigation }: Props) {
   const [group, setGroup] = useState<ReportGroup>('open');
   const reports = useMyReports(group);
@@ -71,14 +74,14 @@ export function MyReportsScreen({ navigation }: Props) {
   // Only a pull shows the refresh spinner; a background refetch must not cover the list.
   const [pulling, setPulling] = useState(false);
 
-  const incidents = useMemo(() => uniqueById(reports.data?.pages), [reports.data]);
+  const rows = useMemo(() => uniqueById(reports.data?.pages), [reports.data]);
 
   async function refresh() {
     setPulling(true);
     try {
-      // Every incident query, so a detail opened next does not show an older status than the list.
+      // Every report query, so a detail opened next does not show an older status than the list.
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: incidentKeys.all }),
+        queryClient.invalidateQueries({ queryKey: reportKeys.all }),
         refetchFailedPhotos(queryClient),
       ]);
     } finally {
@@ -121,7 +124,7 @@ export function MyReportsScreen({ navigation }: Props) {
         <LoadingSkeleton what="your reports">
           <ReportRowsSkeleton />
         </LoadingSkeleton>
-      ) : reports.isError && incidents.length === 0 ? (
+      ) : reports.isError && rows.length === 0 ? (
         <View style={screenStyles.screen}>
           <LoadFailure
             what="Your reports"
@@ -133,16 +136,16 @@ export function MyReportsScreen({ navigation }: Props) {
       ) : (
         <FlatList
           testID="my-reports-list"
-          data={incidents}
-          keyExtractor={(incident) => incident.id}
+          data={rows}
+          keyExtractor={(report) => report.id}
           renderItem={({ item }) => (
             <ReportRow
-              incident={item}
-              onPress={() => navigation.navigate('ReportDetail', { incidentId: item.id })}
+              report={item}
+              onPress={() => navigation.navigate('ReportDetail', { reportId: item.id })}
             />
           )}
           ItemSeparatorComponent={Separator}
-          contentContainerStyle={incidents.length === 0 ? styles.emptyContainer : undefined}
+          contentContainerStyle={rows.length === 0 ? styles.emptyContainer : undefined}
           ListHeaderComponent={
             reports.isRefetchError ? (
               <View style={styles.banner}>
@@ -168,7 +171,7 @@ export function MyReportsScreen({ navigation }: Props) {
             )
           }
           ListFooterComponent={
-            incidents.length === 0 ? undefined : (
+            rows.length === 0 ? undefined : (
               <ListFooter
                 loading={reports.isFetchingNextPage}
                 failed={reports.isFetchNextPageError}
@@ -193,24 +196,26 @@ export function MyReportsScreen({ navigation }: Props) {
   );
 }
 
-function ReportRow({ incident, onPress }: { incident: IncidentSummary; onPress: () => void }) {
-  const reportedAt = formatInstant(incident.reportedAt);
+/** One report: what the citizen sent and the status of the incident it belongs to now. */
+function ReportRow({ report, onPress }: { report: Report; onPress: () => void }) {
+  const reportedAt = formatInstant(report.reportedAt);
+  const { status } = report.incident;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${incident.title}, ${STATUS_LABELS[incident.status]}, reported ${reportedAt}`}
+      accessibilityLabel={`${report.title}, ${STATUS_LABELS[status]}, reported ${reportedAt}`}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
-      {typeof incident.thumbnailAttachmentId === 'string' && (
-        <Thumbnail attachmentId={incident.thumbnailAttachmentId} />
+      {typeof report.thumbnailAttachmentId === 'string' && (
+        <Thumbnail attachmentId={report.thumbnailAttachmentId} />
       )}
       <View style={styles.rowContent}>
         <Text style={styles.rowTitle} numberOfLines={2}>
-          {incident.title}
+          {report.title}
         </Text>
         <View style={styles.rowMeta}>
-          <StatusBadge status={incident.status} />
+          <StatusBadge status={status} />
           <Text style={screenStyles.note}>{reportedAt}</Text>
         </View>
       </View>
@@ -312,15 +317,15 @@ function Separator() {
  * report that leaves the group between two pages pulls a row back, which the next page then skips
  * until the citizen refreshes.
  */
-function uniqueById(pages: readonly { content: IncidentSummary[] }[] | undefined) {
+function uniqueById(pages: readonly { content: Report[] }[] | undefined) {
   const seen = new Set<string>();
   return (pages ?? [])
     .flatMap((page) => page.content)
-    .filter((incident) => {
-      if (seen.has(incident.id)) {
+    .filter((report) => {
+      if (seen.has(report.id)) {
         return false;
       }
-      seen.add(incident.id);
+      seen.add(report.id);
       return true;
     });
 }

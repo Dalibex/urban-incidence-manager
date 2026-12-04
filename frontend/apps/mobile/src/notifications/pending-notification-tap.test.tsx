@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react-native';
 
 import { PendingNotificationTapProvider } from './PendingNotificationTap';
-import { useOpenIncidentOnNotificationTap } from './useOpenIncidentOnNotificationTap';
+import { useOpenReportOnNotificationTap } from './useOpenReportOnNotificationTap';
 
 jest.mock(
   'expo-notifications',
@@ -30,13 +30,13 @@ const Notifications = jest.requireMock('expo-notifications') as {
 const LUCIA: User = { id: 'u-1', name: 'Lucía', email: 'lucia@example.com', role: 'CITIZEN' };
 const PABLO: User = { id: 'u-2', name: 'Pablo', email: 'pablo@example.com', role: 'CITIZEN' };
 
-function tapOf(incidentId: string) {
-  return { notification: { request: { content: { data: { incidentId } } } } };
+function tapOf(reportId: string) {
+  return { notification: { request: { content: { data: { reportId, incidentId: 'i-1' } } } } };
 }
 
-/** The citizen's tabs, which open the incident of a tap. */
+/** The citizen's tabs, which open the report of a tap. */
 function Tabs() {
-  useOpenIncidentOnNotificationTap();
+  useOpenReportOnNotificationTap();
   return null;
 }
 
@@ -51,9 +51,9 @@ function App() {
   );
 }
 
-const toTheIncident = (incidentId: string) => [
+const toTheReport = (reportId: string) => [
   'MyReports',
-  { screen: 'ReportDetail', params: { incidentId } },
+  { screen: 'ReportDetail', params: { reportId } },
 ];
 
 beforeEach(() => {
@@ -64,7 +64,7 @@ beforeEach(() => {
 });
 
 describe('the tap that started the app', () => {
-  it('opens its incident once the session of that citizen is restored', async () => {
+  it('opens its report once the session of that citizen is restored', async () => {
     // Arrange
     Notifications.getLastNotificationResponse.mockReturnValue(tapOf('a1b2'));
     const app = await render(<App />);
@@ -75,7 +75,7 @@ describe('the tap that started the app', () => {
 
     // Assert
     expect(mockNavigate).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith(...toTheIncident('a1b2'));
+    expect(mockNavigate).toHaveBeenCalledWith(...toTheReport('a1b2'));
   });
 
   it('is dropped when the app starts signed out, so the next person to sign in does not get it', async () => {

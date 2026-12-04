@@ -1,10 +1,11 @@
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import {
-  createIncident,
+  createReport,
   listCategories,
   listPlaces,
-  type CreateIncidentResult,
+  type FormResult,
   type Place,
+  type components,
 } from '@urbanpulse/api-client';
 import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo, Alert } from 'react-native';
@@ -13,7 +14,7 @@ import { ADDRESS_LABEL, SEARCH } from '../components/AddressSearch';
 import { MAP_LOAD_FAILED } from '../components/BaseMap';
 import { PLACED_BY_HAND, USE_MY_POSITION } from '../components/LocationIndicator';
 import { useIncidentLocation, type UseIncidentLocationResult } from '../hooks/useIncidentLocation';
-import { categoryKeys, incidentKeys } from '../incidents/incident-queries';
+import { categoryKeys, reportKeys } from '../incidents/report-queries';
 import type { MainTabsParamList } from '../navigation/MainTabs';
 import { reportIncidentMessage } from '../session/messages';
 import { failed, ok, renderWithQueries } from '../test-utils';
@@ -33,7 +34,7 @@ import {
 } from './NewIncidentScreen';
 
 jest.mock('@urbanpulse/api-client', () => ({
-  createIncident: jest.fn(),
+  createReport: jest.fn(),
   listCategories: jest.fn(),
   listPlaces: jest.fn(),
 }));
@@ -42,7 +43,9 @@ jest.mock('../hooks/useIncidentLocation', () => ({ useIncidentLocation: jest.fn(
 
 type Props = BottomTabScreenProps<MainTabsParamList, 'NewReport'>;
 
-const mockedCreateIncident = jest.mocked(createIncident);
+type ReportResult = FormResult<components['schemas']['ReportResponse']>;
+
+const mockedCreateReport = jest.mocked(createReport);
 const mockedListCategories = jest.mocked(listCategories);
 const mockedListPlaces = jest.mocked(listPlaces);
 const mockedLocation = jest.mocked(useIncidentLocation);
@@ -77,30 +80,32 @@ const LOCATED: UseIncidentLocationResult = {
   openSettings: jest.fn(async () => undefined),
 };
 
-const CREATED: CreateIncidentResult = {
+const CREATED: ReportResult = {
   ok: true,
   data: {
     id: '3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e',
     title: 'Street light off',
     description: 'Off for three days.',
-    status: 'REPORTED',
     category: null,
-    location: {
-      latitude: 36.7213,
-      longitude: -4.4214,
-      accuracy: 12.5,
+    location: { latitude: 36.7213, longitude: -4.4214, accuracy: 12.5 },
+    reportedAt: '2026-11-02T09:58:31Z',
+    thumbnailAttachmentId: null,
+    place: {
       address: null,
-      addressStatus: 'UNAVAILABLE' as const,
+      addressStatus: 'UNAVAILABLE',
       addressSource: null,
       neighborhood: null,
       district: null,
-      districtStatus: 'PENDING',
+      districtStatus: 'OUTSIDE_AREA',
       districtSource: null,
     },
-    reportedAt: '2026-11-02T09:58:31Z',
-    updatedAt: '2026-11-02T09:58:31Z',
-    closedAt: null,
-    mergedIntoId: null,
+    incident: {
+      status: 'REPORTED',
+      category: null,
+      reportedAt: '2026-11-02T09:58:31Z',
+      updatedAt: '2026-11-02T09:58:31Z',
+      closedAt: null,
+    },
   },
 };
 
@@ -177,7 +182,7 @@ async function fillIn(title: string, description: string) {
 }
 
 beforeEach(() => {
-  mockedCreateIncident.mockReset();
+  mockedCreateReport.mockReset();
   mockedListCategories.mockReset().mockResolvedValue(ok([LIGHTING, WASTE]));
   mockedListPlaces.mockReset().mockResolvedValue(ok([ALAMEDA]));
   mockedLocation.mockReset().mockReturnValue(LOCATED);
@@ -257,15 +262,15 @@ describe('NewIncidentScreen', () => {
       mockedListCategories.mockResolvedValue(
         failed({ kind: 'problem', status: 500, code: undefined }),
       );
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       expect(await screen.findByText(/You can report without one/)).toBeOnTheScreen();
 
       await fillIn('Street light off', 'Off for three days.');
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
 
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(1));
-      expect(mockedCreateIncident.mock.lastCall?.[1]).not.toHaveProperty('categoryId');
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(1));
+      expect(mockedCreateReport.mock.lastCall?.[1]).not.toHaveProperty('categoryId');
     });
   });
 
@@ -323,7 +328,7 @@ describe('NewIncidentScreen', () => {
     });
 
     it('sends the chosen place, not the first GPS fix that arrives later', async () => {
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       mockedLocation.mockReturnValue({ ...LOCATED, gpsFix: null, isLoading: true });
       await renderScreen();
       await act(() => map().props.onDidFinishLoadingMap());
@@ -334,7 +339,7 @@ describe('NewIncidentScreen', () => {
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
 
       expect(await screen.findByText(REPORT_SENT)).toBeOnTheScreen();
-      expect(mockedCreateIncident).toHaveBeenCalledWith(
+      expect(mockedCreateReport).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
           location: expect.objectContaining({ latitude: 36.7179, longitude: -4.4237 }),
@@ -395,7 +400,7 @@ describe('NewIncidentScreen', () => {
 
     it('lets a citizen who rejects the location report once they place the pin, without accuracy', async () => {
       mockedLocation.mockReturnValue(NO_GPS);
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       await act(() => map().props.onDidFinishLoadingMap());
       await fillIn('Street light off', 'Off for three days.');
@@ -410,15 +415,15 @@ describe('NewIncidentScreen', () => {
 
       expect(screen.getByText(PLACED_BY_HAND)).toBeOnTheScreen();
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(1));
-      expect(mockedCreateIncident.mock.lastCall?.[1].location).toEqual({
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(1));
+      expect(mockedCreateReport.mock.lastCall?.[1].location).toEqual({
         latitude: 36.7187,
         longitude: -4.4246,
       });
     });
 
     it('sends the corrected position, without the GPS accuracy, once the pin moves', async () => {
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       await act(() => map().props.onDidFinishLoadingMap());
       expect(
@@ -433,8 +438,8 @@ describe('NewIncidentScreen', () => {
       expect(screen.getByText(PLACED_BY_HAND)).toBeOnTheScreen();
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
 
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(1));
-      expect(mockedCreateIncident.mock.lastCall?.[1].location).toEqual({
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(1));
+      expect(mockedCreateReport.mock.lastCall?.[1].location).toEqual({
         latitude: 36.7301,
         longitude: -4.4102,
       });
@@ -445,7 +450,7 @@ describe('NewIncidentScreen', () => {
         ...LOCATED,
         gpsFix: { latitude: 40.4168, longitude: -3.7038, accuracy: 10 },
       });
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       await act(() => map().props.onDidFinishLoadingMap());
       // MapLibre keeps the camera inside its bounds: the pin ends on the border, not on Madrid.
@@ -465,8 +470,8 @@ describe('NewIncidentScreen', () => {
       expect(screen.queryByText(OUTSIDE_COVERED_AREA)).not.toBeOnTheScreen();
       expect(screen.getByText(PLACED_BY_HAND)).toBeOnTheScreen();
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(1));
-      expect(mockedCreateIncident.mock.lastCall?.[1].location).toEqual({
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(1));
+      expect(mockedCreateReport.mock.lastCall?.[1].location).toEqual({
         latitude: 36.7187,
         longitude: -4.4246,
       });
@@ -559,7 +564,7 @@ describe('NewIncidentScreen', () => {
       expect(screen.getByText(DESCRIPTION_MISSING)).toBeOnTheScreen();
       expect(screen.queryByText(TITLE_MISSING)).not.toBeOnTheScreen();
 
-      expect(mockedCreateIncident).not.toHaveBeenCalled();
+      expect(mockedCreateReport).not.toHaveBeenCalled();
     });
 
     it('drops the banner once every highlighted field is fixed by typing', async () => {
@@ -600,7 +605,7 @@ describe('NewIncidentScreen', () => {
     });
 
     it('shows the field errors of a 422 next to their fields', async () => {
-      mockedCreateIncident.mockResolvedValue({
+      mockedCreateReport.mockResolvedValue({
         ok: false,
         failure: { kind: 'problem', status: 422, code: 'VALIDATION_FAILED' },
         fieldErrors: [{ field: 'title', message: 'The title is too long.' }],
@@ -621,7 +626,7 @@ describe('NewIncidentScreen', () => {
     });
 
     it('explains an invalid location, which has no field of its own', async () => {
-      mockedCreateIncident.mockResolvedValue({
+      mockedCreateReport.mockResolvedValue({
         ok: false,
         failure: { kind: 'problem', status: 422, code: 'VALIDATION_FAILED' },
         fieldErrors: [{ field: 'location.latitude', message: 'Must be between -90 and 90.' }],
@@ -637,7 +642,7 @@ describe('NewIncidentScreen', () => {
     });
 
     it('explains a failure without field errors and keeps what was written', async () => {
-      mockedCreateIncident.mockResolvedValue({
+      mockedCreateReport.mockResolvedValue({
         ok: false,
         failure: { kind: 'network' },
         fieldErrors: [],
@@ -659,7 +664,7 @@ describe('NewIncidentScreen', () => {
     });
 
     it('keeps the moved pin after a failed submission, so a retry sends the same place', async () => {
-      mockedCreateIncident.mockResolvedValue({
+      mockedCreateReport.mockResolvedValue({
         ok: false,
         failure: { kind: 'network' },
         fieldErrors: [],
@@ -671,14 +676,12 @@ describe('NewIncidentScreen', () => {
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
       await screen.findByText(/UrbanPulse cannot be reached/);
 
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
 
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(2));
-      expect(mockedCreateIncident.mock.calls[1]?.[1]).toEqual(
-        mockedCreateIncident.mock.calls[0]?.[1],
-      );
-      expect(mockedCreateIncident.mock.calls[1]?.[1].location).toEqual({
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(2));
+      expect(mockedCreateReport.mock.calls[1]?.[1]).toEqual(mockedCreateReport.mock.calls[0]?.[1]);
+      expect(mockedCreateReport.mock.calls[1]?.[1].location).toEqual({
         latitude: 36.7301,
         longitude: -4.4102,
       });
@@ -686,7 +689,7 @@ describe('NewIncidentScreen', () => {
 
     // #302 T4: the retry carries the key of the first attempt; a new report after success a new one.
     it('retries a failed report with the same key, and gives the next report a new one', async () => {
-      mockedCreateIncident.mockResolvedValue({
+      mockedCreateReport.mockResolvedValue({
         ok: false,
         failure: { kind: 'network' },
         fieldErrors: [],
@@ -696,15 +699,15 @@ describe('NewIncidentScreen', () => {
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
       await screen.findByText(/UrbanPulse cannot be reached/);
 
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
       await screen.findByText(REPORT_SENT);
       await fireEvent.press(screen.getByRole('button', { name: 'Report another incident' }));
       await fillIn('Street light off', 'Off for three days.');
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
 
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(3));
-      const [first, retry, next] = mockedCreateIncident.mock.calls.map(([, , key]) => key);
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(3));
+      const [first, retry, next] = mockedCreateReport.mock.calls.map(([, , key]) => key);
       expect(first).toMatch(UUID);
       expect(retry).toBe(first);
       expect(next).toMatch(UUID);
@@ -712,7 +715,7 @@ describe('NewIncidentScreen', () => {
     });
 
     it('keeps the title and description after a network failure, and a second tap sends the same key (#289)', async () => {
-      mockedCreateIncident.mockResolvedValue({
+      mockedCreateReport.mockResolvedValue({
         ok: false,
         failure: { kind: 'network' },
         fieldErrors: [],
@@ -730,14 +733,14 @@ describe('NewIncidentScreen', () => {
 
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
 
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(2));
-      const [first, second] = mockedCreateIncident.mock.calls.map(([, , key]) => key);
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(2));
+      const [first, second] = mockedCreateReport.mock.calls.map(([, , key]) => key);
       expect(first).toMatch(UUID);
       expect(second).toBe(first);
     });
 
     it('sends the next report after "Report another incident" with a new key', async () => {
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       await fillIn('Street light off', 'Off for three days.');
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
@@ -748,8 +751,8 @@ describe('NewIncidentScreen', () => {
 
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
 
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(2));
-      const [sent, next] = mockedCreateIncident.mock.calls.map(([, , key]) => key);
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(2));
+      const [sent, next] = mockedCreateReport.mock.calls.map(([, , key]) => key);
       expect(sent).toMatch(UUID);
       expect(next).toMatch(UUID);
       expect(next).not.toBe(sent);
@@ -757,7 +760,7 @@ describe('NewIncidentScreen', () => {
 
     // #289: a changed report is not a retry, so the API must not take it for the first one.
     it('gives the report a new key when the citizen changes it after a failure', async () => {
-      mockedCreateIncident.mockResolvedValue({
+      mockedCreateReport.mockResolvedValue({
         ok: false,
         failure: { kind: 'problem', status: 500, code: undefined },
         fieldErrors: [],
@@ -773,15 +776,15 @@ describe('NewIncidentScreen', () => {
       );
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
 
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(2));
-      const [first, changed] = mockedCreateIncident.mock.calls.map(([, , key]) => key);
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(2));
+      const [first, changed] = mockedCreateReport.mock.calls.map(([, , key]) => key);
       expect(changed).toMatch(UUID);
       expect(changed).not.toBe(first);
     });
 
     it('cannot be sent twice while a submission is in flight', async () => {
-      const reply = deferred<CreateIncidentResult>();
-      mockedCreateIncident.mockReturnValue(reply.promise);
+      const reply = deferred<ReportResult>();
+      mockedCreateReport.mockReturnValue(reply.promise);
       // userEvent fires the handler without waiting for it, so the submission stays in flight.
       const user = userEvent.setup();
       await renderScreen();
@@ -794,16 +797,16 @@ describe('NewIncidentScreen', () => {
       expect(sending).toBeBusy();
       await user.press(sending);
 
-      expect(mockedCreateIncident).toHaveBeenCalledTimes(1);
+      expect(mockedCreateReport).toHaveBeenCalledTimes(1);
       await act(async () => reply.answer(CREATED));
       expect(await screen.findByText(REPORT_SENT)).toBeOnTheScreen();
-      expect(mockedCreateIncident).toHaveBeenCalledTimes(1);
+      expect(mockedCreateReport).toHaveBeenCalledTimes(1);
     });
 
     it('sends the report, says so in place and refreshes "My reports"', async () => {
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       const { navigation, queryClient } = await renderScreen();
-      queryClient.setQueryData(incidentKeys.myReports('open'), { pages: [], pageParams: [] });
+      queryClient.setQueryData(reportKeys.mine('open'), { pages: [], pageParams: [] });
       await fillIn('  Street light off  ', ' Off for three days. ');
       await fireEvent.press(await screen.findByRole('radio', { name: 'Street lighting' }));
 
@@ -815,7 +818,7 @@ describe('NewIncidentScreen', () => {
       expect(Alert.alert).not.toHaveBeenCalled();
       expect(screen.queryByLabelText('Title, required')).not.toBeOnTheScreen();
       expect(screen.queryByRole('button', { name: SEND_REPORT })).not.toBeOnTheScreen();
-      expect(mockedCreateIncident).toHaveBeenCalledWith(
+      expect(mockedCreateReport).toHaveBeenCalledWith(
         expect.anything(),
         {
           title: 'Street light off',
@@ -825,14 +828,14 @@ describe('NewIncidentScreen', () => {
         },
         expect.stringMatching(UUID),
       );
-      expect(queryClient.getQueryState(incidentKeys.myReports('open'))?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(reportKeys.mine('open'))?.isInvalidated).toBe(true);
 
       await fireEvent.press(screen.getByRole('button', { name: 'See my reports' }));
       expect(navigation.navigate).toHaveBeenCalledWith('MyReports');
     });
 
     it('goes back to an empty form to report another incident', async () => {
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       await fillIn('Street light off', 'Off for three days.');
       await fireEvent.press(await screen.findByRole('radio', { name: 'Street lighting' }));
@@ -849,7 +852,7 @@ describe('NewIncidentScreen', () => {
     });
 
     it('reads the position again for the next report, so an old fix is not shown as current', async () => {
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       await fillIn('Street light off', 'Off for three days.');
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
@@ -862,7 +865,7 @@ describe('NewIncidentScreen', () => {
     });
 
     it('shows an empty form and reads the position again when the citizen leaves the tab after sending', async () => {
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       const { blur } = await renderScreen();
       await fillIn('Street light off', 'Off for three days.');
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
@@ -889,7 +892,7 @@ describe('NewIncidentScreen', () => {
 
     it('does not ask for the position again when the location is not allowed', async () => {
       mockedLocation.mockReturnValue(NO_GPS);
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       await act(() => map().props.onDidFinishLoadingMap());
       await moveMapTo(-4.4246, 36.7187);
@@ -906,7 +909,7 @@ describe('NewIncidentScreen', () => {
     it('moves the screen-reader focus to the result, as the send button leaves with the form', async () => {
       // The React Native preset already mocks it, so the calls of earlier tests are cleared.
       const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockClear();
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       await fillIn('Street light off', 'Off for three days.');
 
@@ -918,7 +921,7 @@ describe('NewIncidentScreen', () => {
     });
 
     it('offers to add photos to the report just created (#193)', async () => {
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       const { navigation } = await renderScreen();
       await fillIn('Street light off', 'Off for three days.');
 
@@ -927,7 +930,7 @@ describe('NewIncidentScreen', () => {
       await fireEvent.press(await screen.findByRole('button', { name: 'Add photos' }));
       expect(navigation.navigate).toHaveBeenCalledWith('MyReports', {
         screen: 'AddPhotos',
-        params: { incidentId: CREATED.ok ? CREATED.data.id : '' },
+        params: { reportId: CREATED.ok ? CREATED.data.id : '' },
         initial: false,
       });
     });
@@ -937,7 +940,7 @@ describe('NewIncidentScreen', () => {
         ...LOCATED,
         gpsFix: { latitude: 36.7213, longitude: -4.4214, accuracy: null },
       });
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       await fillIn('Street light off', 'Off for three days.');
 
@@ -949,8 +952,8 @@ describe('NewIncidentScreen', () => {
       ).toBeOnTheScreen();
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
 
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(1));
-      expect(mockedCreateIncident.mock.lastCall?.[1].location).toEqual({
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(1));
+      expect(mockedCreateReport.mock.lastCall?.[1].location).toEqual({
         latitude: 36.7213,
         longitude: -4.4214,
       });
@@ -959,7 +962,7 @@ describe('NewIncidentScreen', () => {
 
   describe('base map', () => {
     it('still sends the report with the GPS position when the map cannot load', async () => {
-      mockedCreateIncident.mockResolvedValue(CREATED);
+      mockedCreateReport.mockResolvedValue(CREATED);
       await renderScreen();
       await act(() => screen.getByTestId('maplibre-map').props.onDidFailLoadingMap());
       expect(screen.getByText(`${MAP_LOAD_FAILED} ${MAP_HINT_WITH_GPS}`)).toBeOnTheScreen();
@@ -967,8 +970,8 @@ describe('NewIncidentScreen', () => {
 
       await fireEvent.press(screen.getByRole('button', { name: SEND_REPORT }));
 
-      await waitFor(() => expect(mockedCreateIncident).toHaveBeenCalledTimes(1));
-      expect(mockedCreateIncident.mock.lastCall?.[1].location).toEqual({
+      await waitFor(() => expect(mockedCreateReport).toHaveBeenCalledTimes(1));
+      expect(mockedCreateReport.mock.lastCall?.[1].location).toEqual({
         latitude: 36.7213,
         longitude: -4.4214,
         accuracy: 12.5,

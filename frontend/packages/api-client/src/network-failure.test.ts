@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createApiClient,
-  createIncident,
+  createReport,
   getCurrentUser,
   signIn,
   signOut,
@@ -88,7 +88,7 @@ describe('network failures (#236)', () => {
     async (_source, error) => {
       const { client } = clientFailingWith(error);
 
-      const result = await createIncident(client, REPORT, REPORT_KEY);
+      const result = await createReport(client, REPORT, REPORT_KEY);
 
       expect(result).toEqual({ ok: false, failure: { kind: 'network' }, fieldErrors: [] });
     },
@@ -133,7 +133,7 @@ describe('network failures (#236)', () => {
     it('is thrown by a form', async () => {
       const { client } = clientFailingWith(bug);
 
-      await expect(createIncident(client, REPORT, REPORT_KEY)).rejects.toBe(bug);
+      await expect(createReport(client, REPORT, REPORT_KEY)).rejects.toBe(bug);
     });
 
     it('is thrown by the sign-out, which still clears the tokens', async () => {

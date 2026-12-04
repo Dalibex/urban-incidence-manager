@@ -58,8 +58,10 @@ const SESSION_ENDED: ApiResult<Attachment> = {
 };
 
 /**
- * Uploads one photo to an incident (`createIncidentAttachment`). It uses `XMLHttpRequest` instead
- * of the client's `fetch` because only XHR reports upload progress in React Native.
+ * Uploads one photo to one of the citizen's reports (`createReportAttachment`, ADR-0029). The photo
+ * counts against the incident the report belongs to now, which must be `REPORTED`. It uses
+ * `XMLHttpRequest` instead of the client's `fetch` because only XHR reports upload progress in
+ * React Native.
  *
  * A retry with the same content is safe: the API stores it once and answers `200` with the existing
  * attachment. The client owns the refresh (session.ts): an access token that has already expired is
@@ -69,13 +71,22 @@ const SESSION_ENDED: ApiResult<Attachment> = {
  * session has ended, by a sign-out or a rejected refresh, it is not sent with whatever the store
  * holds by then (#259).
  */
-export async function uploadIncidentAttachment(
+export function uploadReportAttachment(
   client: ApiClient,
-  incidentId: string,
+  reportId: string,
   file: LocalFile,
   options: UploadOptions,
 ): Promise<ApiResult<Attachment>> {
-  const url = `${withoutTrailingSlashes(options.baseUrl)}/incidents/${encodeURIComponent(incidentId)}/attachments`;
+  return upload(client, `/reports/${encodeURIComponent(reportId)}/attachments`, file, options);
+}
+
+async function upload(
+  client: ApiClient,
+  path: string,
+  file: LocalFile,
+  options: UploadOptions,
+): Promise<ApiResult<Attachment>> {
+  const url = `${withoutTrailingSlashes(options.baseUrl)}${path}`;
   const now = options.now ?? (() => new Date());
   const session = options.session ?? markSession(options.tokenStore);
   let tokens = await options.tokenStore.load();

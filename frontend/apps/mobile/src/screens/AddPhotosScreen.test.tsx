@@ -2,9 +2,9 @@ import { createNavigationContainerRef, NavigationContainer } from '@react-naviga
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import {
   getAttachmentContent,
-  getIncident,
-  listIncidentAttachments,
-  listIncidentStatusChanges,
+  getReport,
+  listReportAttachments,
+  listReportStatusChanges,
   type ApiResult,
   type components,
   type LocalFile,
@@ -30,7 +30,7 @@ import {
   PHOTO_UPLOADED_ANNOUNCEMENT,
   PHOTO_WAITING,
 } from './AddPhotosScreen';
-import { IncidentDetailScreen } from './IncidentDetailScreen';
+import { ReportDetailScreen } from './ReportDetailScreen';
 import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
 
 type Attachment = components['schemas']['AttachmentResponse'];
@@ -48,9 +48,9 @@ jest.mock('@urbanpulse/api-client', () => ({
   // The real reading of the pages, over the mocked calls.
   readPages: jest.requireActual('@urbanpulse/api-client').readPages,
   getAttachmentContent: jest.fn(),
-  getIncident: jest.fn(),
-  listIncidentAttachments: jest.fn(),
-  listIncidentStatusChanges: jest.fn(),
+  getReport: jest.fn(),
+  listReportAttachments: jest.fn(),
+  listReportStatusChanges: jest.fn(),
 }));
 // A Blob cannot be read here; what the conversion does is tested in its own file.
 jest.mock('../attachments/blob-uri', () => ({
@@ -71,10 +71,10 @@ jest.mock('../session/SessionContext', () => ({
 }));
 
 const mockedPickPhoto = jest.mocked(pickPhoto);
-const mockedGetIncident = jest.mocked(getIncident);
-const mockedListAttachments = jest.mocked(listIncidentAttachments);
+const mockedGetReport = jest.mocked(getReport);
+const mockedListAttachments = jest.mocked(listReportAttachments);
 
-const INCIDENT_ID = '3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e';
+const REPORT_ID = '3f1c2a9e-7b4d-4c1a-9e2f-5d6b7a8c9d0e';
 const PHOTO: LocalFile = { uri: 'file:///resized.jpg', name: 'IMG_0001.jpg', type: 'image/jpeg' };
 const OTHER_PHOTO: LocalFile = {
   uri: 'file:///resized-2.jpg',
@@ -95,32 +95,30 @@ const OTHER_ATTACHMENT: Attachment = {
 };
 
 // The report the detail shows; past REPORTED, so it offers no "Add photos" button of its own.
-const INCIDENT: components['schemas']['IncidentResponse'] = {
-  id: INCIDENT_ID,
+const REPORT: components['schemas']['ReportResponse'] = {
+  id: REPORT_ID,
   title: 'Street light off',
   description: 'The light has been off for three nights.',
-  status: 'VALIDATED',
   category: null,
-  location: {
-    latitude: 36.721,
-    longitude: -4.4208,
-    accuracy: 8,
-    address: 'Calle Larios 12',
-    addressStatus: 'AVAILABLE',
-    addressSource: null,
-    neighborhood: 'Centro Histórico',
-    district: 'Centro',
-    districtStatus: 'AVAILABLE',
-    districtSource: {
-      name: 'Open Data Málaga',
-      attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
-      url: 'https://datosabiertos.malaga.eu/',
-    },
-  },
+  location: { latitude: 36.721, longitude: -4.4208, accuracy: 8 },
   reportedAt: '2026-11-02T09:58:31Z',
-  updatedAt: '2026-11-02T09:58:31Z',
-  closedAt: null,
-  mergedIntoId: null,
+  thumbnailAttachmentId: null,
+  place: {
+    address: null,
+    addressStatus: 'UNAVAILABLE',
+    addressSource: null,
+    neighborhood: null,
+    district: null,
+    districtStatus: 'OUTSIDE_AREA',
+    districtSource: null,
+  },
+  incident: {
+    status: 'VALIDATED',
+    category: null,
+    reportedAt: '2026-11-02T09:58:31Z',
+    updatedAt: '2026-11-02T09:58:31Z',
+    closedAt: null,
+  },
 };
 
 /** A call that stays in flight until the test answers it. */
@@ -148,10 +146,7 @@ function screenElement(beside?: ReactNode) {
     <NavigationContainer
       ref={navigationRef}
       initialState={{
-        routes: [
-          { name: 'ReportList' },
-          { name: 'AddPhotos', params: { incidentId: INCIDENT_ID } },
-        ],
+        routes: [{ name: 'ReportList' }, { name: 'AddPhotos', params: { reportId: REPORT_ID } }],
       }}
     >
       <Stack.Navigator screenOptions={{ headerShown: false }}>
@@ -195,9 +190,9 @@ beforeEach(() => {
   mockUploadAttachment.mockReset();
   mockMarkSession.mockReset().mockReturnValue(SESSION);
   mockedPickPhoto.mockReset().mockResolvedValue({ kind: 'photo', photo: PHOTO });
-  mockedGetIncident.mockReset().mockResolvedValue(ok(INCIDENT));
+  mockedGetReport.mockReset().mockResolvedValue(ok(REPORT));
   jest
-    .mocked(listIncidentStatusChanges)
+    .mocked(listReportStatusChanges)
     .mockReset()
     .mockResolvedValue(ok(onePage([])));
   mockedListAttachments.mockReset().mockResolvedValue(ok([]));
@@ -228,7 +223,7 @@ describe('AddPhotosScreen', () => {
       expect(await screen.findByText(PHOTO_UPLOADED)).toBeOnTheScreen();
       expect(mockedPickPhoto).toHaveBeenCalledWith(source);
       expect(mockUploadAttachment).toHaveBeenCalledWith(
-        INCIDENT_ID,
+        REPORT_ID,
         PHOTO,
         expect.any(Function),
         SESSION,
@@ -243,12 +238,12 @@ describe('AddPhotosScreen', () => {
     async function renderWithDetail() {
       await renderWithQueries(
         screenElement(
-          <IncidentDetailScreen
-            navigation={{} as ComponentProps<typeof IncidentDetailScreen>['navigation']}
+          <ReportDetailScreen
+            navigation={{} as ComponentProps<typeof ReportDetailScreen>['navigation']}
             route={{
               key: 'ReportDetail',
               name: 'ReportDetail',
-              params: { incidentId: INCIDENT_ID },
+              params: { reportId: REPORT_ID },
             }}
           />,
         ),
@@ -377,7 +372,7 @@ describe('AddPhotosScreen', () => {
     expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeOnTheScreen();
     expect(mockUploadAttachment).toHaveBeenCalledTimes(3);
     expect(console.warn).toHaveBeenCalledWith('Photo upload failed', {
-      incidentId: INCIDENT_ID,
+      reportId: REPORT_ID,
       failure: { kind: 'network' },
     });
     expect(announce).toHaveBeenCalledWith(expect.stringMatching(/Your report is saved without it/));
@@ -395,7 +390,7 @@ describe('AddPhotosScreen', () => {
     expect(await screen.findByText(PHOTO_UPLOADED)).toBeOnTheScreen();
     expect(mockUploadAttachment).toHaveBeenCalledTimes(1);
     expect(mockUploadAttachment).toHaveBeenCalledWith(
-      INCIDENT_ID,
+      REPORT_ID,
       PHOTO,
       expect.any(Function),
       SESSION,
@@ -638,7 +633,7 @@ describe('AddPhotosScreen', () => {
     const firstAttempt = deferred<ApiResult<Attachment>>();
     const photoB = deferred<ApiResult<Attachment>>();
     let attemptsOfA = 0;
-    mockUploadAttachment.mockImplementation(async (_incident, photo) => {
+    mockUploadAttachment.mockImplementation(async (_report, photo) => {
       if (photo === OTHER_PHOTO) {
         return photoB.promise;
       }
@@ -658,7 +653,7 @@ describe('AddPhotosScreen', () => {
     expect(mockUploadAttachment.mock.calls[3]?.[1]).toBe(OTHER_PHOTO);
 
     // A would succeed now, but B still holds the one upload slot.
-    mockUploadAttachment.mockImplementation(async (_incident, photo) =>
+    mockUploadAttachment.mockImplementation(async (_report, photo) =>
       photo === OTHER_PHOTO ? photoB.promise : ok(ATTACHMENT),
     );
     await fireEvent.press(tryAgain);
@@ -717,7 +712,7 @@ describe('AddPhotosScreen', () => {
 
       expect(mockUploadAttachment).toHaveBeenCalledTimes(1);
       expect(mockUploadAttachment).toHaveBeenCalledWith(
-        INCIDENT_ID,
+        REPORT_ID,
         PHOTO,
         expect.any(Function),
         SESSION,
