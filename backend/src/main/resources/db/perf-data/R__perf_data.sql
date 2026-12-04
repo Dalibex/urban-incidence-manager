@@ -387,12 +387,22 @@ FROM perf_incident i
 JOIN perf_key x ON x.id = i.id
 WHERE i.r_attachment < 0.4;
 
+-- Reports (ADR-0029): the one that opened each incident, with what its citizen sent, and the
+-- citizen's photos belong to it.
+INSERT INTO report (reporter_id, incident_id, origin_incident_id, category_id, title, description,
+                    coordinates, accuracy, reported_at)
+SELECT i.reporter_id, i.id, i.id, i.category_id, i.title, i.description, l.coordinates, l.accuracy,
+       i.reported_at
+FROM incident i
+         JOIN location l ON l.incident_id = i.id
+ORDER BY i.id;
+
 -- The citizen hears about the last change of every incident that changed after the report, with
 -- the reason only when the citizen sees it (a rejection, an information request). None is pending,
 -- so the delivery job has nothing to send when the dataset is loaded.
-INSERT INTO notification (incident_id, recipient_id, status_change_id, message, channel, delivery_status,
+INSERT INTO notification (incident_id, recipient_id, report_id, status_change_id, message, channel, delivery_status,
                           attempts, next_attempt_at, created_at, sent_at)
-SELECT x.incident_key, x.reporter_key, sc.id,
+SELECT x.incident_key, x.reporter_key, r.id, sc.id,
        CASE i.final_status
            -- The status did not change: the staff asked for more information, as CitizenNotifications
            -- words it.
@@ -416,19 +426,10 @@ SELECT x.incident_key, x.reporter_key, sc.id,
 FROM perf_incident i
 JOIN perf_shape s ON s.id = i.id
 JOIN perf_key x ON x.id = i.id
+JOIN report r ON r.origin_incident_id = x.incident_key
 JOIN status_change sc
     ON sc.public_id = format('f2000000-0000-4000-8000-%s', lpad(to_hex(i.n * 8 + s.last_step), 12, '0'))::uuid
 WHERE s.last_step > 0;
-
--- Reports (ADR-0029): the one that opened each incident, with what its citizen sent, and the
--- citizen's photos belong to it.
-INSERT INTO report (reporter_id, incident_id, origin_incident_id, category_id, title, description,
-                    coordinates, accuracy, reported_at)
-SELECT i.reporter_id, i.id, i.id, i.category_id, i.title, i.description, l.coordinates, l.accuracy,
-       i.reported_at
-FROM incident i
-         JOIN location l ON l.incident_id = i.id
-ORDER BY i.id;
 
 UPDATE attachment a
 SET report_id = r.id

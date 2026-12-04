@@ -81,11 +81,11 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 
     /**
      * One row per enabled citizen with a report in the incident now, with the title of their oldest
-     * report there (lowest {@code reported_at}, then lowest id).
+     * report there (lowest {@code reported_at}, then lowest id), and its id.
      */
     @Query(
             "select new es.uma.urbanpulse.incidents.repository.ReportRecipient(r.reporter.id,"
-                    + " r.reporter.notifyByEmail, r.reporter.notifyByPush, r.title)"
+                    + " r.reporter.notifyByEmail, r.reporter.notifyByPush, r.id, r.title)"
                     + " from Report r where r.incident.id = :incidentId and r.reporter.enabled = true"
                     + " and not exists (select 1 from Report o where o.reporter = r.reporter"
                     + " and o.incident.id = :incidentId and (o.reportedAt < r.reportedAt"
@@ -99,7 +99,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
      */
     @Query(
             "select new es.uma.urbanpulse.incidents.repository.ReportRecipient(r.reporter.id,"
-                    + " r.reporter.notifyByEmail, r.reporter.notifyByPush, r.title)"
+                    + " r.reporter.notifyByEmail, r.reporter.notifyByPush, r.id, r.title)"
                     + " from Report r where r.publicId in :reportIds and r.reporter.enabled = true"
                     + " and not exists (select 1 from Report o where o.reporter = r.reporter"
                     + " and o.publicId in :reportIds and (o.reportedAt < r.reportedAt"

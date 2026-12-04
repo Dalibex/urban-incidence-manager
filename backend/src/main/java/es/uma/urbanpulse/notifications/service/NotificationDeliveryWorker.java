@@ -114,7 +114,8 @@ public class NotificationDeliveryWorker {
                                 notification ->
                                         new OutgoingNotification(
                                                 notification.id(),
-                                                notification.incidentPublicId(),
+                                                notification.reportPublicId(),
+                                                notification.originIncidentPublicId(),
                                                 notification.message(),
                                                 notification.recipientEmail(),
                                                 devices.getOrDefault(

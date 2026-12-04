@@ -106,6 +106,7 @@ public class CitizenNotifications {
                 notifications.createPendingUnlessExists(
                         change.getIncident().getId(),
                         recipient.citizenId(),
+                        recipient.reportId(),
                         change.getId(),
                         message,
                         channel.name(),

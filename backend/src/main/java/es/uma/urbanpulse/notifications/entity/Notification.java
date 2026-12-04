@@ -2,6 +2,7 @@ package es.uma.urbanpulse.notifications.entity;
 
 import es.uma.urbanpulse.identity.entity.User;
 import es.uma.urbanpulse.incidents.entity.Incident;
+import es.uma.urbanpulse.incidents.entity.Report;
 import es.uma.urbanpulse.incidents.entity.StatusChange;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -41,6 +42,10 @@ public class Notification {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "status_change_id", nullable = false)
     private StatusChange statusChange;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "report_id", nullable = false)
+    private Report report;
 
     @Column(nullable = false)
     private String message;

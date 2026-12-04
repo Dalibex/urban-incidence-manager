@@ -24,17 +24,19 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query(
             value =
                     """
-                    INSERT INTO notification (incident_id, recipient_id, status_change_id, message,
-                                              channel, delivery_status, attempts, next_attempt_at,
+                    INSERT INTO notification (incident_id, recipient_id, report_id,
+                                              status_change_id, message, channel,
+                                              delivery_status, attempts, next_attempt_at,
                                               created_at)
-                    VALUES (:incidentId, :recipientId, :statusChangeId, :message, :channel,
-                            'PENDING', 0, :now, :now)
+                    VALUES (:incidentId, :recipientId, :reportId, :statusChangeId, :message,
+                            :channel, 'PENDING', 0, :now, :now)
                     ON CONFLICT (status_change_id, recipient_id, channel) DO NOTHING
                     """,
             nativeQuery = true)
     int createPendingUnlessExists(
             @Param("incidentId") Long incidentId,
             @Param("recipientId") Long recipientId,
+            @Param("reportId") Long reportId,
             @Param("statusChangeId") Long statusChangeId,
             @Param("message") String message,
             @Param("channel") String channel,
@@ -48,7 +50,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query(
             """
             SELECT new es.uma.urbanpulse.notifications.repository.PendingNotification(
-                n.id, n.incident.publicId, n.recipient.id, n.recipient.email, n.channel, n.attempts,
+                n.id, n.report.publicId, n.report.originIncident.publicId, n.recipient.id, n.recipient.email, n.channel, n.attempts,
                 n.message)
             FROM Notification n
             WHERE n.deliveryStatus = es.uma.urbanpulse.notifications.entity.DeliveryStatus.PENDING

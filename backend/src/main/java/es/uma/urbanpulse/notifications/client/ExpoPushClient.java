@@ -232,7 +232,11 @@ class ExpoPushClient implements NotificationSender, PushReceiptSource {
                 "body",
                 shortened(notification.message()),
                 "data",
-                Map.of("incidentId", notification.incidentPublicId().toString()));
+                Map.of(
+                        "reportId",
+                        notification.reportPublicId().toString(),
+                        "incidentId",
+                        notification.originIncidentPublicId().toString()));
     }
 
     // shortcut: a citizen with more than 100 devices gets the message on the first 100 only;
