@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestCitizenReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -561,7 +562,9 @@ class IncidentMergeApiIT {
                                                 post(API + "/incidents")
                                                         .header("Idempotency-Key", oldKey)
                                                         .contentType(MediaType.APPLICATION_JSON)
-                                                        .content(body("Lamp off")),
+                                                        .content(
+                                                                TestCitizenReports.reportBody(
+                                                                        "Lamp off")),
                                                 citizen)
                                         .andExpect(status().isCreated())
                                         .andReturn()
@@ -579,7 +582,7 @@ class IncidentMergeApiIT {
                         post(API + "/incidents")
                                 .header("Idempotency-Key", oldKey)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(body("Lamp off")),
+                                .content(TestCitizenReports.reportBody("Lamp off")),
                         citizen)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(oldIncident.toString()))
@@ -589,7 +592,7 @@ class IncidentMergeApiIT {
                         post(API + "/reports")
                                 .header("Idempotency-Key", newKey)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(body("Dark street")),
+                                .content(TestCitizenReports.reportBody("Dark street")),
                         citizen)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(viaReports.report().toString()))
@@ -610,7 +613,9 @@ class IncidentMergeApiIT {
 
     private Reported report(UUID reporter, String title, String key) throws Exception {
         var request =
-                post(API + "/reports").contentType(MediaType.APPLICATION_JSON).content(body(title));
+                post(API + "/reports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(TestCitizenReports.reportBody(title));
         if (key != null) {
             request.header("Idempotency-Key", key);
         }
@@ -621,22 +626,8 @@ class IncidentMergeApiIT {
                         .andReturn()
                         .getResponse()
                         .getContentAsString();
-        UUID report = UUID.fromString(JsonPath.read(created, "$.id"));
-        UUID incident =
-                jdbc.queryForObject(
-                        "SELECT i.public_id FROM report r JOIN incident i"
-                                + " ON i.id = r.origin_incident_id WHERE r.public_id = ?",
-                        UUID.class,
-                        report);
-        return new Reported(report, incident);
-    }
-
-    private static String body(String title) {
-        return """
-                {"title": "%s", "description": "The lamp is off since Monday.",
-                 "location": {"latitude": 36.7213, "longitude": -4.4214}}
-                """
-                .formatted(title);
+        UUID report = TestCitizenReports.reportIdOf(created);
+        return new Reported(report, TestCitizenReports.incidentOpenedBy(jdbc, report));
     }
 
     /** The status set by staff, with its history entry; the version goes up by one. */

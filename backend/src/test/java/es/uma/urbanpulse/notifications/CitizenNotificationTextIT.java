@@ -3,6 +3,7 @@ package es.uma.urbanpulse.notifications;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.incidents.repository.StatusChangeRepository;
 import es.uma.urbanpulse.notifications.service.CitizenNotifications;
@@ -60,11 +61,14 @@ class CitizenNotificationTextIT {
                         citizen,
                         Timestamp.from(REPORTED_AT),
                         Timestamp.from(REPORTED_AT));
+        // The citizens notified of a change are those with a report in the incident (ADR-0029).
+        TestReports.openTheIncidentsWithoutOne(jdbc);
     }
 
     @AfterEach
     void deleteTheRowsOfTheTest() {
         TestHistories.delete(jdbc, "incident_id = ?", incident);
+        TestReports.deleteOfIncidents(jdbc, "id = ?", incident);
         jdbc.update("DELETE FROM incident WHERE id = ?", incident);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", citizen, operator);
     }
@@ -74,13 +78,13 @@ class CitizenNotificationTextIT {
             delimiter = '|',
             nullValues = "null",
             value = {
-                "REPORTED | REPORTED  | Add a photo of the lamp. | Your incident \"Broken streetlight\""
+                "REPORTED | REPORTED  | Add a photo of the lamp. | Your report \"Broken streetlight\""
                         + " needs more information: Add a photo of the lamp.",
-                "REPORTED | REJECTED  | Not a municipal matter.  | Your incident \"Broken streetlight\""
+                "REPORTED | REJECTED  | Not a municipal matter.  | Your report \"Broken streetlight\""
                         + " is now rejected. Message: Not a municipal matter.",
-                "REPORTED | VALIDATED | Checked by phone.        | Your incident \"Broken streetlight\""
+                "REPORTED | VALIDATED | Checked by phone.        | Your report \"Broken streetlight\""
                         + " is now validated.",
-                "ASSIGNED | IN_PROGRESS | null                   | Your incident \"Broken streetlight\""
+                "ASSIGNED | IN_PROGRESS | null                   | Your report \"Broken streetlight\""
                         + " is now in progress."
             })
     @DisplayName("names the new status, or asks for information, with the reason the citizen sees")

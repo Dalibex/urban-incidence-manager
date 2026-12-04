@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.notifications.repository.PushTokenRepository;
@@ -165,6 +166,7 @@ class NotificationDeliveryIT {
         for (UUID created : createdIncidents) {
             TestHistories.delete(
                     jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", created);
+            TestReports.deleteOfIncidents(jdbc, "public_id = ?", created);
             jdbc.update(
                     "DELETE FROM location WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                     created);
@@ -936,6 +938,8 @@ class NotificationDeliveryIT {
                 created,
                 reporter,
                 Timestamp.from(REPORTED_AT));
+        // The citizens notified of a change are those with a report in the incident (ADR-0029).
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         return created;
     }
 

@@ -5,8 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.jayway.jsonpath.JsonPath;
 import es.uma.urbanpulse.ApiContract;
+import es.uma.urbanpulse.TestCitizenReports;
 import es.uma.urbanpulse.TestHistories;
 import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
@@ -195,28 +195,7 @@ class IncidentMergeConcurrencyIT {
     }
 
     private UUID reported(String title) throws Exception {
-        String created =
-                mvc.perform(
-                                post("/api/v1/reports")
-                                        .header(
-                                                HttpHeaders.AUTHORIZATION,
-                                                tokens.bearer(citizen, Role.CITIZEN))
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .content(
-                                                """
-                                                {"title": "%s", "description": "Off since Monday.",
-                                                 "location": {"latitude": 36.7213, "longitude": -4.4214}}
-                                                """
-                                                        .formatted(title)))
-                        .andExpect(status().isCreated())
-                        .andReturn()
-                        .getResponse()
-                        .getContentAsString();
-        return jdbc.queryForObject(
-                "SELECT i.public_id FROM report r JOIN incident i ON i.id = r.origin_incident_id"
-                        + " WHERE r.public_id = ?",
-                UUID.class,
-                UUID.fromString(JsonPath.read(created, "$.id")));
+        return TestCitizenReports.reportThroughTheApi(mvc, tokens, jdbc, citizen, title);
     }
 
     private UUID user(Role role) {

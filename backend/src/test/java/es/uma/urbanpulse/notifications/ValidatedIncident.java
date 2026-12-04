@@ -1,6 +1,7 @@
 package es.uma.urbanpulse.notifications;
 
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
@@ -53,12 +54,15 @@ record ValidatedIncident(Long citizen, Long operator, Long incident, Long valida
                         incident,
                         operator,
                         Timestamp.from(VALIDATED_AT));
+        // The citizens notified of a change are those with a report in the incident (ADR-0029).
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         return new ValidatedIncident(citizen, operator, incident, validation);
     }
 
     /** Deletes the rows of {@link #insert}, with the notifications of the incident. */
     void delete(JdbcTemplate jdbc) {
         TestHistories.delete(jdbc, "incident_id = ?", incident);
+        TestReports.deleteOfIncidents(jdbc, "id = ?", incident);
         jdbc.update("DELETE FROM incident WHERE id = ?", incident);
         jdbc.update("DELETE FROM push_token WHERE user_id = ?", citizen);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", citizen, operator);
