@@ -212,6 +212,61 @@ export function reopenIncident(
 }
 
 /**
+ * An operator or administrator merges a duplicate incident into another one: `REPORTED` or
+ * `VALIDATED` to `MERGED`, which is final (ADR-0029). Its reports move to `targetIncidentId`, which
+ * remains. `version` and `targetVersion` are the versions of both incidents as the client read them:
+ * either one stale answers `409` with `CONCURRENT_MODIFICATION`, a status rule `409` with
+ * `INVALID_TRANSITION`, and a missing reason or a target equal to the incident `422`.
+ */
+export function mergeIncident(
+  client: ApiClient,
+  incidentId: string,
+  body: Schemas['MergeIncidentRequest'],
+): Promise<FormResult<IncidentResponse>> {
+  return callForm(
+    () =>
+      client.POST('/incidents/{incidentId}/merge', {
+        params: { path: { incidentId } },
+        body,
+      }),
+    'the incident',
+  );
+}
+
+/** Query of `listIncidentReports`: `page` starts at 0, `size` is at most 100. */
+export type IncidentReportListQuery = NonNullable<
+  operations['listIncidentReports']['parameters']['query']
+>;
+
+/**
+ * A page of the citizen reports an incident unifies, oldest first (ADR-0029): the one that opened
+ * it and those of the incidents merged into it, never who sent them. Staff who may not see the
+ * incident get `404`.
+ */
+export function listIncidentReports(
+  client: ApiClient,
+  incidentId: string,
+  query: IncidentReportListQuery = {},
+): Promise<ApiResult<Schemas['IncidentReportEntryPageResponse']>> {
+  return callApi(() =>
+    client.GET('/incidents/{incidentId}/reports', { params: { path: { incidentId }, query } }),
+  );
+}
+
+/**
+ * The incidents an incident may be merged into, closest first and at most a few (ADR-0029, #337).
+ * An incident that cannot be merged gets an empty list. Only operators and administrators ask.
+ */
+export function listIncidentMergeSuggestions(
+  client: ApiClient,
+  incidentId: string,
+): Promise<ApiResult<Schemas['MergeSuggestionResponse'][]>> {
+  return callApi(() =>
+    client.GET('/incidents/{incidentId}/merge-suggestions', { params: { path: { incidentId } } }),
+  );
+}
+
+/**
  * Adds an internal comment to an incident (#50). Citizens never see it. Staff who may not see the
  * incident, such as a technician it is no longer assigned to, get `404`.
  */
