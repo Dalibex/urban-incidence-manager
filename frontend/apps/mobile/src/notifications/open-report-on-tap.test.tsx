@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react-native';
 
-import { useOpenIncidentOnNotificationTap } from './useOpenIncidentOnNotificationTap';
+import { useOpenReportOnNotificationTap } from './useOpenReportOnNotificationTap';
 
 // A virtual mock keeps these tests independent of the native module.
 jest.mock(
@@ -28,7 +28,7 @@ function tapOf(data: Record<string, unknown>): Response {
 }
 
 function Probe() {
-  useOpenIncidentOnNotificationTap();
+  useOpenReportOnNotificationTap();
   return null;
 }
 
@@ -47,26 +47,26 @@ beforeEach(() => {
 });
 
 describe('tapping a notification', () => {
-  it('opens the detail of the incident it names', async () => {
+  it('opens the detail of the report it names, not its incident', async () => {
+    // Arrange
+    const tap = await renderListening();
+
+    // Act
+    tap(tapOf({ reportId: 'r-1', incidentId: 'a1b2' }));
+
+    // Assert
+    expect(mockNavigate).toHaveBeenCalledWith('MyReports', {
+      screen: 'ReportDetail',
+      params: { reportId: 'r-1' },
+    });
+  });
+
+  it('does nothing when the notification names no report', async () => {
     // Arrange
     const tap = await renderListening();
 
     // Act
     tap(tapOf({ incidentId: 'a1b2' }));
-
-    // Assert
-    expect(mockNavigate).toHaveBeenCalledWith('MyReports', {
-      screen: 'ReportDetail',
-      params: { incidentId: 'a1b2' },
-    });
-  });
-
-  it('does nothing when the notification names no incident', async () => {
-    // Arrange
-    const tap = await renderListening();
-
-    // Act
-    tap(tapOf({}));
 
     // Assert
     expect(mockNavigate).not.toHaveBeenCalled();
