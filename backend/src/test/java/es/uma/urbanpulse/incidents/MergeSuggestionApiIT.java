@@ -132,8 +132,27 @@ class MergeSuggestionApiIT {
         withStatus(0.00003, "RESOLVED");
         withStatus(0.00004, "CLOSED");
         withStatus(0.00006, "REJECTED");
+        // A merged incident stays at its place, so it is the likeliest false candidate (#336).
+        merged(0.00007, targets.getFirst());
 
         assertThat(suggestedIds(asks, operator)).containsExactlyElementsOf(targets);
+    }
+
+    // The contract: at the same distance, the oldest report first, then by id.
+    @Test
+    void atTheSameDistanceTheOldestReportComesFirstThenTheId() throws Exception {
+        UUID asks = report(0);
+        UUID newerReport = report(0.0001);
+        UUID firstCreated = report(0.0001);
+        UUID secondCreated = report(0.0001);
+        UUID oldestReport = report(0.0001);
+        shiftReportedAt(oldestReport, "-2 days");
+        setReportedAtLike(secondCreated, firstCreated);
+        shiftReportedAt(firstCreated, "-1 day");
+        shiftReportedAt(secondCreated, "-1 day");
+
+        assertThat(suggestedIds(asks, operator))
+                .containsExactly(oldestReport, firstCreated, secondCreated, newerReport);
     }
 
     // #337 limit case: many candidates give the closest ones, up to the limit of five.
@@ -164,11 +183,24 @@ class MergeSuggestionApiIT {
 
     // ADR-0029: nothing can be merged from any status other than REPORTED or VALIDATED.
     @ParameterizedTest
-    @ValueSource(strings = {"ASSIGNED", "IN_PROGRESS", "RESOLVED", "REOPENED", "CLOSED"})
+    @ValueSource(
+            strings = {"ASSIGNED", "IN_PROGRESS", "RESOLVED", "REOPENED", "CLOSED", "REJECTED"})
     void anIncidentThatCannotBeMergedGetsNoSuggestion(String status) throws Exception {
         UUID asks = report(0);
         report(0.0001);
         setStatus(asks, status);
+
+        suggestionsOf(asks, operator)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    // A merged incident stays at its place, near the one it was merged into, and gets nothing.
+    @Test
+    void aMergedIncidentGetsNoSuggestion() throws Exception {
+        UUID remains = report(0.0001);
+        report(0.0002);
+        UUID asks = merged(0, remains);
 
         suggestionsOf(asks, operator)
                 .andExpect(status().isOk())
@@ -224,6 +256,18 @@ class MergeSuggestionApiIT {
         return incident;
     }
 
+    /** An incident merged into {@code into}, as the merge of #336 leaves it. */
+    private UUID merged(double northOffset, UUID into) throws Exception {
+        UUID incident = report(northOffset);
+        jdbc.update(
+                "UPDATE incident SET status = 'MERGED', version = version + 1,"
+                        + " merged_into_id = (SELECT id FROM incident WHERE public_id = ?)"
+                        + " WHERE public_id = ?",
+                into,
+                incident);
+        return incident;
+    }
+
     /** Reports an incident {@code northOffset} degrees of latitude north of the base position. */
     private UUID report(double northOffset) throws Exception {
         var body =
@@ -263,6 +307,14 @@ class MergeSuggestionApiIT {
                 "UPDATE incident SET reported_at = reported_at + CAST(? AS interval)"
                         + " WHERE public_id = ?",
                 interval,
+                incident);
+    }
+
+    private void setReportedAtLike(UUID incident, UUID other) {
+        jdbc.update(
+                "UPDATE incident SET reported_at = (SELECT reported_at FROM incident WHERE"
+                        + " public_id = ?) WHERE public_id = ?",
+                other,
                 incident);
     }
 
