@@ -9,13 +9,31 @@ import {
   readPages,
   type components,
 } from '@urbanpulse/api-client';
-import { useQuery, useQueryClient, type QueryClient, type QueryState } from '@tanstack/react-query';
+import { FINAL_STATUSES, OPEN_STATUSES, type IncidentStatus } from '@urbanpulse/domain';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryState,
+} from '@tanstack/react-query';
 
 import { blobToDataUri } from '../attachments/blob-uri';
 import { dataOf } from '../query-client';
 import { useSession } from '../session/SessionContext';
 
 type Report = components['schemas']['ReportResponse'];
+
+/** Reports per page; the API allows up to 100 (docs/api.md, "Listings"). */
+export const MY_REPORTS_PAGE_SIZE = 20;
+
+/** The two groups of *My reports*: closed are the final states of ADR-0020, open the rest. */
+export type ReportGroup = 'open' | 'closed';
+
+const STATUSES: Record<ReportGroup, readonly IncidentStatus[]> = {
+  open: OPEN_STATUSES,
+  closed: FINAL_STATUSES,
+};
 
 export const categoryKeys = {
   active: ['categories'] as const,
@@ -27,7 +45,7 @@ export const categoryKeys = {
  */
 export const reportKeys = {
   all: ['reports'] as const,
-  mine: ['reports', 'mine'] as const,
+  mine: (group: ReportGroup) => ['reports', 'mine', group] as const,
   detail: (reportId: string) => ['reports', reportId] as const,
   history: (reportId: string) => ['reports', reportId, 'status-changes'] as const,
   // Under `all`, so refreshing the reports refreshes the photos too.
@@ -41,16 +59,25 @@ export const attachmentKeys = {
 };
 
 /**
- * Every report of the citizen, newest first, read page after page (#360). `GET /reports` has no
- * status filter, so *My reports* splits them into open and closed by the status of the incident
- * each one belongs to now: a report merged into an open incident stays open. A page that fails
- * fails the whole read, so the list never shows reports missing without saying so.
+ * The citizen's reports of one group, newest first, one page more each time the list reaches its
+ * end. The group is the status of the incident each report belongs to now, filtered by the API: a
+ * report merged into an open incident is open.
  */
-export function useMyReports() {
+export function useMyReports(group: ReportGroup) {
   const { api } = useSession();
-  return useQuery({
-    queryKey: reportKeys.mine,
-    queryFn: async () => (await dataOf(readPages((query) => listReports(api, query)))).items,
+  return useInfiniteQuery({
+    queryKey: reportKeys.mine(group),
+    queryFn: ({ pageParam }) =>
+      dataOf(
+        listReports(api, {
+          page: pageParam,
+          size: MY_REPORTS_PAGE_SIZE,
+          status: [...STATUSES[group]],
+        }),
+      ),
+    initialPageParam: 0,
+    getNextPageParam: ({ page }) =>
+      page.number + 1 < page.totalPages ? page.number + 1 : undefined,
   });
 }
 

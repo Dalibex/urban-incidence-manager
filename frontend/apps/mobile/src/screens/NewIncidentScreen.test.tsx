@@ -806,7 +806,7 @@ describe('NewIncidentScreen', () => {
     it('sends the report, says so in place and refreshes "My reports"', async () => {
       mockedCreateReport.mockResolvedValue(CREATED);
       const { navigation, queryClient } = await renderScreen();
-      queryClient.setQueryData(reportKeys.mine, []);
+      queryClient.setQueryData(reportKeys.mine('open'), { pages: [], pageParams: [] });
       await fillIn('  Street light off  ', ' Off for three days. ');
       await fireEvent.press(await screen.findByRole('radio', { name: 'Street lighting' }));
 
@@ -828,7 +828,7 @@ describe('NewIncidentScreen', () => {
         },
         expect.stringMatching(UUID),
       );
-      expect(queryClient.getQueryState(reportKeys.mine)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(reportKeys.mine('open'))?.isInvalidated).toBe(true);
 
       await fireEvent.press(screen.getByRole('button', { name: 'See my reports' }));
       expect(navigation.navigate).toHaveBeenCalledWith('MyReports');

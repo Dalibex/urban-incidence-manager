@@ -4,7 +4,6 @@ import type { CompositeScreenProps } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { components } from '@urbanpulse/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { FINAL_STATUSES, OPEN_STATUSES, type IncidentStatus } from '@urbanpulse/domain';
 import {
   borderWidths,
   colors,
@@ -18,6 +17,7 @@ import {
 } from '@urbanpulse/ui';
 import { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Image,
   Platform,
@@ -28,7 +28,7 @@ import {
   View,
 } from 'react-native';
 
-import { MIN_TOUCH_SIZE } from '../components/Button';
+import { Button, MIN_TOUCH_SIZE } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
 import { FormMessage } from '../components/FormMessage';
 import { LoadFailure } from '../components/LoadFailure';
@@ -40,6 +40,7 @@ import {
   refetchFailedPhotos,
   useAttachmentThumbnail,
   useMyReports,
+  type ReportGroup,
 } from '../incidents/report-queries';
 import type { MainTabsParamList } from '../navigation/MainTabs';
 import type { MyReportsStackParamList } from '../navigation/MyReportsStack';
@@ -52,14 +53,6 @@ type Props = CompositeScreenProps<
 >;
 
 type Report = components['schemas']['ReportResponse'];
-
-/** The two groups of *My reports*: closed are the final states of ADR-0020, open the rest. */
-type ReportGroup = 'open' | 'closed';
-
-const STATUSES: Record<ReportGroup, readonly IncidentStatus[]> = {
-  open: OPEN_STATUSES,
-  closed: FINAL_STATUSES,
-};
 
 /** Rows drawn while the first page loads: enough to fill the screen, never a count to read. */
 const SKELETON_ROWS = 5;
@@ -75,16 +68,13 @@ const GROUPS: readonly { group: ReportGroup; label: string }[] = [
  */
 export function MyReportsScreen({ navigation }: Props) {
   const [group, setGroup] = useState<ReportGroup>('open');
-  const reports = useMyReports();
+  const reports = useMyReports(group);
   const queryClient = useQueryClient();
   useRefreshOnFocus(reports.refetch);
   // Only a pull shows the refresh spinner; a background refetch must not cover the list.
   const [pulling, setPulling] = useState(false);
 
-  const rows = useMemo(
-    () => (reports.data ?? []).filter((report) => STATUSES[group].includes(report.incident.status)),
-    [reports.data, group],
-  );
+  const rows = useMemo(() => uniqueById(reports.data?.pages), [reports.data]);
 
   async function refresh() {
     setPulling(true);
@@ -96,6 +86,17 @@ export function MyReportsScreen({ navigation }: Props) {
       ]);
     } finally {
       setPulling(false);
+    }
+  }
+
+  // A failed page waits for "Try again": reaching the end again must not retry in a loop. While a
+  // refetch runs, `fetchNextPage` would cancel it in silence, losing the refreshed rows. Read in
+  // render, not in `loadMore`: React Query re-renders only for the properties a render read.
+  const canLoadMore = reports.hasNextPage && !reports.isFetching && !reports.isFetchNextPageError;
+
+  function loadMore() {
+    if (canLoadMore) {
+      void reports.fetchNextPage();
     }
   }
 
@@ -123,7 +124,7 @@ export function MyReportsScreen({ navigation }: Props) {
         <LoadingSkeleton what="your reports">
           <ReportRowsSkeleton />
         </LoadingSkeleton>
-      ) : reports.isLoadingError ? (
+      ) : reports.isError && rows.length === 0 ? (
         <View style={screenStyles.screen}>
           <LoadFailure
             what="Your reports"
@@ -171,11 +172,16 @@ export function MyReportsScreen({ navigation }: Props) {
           }
           ListFooterComponent={
             rows.length === 0 ? undefined : (
-              <View style={styles.footer}>
-                <Text style={screenStyles.note}>That&apos;s all.</Text>
-              </View>
+              <ListFooter
+                loading={reports.isFetchingNextPage}
+                failed={reports.isFetchNextPageError}
+                complete={!reports.hasNextPage}
+                onRetry={() => void reports.fetchNextPage()}
+              />
             )
           }
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.5}
           refreshControl={
             <RefreshControl
               refreshing={pulling}
@@ -261,6 +267,38 @@ function ReportRowsSkeleton() {
   ));
 }
 
+interface ListFooterProps {
+  loading: boolean;
+  failed: boolean;
+  complete: boolean;
+  onRetry: () => void;
+}
+
+/** What happens at the end of the list: the next page loading, failing, or nothing more. */
+function ListFooter({ loading, failed, complete, onRetry }: ListFooterProps) {
+  if (loading) {
+    return (
+      <View style={styles.footer}>
+        <ActivityIndicator accessibilityLabel="Loading more reports" color={colors.primary} />
+        <Text style={screenStyles.note}>Loading more…</Text>
+      </View>
+    );
+  }
+  if (failed) {
+    return (
+      <View style={styles.footer}>
+        <FormMessage message="More reports could not be loaded." />
+        <Button label="Try again" onPress={onRetry} variant="secondary" />
+      </View>
+    );
+  }
+  return complete ? (
+    <View style={styles.footer}>
+      <Text style={screenStyles.note}>That&apos;s all.</Text>
+    </View>
+  ) : null;
+}
+
 /** Says when the rows on screen were read, so a failed refresh does not pass them off as current. */
 function refetchFailedMessage(error: unknown, dataUpdatedAt: number): string {
   const when = formatInstant(new Date(dataUpdatedAt).toISOString());
@@ -271,6 +309,25 @@ function refetchFailedMessage(error: unknown, dataUpdatedAt: number): string {
 
 function Separator() {
   return <View style={styles.separator} />;
+}
+
+/**
+ * The rows of every loaded page, once each. Pages are offsets, so a report created while the citizen
+ * scrolls pushes the last row of a page onto the next one. The opposite case is a known limit: a
+ * report that leaves the group between two pages pulls a row back, which the next page then skips
+ * until the citizen refreshes.
+ */
+function uniqueById(pages: readonly { content: Report[] }[] | undefined) {
+  const seen = new Set<string>();
+  return (pages ?? [])
+    .flatMap((page) => page.content)
+    .filter((report) => {
+      if (seen.has(report.id)) {
+        return false;
+      }
+      seen.add(report.id);
+      return true;
+    });
 }
 
 const styles = StyleSheet.create({

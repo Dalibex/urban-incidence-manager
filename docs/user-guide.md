@@ -261,8 +261,8 @@ from then on shows the status of that incident: a report joined to an incident s
 stays in *Open*. You never see the other citizen's report, their name or what they wrote.
 
 A report with photos shows a small thumbnail of the first photo you uploaded; the list downloads
-a small version of it, so it loads quickly on a slow connection. The list loads all your reports at
-once; pull down to refresh. With no open reports, the list says so and offers *Report an incident*.
+a small version of it, so it loads quickly on a slow connection. Scroll down to load more, and
+pull down to refresh. With no open reports, the list says so and offers *Report an incident*.
 If the list cannot be refreshed, it keeps the reports it has and says when they were loaded, and
 whether UrbanPulse could not be reached. Tap a report to see:
 

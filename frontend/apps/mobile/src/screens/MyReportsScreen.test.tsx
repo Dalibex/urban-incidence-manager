@@ -5,6 +5,7 @@ import {
   type components,
   type ReportListQuery,
 } from '@urbanpulse/api-client';
+import { FINAL_STATUSES, OPEN_STATUSES } from '@urbanpulse/domain';
 import { formatInstant, SKELETON_DELAY_MS } from '@urbanpulse/ui';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
@@ -13,8 +14,6 @@ import { failed, ok, renderWithQueries } from '../test-utils';
 import { MyReportsScreen } from './MyReportsScreen';
 
 jest.mock('@urbanpulse/api-client', () => ({
-  // The real reading of the pages, over the mocked calls.
-  readPages: jest.requireActual('@urbanpulse/api-client').readPages,
   getAttachmentContent: jest.fn(),
   getAttachmentThumbnail: jest.fn(),
   listReports: jest.fn(),
@@ -78,7 +77,7 @@ function serve(pages: Report[][]) {
       content,
       page: {
         number,
-        size: 100,
+        size: 20,
         totalElements: pages.flat().length,
         totalPages: pages.length,
       },
@@ -109,28 +108,41 @@ beforeEach(() => {
 });
 
 describe('MyReportsScreen', () => {
-  it('reads every page of reports and shows the open ones (#68 T3)', async () => {
+  it('shows the open reports page by page and says when there are no more (#68 T3)', async () => {
     serve([
       [report('a', 'Street light off', 'REPORTED'), report('b', 'Pothole', 'IN_PROGRESS')],
-      [report('c', 'Broken bench', 'RESOLVED'), report('z', 'Graffiti cleaned', 'CLOSED')],
+      [report('c', 'Broken bench', 'RESOLVED')],
     ]);
     await renderScreen();
 
-    expect(await screen.findByText('Broken bench')).toBeOnTheScreen();
-    expect(screen.getByText('Street light off')).toBeOnTheScreen();
+    expect(await screen.findByText('Street light off')).toBeOnTheScreen();
     expect(screen.getByText('Pothole')).toBeOnTheScreen();
-    expect(screen.queryByText('Graffiti cleaned')).not.toBeOnTheScreen();
-    expect(mockedListReports.mock.calls.map(([, query]) => query)).toEqual([
-      { page: 0, size: 100 },
-      { page: 1, size: 100 },
-    ]);
+    expect(mockedListReports).toHaveBeenLastCalledWith(expect.anything(), {
+      page: 0,
+      size: 20,
+      status: [...OPEN_STATUSES],
+    });
+    expect(screen.queryByText("That's all.")).not.toBeOnTheScreen();
+
+    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
+
+    expect(await screen.findByText('Broken bench')).toBeOnTheScreen();
+    expect(mockedListReports).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ page: 1 }),
+    );
     expect(screen.getByText("That's all.")).toBeOnTheScreen();
   });
 
-  it('switches to the closed reports without asking the API again (#68 T3)', async () => {
-    serve([
-      [report('a', 'Street light off', 'REPORTED'), report('z', 'Graffiti cleaned', 'CLOSED')],
-    ]);
+  it('asks the API for the closed reports when the citizen switches to them (#68 T3)', async () => {
+    mockedListReports.mockImplementation(async (_api, query: ReportListQuery = {}) =>
+      ok({
+        content: query.status?.includes('CLOSED')
+          ? [report('z', 'Graffiti cleaned', 'CLOSED')]
+          : [report('a', 'Street light off', 'REPORTED')],
+        page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+      }),
+    );
     await renderScreen();
     expect(await screen.findByText('Street light off')).toBeOnTheScreen();
 
@@ -138,7 +150,10 @@ describe('MyReportsScreen', () => {
 
     expect(await screen.findByText('Graffiti cleaned')).toBeOnTheScreen();
     expect(screen.queryByText('Street light off')).not.toBeOnTheScreen();
-    expect(mockedListReports).toHaveBeenCalledTimes(1);
+    expect(mockedListReports).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ status: [...FINAL_STATUSES] }),
+    );
     expect(screen.getByRole('tab', { name: 'Closed' })).toBeSelected();
   });
 
@@ -213,19 +228,65 @@ describe('MyReportsScreen', () => {
     expect(await screen.findByText('Street light off')).toBeOnTheScreen();
   });
 
-  it('shows no reports, rather than some, when a later page fails', async () => {
-    mockedListReports.mockImplementation(async (_api, query: ReportListQuery = {}) =>
-      (query.page ?? 0) === 0
-        ? ok({
-            content: [report('a', 'Street light off', 'REPORTED')],
-            page: { number: 0, size: 100, totalElements: 101, totalPages: 2 },
-          })
-        : failed({ kind: 'network' }),
-    );
+  it('shows each report once when a new one shifts the pages', async () => {
+    serve([
+      [report('a', 'Street light off', 'REPORTED'), report('b', 'Pothole', 'REPORTED')],
+      [report('b', 'Pothole', 'REPORTED'), report('c', 'Broken bench', 'REPORTED')],
+    ]);
     await renderScreen();
+    await screen.findByText('Pothole');
 
-    expect(await screen.findByText(/UrbanPulse cannot be reached/)).toBeOnTheScreen();
-    expect(screen.queryByText('Street light off')).not.toBeOnTheScreen();
+    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
+
+    expect(await screen.findByText('Broken bench')).toBeOnTheScreen();
+    expect(screen.getAllByText('Pothole')).toHaveLength(1);
+  });
+
+  it('waits for "Try again" after a page fails, instead of retrying at every scroll', async () => {
+    const pages = [
+      [report('a', 'Street light off', 'REPORTED')],
+      [report('c', 'Broken bench', 'REPORTED')],
+    ];
+    serve(pages);
+    await renderScreen();
+    await screen.findByText('Street light off');
+    mockedListReports.mockResolvedValue(failed({ kind: 'network' }));
+
+    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
+    expect(await screen.findByText('More reports could not be loaded.')).toBeOnTheScreen();
+    const callsAfterFailure = mockedListReports.mock.calls.length;
+    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
+    expect(mockedListReports).toHaveBeenCalledTimes(callsAfterFailure);
+
+    serve(pages);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('Broken bench')).toBeOnTheScreen();
+  });
+
+  it('does not ask for the next page while the list is refreshing', async () => {
+    serve([
+      [report('a', 'Street light off', 'REPORTED')],
+      [report('c', 'Broken bench', 'REPORTED')],
+    ]);
+    const { queryClient } = await renderScreen();
+    await screen.findByText('Street light off');
+    mockedListReports.mockReset().mockImplementation(pending);
+
+    // React Query tells the screen in timeouts of its own; the list reaches its end after that.
+    await act(async () => {
+      void queryClient.invalidateQueries();
+      await waitFor(() => expect(queryClient.isFetching()).toBe(1));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
+
+    // Only the refetch of page 0: asking for page 1 now would cancel it in silence.
+    expect(mockedListReports).toHaveBeenCalledTimes(1);
+    expect(mockedListReports).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ page: 0 }),
+    );
   });
 
   describe('when a refresh fails with the reports on screen', () => {

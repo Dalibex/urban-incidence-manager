@@ -4,6 +4,7 @@ import {
   listReports,
   listReportStatusChanges,
   type components,
+  type ReportListQuery,
 } from '@urbanpulse/api-client';
 import { fireEvent, screen, within } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
@@ -161,29 +162,40 @@ describe('citizen reports (#68)', () => {
   });
 
   // T3: "Open" holds what can still change, a resolved report too; "Closed" only the final ones.
-  // GET /reports has no status filter, so the screen splits the reports it read by the status of
-  // the incident each one belongs to now.
-  it('splits the reports by the status of the incident they belong to now', async () => {
-    mockedListReports.mockResolvedValue(
-      ok(
-        onePage([
-          report('a', 'Open report', 'RESOLVED'),
-          report('b', 'Joined report', 'IN_PROGRESS'),
-          report('z', 'Graffiti cleaned', 'CLOSED'),
-        ]),
-      ),
-    );
+  // The API filters by the status of the incident each report belongs to now, so a report joined
+  // to an open incident is open.
+  it('asks each filter for its statuses from the first page, after scrolling the other', async () => {
+    mockedListReports.mockImplementation(async (_api, query: ReportListQuery = {}) => {
+      const closed = query.status?.includes('CLOSED') ?? false;
+      const page = query.page ?? 0;
+      return ok({
+        content: closed
+          ? [report('z', 'Graffiti cleaned', 'CLOSED')]
+          : [report(`open-${page}`, `Open report ${page + 1}`, 'RESOLVED')],
+        page: { number: page, size: 20, totalElements: closed ? 1 : 2, totalPages: closed ? 1 : 2 },
+      });
+    });
     await renderList();
-    await screen.findByText('Open report');
-    expect(screen.getByText('Joined report')).toBeOnTheScreen();
-    expect(screen.queryByText('Graffiti cleaned')).not.toBeOnTheScreen();
+    await screen.findByText('Open report 1');
+    await fireEvent(screen.getByTestId('my-reports-list'), 'endReached');
+    await screen.findByText('Open report 2');
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Closed' }));
     await screen.findByText('Graffiti cleaned');
 
-    expect(screen.queryByText('Open report')).not.toBeOnTheScreen();
-    expect(screen.queryByText('Joined report')).not.toBeOnTheScreen();
-    expect(mockedListReports).toHaveBeenCalledTimes(1);
-    expect(mockedListReports.mock.lastCall?.[1]).toEqual({ page: 0, size: 100 });
+    const [openQuery] = mockedListReports.mock.calls[0]!.slice(1) as [ReportListQuery];
+    const [closedQuery] = mockedListReports.mock.lastCall!.slice(1) as [ReportListQuery];
+    expect([...(openQuery.status ?? [])].sort()).toEqual([
+      'ASSIGNED',
+      'IN_PROGRESS',
+      'REOPENED',
+      'REPORTED',
+      'RESOLVED',
+      'VALIDATED',
+    ]);
+    expect([...(closedQuery.status ?? [])].sort()).toEqual(['CLOSED', 'MERGED', 'REJECTED']);
+    expect(closedQuery.page ?? 0).toBe(0);
+    expect(screen.queryByText('Open report 1')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Open report 2')).not.toBeOnTheScreen();
   });
 });
