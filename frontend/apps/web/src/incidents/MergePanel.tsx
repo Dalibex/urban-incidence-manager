@@ -56,7 +56,7 @@ export function MergePanel({ incident, ...callbacks }: PanelProps) {
       }}
       confirm={{
         title: 'Merge this incident?',
-        message: `Merging is final. This incident becomes Merged, and its reports and their photos move to “${target?.title ?? ''}”, where they are worked on. The citizen sees it joined to another report of the same problem, not your reason.`,
+        message: `Merging is final. This incident becomes Merged, and its reports and their photos move to “${target?.title ?? ''}”, where they are worked on. Its citizens who get notifications are told that their report joined another report of the same problem, never your reason.`,
         confirmLabel: 'Merge the incident',
         destructive: true,
       }}

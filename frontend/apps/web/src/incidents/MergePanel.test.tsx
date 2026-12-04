@@ -250,7 +250,7 @@ describe('merge an incident into another one (#338)', () => {
     const dialog = within(await openDialog());
     expect(dialog.getByText(/Merging is final/).textContent).toContain('“Street light off”');
     expect(dialog.getByText(/Merging is final/).textContent).toContain(
-      'The citizen sees it joined to another report of the same problem, not your reason.',
+      'Its citizens who get notifications are told that their report joined another report of the same problem, never your reason.',
     );
     await userEvent.click(dialog.getAllByRole('button').at(-1)!);
 
