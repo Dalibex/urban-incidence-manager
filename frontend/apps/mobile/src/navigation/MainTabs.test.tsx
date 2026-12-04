@@ -43,9 +43,9 @@ jest.mock('@expo/vector-icons', () => {
 jest.mock('../screens/NewIncidentScreen', () => ({ NewIncidentScreen: () => null }));
 jest.mock('../screens/ProfileScreen', () => ({ ProfileScreen: () => null }));
 jest.mock('./MyReportsStack', () => ({ MyReportsStack: () => null }));
-// Opening the incident of a tapped notification has its own tests in src/notifications.
-jest.mock('../notifications/useOpenIncidentOnNotificationTap', () => ({
-  useOpenIncidentOnNotificationTap: () => undefined,
+// Opening the report of a tapped notification has its own tests in src/notifications.
+jest.mock('../notifications/useOpenReportOnNotificationTap', () => ({
+  useOpenReportOnNotificationTap: () => undefined,
 }));
 
 async function iconOf(name: string, focused: boolean) {
