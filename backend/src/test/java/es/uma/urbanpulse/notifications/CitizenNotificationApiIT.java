@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import es.uma.urbanpulse.ApiContract;
 import es.uma.urbanpulse.TestHistories;
+import es.uma.urbanpulse.TestReports;
 import es.uma.urbanpulse.TestcontainersConfiguration;
 import es.uma.urbanpulse.identity.entity.Role;
 import es.uma.urbanpulse.shared.security.TestTokens;
@@ -103,6 +104,7 @@ class CitizenNotificationApiIT {
         for (UUID incident : createdIncidents) {
             TestHistories.delete(
                     jdbc, "incident_id = (SELECT id FROM incident WHERE public_id = ?)", incident);
+            TestReports.deleteOfIncidents(jdbc, "public_id = ?", incident);
             jdbc.update(
                     "DELETE FROM assignment WHERE incident_id = (SELECT id FROM incident WHERE public_id = ?)",
                     incident);
@@ -405,6 +407,8 @@ class CitizenNotificationApiIT {
                 "INSERT INTO location (incident_id, coordinates) VALUES"
                         + " ((SELECT id FROM incident WHERE public_id = ?), ST_SetSRID(ST_MakePoint(-4.4214, 36.7213), 4326)::geography)",
                 incident);
+        // The citizen is notified through their report (ADR-0029), as the app opens it.
+        TestReports.openTheIncidentsWithoutOne(jdbc);
         history(incident, citizen, REPORTED_AT, null, "REPORTED");
         return incident;
     }
