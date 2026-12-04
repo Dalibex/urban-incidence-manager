@@ -61,8 +61,8 @@ export const PENDING_POLL_INTERVAL_MS = 15_000;
 export const PENDING_POLL_CHECKS = 8;
 
 /**
- * One of the citizen's reports, with the status, category, dates and place of its incident now.
- * While the address of that incident is `PENDING`, it is read again every 15 s, up to two minutes,
+ * One of the citizen's reports, with the place of its pin and the status, category and dates of
+ * its incident now. While the address of the pin is `PENDING`, it is read again every 15 s, up to two minutes,
  * so the address the worker resolves replaces *Looking up the address…* (#436); later, a pull to
  * refresh or coming back to the app reads it, and {@link useReportDetail} tells the screen that it
  * stopped.
@@ -92,8 +92,7 @@ export function useReportDetail(reportId: string) {
       : undefined;
   return {
     report,
-    addressWaitEnded:
-      state?.data?.incident.place.addressStatus === 'PENDING' && !waitingForAddress(state),
+    addressWaitEnded: state?.data?.place.addressStatus === 'PENDING' && !waitingForAddress(state),
   };
 }
 
@@ -105,7 +104,7 @@ export function useReportDetail(reportId: string) {
 function waitingForAddress(state: QueryState<Report>): boolean {
   return (
     state.status === 'success' &&
-    state.data?.incident.place.addressStatus === 'PENDING' &&
+    state.data?.place.addressStatus === 'PENDING' &&
     state.dataUpdateCount <= PENDING_POLL_CHECKS
   );
 }

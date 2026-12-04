@@ -278,13 +278,12 @@ function Photo({
 const ADDRESS_NOT_ARRIVED = 'The address has not arrived yet. Pull down to check again.';
 
 /**
- * What the citizen sent, with the status, category, dates and place of the incident it belongs to
- * now. The report never carries that incident's title or description, which may be another
- * citizen's text (ADR-0029); the coordinates are the ones the citizen sent.
+ * What the citizen sent, with the place of the pin they placed, and the status, category and dates
+ * of the incident it belongs to now. The report never carries that incident's title, description
+ * or place, which may be another citizen's (ADR-0029).
  */
 function ReportData({ report, addressWaitEnded }: { report: Report; addressWaitEnded: boolean }) {
-  const { incident, location } = report;
-  const { place } = incident;
+  const { incident, location, place } = report;
   return (
     <>
       <View style={styles.heading}>

@@ -2323,12 +2323,11 @@ export interface components {
              */
             accuracy: number | null;
         };
-        /** @description The incident a report belongs to now, as its citizen sees it: never its title or description, which may be another citizen's text. */
+        /** @description The incident a report belongs to now, as its citizen sees it: never its title, description or place, which may come from another citizen's report. */
         ReportIncident: {
             status: components["schemas"]["IncidentStatus"];
             /** @description `null` while the incident has no category. */
             category: components["schemas"]["CategorySummary"] | null;
-            place: components["schemas"]["ReportPlace"];
             /**
              * Format: date-time
              * @example 2026-11-02T09:58:31Z
@@ -2346,7 +2345,7 @@ export interface components {
              */
             closedAt: string | null;
         };
-        /** @description What is known about the place of the incident a report belongs to now, with the same properties and rules as `IncidentLocation` but without its position: the report has its own. `null` means "not available": unknown or not looked up yet. `addressStatus` says why there is no `address`, and `districtStatus` why there is no `district`; while either is `PENDING`, a client may read the report again to get it. */
+        /** @description What is known about the place of the position the citizen sent, with the same properties and rules as `IncidentLocation` but without the position, which is the report's `location`. It comes from the incident the report opened, so a merge never changes it: it is never the place of another citizen's position. `null` means "not available": unknown or not looked up yet. `addressStatus` says why there is no `address`, and `districtStatus` why there is no `district`; while either is `PENDING`, a client may read the report again to get it. */
         ReportPlace: {
             /**
              * @description Normalized address of Málaga, resolved from the position after the report: the street, the house number and the postcode when the source has them. Set only while `addressStatus` is `AVAILABLE`; `null` otherwise.
@@ -2370,7 +2369,7 @@ export interface components {
             /** @description Where the district and the neighbourhood come from, with the attribution its licence asks for: a client that shows either shows the attribution next to it. `null` while there is no district. */
             districtSource: components["schemas"]["ContextSource"] | null;
         };
-        /** @description A citizen's own report (ADR-0029): what they sent, and the incident it belongs to now. */
+        /** @description A citizen's own report (ADR-0029): what they sent, the place of its position, and the incident it belongs to now. */
         ReportResponse: {
             /**
              * Format: uuid
@@ -2384,6 +2383,7 @@ export interface components {
             /** @description The category the citizen chose. `null` when they chose none. */
             category: components["schemas"]["CategorySummary"] | null;
             location: components["schemas"]["ReportPosition"];
+            place: components["schemas"]["ReportPlace"];
             /**
              * Format: date-time
              * @example 2026-11-02T09:58:31Z

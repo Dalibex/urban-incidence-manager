@@ -268,10 +268,9 @@ whether UrbanPulse could not be reached. Tap a report to see:
 
 - **Details:** the category of the incident (*Not set yet* when nobody has classified it), when you
   sent the report, when the incident was last updated and, once closed, when it was closed.
-- **Location:** the address, neighbourhood and district of the incident, and the coordinates
-  and accuracy of the pin you placed; *Not available* when a value is not known. After your report
-  is joined to another one, the address, neighbourhood and district are those of the incident it
-  joined. The district shows *Ayuntamiento de Málaga, datosabiertos.malaga.eu* under it, the source
+- **Location:** the address, neighbourhood and district of the pin you placed, and its coordinates
+  and accuracy; *Not available* when a value is not known. They stay those of your pin after your
+  report is joined to another one. The district shows *Ayuntamiento de Málaga, datosabiertos.malaga.eu* under it, the source
   of the district and neighbourhood (#59). The address shows *© OpenStreetMap contributors* under
   it, the source it comes from, or why there is none: *Looking up the address…* or *outside
   Málaga*. While it is being looked up, the report checks again on its own for two minutes; then

@@ -59,24 +59,24 @@ const REPORT: Report = {
   location: { latitude: 36.7213, longitude: -4.4214, accuracy: 12.5 },
   reportedAt: '2026-11-02T09:58:31Z',
   thumbnailAttachmentId: null,
-  incident: {
-    place: {
-      address: 'Calle Larios 12',
-      addressStatus: 'AVAILABLE',
-      addressSource: {
-        name: 'OpenStreetMap',
-        attribution: '© OpenStreetMap contributors',
-        url: 'https://www.openstreetmap.org/copyright',
-      },
-      neighborhood: 'Centro Histórico',
-      district: 'Centro',
-      districtStatus: 'AVAILABLE',
-      districtSource: {
-        name: 'Open Data Málaga',
-        attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
-        url: 'https://datosabiertos.malaga.eu/',
-      },
+  place: {
+    address: 'Calle Larios 12',
+    addressStatus: 'AVAILABLE',
+    addressSource: {
+      name: 'OpenStreetMap',
+      attribution: '© OpenStreetMap contributors',
+      url: 'https://www.openstreetmap.org/copyright',
     },
+    neighborhood: 'Centro Histórico',
+    district: 'Centro',
+    districtStatus: 'AVAILABLE',
+    districtSource: {
+      name: 'Open Data Málaga',
+      attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
+      url: 'https://datosabiertos.malaga.eu/',
+    },
+  },
+  incident: {
     status: 'VALIDATED',
     category: { id: 'c', name: 'Street lighting' },
     reportedAt: '2026-11-02T09:58:31Z',
@@ -89,11 +89,8 @@ function withStatus(status: Report['incident']['status']): Report {
   return { ...REPORT, incident: { ...REPORT.incident, status } };
 }
 
-function withPlace(place: Partial<Report['incident']['place']>): Report {
-  return {
-    ...REPORT,
-    incident: { ...REPORT.incident, place: { ...REPORT.incident.place, ...place } },
-  };
+function withPlace(place: Partial<Report['place']>): Report {
+  return { ...REPORT, place: { ...REPORT.place, ...place } };
 }
 
 function photo(id: string): Attachment {
@@ -418,24 +415,24 @@ describe('ReportDetailScreen', () => {
       // The category the citizen chose, kept as they sent it.
       category: { id: 'c', name: 'Street lighting' },
       thumbnailAttachmentId: null,
-      incident: {
-        place: {
-          address: 'Calle Larios 12',
-          addressStatus: 'AVAILABLE',
-          addressSource: {
-            name: 'OpenStreetMap',
-            attribution: '© OpenStreetMap contributors',
-            url: 'https://www.openstreetmap.org/copyright',
-          },
-          neighborhood: 'Centro Histórico',
-          district: 'Centro',
-          districtStatus: 'AVAILABLE',
-          districtSource: {
-            name: 'Open Data Málaga',
-            attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
-            url: 'https://datosabiertos.malaga.eu/',
-          },
+      place: {
+        address: 'Calle Larios 12',
+        addressStatus: 'AVAILABLE',
+        addressSource: {
+          name: 'OpenStreetMap',
+          attribution: '© OpenStreetMap contributors',
+          url: 'https://www.openstreetmap.org/copyright',
         },
+        neighborhood: 'Centro Histórico',
+        district: 'Centro',
+        districtStatus: 'AVAILABLE',
+        districtSource: {
+          name: 'Open Data Málaga',
+          attribution: 'Ayuntamiento de Málaga, datosabiertos.malaga.eu',
+          url: 'https://datosabiertos.malaga.eu/',
+        },
+      },
+      incident: {
         status: 'IN_PROGRESS',
         // The category of the incident it belongs to now, set by the staff.
         category: { id: 'f', name: 'Urban furniture' },

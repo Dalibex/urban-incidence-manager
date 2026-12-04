@@ -207,24 +207,34 @@ class ReportApiIT {
                 .andExpect(jsonPath("$.thumbnailAttachmentId").value(first));
     }
 
-    // #339: the report shows the place of the incident it belongs to now, with why a value is
+    // #339: the report shows the place of the position its citizen sent, with why a value is
     // missing, so the app can wait for an address that is being looked up (#436).
     @Test
-    void aReportShowsThePlaceOfTheIncidentItBelongsToNow() throws Exception {
+    void aReportShowsThePlaceOfItsOwnPosition() throws Exception {
         UUID report = id(report(citizen, "Street light off"));
         perform(get(API + "/reports/" + report), citizen)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.incident.place.address").isEmpty())
-                .andExpect(jsonPath("$.incident.place.addressStatus").value("PENDING"))
-                .andExpect(jsonPath("$.incident.place.addressSource").isEmpty());
+                .andExpect(jsonPath("$.place.address").isEmpty())
+                .andExpect(jsonPath("$.place.addressStatus").value("PENDING"))
+                .andExpect(jsonPath("$.place.addressSource").isEmpty());
 
+        setAddressOfTheIncidentOf(report, "Calle Larios, 5, 29005 Málaga");
+
+        perform(get(API + "/reports/" + report), citizen)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.place.address").value("Calle Larios, 5, 29005 Málaga"))
+                .andExpect(jsonPath("$.place.addressStatus").value("AVAILABLE"))
+                .andExpect(jsonPath("$.place.addressSource.name").value("OpenStreetMap"));
+    }
+
+    // ADR-0029, "What each person sees": after a merge the report keeps the place of its own
+    // position, never the address, neighbourhood or district of another citizen's position.
+    @Test
+    void aMergedReportKeepsThePlaceOfItsOwnPosition() throws Exception {
+        UUID report = id(report(citizen, "Street light off"));
+        setAddressOfTheIncidentOf(report, "Calle Larios, 5, 29005 Málaga");
         UUID other = id(report(otherCitizen, "Lamp post broken"));
-        jdbc.update(
-                "UPDATE location SET address = 'Calle Larios, 5, 29005 Málaga',"
-                        + " address_status = 'AVAILABLE', address_source = 'OpenStreetMap',"
-                        + " address_resolved_at = now()"
-                        + " WHERE incident_id = (SELECT incident_id FROM report WHERE public_id = ?)",
-                other);
+        setAddressOfTheIncidentOf(other, "Calle Granada, 12, 29015 Málaga");
         // As a merge leaves it: the report follows the incident of the other report.
         jdbc.update(
                 "UPDATE report SET incident_id ="
@@ -232,16 +242,35 @@ class ReportApiIT {
                 other,
                 report);
 
-        perform(get(API + "/reports/" + report), citizen)
+        String body =
+                perform(get(API + "/reports/" + report), citizen)
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.title").value("Street light off"))
+                        .andExpect(jsonPath("$.location.latitude").value(36.7213))
+                        .andExpect(
+                                jsonPath("$.place.address").value("Calle Larios, 5, 29005 Málaga"))
+                        .andExpect(jsonPath("$.incident.place").doesNotExist())
+                        .andExpect(jsonPath("$.incident.title").doesNotExist())
+                        .andExpect(jsonPath("$.incident.description").doesNotExist())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(body).doesNotContain("Calle Granada");
+        perform(get(API + "/reports"), citizen)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Street light off"))
-                .andExpect(jsonPath("$.location.latitude").value(36.7213))
                 .andExpect(
-                        jsonPath("$.incident.place.address").value("Calle Larios, 5, 29005 Málaga"))
-                .andExpect(jsonPath("$.incident.place.addressStatus").value("AVAILABLE"))
-                .andExpect(jsonPath("$.incident.place.addressSource.name").value("OpenStreetMap"))
-                .andExpect(jsonPath("$.incident.title").doesNotExist())
-                .andExpect(jsonPath("$.incident.description").doesNotExist());
+                        jsonPath("$.content[0].place.address")
+                                .value("Calle Larios, 5, 29005 Málaga"));
+    }
+
+    private void setAddressOfTheIncidentOf(UUID report, String address) {
+        jdbc.update(
+                "UPDATE location SET address = ?,"
+                        + " address_status = 'AVAILABLE', address_source = 'OpenStreetMap',"
+                        + " address_resolved_at = now()"
+                        + " WHERE incident_id = (SELECT incident_id FROM report WHERE public_id = ?)",
+                address,
+                report);
     }
 
     // #336 criterion 3: another citizen's report is a 404, the same as one that does not exist,

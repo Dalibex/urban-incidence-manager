@@ -4334,9 +4334,9 @@ components:
     ReportIncident:
       type: object
       description: >-
-        The incident a report belongs to now, as its citizen sees it: never its title or
-        description, which may be another citizen's text.
-      required: [status, category, place, reportedAt, updatedAt, closedAt]
+        The incident a report belongs to now, as its citizen sees it: never its title, description
+        or place, which may come from another citizen's report.
+      required: [status, category, reportedAt, updatedAt, closedAt]
       properties:
         status:
           $ref: "#/components/schemas/IncidentStatus"
@@ -4345,8 +4345,6 @@ components:
           oneOf:
             - $ref: "#/components/schemas/CategorySummary"
             - type: "null"
-        place:
-          $ref: "#/components/schemas/ReportPlace"
         reportedAt:
           type: string
           format: date-time
@@ -4364,9 +4362,11 @@ components:
     ReportPlace:
       type: object
       description: >-
-        What is known about the place of the incident a report belongs to now, with the same
-        properties and rules as `IncidentLocation` but without its position: the report has its
-        own. `null` means "not available": unknown or not looked up yet. `addressStatus` says why
+        What is known about the place of the position the citizen sent, with the same properties
+        and rules as `IncidentLocation` but without the position, which is the report's `location`.
+        It comes from the incident the report opened, so a merge never changes it: it is never the
+        place of another citizen's position. `null` means "not available": unknown or not looked
+        up yet. `addressStatus` says why
         there is no `address`, and `districtStatus` why there is no `district`; while either is
         `PENDING`, a client may read the report again to get it.
       required:
@@ -4424,9 +4424,20 @@ components:
     ReportResponse:
       type: object
       description: >-
-        A citizen's own report (ADR-0029): what they sent, and the incident it belongs to now.
+        A citizen's own report (ADR-0029): what they sent, the place of its position, and the
+        incident it belongs to now.
       required:
-        [id, title, description, category, location, reportedAt, thumbnailAttachmentId, incident]
+        [
+          id,
+          title,
+          description,
+          category,
+          location,
+          place,
+          reportedAt,
+          thumbnailAttachmentId,
+          incident,
+        ]
       properties:
         id:
           type: string
@@ -4445,6 +4456,8 @@ components:
             - type: "null"
         location:
           $ref: "#/components/schemas/ReportPosition"
+        place:
+          $ref: "#/components/schemas/ReportPlace"
         reportedAt:
           type: string
           format: date-time
