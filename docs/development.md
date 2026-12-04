@@ -400,9 +400,11 @@ with an error.
 
 - **`google-services.json`:** Android receives push through Firebase, and the build reads
   `apps/mobile/google-services.json`. Ask the PO for it privately and save it at that path. Git
-  ignores it until the team decides whether to commit it, and without it the Android build fails.
-- **Rebuild:** `app.json` gained the `expo-notifications` plugin, the Expo project and the
-  Firebase file, so build again once with `pnpm --filter @urbanpulse/mobile android`.
+  ignores it until the team decides whether to commit it. Without it the Android build still works
+  (`app.config.js` leaves the file out), but that phone cannot get a push token.
+- **Rebuild:** `app.json` gained the `expo-notifications` plugin and the Expo project, and
+  `app.config.js` adds the Firebase file when it exists, so build again once with
+  `pnpm --filter @urbanpulse/mobile android`.
 - **Sending:** the backend only sends to Expo when `NOTIFICATIONS_PUSH_ENABLED=true`, as the
   section on notifications above explains.
 
