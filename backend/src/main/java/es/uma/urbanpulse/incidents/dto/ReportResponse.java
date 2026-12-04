@@ -89,14 +89,17 @@ public record ReportResponse(
         static ReportPlace of(Incident incident) {
             var location = incident.getLocation();
             if (location == null) {
-                // The schema allows it, although a report always saves a location.
+                // The schema allows it, although a report always saves a location. Both statuses
+                // are
+                // final, so a client does not wait for a district that never comes: no district
+                // covers a position that is not there.
                 return new ReportPlace(
                         null,
                         AddressStatus.UNAVAILABLE,
                         null,
                         null,
                         null,
-                        DistrictStatus.PENDING,
+                        DistrictStatus.OUTSIDE_AREA,
                         null);
             }
             var full = IncidentLocationResponse.of(location);
