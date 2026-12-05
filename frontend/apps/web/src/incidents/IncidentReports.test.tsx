@@ -170,6 +170,30 @@ describe('the reports of an incident (#338)', () => {
     expect(await section.findByText('One citizen reported it.')).toBeDefined();
   });
 
+  // T12 of #340: without network the list says the server cannot be reached and offers a retry.
+  it('says the server cannot be reached without network, and reads the reports on retry', async () => {
+    let offline = true;
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(() => {
+        if (offline) {
+          throw new TypeError('Failed to fetch');
+        }
+        return json(200, onePage([OWN]));
+      }),
+    });
+    const section = await reportsSection();
+
+    expect(
+      await section.findByText(
+        'The server cannot be reached. Check your connection and try again.',
+      ),
+    ).toBeDefined();
+    offline = false;
+    await userEvent.click(section.getByRole('button', { name: 'Try again' }));
+    expect(await section.findByText('One citizen reported it.')).toBeDefined();
+  });
+
   it('leads a merged incident to the incident it was merged into', async () => {
     const merged: Incident = { ...INCIDENT, status: 'MERGED', mergedIntoId: MERGED_ID };
     renderApp(incidentPath(INCIDENT.id), {

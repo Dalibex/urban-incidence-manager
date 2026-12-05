@@ -329,6 +329,36 @@ describe('merge an incident into another one (#338)', () => {
     expect(await form.findByRole('radio', { name: /Street light off/ })).toBeDefined();
   });
 
+  // T12: the suggestions fail without network; the reason typed meanwhile stays after the retry.
+  it('keeps the reason typed while the suggestions could not be loaded without network', async () => {
+    const server = newServer();
+    let offline = true;
+    renderApp(incidentPath(DUPLICATE.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: api(server, {
+        suggestions: () => {
+          if (offline) {
+            throw new TypeError('Failed to fetch');
+          }
+          return json(200, [TARGET]);
+        },
+      }),
+    });
+    const form = await mergeForm();
+
+    expect(
+      await form.findByText('The incidents nearby could not be loaded. Try again in a moment.'),
+    ).toBeDefined();
+    const reason = form.getByLabelText(/^Why they are the same problem/);
+    await userEvent.type(reason, REASON);
+    offline = false;
+    await userEvent.click(form.getByRole('button', { name: 'Try again' }));
+
+    expect(await form.findByRole('radio', { name: /Street light off/ })).toBeDefined();
+    expect(form.getByLabelText(/^Why they are the same problem/)).toHaveProperty('value', REASON);
+    expect(server.merges).toEqual([]);
+  });
+
   // T12: a double click sends one request, and nothing says success before the answer.
   it('sends one request on a double click', async () => {
     const server = newServer();
