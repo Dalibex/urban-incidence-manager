@@ -1,5 +1,6 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
+import type { components } from '@urbanpulse/api-client';
 import type { Role } from '@urbanpulse/domain';
 import { useEffect } from 'react';
 import { createMemoryRouter } from 'react-router';
@@ -52,6 +53,28 @@ export function fakeApi(answers: Record<string, Answer>) {
 export function json(status: number, body: unknown): Response {
   const contentType = status >= 400 ? 'application/problem+json' : 'application/json';
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': contentType } });
+}
+
+/**
+ * The report that opened `incident`, as `GET /incidents/{id}/reports` lists it (ADR-0029): what the
+ * citizen sent, never who they are.
+ */
+export function reportOf(
+  incident: Pick<
+    components['schemas']['IncidentResponse'],
+    'id' | 'title' | 'description' | 'category' | 'location' | 'reportedAt'
+  >,
+): components['schemas']['IncidentReportEntryResponse'] {
+  const { latitude, longitude, accuracy } = incident.location;
+  return {
+    id: `report-of-${incident.id}`,
+    title: incident.title,
+    description: incident.description,
+    category: incident.category,
+    location: { latitude, longitude, accuracy },
+    reportedAt: incident.reportedAt,
+    originIncidentId: incident.id,
+  };
 }
 
 /** The only page of a paginated listing, as the API answers it when everything fits in one. */

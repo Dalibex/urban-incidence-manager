@@ -375,6 +375,13 @@ every incident, and the menu and the sign-in then open it that way.
   none), when it was reported and its last change.
 - **Report:** the description, category, why the priority was given and, once closed, when it was
   closed.
+  A merged incident says first that it was *Merged into another incident of the same problem*,
+  with *Open the incident it was merged into*.
+- **Reports:** what each citizen sent about this problem, oldest first, ten per page: the report
+  that opened the incident and those of the incidents merged into it, each with its title,
+  description, the category the citizen chose, its position and when it was sent, never who sent
+  it. A report that came from a merged incident links to it, *From a merged incident*, whose
+  history says why it was merged. A merged incident has none: they moved to the one it joined.
 - **Photos:** the photos attached to the incident, each with its file name, or *No photos were
   attached.* They are only shown inside the signed-in app; there is no public link to them. Press a
   photo to see it larger: *Previous* and *Next* (or the arrow keys) move between the photos, and
@@ -402,7 +409,8 @@ every incident, and the menu and the sign-in then open it that way.
   a request for information. The changes of category and priority appear among them as
   *Classification changed*, with who made them and each new value next to the one it replaced. The
   comments appear as *Comment*, with who wrote them, their role and the text. Both are always
-  internal. If they cannot be loaded, the status changes stay on screen with *Try again* for the
+  internal. On the incident another one was merged into, the merge appears as *Reports of another
+  incident merged in*, internal, with its reason. If they cannot be loaded, the status changes stay on screen with *Try again* for the
   rest.
 - **Actions:** the actions allowed for the status of the incident. When there are none, as on a
   rejected, closed or merged incident, it says *Only comments are available for this incident.*
@@ -418,6 +426,21 @@ every incident, and the menu and the sign-in then open it that way.
   - If the server answers with an error, nothing is saved and what you typed is kept, so you can
     save again. If it cannot be reached, what you typed is kept too, but the change may have been
     saved anyway ([below](#when-something-fails)).
+- **Merge into another incident:** on a reported or validated incident that is the same problem
+  as another one. The panel lists the open incidents reported near it around the same time (by
+  default within 50 metres and 30 days, which the deployment can change), closest first, each with its status, how far it is, its category, when it was reported and its
+  address, and *Open* to see it in a new tab. Choose the incident it joins, write *Why they are the
+  same problem* and press *Merge the incident*; the button stays unavailable until you choose one
+  and says why. A dialog asks you to confirm, because merging is final: this incident becomes
+  *Merged*, and its reports and their photos move to the one you chose, where they are worked on.
+  Its citizens are told, by push or email if they turned it on, that their report joined another
+  report of the same problem, never your reason. The page
+  says *Incident merged: its reports are now in the incident it joined.* only once the server has
+  kept it. When no incident is near, it says so and there is nothing to merge into.
+  - If either incident changed since you opened it, nothing is merged and your reason is kept:
+    press *Reload the incident*, which also reads the incidents nearby again, check them and merge
+    again.
+  - If the incidents nearby cannot be loaded, press *Try again* in the panel.
 - **Validate, request information or reject:** on a reported incident, decide what to do with
   it.
   - *Validate the incident* when it is a real incident the city council handles. Save its category
