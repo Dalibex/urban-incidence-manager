@@ -357,8 +357,10 @@ the pull request is reviewed only when both are complete.
 
 ### Dependabot pull requests
 
-Dependabot opens its own pull requests for vulnerable or outdated dependencies. They follow this
-workflow, with three differences:
+Dependabot opens its own pull requests for vulnerable dependencies. The ones of the clients come
+together in a single pull request ([`.github/dependabot.yml`](.github/dependabot.yml)). A fix that
+Dependabot cannot make by itself is made by hand, in a pull request of the team. The pull requests
+of Dependabot follow this workflow, with three differences:
 
 1. **A `[Task]` issue is the card on the board.** It has the labels `dependencies`, `security` when it
    fixes an alert, the priority, the area and the size, and the milestone of the sprint, and it is
