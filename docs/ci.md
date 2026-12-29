@@ -203,10 +203,11 @@ Moves the issues the PR closes (`Closes #N`) on the project board: a **draft** P
 | **Error** | The board, its `Status` field or the `In progress` / `In review` option was not found | Restore the column name, or change `STATUS_*` in the workflow |
 
 - The board's *Pull request linked to issue* workflow must stay **off**: it would move the cards on its own and fight this job.
-- It runs on `pull_request_target`, so GitHub always runs **the version on `main`**, never the one in the PR. A PR cannot change the workflow to read the token, and the job never checks out the PR code. The consequence: a change to this workflow only takes effect after it is merged, and it cannot be tested on its own PR.
-- PRs from forks are skipped.
+- It runs on `pull_request`, because GitHub blocks `pull_request_target` in public repositories by default (#514). The version that runs is the one in the PR, so a change to this workflow is tested on its own PR. The job never checks out the PR code.
+- PRs from forks and the runs that Dependabot starts are skipped: GitHub does not give them the secret. A Dependabot PR moves its card when a team member adds `Closes #N` to its description.
+- A PR with merge conflicts does not run it. Its card moves with the next event after the conflicts are solved, for example editing the description.
 
-**Token.** The default `GITHUB_TOKEN` cannot write to a project owned by a user account, so the job uses the repository secret `PROJECT_TOKEN`: a classic personal access token of the board owner with **only** the `project` scope (the repository is public, so `repo` is not needed). It can edit every board of that account, but it is only readable by the workflows on `main`; collaborators cannot see it. When it expires, the job fails with 401: the owner creates a new token and replaces the secret in *Settings → Secrets and variables → Actions*.
+**Token.** The default `GITHUB_TOKEN` cannot write to a project owned by a user account, so the job uses the repository secret `PROJECT_TOKEN`: a classic personal access token of the board owner with **only** the `project` scope (the repository is public, so `repo` is not needed). It can edit every board of that account, but collaborators cannot see its value. A workflow on a branch of this repository can read it, so whoever can push a branch could use it. When it expires, the job fails with 401: the owner creates a new token and replaces the secret in *Settings → Secrets and variables → Actions*.
 
 ## 🎨 Formatting: Local Hook and CI Check
 

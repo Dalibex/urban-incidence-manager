@@ -4,14 +4,14 @@
 # It is automation, not a check: it must never be a required status check.
 # Needs the PROJECT_TOKEN secret, because the default GITHUB_TOKEN cannot write to a
 # project owned by a user account.
-# Runs on pull_request_target so the workflow always comes from main: a PR cannot change it to
-# read the secret. It never checks out the PR code and reads PR values only through env.
+# Runs on pull_request because GitHub blocks pull_request_target in public repositories (#514). It
+# never checks out the PR code and reads PR values only through env.
 # Documentation: docs/ci.md
 
 name: Project status
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, edited, ready_for_review, converted_to_draft]
     branches: [main]
 
@@ -31,9 +31,11 @@ env:
 jobs:
   project-status:
     name: project-status
-    # PRs from forks are skipped; a PR that is already closed must not move its issues back.
+    # PRs from forks and runs started by Dependabot are skipped: GitHub does not give them the secret.
+    # A PR that is already closed must not move its issues back.
     if: >-
       github.event.pull_request.state == 'open' &&
+      github.actor != 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
