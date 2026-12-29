@@ -99,7 +99,10 @@ export function IncidentDetailPage() {
               onRetry={() => void incident.refetch()}
             />
           )}
+          {/* Links lead from one incident to another in this same screen (ADR-0029): the key starts
+              each one afresh, without the page of reports or the text typed on the previous one. */}
           <IncidentDetail
+            key={incident.data.id}
             incident={incident.data}
             addressCheck={{
               waitEnded: addressWaitEnded,

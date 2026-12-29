@@ -154,6 +154,62 @@ describe('the reports of an incident (#338)', () => {
     expect(pages).toEqual(['0', '1']);
   });
 
+  it('starts on the first page of the incident a link leads to, both already read', async () => {
+    const other: Incident = { ...INCIDENT, id: MERGED_ID, title: 'Lamp post dark' };
+    const twoPages = (first: Report, second: Report) => (request: Request) => {
+      const page = Number(new URL(request.url).searchParams.get('page'));
+      return json(200, {
+        content: [page === 0 ? first : second],
+        page: { number: page, size: 10, totalElements: 11, totalPages: 2 },
+      });
+    };
+    const detailOf = (incident: Incident, reports: (request: Request) => Response) => ({
+      [`GET /incidents/${incident.id}`]: () => json(200, incident),
+      [`GET /incidents/${incident.id}/status-changes`]: () => json(200, onePage([])),
+      [`GET /incidents/${incident.id}/classification-changes`]: () => json(200, onePage([])),
+      [`GET /incidents/${incident.id}/comments`]: () => json(200, onePage([])),
+      [`GET /incidents/${incident.id}/attachments`]: () => json(200, []),
+      [`GET /incidents/${incident.id}/urban-context`]: () =>
+        json(200, { status: 'UNAVAILABLE', capturedAt: null, weather: null }),
+      [`GET /incidents/${incident.id}/reports`]: reports,
+    });
+    const fromOther = { ...OWN, id: 'r3', title: 'Other, first page', originIncidentId: MERGED_ID };
+    const toFirst = { ...OWN, id: 'r4', title: 'Other, second page' };
+    renderApp(incidentPath(INCIDENT.id), {
+      role: 'MUNICIPAL_OPERATOR',
+      fetch: fakeApi({
+        'GET /categories': () => json(200, [INCIDENT.category]),
+        'GET /departments': () => json(200, []),
+        'GET /technicians': () => json(200, onePage([])),
+        ...detailOf(INCIDENT, twoPages(OWN, JOINED)),
+        ...detailOf(other, twoPages(fromOther, toFirst)),
+      }),
+    });
+    const next = async () =>
+      userEvent.click((await reportsSection()).getByRole('button', { name: 'Next page' }));
+    const follow = async () =>
+      userEvent.click(
+        await (await reportsSection()).findByRole('link', { name: 'From a merged incident' }),
+      );
+
+    await (await reportsSection()).findByText('Street light off');
+    await next();
+    await follow();
+    expect(await screen.findByRole('heading', { name: 'Lamp post dark', level: 1 })).toBeDefined();
+    expect(await (await reportsSection()).findByText('Other, first page')).toBeDefined();
+
+    // Back to the first incident, already in the cache: its first page, at once.
+    await next();
+    await follow();
+    expect(
+      await screen.findByRole('heading', { name: 'Street light off', level: 1 }),
+    ).toBeDefined();
+    const section = await reportsSection();
+    expect(section.queryByText(/^Other,/)).toBeNull();
+    expect(section.getByText('Street light off')).toBeDefined();
+    expect(section.queryByText('Lamp post dark')).toBeNull();
+  });
+
   it('offers to read the reports again when they could not be loaded', async () => {
     let fail = true;
     renderApp(incidentPath(INCIDENT.id), {
