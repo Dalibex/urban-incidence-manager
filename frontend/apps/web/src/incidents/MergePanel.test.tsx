@@ -271,7 +271,7 @@ describe('merge an incident into another one (#338)', () => {
       screen.getByRole('link', { name: 'Open the incident it was merged into' }),
     ).toHaveProperty('href', expect.stringContaining(incidentPath(TARGET.id)));
     const history = within(screen.getByRole('region', { name: 'History' }));
-    expect(await history.findByText('Joined to another report of the same problem')).toBeDefined();
+    expect(await history.findByText('Merged into another incident')).toBeDefined();
     expect(history.getByText(REASON)).toBeDefined();
   });
 

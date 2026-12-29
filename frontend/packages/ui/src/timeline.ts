@@ -124,21 +124,34 @@ export function buildTimeline(
  */
 export const REPORTS_MERGED_LABEL = 'Reports of another incident merged in';
 
+/**
+ * What the staff history of a merged incident says (ADR-0029, #338). The citizen reads the same
+ * entry as their report joining another one (`historyEventLabel`).
+ */
+export const MERGED_LABEL = 'Merged into another incident';
+
+function statusTitle(change: TimelineStatusChange): string {
+  if (change.visibleToCitizen === false && change.previousStatus === change.newStatus) {
+    return REPORTS_MERGED_LABEL;
+  }
+  // The API sends `visibleToCitizen` to staff only.
+  if (change.visibleToCitizen !== undefined && change.newStatus === 'MERGED') {
+    return MERGED_LABEL;
+  }
+  return historyEventLabel(change.previousStatus, change.newStatus);
+}
+
 function statusEntry(change: TimelineStatusChange): StatusTimelineEntry {
-  const internal = change.visibleToCitizen === false;
   return {
     kind: 'status',
     key: `status-${change.id}`,
     instant: change.instant,
-    title:
-      internal && change.previousStatus === change.newStatus
-        ? REPORTS_MERGED_LABEL
-        : historyEventLabel(change.previousStatus, change.newStatus),
+    title: statusTitle(change),
     previousStatus: change.previousStatus,
     status: change.newStatus,
     actor: change.actor ?? null,
     reason: change.reason,
-    internal,
+    internal: change.visibleToCitizen === false,
   };
 }
 

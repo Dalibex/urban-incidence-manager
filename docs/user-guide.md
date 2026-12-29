@@ -409,9 +409,9 @@ every incident, and the menu and the sign-in then open it that way.
   a request for information. The changes of category and priority appear among them as
   *Classification changed*, with who made them and each new value next to the one it replaced. The
   comments appear as *Comment*, with who wrote them, their role and the text. Both are always
-  internal. On the incident another one was merged into, the merge appears as *Reports of another
-  incident merged in*, internal, with its reason. If they cannot be loaded, the status changes stay on screen with *Try again* for the
-  rest.
+  internal. If they cannot be loaded, the status changes stay on screen with *Try again* for the
+  rest. A merge appears on the merged incident as *Merged into another incident*, and on the one it
+  joined as *Reports of another incident merged in*, internal, both with its reason.
 - **Actions:** the actions allowed for the status of the incident. When there are none, as on a
   rejected, closed or merged incident, it says *Only comments are available for this incident.*
 - **Classification:** choose the category and the priority, write why the incident has that
