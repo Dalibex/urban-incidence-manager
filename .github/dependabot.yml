@@ -1,0 +1,17 @@
+# Dependabot opens one pull request with every security fix of the clients, instead of one per
+# package: they all change frontend/pnpm-lock.yaml, so separate ones block each other (#514).
+# Only security updates: the limit of 0 turns the version updates off.
+# What to do with its pull requests: Dependabot pull requests, in CONTRIBUTING.md
+
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    # Required by GitHub. Security updates do not wait for it.
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      client-security:
+        applies-to: security-updates
+        patterns: ["*"]

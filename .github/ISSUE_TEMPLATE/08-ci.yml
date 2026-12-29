@@ -18,8 +18,13 @@ body:
       options:
         - .github/workflows/ci.yml
         - .github/workflows/pr-title.yml
+        - .github/workflows/project-status.yml
         - .github/actions/setup-js/action.yml
+        - .github/scripts/check_egress_proxy.sh
+        - .github/scripts/check_forwarded_headers.sh
         - .github/scripts/ci_summary.py
+        - .github/scripts/client_changes.sh
+        - .github/dependabot.yml
         - New workflow (name it in the description)
     validations:
       required: true
