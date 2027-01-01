@@ -299,3 +299,10 @@ QA-2 in the [architecture overview](../architecture.md) covers the outage of a s
 - Open-Meteo: https://open-meteo.com/en/docs, terms https://open-meteo.com/en/terms and limits
   https://open-meteo.com/en/pricing
 - Open data of Málaga: https://datosabiertos.malaga.eu/
+
+## Amendments
+
+- **Early December 2026** ([#509](https://github.com/Dalibex/urban-incidence-manager/issues/509)).
+  The decision does not change. The statement of the final delivery names AEMET, so the team asked
+  the client whether Open-Meteo could be used instead, and the client accepted it. Open-Meteo stays
+  the only weather source, with no AEMET adapter, key or fallback.
