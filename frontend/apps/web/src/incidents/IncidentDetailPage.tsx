@@ -4,10 +4,11 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 
 import { Button } from '../components/Button';
-import { detailBack, type DetailOrigin } from '../routing/access';
+import { detailBack, incidentPath, type DetailOrigin } from '../routing/access';
 import { useSession } from '../session/SessionContext';
 import { useIncidentDetail } from './incident-queries';
 import { ACTIONS_TITLE, IncidentActions } from './IncidentActions';
+import { IncidentReports } from './IncidentReports';
 import { IncidentTimeline } from './IncidentTimeline';
 import styles from './IncidentDetail.module.css';
 import { LoadFailure, RefreshFailure } from '../components/LoadFailure';
@@ -98,7 +99,10 @@ export function IncidentDetailPage() {
               onRetry={() => void incident.refetch()}
             />
           )}
+          {/* Links lead from one incident to another in this same screen (ADR-0029): the key starts
+              each one afresh, without the page of reports or the text typed on the previous one. */}
           <IncidentDetail
+            key={incident.data.id}
             incident={incident.data}
             addressCheck={{
               waitEnded: addressWaitEnded,
@@ -155,6 +159,7 @@ function IncidentDetail({
         <IncidentActions incident={incident} />
         <div>
           <ReportPanel incident={incident} />
+          <IncidentReports incidentId={incident.id} />
           <PhotoGallery incidentId={incident.id} />
           <LocationPanel location={incident.location} addressCheck={addressCheck} />
           <UrbanContextPanel incidentId={incident.id} />
@@ -223,6 +228,7 @@ function ReportPanel({ incident }: { incident: Incident }) {
       <h2 id="report-title" className={styles.panelTitle}>
         {PANEL_TITLES.report}
       </h2>
+      {incident.mergedIntoId && <MergedNotice mergedIntoId={incident.mergedIntoId} />}
       <p className={styles.description}>{incident.description}</p>
       <dl className={styles.facts}>
         <Fact label="Category">
@@ -238,6 +244,21 @@ function ReportPanel({ incident }: { incident: Incident }) {
         )}
       </dl>
     </section>
+  );
+}
+
+/**
+ * A merged incident is final, and its reports are worked on in the incident it joined (ADR-0029):
+ * the detail says so first and leads there.
+ */
+function MergedNotice({ mergedIntoId }: { mergedIntoId: string }) {
+  return (
+    <p className={styles.mergedNotice}>
+      Merged into another incident of the same problem, where its reports are worked on.{' '}
+      <Link className={styles.link} to={incidentPath(mergedIntoId)}>
+        Open the incident it was merged into
+      </Link>
+    </p>
   );
 }
 

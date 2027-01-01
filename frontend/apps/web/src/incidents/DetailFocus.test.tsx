@@ -4,7 +4,7 @@ import type { components } from '@urbanpulse/api-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, onePage, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp, reportOf } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 type Attachment = components['schemas']['AttachmentResponse'];
@@ -70,6 +70,8 @@ function detailApi(extra: Record<string, (request: Request) => Response | Promis
     [`GET /incidents/${INCIDENT.id}/classification-changes`]: () => json(200, EMPTY_PAGE),
     [`GET /incidents/${INCIDENT.id}/comments`]: () => json(200, EMPTY_PAGE),
     [`GET /incidents/${INCIDENT.id}/attachments`]: () => json(200, []),
+    [`GET /incidents/${INCIDENT.id}/reports`]: () => json(200, onePage([reportOf(INCIDENT)])),
+    [`GET /incidents/${INCIDENT.id}/merge-suggestions`]: () => json(200, []),
     [`GET /incidents/${INCIDENT.id}/urban-context`]: () =>
       json(200, { status: 'UNAVAILABLE', capturedAt: null, weather: null }),
     'GET /categories': () => json(200, []),

@@ -71,6 +71,21 @@ describe('buildTimeline', () => {
     expect(entries.map((entry) => entry.title)).toEqual(['Information requested', 'Reassigned']);
   });
 
+  it('names a merge for staff after the incident, and for the citizen after their report (#338)', () => {
+    const merged: TimelineStatusChange = {
+      ...REPORTED,
+      id: 'm',
+      previousStatus: 'VALIDATED',
+      newStatus: 'MERGED',
+    };
+
+    const [staff] = buildTimeline([{ ...merged, actor: OPERATOR, visibleToCitizen: true }]);
+    const [citizen] = buildTimeline([merged]);
+
+    expect(staff?.title).toBe('Merged into another incident');
+    expect(citizen?.title).toBe('Joined to another report of the same problem');
+  });
+
   it('places the classification changes among the status changes by instant (#170 T13)', () => {
     const entries = buildTimeline([REPORTED, VALIDATED], [CLASSIFIED]);
 

@@ -15,9 +15,12 @@ import {
   listIncidentClassificationChanges,
   listIncidentComments,
   listIncidentLocations,
+  listIncidentMergeSuggestions,
+  listIncidentReports,
   listIncidents,
   listIncidentStatusChanges,
   listTechnicians,
+  mergeIncident,
   readPages,
   rejectIncident,
   reopenIncident,
@@ -72,6 +75,7 @@ type UpdateIncidentRequest = components['schemas']['UpdateIncidentRequest'];
 type IncidentActionRequest = components['schemas']['IncidentActionRequest'];
 type IncidentReasonRequest = components['schemas']['IncidentReasonRequest'];
 type CreateAssignmentRequest = components['schemas']['CreateAssignmentRequest'];
+type MergeIncidentRequest = components['schemas']['MergeIncidentRequest'];
 
 const incidentKeys = {
   page: (page: number, filters: IncidentFilters) => ['incidents', 'page', page, filters] as const,
@@ -86,6 +90,9 @@ const incidentKeys = {
   attachments: (incidentId: string) => ['incidents', incidentId, 'attachments'] as const,
   comments: (incidentId: string) => ['incidents', incidentId, 'comments'] as const,
   urbanContext: (incidentId: string) => ['incidents', incidentId, 'urban-context'] as const,
+  reports: (incidentId: string, page: number) =>
+    ['incidents', incidentId, 'reports', page] as const,
+  mergeSuggestions: (incidentId: string) => ['incidents', incidentId, 'merge-suggestions'] as const,
   categories: ['categories'] as const,
 };
 
@@ -397,6 +404,39 @@ export function useIncidentComments(incidentId: string) {
   });
 }
 
+/** Reports per page of the *Reports* section of the detail (ADR-0029). */
+export const REPORTS_PAGE_SIZE = 10;
+
+/**
+ * One page of the reports of the incident (ADR-0029, #338): the one that opened it and those of the
+ * incidents merged into it, oldest first, never who sent them.
+ *
+ * @param page starting at 0, as in the API
+ */
+export function useIncidentReports(incidentId: string, page: number) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: incidentKeys.reports(incidentId, page),
+    queryFn: () => dataOf(listIncidentReports(api, incidentId, { page, size: REPORTS_PAGE_SIZE })),
+    // The current reports stay on screen while the next page loads, so the section does not jump.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The incidents this one may be merged into, closest first (ADR-0029, #337), each with the
+ * `version` the merge sends back. Only operators ask for them, and only while the incident can be
+ * merged: `enabled` is false otherwise, so a technician never asks for a list the API forbids them.
+ */
+export function useMergeSuggestions(incidentId: string, enabled: boolean) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: incidentKeys.mergeSuggestions(incidentId),
+    queryFn: () => dataOf(listIncidentMergeSuggestions(api, incidentId)),
+    enabled,
+  });
+}
+
 /** The metadata of the photos of an incident. */
 export function useIncidentAttachments(incidentId: string) {
   const { api } = useSession();
@@ -581,6 +621,30 @@ export function useReopenIncident(incidentId: string) {
   return useIncidentChange((api, body: IncidentReasonRequest) =>
     reopenIncident(api, incidentId, body),
   );
+}
+
+/**
+ * The operator merges the incident into another one (ADR-0029, #338). Besides the merged incident,
+ * the target changes too: its reports, its photos and its history get those of the merged one, so
+ * everything read of it is read again.
+ */
+export function useMergeIncident(incidentId: string) {
+  const queryClient = useQueryClient();
+  const merge = useIncidentChange((api, body: MergeIncidentRequest) =>
+    mergeIncident(api, incidentId, body),
+  );
+  return {
+    ...merge,
+    mutateAsync: async (body: MergeIncidentRequest) => {
+      const result = await merge.mutateAsync(body);
+      if (result.ok) {
+        void queryClient.invalidateQueries({
+          queryKey: incidentKeys.detail(body.targetIncidentId),
+        });
+      }
+      return result;
+    },
+  };
 }
 
 /**

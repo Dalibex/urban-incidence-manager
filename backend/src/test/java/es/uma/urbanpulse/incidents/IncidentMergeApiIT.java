@@ -419,6 +419,28 @@ class IncidentMergeApiIT {
         assertUnchanged(duplicate, remains);
     }
 
+    // T10, 401: without a token nobody merges an incident nor reads its reports.
+    @Test
+    void withoutATokenNobodyMergesNorReadsTheReports() throws Exception {
+        Reported remains = reported(otherCitizen, "Streetlight off");
+        Reported duplicate = reported(citizen, "Lamp off");
+        entityManager.flush();
+
+        mvc.perform(
+                        post(API + "/incidents/" + duplicate.incident() + "/merge")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"version\": 0, \"targetIncidentId\": \""
+                                                + remains.incident()
+                                                + "\", \"targetVersion\": 0, \"reason\": \""
+                                                + REASON
+                                                + "\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(API + "/incidents/" + remains.incident() + "/reports"))
+                .andExpect(status().isUnauthorized());
+        assertUnchanged(duplicate, remains);
+    }
+
     // T8, 409 CONCURRENT_MODIFICATION: a version that is not the current one, of either incident,
     // even when the merge would be refused for another reason too (ADR-0020 order).
     @Test

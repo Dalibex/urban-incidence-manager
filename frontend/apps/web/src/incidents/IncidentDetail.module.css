@@ -390,3 +390,98 @@ img.photoFrame {
 .photoSkeleton > span {
   margin-block: 0;
 }
+
+/* The merge (#338): the incidents it may join, as one choice of the merge form. */
+.suggestions {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.suggestionList {
+  display: grid;
+  gap: var(--space-sm);
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-sm);
+  padding: var(--space-sm);
+  border: var(--border-width-hairline) solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
+.suggestionChoice {
+  display: flex;
+  flex: 1 1 16em;
+  gap: var(--space-sm);
+  min-width: 0;
+  cursor: pointer;
+}
+
+.suggestionChoice > span {
+  display: grid;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.suggestionTitle {
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.suggestionFacts,
+.reportFacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* The reports of an incident (#338): what each citizen sent, oldest first. */
+.reportList {
+  display: grid;
+  gap: var(--space-md);
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reportEntry {
+  display: grid;
+  gap: var(--space-xs);
+  padding-bottom: var(--space-md);
+  border-bottom: var(--border-width-hairline) solid var(--color-line);
+}
+
+.reportEntry:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.reportDescription,
+.reportFacts {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.mergedNotice {
+  margin: 0 0 var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-inline-start: var(--border-width-control) solid var(--color-primary);
+  background: var(--color-surface);
+}
+
+.reportEntry p {
+  margin: 0;
+}

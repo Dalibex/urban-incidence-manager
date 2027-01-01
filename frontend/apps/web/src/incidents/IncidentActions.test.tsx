@@ -10,7 +10,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { incidentPath } from '../routing/access';
-import { fakeApi, json, onePage, renderApp } from '../test-utils';
+import { fakeApi, json, onePage, renderApp, reportOf } from '../test-utils';
 
 type Incident = components['schemas']['IncidentResponse'];
 
@@ -56,11 +56,8 @@ const INCIDENT: Incident = {
   version: 4,
 };
 
-/**
- * The title of the form of each transition, as the user reads it. The merge has no panel yet: it
- * comes with #338.
- */
-const PANEL_TITLES: Record<Exclude<TransitionName, 'MERGE'>, (status: IncidentStatus) => string> = {
+/** The title of the form of each transition, as the user reads it. */
+const PANEL_TITLES: Record<TransitionName, (status: IncidentStatus) => string> = {
   INFORMATION_REQUEST: () => 'Request information',
   VALIDATION: () => 'Validate',
   REJECTION: () => 'Reject',
@@ -69,6 +66,7 @@ const PANEL_TITLES: Record<Exclude<TransitionName, 'MERGE'>, (status: IncidentSt
   RESOLUTION: () => 'Resolve',
   CLOSURE: () => 'Verify and close',
   REOPENING: () => 'Reopen',
+  MERGE: () => 'Merge into another incident',
 };
 
 /**
@@ -86,6 +84,7 @@ const DETAIL_ORDER = [
   'Resolve',
   'Verify and close',
   'Reopen',
+  'Merge into another incident',
 ];
 
 function inDetailOrder(titles: readonly string[]): string[] {
@@ -101,6 +100,8 @@ function api(incident: Incident) {
     [`GET /incidents/${incident.id}/classification-changes`]: () => json(200, EMPTY_PAGE),
     [`GET /incidents/${incident.id}/comments`]: () => json(200, EMPTY_PAGE),
     [`GET /incidents/${incident.id}/attachments`]: () => json(200, []),
+    [`GET /incidents/${incident.id}/reports`]: () => json(200, onePage([reportOf(incident)])),
+    [`GET /incidents/${incident.id}/merge-suggestions`]: () => json(200, []),
     // The weather of the Context section (#308); these tests do not look at it.
     [`GET /incidents/${incident.id}/urban-context`]: () =>
       json(200, { status: 'UNAVAILABLE', capturedAt: null, weather: null }),
@@ -148,7 +149,7 @@ describe('the action panels follow the transition table (#277)', () => {
     const transitions = availableTransitions(status, {
       role,
       isAssignedTechnician: role === 'TECHNICIAN',
-    }).flatMap(({ name }) => (name === 'MERGE' ? [] : [PANEL_TITLES[name](status)]));
+    }).map(({ name }) => PANEL_TITLES[name](status));
     const classification =
       role !== 'TECHNICIAN' && !FINAL.includes(status) ? ['Classification'] : [];
     const expected = inDetailOrder([...classification, ...transitions]);

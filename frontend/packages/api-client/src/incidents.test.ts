@@ -14,9 +14,12 @@ import {
   listIncidentClassificationChanges,
   listIncidentComments,
   listIncidentLocations,
+  listIncidentMergeSuggestions,
+  listIncidentReports,
   listIncidents,
   listIncidentStatusChanges,
   listTechnicians,
+  mergeIncident,
   rejectIncident,
   reopenIncident,
   requestIncidentInformation,
@@ -310,6 +313,30 @@ describe('incident calls', () => {
     expect(result).toEqual({ ok: true, data: page });
   });
 
+  it('asks for one page of the reports of an incident', async () => {
+    const page = { content: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 } };
+    const { fetch, client } = clientAnswering(200, page);
+
+    const result = await listIncidentReports(client, INCIDENT_ID, { page: 0, size: 20 });
+
+    const url = new URL(fetch.mock.calls[0]![0].url);
+    expect(url.pathname).toBe(`/api/v1/incidents/${INCIDENT_ID}/reports`);
+    expect(url.searchParams.get('page')).toBe('0');
+    expect(url.searchParams.get('size')).toBe('20');
+    expect(result).toEqual({ ok: true, data: page });
+  });
+
+  it('asks for the merge suggestions of an incident, with no query', async () => {
+    const { fetch, client } = clientAnswering(200, []);
+
+    const result = await listIncidentMergeSuggestions(client, INCIDENT_ID);
+
+    const url = new URL(fetch.mock.calls[0]![0].url);
+    expect(url.pathname).toBe(`/api/v1/incidents/${INCIDENT_ID}/merge-suggestions`);
+    expect(url.search).toBe('');
+    expect(result).toEqual({ ok: true, data: [] });
+  });
+
   it('asks for a page of the positions of the map with the same filters as the list', async () => {
     const page = { content: [], page: { number: 2, size: 100, totalElements: 0, totalPages: 0 } };
     const { fetch, client } = clientAnswering(200, page);
@@ -454,6 +481,12 @@ const REJECTION = { version: 0, reason: 'This streetlight belongs to a private e
 const INFORMATION_REQUEST = { version: 0, reason: 'Which street is it on?' };
 const CLOSURE = { version: 4 };
 const REOPENING = { version: 4, reason: 'The lamp went off again the same night.' };
+const MERGE = {
+  version: 0,
+  targetIncidentId: '8a1b2c3d-4e5f-4a6b-9c7d-0e1f2a3b4c5d',
+  targetVersion: 2,
+  reason: 'The same street light, reported twice.',
+};
 const ASSIGNMENT = {
   version: 2,
   departmentId: 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e',
@@ -509,6 +542,12 @@ describe.each([
     'reopening',
     REOPENING,
     (client: ApiClient) => reopenIncident(client, INCIDENT_ID, REOPENING),
+  ],
+  [
+    'mergeIncident',
+    'merge',
+    MERGE,
+    (client: ApiClient) => mergeIncident(client, INCIDENT_ID, MERGE),
   ],
 ] as const)('%s', (_name, resource, body, send) => {
   it(`sends a POST to /${resource} and returns the incident with its new version`, async () => {

@@ -15,6 +15,7 @@ import { AssignPanel } from './AssignPanel';
 import { ClassificationPanel } from './ClassificationPanel';
 import { CommentPanel } from './CommentPanel';
 import styles from './IncidentDetail.module.css';
+import { MergePanel } from './MergePanel';
 import { ClosePanel, ReopenPanel } from './OperatorActions';
 import { RejectPanel, RequestInformationPanel, ValidatePanel } from './ReportActions';
 import type { ActionCallbacks, ActionDone, PanelProps } from './ActionForm';
@@ -29,10 +30,9 @@ export const ACTIONS_TITLE = 'Actions';
  * The panel of each transition of ADR-0020, in the order the detail shows them. The detail shows
  * the panels of the transitions that `availableTransitions` (`@urbanpulse/domain`) allows, so a
  * change of the table there changes the panels here; a new transition does not compile until it
- * has its panel. The merge (ADR-0029) has none yet: its panel, with the suggested incidents, comes
- * with #338.
+ * has its panel.
  */
-const TRANSITION_PANELS: Record<Exclude<TransitionName, 'MERGE'>, ComponentType<PanelProps>> = {
+const TRANSITION_PANELS: Record<TransitionName, ComponentType<PanelProps>> = {
   // The operator classifies the report and then decides on it (#189).
   VALIDATION: ValidatePanel,
   INFORMATION_REQUEST: RequestInformationPanel,
@@ -44,6 +44,8 @@ const TRANSITION_PANELS: Record<Exclude<TransitionName, 'MERGE'>, ComponentType<
   // The operator checks the technician's work: close it, or reopen it with a reason (#52).
   CLOSURE: ClosePanel,
   REOPENING: ReopenPanel,
+  // Into one of the incidents nearby that the API suggests (#338, ADR-0029).
+  MERGE: MergePanel,
 };
 
 /**
