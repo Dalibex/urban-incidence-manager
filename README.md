@@ -152,7 +152,7 @@ Every document of the project, grouped by what you want to do.
 
 - **[Architecture overview](docs/architecture.md)**: why it is built this way, its quality scenarios and its accepted risks.
 - **[C4 model](docs/architecture/)**: the structure, from the context to the deployment.
-- **[Design documents](docs/design/)**: the proposals for the client to validate before they are built, and their status.
+- **[Design documents](docs/design/)**: the proposals that the team accepts before they are built, and their status.
 - **[ADRs](docs/adr/)**: each decision and its reasons; a *Proposed* one is not decided yet.
 - **[Requirements](docs/requirements.md)**: what is built and what is planned, with its priority.
 - **[API guide](docs/api.md)** and **[OpenAPI contract](docs/api/openapi.yml)**: use the API, or add and change an endpoint.

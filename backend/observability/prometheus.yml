@@ -4,7 +4,7 @@ global:
   scrape_interval: 5s
   evaluation_interval: 5s
 
-# The SLIs of every service (#366, DD-004), read by the "UrbanPulse SLIs" dashboard.
+# The SLIs of every service (#366, DD-001), read by the "UrbanPulse SLIs" dashboard.
 rule_files:
   - /etc/prometheus/sli-rules.yml
 

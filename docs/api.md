@@ -248,7 +248,7 @@ Every listing is paginated, so no query runs without a limit (AGENTS.md, section
 - **Sorting.** Each listing documents the properties it accepts and its default in its `description`. The backend always adds `id` as the last criterion, so the order is stable and no item appears on two pages. A listing with a single order, such as `listTechnicians`, `listIncidentStatusChanges` and `listIncidentLocations`, takes no `sort`: it is an unknown parameter and returns `400`. For `listAuditEntries` that `id` is the public id of the entry, unique across the three tables the entries come from.
 - **Filters** use the name of the property they filter (`status`, `categoryId`, `priority`), repeatable for several values (`?status=REPORTED&status=VALIDATED`). Date ranges are `reportedFrom` / `reportedTo`, UTC instants. Only the parameters the contract declares as arrays repeat: any other one sent twice (`?page=0&page=5`) returns `400`.
 
-Only the lists that do not grow with the use of the system return a plain array without pagination, and their `description` says why. They are not bulk reads, for the client to confirm in DD-001 (#412):
+Only the lists that do not grow with the use of the system return a plain array without pagination, and their `description` says why. [DD-001](design/DD-001-context-and-audit-services.md) paginates the first three below too. Planned: #519.
 
 - **`listCategories` and `listDepartments`**: short reference lists that administrators manage, a few dozen rows, which the clients need whole for their filters and forms.
 - **`listDistricts`**: a short reference list, the eleven districts of Málaga, which changes only with a new load of the boundaries (#59).

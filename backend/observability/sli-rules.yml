@@ -1,4 +1,4 @@
-# The SLIs of the services as recording rules (#366), named as DD-004 names them (section 7.2.2).
+# The SLIs of the services as recording rules (#366), listed in DD-001 (section 7.6).
 # Each is computed per `application` (the service, a label of its scrape job in prometheus.yml) and,
 # for the HTTP ones, per operation: the `method` and `uri` of the endpoint. The window is the 1 minute
 # of the dashboard; the results of a run are read over its measured phase instead.
@@ -48,7 +48,7 @@ groups:
 
   - name: urbanpulse-sli-dependencies
     rules:
-      # The calls of a service to another one (DD-004, S2). The monolith makes none yet, so these have
+      # The calls of a service to another one (DD-001). The monolith makes none yet, so these have
       # no data until the core calls the context and audit services (#351, #357).
       - record: sli_dependency_latency_p95
         expr: |

@@ -1,7 +1,7 @@
 {
   "uid": "urbanpulse-sli",
   "title": "UrbanPulse SLIs",
-  "description": "The SLIs of DD-004 per service, from the recording rules of backend/observability/sli-rules.yml (#366).",
+  "description": "The SLIs of DD-001 per service, from the recording rules of backend/observability/sli-rules.yml (#366).",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
