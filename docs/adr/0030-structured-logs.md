@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Decision Makers:** Project Team
 - **Date:** 2026-11-29 (proposed on 2026-11-25)
-- **Design document:** None. DD-004 (#363) builds on it for the services and may amend it.
+- **Design document:** None. DD-001 (#504) builds on it for the services and may amend it.
 - **Amends:** [ADR-0023](0023-load-test-observability.md): its `observability` profile also collects
   the logs, with Loki and Alloy; the metrics stay as decided there.
 
@@ -19,7 +19,7 @@ container at a time, and only by searching the text.
 profile of the development Compose for the load tests: metrics, not logs. The final delivery asks
 for an observability environment that combines k6, Micrometer, **structured logs**, Prometheus and
 Grafana ([*Final Delivery*](../requirements.md#-final-delivery) in the requirements, #362), and the
-move to services (DD-001, #412) multiplies the places where one request leaves lines.
+move to services (DD-001, #504) multiplies the places where one request leaves lines.
 
 The decision has to be taken before the services: the logs (#365) and the SLI dashboards (#366) are
 built on the monolith, and the baseline (#371) is measured with them.
@@ -89,7 +89,7 @@ request followed across services?
     to run, and enough to answer "what did this request do in each service".
   - **Micrometer Tracing with OpenTelemetry and a trace store such as Tempo**: the time spent in each
     service and each call, at the cost of an exporter in every service and two more containers. It is
-    the option DD-004 reconsiders if the measurements of #367 need to know where the time goes.
+    the option DD-001 reconsiders if the measurements of #367 need to know where the time goes.
 
 ## Consequences
 
@@ -120,7 +120,7 @@ request followed across services?
   service it reached, and no line holds any of the values listed under *Never logged* (checked by the
   test of #365).
 - **Review:** after #367, or before if an asynchronous flow cannot carry the request id, or if the
-  measurements need the time per service: then distributed tracing is reconsidered in DD-004.
+  measurements need the time per service: then distributed tracing is reconsidered in DD-001.
 
 No quality attribute scenario of the
 [architecture overview](../architecture.md#-quality-attribute-scenarios) evaluates it yet: QA-1 to

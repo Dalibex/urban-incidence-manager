@@ -46,10 +46,10 @@ repetitions without touching the development data. Remove them with
 ## Reading the SLIs
 
 The *UrbanPulse SLIs* dashboard shows the SLIs of
-[DD-004](../../../docs/design/DD-004-observability-and-slis.md) per service. Prometheus computes them
-with the recording rules of `observability/sli-rules.yml`, provisioned with the stack like the
-dashboards, so a restart brings them back with no manual step. Each one is named as the design
-document names it, so a query in Prometheus uses the same name:
+[DD-001](../../../docs/design/DD-001-context-and-audit-services.md) per service. Prometheus computes
+them with the recording rules of `observability/sli-rules.yml`, provisioned with the stack like the
+dashboards, so a restart brings them back with no manual step. This table lists
+their names, the same ones a query in Prometheus uses:
 
 | SLI | Panel | How to read it |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ document names it, so a query in Prometheus uses the same name:
     not called since the service started has no throughput yet, since Micrometer counts it from its
     first request.
   - A service that is not scraped has *No data* in every SLI but the availability, which reads 0.
-- The numbers of a run are reported from k6, as DD-004 says. The dashboard explains them per
+- The numbers of a run are reported from k6, as DD-001 says. The dashboard explains them per
   service, and shows what k6 cannot see, such as the database.
 - The age of the context data and the audit outbox are SLIs of the services that do not exist yet
   (Planned: #349, #357).
